@@ -323,7 +323,7 @@ func TestTheShapesAreTheContracts(t *testing.T) {
 
 	// the router's own entry, off and then on
 	wantKeys(t, "local", decode[map[string]any](t, r.get("/api/local")),
-		"enabled state reason detail host hostSource ownHost cloudName publicAddr domesticAddr behindNat port handshakeTarget sni sniCustom publicKey shortId subscriptionCount usage xrayVersion uptimeSec events outboundId")
+		"enabled state reason detail host hostSource ownHost cloudName publicAddr domesticAddr behindNat port canChoosePort portRefused handshakeTarget sni sniCustom publicKey shortId subscriptionCount usage xrayVersion uptimeSec events outboundId")
 	r.switchOnLocal()
 	for _, s := range decode[[]map[string]any](t, r.get("/api/subscriptions")) {
 		wantKeys(t, "subscription.local", s["local"].(map[string]any), "enabled online connections lastSeenAt todayUp todayDown monthUp monthDown")

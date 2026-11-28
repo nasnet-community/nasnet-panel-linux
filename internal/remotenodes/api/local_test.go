@@ -83,7 +83,10 @@ func (f *fakeLocal) ChangeLocalSettings(_ context.Context, s LocalSettings) (Loc
 	return f.answer("settings host=%s target=%s sni=%s", show(s.Host), show(s.HandshakeTarget), show(s.SNI))
 }
 
-func (f *fakeLocal) NewLocalPort(context.Context) (Local, error)    { return f.answer("new-port") }
+func (f *fakeLocal) NewLocalPort(context.Context) (Local, error) { return f.answer("new-port") }
+func (f *fakeLocal) ChooseLocalPort(_ context.Context, port int) (Local, error) {
+	return f.answer("port %d", port)
+}
 func (f *fakeLocal) RotateLocalKeys(context.Context) (Local, error) { return f.answer("rotate-keys") }
 
 func (f *fakeLocal) CheckLocalTarget(_ context.Context, target string) (HandshakeCheck, error) {
@@ -263,6 +266,7 @@ func localRoutes() []subsReq {
 		{"PUT", "/api/local", `{"enabled":true}`},
 		{"PATCH", "/api/local/settings", `{"host":"home.example.com"}`},
 		{"POST", "/api/local/new-port", ""},
+		{"PUT", "/api/local/port", `{"port":443}`},
 		{"POST", "/api/local/rotate-keys", ""},
 		{"POST", "/api/local/handshake-check", `{"target":"www.example.com"}`},
 		{"PUT", "/api/subscriptions/3/local", `{"enabled":true}`},
@@ -289,7 +293,7 @@ func TestTheEntrysCallsReachWhatCarriesThemOut(t *testing.T) {
 			t.Fatalf("off = %d %s", code, body)
 		}
 		want := []string{
-			"enable true", `settings host="home.example.com" target=- sni=-`, "new-port", "rotate-keys", `check "www.example.com"`,
+			"enable true", `settings host="home.example.com" target=- sni=-`, "new-port", "port 443", "rotate-keys", `check "www.example.com"`,
 			"switch 3 true", "link 3", "replace 3", `settings host="" target="" sni="example.com"`, "enable false",
 		}
 		if got := fake.called(); !reflect.DeepEqual(got, want) {
@@ -318,6 +322,10 @@ func TestTheEntrysCallsRefuseWhatTheyCantUse(t *testing.T) {
 		{"PATCH", "/api/local/settings", `{}`},
 		{"PATCH", "/api/local/settings", `{"port":443}`},
 		{"POST", "/api/local/handshake-check", `{"site":"www.example.com"}`},
+		{"PUT", "/api/local/port", `{}`},
+		{"PUT", "/api/local/port", `{"port":"443"}`},
+		{"PUT", "/api/local/port", `{"port":443.5}`},
+		{"PUT", "/api/local/port", `{"port":443,"random":true}`},
 		{"PUT", "/api/subscriptions/3/local", `{}`},
 	} {
 		code, _, body := r.do(c.method, c.path, c.body)

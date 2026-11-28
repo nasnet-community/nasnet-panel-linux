@@ -115,6 +115,10 @@ export interface Local {
   behindNat: boolean
   /** on the Domestic link; null while the router has opened none */
   port: number | null
+  /** the router's script takes a port of the person's own; an older one only picks one at random */
+  canChoosePort: boolean
+  /** the last port given that the router left alone because another forward on it uses it; null when none */
+  portRefused: number | null
   handshakeTarget: string
   sni: string
   sniCustom: boolean
@@ -634,6 +638,8 @@ export const local = {
   settings: (s: LocalSettings) => request<Local>('PATCH', 'local/settings', s),
   /** asks the router for another port: every link changes */
   newPort: () => request<Local>('POST', 'local/new-port'),
+  /** asks the router for this port; it keeps the one it has when another forward uses this one */
+  choosePort: (port: number) => request<Local>('PUT', 'local/port', { port }),
   rotateKeys: () => request<Local>('POST', 'local/rotate-keys'),
   /** tries a Reality target from the router */
   handshakeCheck: (target: string) => request<HandshakeCheck>('POST', 'local/handshake-check', { target }),

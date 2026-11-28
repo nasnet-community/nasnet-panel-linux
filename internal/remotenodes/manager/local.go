@@ -71,6 +71,8 @@ type localLive struct {
 	triedAt   time.Time // when the last choice ended
 	movingAt  time.Time // when a new port was asked for
 	movedFrom uint16    // and the port it had then
+	wanted    uint16    // the port given, 0 for one at random
+	takenThen uint16    // and the port the report said was taken then
 
 	// under bridgeMu: what was last sent to the bridge, as its start time and
 	// the hash of the clients, and the last failure to send that was logged
@@ -183,12 +185,18 @@ func (m *Manager) syncLocalClients() {
 func (m *Manager) noteLocalFacts(f routerfacts.Facts) {
 	m.mu.Lock()
 	was, had := m.local.facts.LocalPort, m.local.factsSet
-	m.local.facts, m.local.factsSet = f, true
 	if f.LocalPort != 0 && f.LocalRules && f.LocalPort != was && (had || m.local.everOn) {
 		m.localEventLocked(EventPortOpened, strconv.Itoa(int(f.LocalPort)))
 	}
-	if m.local.movedFrom != 0 && f.LocalPort != m.local.movedFrom {
-		m.local.movedFrom, m.local.movingAt = 0, time.Time{}
+	if f.LocalPortTaken != 0 && had && f.LocalPortTaken != m.local.facts.LocalPortTaken {
+		m.localEventLocked(EventPortRefused, strconv.Itoa(int(f.LocalPortTaken)))
+	}
+	m.local.facts, m.local.factsSet = f, true
+	moved := m.local.movedFrom != 0 && f.LocalPort != m.local.movedFrom
+	// the port given was refused; the same port refused again reads the same, so that one is waited out
+	refused := m.local.wanted != 0 && f.LocalPortTaken == m.local.wanted && m.local.takenThen != m.local.wanted
+	if moved || refused {
+		m.local.movedFrom, m.local.movingAt, m.local.wanted = 0, time.Time{}, 0
 	}
 	m.mu.Unlock()
 	m.syncAsks()
@@ -256,10 +264,15 @@ func (m *Manager) Local() api.LocalLive {
 	m.mu.RLock()
 	f := m.local.facts
 	out := api.LocalLive{
-		CloudName:    f.CloudName,
-		PublicAddr:   addrText(f.PublicAddr),
-		DomesticAddr: addrText(f.DomesticAddr),
-		Port:         int(f.LocalPort),
+		CloudName:     f.CloudName,
+		PublicAddr:    addrText(f.PublicAddr),
+		DomesticAddr:  addrText(f.DomesticAddr),
+		Port:          int(f.LocalPort),
+		CanChoosePort: f.LocalPortOwn,
+	}
+	// a refusal is the answer to the last request, so none is shown while one is under way
+	if f.LocalPortTaken != f.LocalPort && !m.movingLocked() {
+		out.PortRefused = int(f.LocalPortTaken)
 	}
 	out.State, out.Reason, out.Detail = m.localStateLocked(st)
 	if m.bv.local && m.bv.up() {
@@ -292,7 +305,7 @@ func (m *Manager) localStateLocked(st model.State) (state, reason, detail string
 			return api.LocalStarting, api.LocalWaitingRouter, ""
 		}
 		return api.LocalAttention, api.LocalNoPort, ""
-	case m.local.movedFrom != 0 && m.now().Sub(m.local.movingAt) < localPortGrace:
+	case m.movingLocked():
 		// a new port was asked for and the router still has the old one
 		return api.LocalStarting, api.LocalWaitingRouter, ""
 	case l.Host == "" && f.CloudName == "":
@@ -307,6 +320,12 @@ func (m *Manager) localStateLocked(st model.State) (state, reason, detail string
 		return api.LocalAttention, api.LocalBridgeDown, ""
 	}
 	return api.LocalWorking, "", ""
+}
+
+// movingLocked is whether a new port was asked of the router and it is
+// still waited for.
+func (m *Manager) movingLocked() bool {
+	return m.local.movedFrom != 0 && m.now().Sub(m.local.movingAt) < localPortGrace
 }
 
 func (m *Manager) localView() api.Local { return api.ViewLocal(m.cfg.Store.Read(), m) }
@@ -585,10 +604,44 @@ func (m *Manager) NewLocalPort(ctx context.Context) (api.Local, error) {
 		return api.Local{}, fmt.Errorf("asking the router for a new port: %w", err)
 	}
 	m.mu.Lock()
-	m.local.movedFrom, m.local.movingAt = m.local.facts.LocalPort, m.now()
+	m.local.movedFrom, m.local.movingAt, m.local.wanted = m.local.facts.LocalPort, m.now(), 0
 	m.localEventLocked(EventPortRequested, "")
 	m.mu.Unlock()
 	m.log.Info("a new port was asked of the router for its own entry")
+	return m.localView(), nil
+}
+
+// ChooseLocalPort asks the router's script to move the entry to the port the
+// person gave, within a minute. The script keeps the port it has when another
+// forward on the router uses the one given, and its report says so.
+func (m *Manager) ChooseLocalPort(ctx context.Context, port int) (api.Local, error) {
+	if !m.cfg.Store.Read().Local.Enabled {
+		return api.Local{}, api.ErrLocalOff
+	}
+	if m.cfg.Asks == nil {
+		return api.Local{}, &api.Error{Code: api.CodeLocalOff, Msg: "This hub has no way to ask the router for a port."}
+	}
+	if port < 1 || port > 65535 {
+		return api.Local{}, &api.Error{Code: api.CodeBadRequest, Msg: "A port is a number from 1 to 65535."}
+	}
+	m.mu.RLock()
+	f := m.local.facts
+	m.mu.RUnlock()
+	if !f.LocalPortOwn {
+		return api.Local{}, &api.Error{Code: api.CodeBadRequest, Msg: "The router's side of the plugin can only pick a port at random. Update the plugin to give one of your own."}
+	}
+	if f.LocalRules && int(f.LocalPort) == port {
+		return api.Local{}, &api.Error{Code: api.CodeBadRequest, Msg: fmt.Sprintf("This router already uses port %d.", port)}
+	}
+	if err := m.cfg.Asks.ChoosePort(uint16(port)); err != nil {
+		return api.Local{}, fmt.Errorf("asking the router for port %d: %w", port, err)
+	}
+	m.mu.Lock()
+	m.local.movedFrom, m.local.movingAt = m.local.facts.LocalPort, m.now()
+	m.local.wanted, m.local.takenThen = uint16(port), m.local.facts.LocalPortTaken
+	m.localEventLocked(EventPortRequested, strconv.Itoa(port))
+	m.mu.Unlock()
+	m.log.Info("a port of the person's own was asked of the router for its own entry", "port", port)
 	return m.localView(), nil
 }
 

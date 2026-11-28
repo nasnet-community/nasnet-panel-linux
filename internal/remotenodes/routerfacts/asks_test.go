@@ -116,3 +116,34 @@ func TestAsksWriteOnlyWhatChanged(t *testing.T) {
 		t.Fatal("a second request after the script took the first was not written")
 	}
 }
+
+// A port of the person's own goes in the same request file, and the latest
+// request is the one the script finds.
+func TestAPortGivenIsARequestToo(t *testing.T) {
+	dir := t.TempDir()
+	a := NewAsks(Path(dir))
+	if err := a.ChoosePort(443); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := readAsk(t, dir, "request"); !ok || got != "port=443\n" {
+		t.Fatalf("request: %q %v", got, ok)
+	}
+	if err := a.NewPort(); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := readAsk(t, dir, "request"); got != "new-port\n" {
+		t.Fatalf("a random port asked after it: %q", got)
+	}
+	if err := a.ChoosePort(65535); err != nil {
+		t.Fatal(err)
+	}
+	if got, _ := readAsk(t, dir, "request"); got != "port=65535\n" {
+		t.Fatalf("request: %q", got)
+	}
+	if err := a.ChoosePort(0); err == nil {
+		t.Error("port 0 was asked for")
+	}
+	if got, _ := readAsk(t, dir, "request"); got != "port=65535\n" {
+		t.Errorf("a refused port changed the request: %q", got)
+	}
+}

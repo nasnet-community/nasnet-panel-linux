@@ -51,8 +51,14 @@ type Local struct {
 	DomesticAddr string `json:"domesticAddr"` // the router's own address on the Domestic link
 	// BehindNAT is set when those two differ: another router sits in front and
 	// has to forward the port too.
-	BehindNAT         bool      `json:"behindNat"`
-	Port              *int      `json:"port"`            // on the Domestic link; null while the router has opened none
+	BehindNAT bool `json:"behindNat"`
+	Port      *int `json:"port"` // on the Domestic link; null while the router has opened none
+	// CanChoosePort is whether the router's script takes a port of the
+	// person's own; an older one only picks one at random.
+	CanChoosePort bool `json:"canChoosePort"`
+	// PortRefused is the last port given that the router left alone because
+	// another forward on it uses that port; null when none.
+	PortRefused       *int      `json:"portRefused"`
 	HandshakeTarget   string    `json:"handshakeTarget"` // host:port the REALITY handshake borrows
 	SNI               string    `json:"sni"`
 	SNICustom         bool      `json:"sniCustom"` // false: the same as the Reality target's host
@@ -77,15 +83,17 @@ type LocalBrief struct {
 // LocalLive is the live part of Local, which the manager knows and the state
 // doesn't. The zero value is an entry nothing is known of.
 type LocalLive struct {
-	State        string
-	Reason       string
-	Detail       string
-	CloudName    string
-	PublicAddr   string
-	DomesticAddr string
-	Port         int // 0: none
-	UptimeSec    int64
-	Usage        NodeUsage
+	State         string
+	Reason        string
+	Detail        string
+	CloudName     string
+	PublicAddr    string
+	DomesticAddr  string
+	Port          int // 0: none
+	CanChoosePort bool
+	PortRefused   int // 0: none
+	UptimeSec     int64
+	Usage         NodeUsage
 }
 
 // SubscriptionLocal is a subscription on the router's own entry: what a
@@ -120,6 +128,9 @@ type LocalOps interface {
 	ChangeLocalSettings(ctx context.Context, s LocalSettings) (Local, error)
 	// NewLocalPort asks the router for another port, which changes every link.
 	NewLocalPort(ctx context.Context) (Local, error)
+	// ChooseLocalPort asks the router for the port given, which changes every
+	// link too.
+	ChooseLocalPort(ctx context.Context, port int) (Local, error)
 	// RotateLocalKeys makes new REALITY keys, which changes every link.
 	RotateLocalKeys(ctx context.Context) (Local, error)
 	// CheckLocalTarget tries a Reality target from the router.
@@ -173,6 +184,11 @@ func localView(st model.State, live Live) Local {
 		if ll.Port > 0 {
 			p := ll.Port
 			v.Port = &p
+		}
+		v.CanChoosePort = ll.CanChoosePort
+		if ll.PortRefused > 0 {
+			p := ll.PortRefused
+			v.PortRefused = &p
 		}
 		v.UptimeSec, v.Usage = ll.UptimeSec, ll.Usage
 		v.XrayVersion = live.Xray()
@@ -256,6 +272,7 @@ func (a *API) localRoutes(route func(pattern string, h http.HandlerFunc)) {
 	route("PUT /api/local", a.switchLocal)
 	route("PATCH /api/local/settings", a.changeLocalSettings)
 	route("POST /api/local/new-port", a.newLocalPort)
+	route("PUT /api/local/port", a.chooseLocalPort)
 	route("POST /api/local/rotate-keys", a.rotateLocalKeys)
 	route("POST /api/local/handshake-check", a.checkLocalTarget)
 	route("PUT /api/subscriptions/{id}/local", a.switchLocalSubscription)
@@ -326,6 +343,22 @@ func (a *API) changeLocalSettings(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) newLocalPort(w http.ResponseWriter, r *http.Request) {
 	v, err := a.cfg.Local.NewLocalPort(r.Context())
+	a.answerLocal(w, r, v, err)
+}
+
+func (a *API) chooseLocalPort(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Port *int `json:"port"`
+	}
+	if err := strictJSON(w, r, maxSmallBody, &req); err != nil {
+		a.fail(w, err)
+		return
+	}
+	if req.Port == nil {
+		a.fail(w, &Error{CodeBadRequest, "port must be a number from 1 to 65535."})
+		return
+	}
+	v, err := a.cfg.Local.ChooseLocalPort(r.Context(), *req.Port)
 	a.answerLocal(w, r, v, err)
 }
 

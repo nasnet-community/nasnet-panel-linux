@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Badge, Button, Confirm, Dialog, ErrorBox, Field, Input, useToast } from '../components/ui'
+import { Badge, Button, Confirm, Dialog, ErrorBox, Field, Input, Notice, useToast } from '../components/ui'
 import { useErrorText, useLang } from '../i18n'
 import { local as localApi, type HandshakeCheck, type Local } from '../lib/api'
 import { normalizeTarget, validServerName } from '../lib/node'
@@ -61,14 +61,81 @@ export function TurnOffDialog({ local, onClose, onChanged }: Props) {
   )
 }
 
-export function NewPortDialog({ local, onClose, onChanged }: Props) {
+/** A port of the person's own, or another one at random. The router acts within a minute, and keeps the port it has when another forward on it uses the one given. */
+export function RouterPortDialog({ local, onClose, onChanged }: Props) {
   const { t } = useLang()
-  const apply = useApply(onChanged)
+  const errorText = useErrorText()
+  const toast = useToast()
+  const [port, setPort] = useState('')
+  const [busy, setBusy] = useState<'save' | 'random' | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const text = port.trim()
+  const n = /^\d{1,5}$/.test(text) ? Number(text) : NaN
+  const problem = !text ? null : !(n >= 1 && n <= 65535) ? t('router.port.invalid') : n === local.port ? t('port.same') : null
+  const ready = local.canChoosePort && !!text && !problem
+
+  const ask = async (call: () => Promise<Local>, how: 'save' | 'random', done: string) => {
+    setBusy(how)
+    setError(null)
+    try {
+      const fresh = await call()
+      toast(done)
+      onChanged(fresh)
+      onClose()
+    } catch (e) {
+      setError(errorText(e))
+      setBusy(null)
+    }
+  }
+  const save = () => ask(() => localApi.choosePort(n), 'save', t('router.toast.portGiven', { port: String(n) }))
+
   return (
-    <Confirm title={t('router.port.title')} action={t('router.port.action')} onClose={onClose} onConfirm={apply(localApi.newPort, t('router.toast.port'))}>
-      <LinksImpact n={local.subscriptionCount} />
-      <p>{t('router.port.note')}</p>
-    </Confirm>
+    <Dialog
+      onClose={onClose}
+      title={t('router.port.title')}
+      description={local.port !== null ? t('router.port.desc', { port: String(local.port) }) : undefined}
+      footer={
+        <>
+          <Button onClick={onClose}>{t('common.cancel')}</Button>
+          <Button variant="primary" type="submit" form="router-port" busy={busy === 'save'} disabled={!ready || !!busy}>
+            {t('settings.apply')}
+          </Button>
+        </>
+      }
+    >
+      <form
+        id="router-port"
+        className="flex flex-col gap-3"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (ready && !busy) void save()
+        }}
+      >
+        <Field label={t('set.port')} error={problem} hint={local.canChoosePort ? t('router.port.hint') : undefined}>
+          {(p) => (
+            <Input
+              {...p}
+              dir="ltr"
+              className="font-mono"
+              inputMode="numeric"
+              value={port}
+              onChange={(e) => setPort(e.target.value)}
+              disabled={!local.canChoosePort || !!busy}
+              placeholder="443"
+            />
+          )}
+        </Field>
+        {!local.canChoosePort && <Notice>{t('router.port.old')}</Notice>}
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-[13px] text-muted">
+          <span className="min-w-[180px] flex-1">{t('router.port.note')}</span>
+          <Button size="sm" busy={busy === 'random'} disabled={!!busy} onClick={() => void ask(localApi.newPort, 'random', t('router.toast.port'))}>
+            {t('router.port.random')}
+          </Button>
+        </div>
+        <LinksImpact n={local.subscriptionCount} />
+        {error && <ErrorBox>{error}</ErrorBox>}
+      </form>
+    </Dialog>
   )
 }
 

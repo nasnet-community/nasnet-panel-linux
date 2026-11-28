@@ -11,7 +11,7 @@ import { routerDown, routerHealth, routerNotes, type RouterAct } from '../lib/ro
 import { AttentionList, type AttentionItem } from './Attention'
 import { PlaceSubscriptions } from './NodeSubscriptionsTab'
 import { RouteDialog } from './LeavesThrough'
-import { NewPortDialog, OwnNameDialog, RotateKeysDialog, RouterServerNameDialog, RouterTargetDialog, TurnOffDialog, TurnOnDialog } from './RouterDialogs'
+import { RouterPortDialog, OwnNameDialog, RotateKeysDialog, RouterServerNameDialog, RouterTargetDialog, TurnOffDialog, TurnOnDialog } from './RouterDialogs'
 import { RouterSettingsTab } from './RouterSettingsTab'
 import { RouterStatusTab } from './RouterStatusTab'
 
@@ -169,7 +169,7 @@ export function RouterScreen({ tab }: { tab: NodeTab }) {
 
       {modal?.kind === 'on' && <TurnOnDialog onClose={close} onChanged={take} />}
       {modal?.kind === 'off' && <TurnOffDialog local={local} onClose={close} onChanged={take} />}
-      {modal?.kind === 'port' && <NewPortDialog local={local} onClose={close} onChanged={take} />}
+      {modal?.kind === 'port' && <RouterPortDialog local={local} onClose={close} onChanged={take} />}
       {modal?.kind === 'rotate' && <RotateKeysDialog local={local} onClose={close} onChanged={take} />}
       {modal?.kind === 'name' && <OwnNameDialog local={local} onClose={close} onChanged={take} />}
       {modal?.kind === 'target' && <RouterTargetDialog local={local} onClose={close} onChanged={take} />}

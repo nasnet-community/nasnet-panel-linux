@@ -65,11 +65,12 @@ type Bridge interface {
 
 // Asks leaves the router's script what the router's own entry needs of it:
 // whether to forward a port to it, the name set by hand, and a request for
-// another port. *routerfacts.Asks is one.
+// another port, at random or a given one. *routerfacts.Asks is one.
 type Asks interface {
 	SetLocal(on bool) error
 	SetHost(host string) error
 	NewPort() error
+	ChoosePort(port uint16) error
 }
 
 // Facts reads the router's report. *routerfacts.Reader is one.

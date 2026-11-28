@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"sync"
 )
@@ -24,10 +25,11 @@ const (
 	// the entry by. Absent means the router's own name is used.
 	askHost = "host"
 	// askRequest holds one thing for the script to do once; it removes the
-	// file when it has. "new-port" is the only one.
+	// file when it has: "new-port", or "port=" and the port to move to.
 	askRequest = "request"
 
 	requestNewPort = "new-port"
+	requestPort    = "port="
 )
 
 // Asks writes what the hub wants of the router. A file is written only when
@@ -61,6 +63,15 @@ func (a *Asks) SetHost(host string) error {
 // NewPort asks the router to pick another port for the entry. Asking again
 // before it has is the same request.
 func (a *Asks) NewPort() error { return a.put(askRequest, requestNewPort) }
+
+// ChoosePort asks the router to move the entry to the given port. Like
+// NewPort it replaces any request the script hasn't carried out yet.
+func (a *Asks) ChoosePort(port uint16) error {
+	if port == 0 {
+		return fmt.Errorf("routerfacts: there is no port 0")
+	}
+	return a.put(askRequest, requestPort+strconv.Itoa(int(port)))
+}
 
 // put makes the file hold one line, or removes it for an empty one.
 func (a *Asks) put(name, line string) error {

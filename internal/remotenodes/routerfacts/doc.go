@@ -21,6 +21,10 @@
 //	local_port=41873      the port on the Domestic link the router forwards
 //	                      to its own entry; empty or 0 when it has picked none
 //	local_rules=1         that forward is in place (the entry is switched on)
+//	local_port_own=1      the script takes a port of the person's own
+//	local_port_taken=443  the last port asked for that another forward on the
+//	                      router uses, so the script kept the one it had;
+//	                      empty or 0 when none
 //	cloud_name=abc.sn.mynetname.net
 //	                      the router's IP Cloud name; empty when it has none
 //	public_addr=198.51.100.24
@@ -40,5 +44,6 @@
 //
 // The other way, the hub leaves the script what it wants of the router in
 // small files beside the report (see Asks): whether to forward a port to the
-// router's own entry, and when to pick another.
+// router's own entry, and when to pick another port, at random or the one
+// the person gave.
 package routerfacts
