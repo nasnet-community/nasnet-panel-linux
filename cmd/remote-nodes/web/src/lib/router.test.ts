@@ -22,6 +22,8 @@ const local = (o: Partial<Local> = {}): Local => ({
   domesticAddr: '198.51.100.24',
   behindNat: false,
   port: 41873,
+  canChoosePort: true,
+  portRefused: null,
   handshakeTarget: 'www.example.com:443',
   sni: '',
   sniCustom: false,

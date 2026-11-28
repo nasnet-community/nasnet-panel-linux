@@ -1,4 +1,4 @@
-import { KeyRound, Pencil, RefreshCw } from '../components/icons'
+import { KeyRound, Pencil } from '../components/icons'
 import { Head } from '../components/section'
 import { Button, Card, Disclosure } from '../components/ui'
 import { useLang } from '../i18n'
@@ -48,7 +48,7 @@ export function RouterSettingsTab({ local, onChangeName, onNewPort, onChangeTarg
       <Card className="flex flex-col gap-2 p-4">
         <Head title={t('set.port')} hint={t('router.set.port.hint')}>
           <Button size="sm" onClick={onNewPort}>
-            <RefreshCw className="h-3.5 w-3.5" /> {t('router.set.port.new')}
+            <Pencil className="h-3.5 w-3.5" /> {t('router.set.port.new')}
           </Button>
         </Head>
         <div className="flex flex-wrap items-center gap-2 text-[13px]">
@@ -61,6 +61,11 @@ export function RouterSettingsTab({ local, onChangeName, onNewPort, onChangeTarg
             <span className="text-muted">{t('router.set.port.none')}</span>
           )}
         </div>
+        {local.portRefused !== null && local.portRefused !== undefined && (
+          <p role="status" className="text-xs text-warn-text">
+            {t('router.set.port.refused', { port: String(local.portRefused) })}
+          </p>
+        )}
         <p className="text-xs text-faint">{t('router.set.port.note')}</p>
       </Card>
 

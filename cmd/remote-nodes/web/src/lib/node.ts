@@ -101,6 +101,7 @@ const EVENT_KEYS = [
   'local_off',
   'port_opened',
   'port_requested',
+  'port_refused',
   'target_changed',
   'host_changed',
 ]

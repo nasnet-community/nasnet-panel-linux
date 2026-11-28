@@ -14,10 +14,12 @@
 //   "bridge-down"  the router's Xray is not running
 //   "target"       the router found no Reality target that works
 //   "nat"          working, behind another router
+//   "random-only"  working, with a router script from before that can only pick a port at random
 // Whatever the state, entry being off (reset with { entry }) pauses it, as on the hub.
 //
 // Turning it on, and asking for a new port, take a few seconds of "starting" here where the router takes
-// up to a minute. Reality targets follow the node mock: one containing "fail" or "big" doesn't pass.
+// up to a minute. Ports 80 and 8080 stand for ones another forward on the router uses: given, they are
+// refused, and the router keeps the port it has. Reality targets follow the node mock: one containing "fail" or "big" doesn't pass.
 import { randomUUID } from 'node:crypto'
 import type { HandshakeCheck, Link, Local, LocalReason, LocalState, NodeEvent, NodeSubscription, SubscriptionLocal, Traffic } from './src/lib/api'
 import { entryIsOn, stepPace, stoppedOf, subs, XRAY_VERSION, type MockSub } from './mock-api'
@@ -32,7 +34,7 @@ const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z')
 /** The router as a place in the mock's sets of node ids. */
 export const ROUTER = 0
 
-export type LocalMode = 'off' | 'on' | 'starting' | 'no-port' | 'no-address' | 'bridge-down' | 'target' | 'nat'
+export type LocalMode = 'off' | 'on' | 'starting' | 'no-port' | 'no-address' | 'bridge-down' | 'target' | 'nat' | 'random-only'
 
 interface State {
   enabled: boolean
@@ -44,6 +46,10 @@ interface State {
   port: number | null
   /** when the router opens the port it was asked for; 0 when none is waited for */
   portAt: number
+  /** the port given, 0 for one at random */
+  wanted: number
+  /** the last port given that another forward uses, so the router kept its own */
+  taken: number | null
   target: string
   /** a server name of its own; '' is the target's */
   sni: string
@@ -63,6 +69,9 @@ const randomKey = () => {
   return Array.from({ length: 43 }, () => chars[Math.floor(Math.random() * chars.length)]).join('')
 }
 const randomHex = (n: number) => Array.from({ length: n }, () => Math.floor(Math.random() * 16).toString(16)).join('')
+/** ports another forward on the router uses */
+const FORWARDED = [80, 8080]
+
 const randomPort = (not: number | null) => {
   for (;;) {
     const p = 20000 + Math.floor(Math.random() * 40000)
@@ -82,6 +91,8 @@ function blank(): State {
     domesticAddr: '198.51.100.24',
     port: null,
     portAt: 0,
+    wanted: 0,
+    taken: null,
     target: '',
     sni: '',
     publicKey: '',
@@ -145,11 +156,17 @@ export function seedLocalSubscriptions() {
 
 function settle() {
   if (s.portAt && Date.now() >= s.portAt) {
-    s.port = randomPort(s.port)
     s.portAt = 0
     if (s.mode === 'starting') s.mode = 'on'
     if (!s.startedAt) s.startedAt = Date.now()
-    event('port_opened', String(s.port))
+    if (s.wanted && FORWARDED.includes(s.wanted)) {
+      s.taken = s.wanted
+      event('port_refused', String(s.wanted))
+    } else {
+      s.port = s.wanted || randomPort(s.port)
+      event('port_opened', String(s.port))
+    }
+    s.wanted = 0
   }
 }
 
@@ -192,6 +209,9 @@ export function localView(): Local {
     domesticAddr: s.enabled ? s.domesticAddr : '',
     behindNat: s.enabled && s.publicAddr !== s.domesticAddr,
     port: s.enabled ? s.port : null,
+    canChoosePort: s.mode !== 'random-only',
+    // the answer to the last request, so none while one is under way
+    portRefused: s.portAt ? null : s.taken,
     handshakeTarget: s.target,
     // as the hub sends it: empty unless it has a server name of its own
     sni: s.sni,
@@ -380,8 +400,22 @@ export function localApi({ method, path, body, send, fail, view }: LocalCall): b
 
   if (path === 'local/new-port' && method === 'POST') {
     if (!s.enabled) return refuse(409, 'local_off', OFF)
-    s.portAt = Date.now() + 2500 * stepPace()
+    Object.assign(s, { portAt: Date.now() + 2500 * stepPace(), wanted: 0, taken: null })
     event('port_requested')
+    return reply(200, localView())
+  }
+
+  if (path === 'local/port' && method === 'PUT') {
+    const port = body.port
+    if (typeof port !== 'number') return refuse(400, 'bad_request', 'port must be a number from 1 to 65535.')
+    if (!s.enabled) return refuse(409, 'local_off', OFF)
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return refuse(400, 'bad_request', 'A port is a number from 1 to 65535.')
+    if (s.mode === 'random-only') {
+      return refuse(400, 'bad_request', "The router's side of the plugin can only pick a port at random. Update the plugin to give one of your own.")
+    }
+    if (port === s.port) return refuse(400, 'bad_request', `This router already uses port ${port}.`)
+    Object.assign(s, { portAt: Date.now() + 2500 * stepPace(), wanted: port, taken: null })
+    event('port_requested', String(port))
     return reply(200, localView())
   }
 

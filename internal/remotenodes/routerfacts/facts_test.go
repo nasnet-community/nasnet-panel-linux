@@ -325,6 +325,25 @@ func TestTheEntrysPortIsAPortOrNone(t *testing.T) {
 	}
 }
 
+// A script that takes a port of the person's own says so, and says which one
+// it left alone because another forward uses it.
+func TestTheScriptSaysWhetherItTakesAPortGiven(t *testing.T) {
+	f := mustParse(t, "local_port=41873\nlocal_rules=1\nlocal_port_own=1\nlocal_port_taken=443\n")
+	if !f.LocalPortOwn || f.LocalPortTaken != 443 || f.LocalPort != 41873 || f.BadLines != 0 {
+		t.Fatalf("got %+v", f)
+	}
+	none := mustParse(t, "local_port_own=0\nlocal_port_taken=\n")
+	if none.LocalPortOwn || none.LocalPortTaken != 0 || none.BadLines != 0 {
+		t.Fatalf("nothing taken: %+v", none)
+	}
+	if old := mustParse(t, goodReport()); old.LocalPortOwn || old.LocalPortTaken != 0 {
+		t.Fatalf("an older report: %+v", old)
+	}
+	if bad := mustParse(t, "local_port_own=yes\nlocal_port_taken=99999\n"); bad.LocalPortOwn || bad.LocalPortTaken != 0 || bad.BadLines != 2 {
+		t.Fatalf("bad values: %+v", bad)
+	}
+}
+
 func TestTheCloudNameIsAHostNameOrNone(t *testing.T) {
 	for v, want := range map[string]string{
 		"":                             "",

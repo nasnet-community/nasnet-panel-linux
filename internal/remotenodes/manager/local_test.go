@@ -28,6 +28,7 @@ type fakeAsks struct {
 	local bool
 	host  string
 	ports int
+	given []uint16
 	err   error
 }
 
@@ -59,6 +60,23 @@ func (a *fakeAsks) NewPort() error {
 	}
 	a.ports++
 	return nil
+}
+
+func (a *fakeAsks) ChoosePort(port uint16) error {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if a.err != nil {
+		return a.err
+	}
+	a.given = append(a.given, port)
+	return nil
+}
+
+// portsGiven is every port asked for by number, in order.
+func (a *fakeAsks) portsGiven() []uint16 {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return slices.Clone(a.given)
 }
 
 func (a *fakeAsks) left() (local bool, host string, ports int) {
@@ -815,6 +833,99 @@ func TestANewPortIsAskedOfTheRouter(t *testing.T) {
 	})
 }
 
+// ownPorts is the report of a script that takes a port given: port is open,
+// and taken is the last one given that another forward uses.
+func ownPorts(port, taken uint16) func(*routerfacts.Facts) {
+	return func(f *routerfacts.Facts) {
+		opened(port)(f)
+		f.LocalPortOwn, f.LocalPortTaken = true, taken
+	}
+}
+
+func TestAPortOfOnesOwnIsAskedOfTheRouter(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		ctx := context.Background()
+		r := newEntryRig(t)
+		r.start()
+		defer r.stop()
+		if _, err := r.m.ChooseLocalPort(ctx, 443); apiCode(err) != api.CodeLocalOff {
+			t.Fatalf("a port given while off: %v", err)
+		}
+		r.on(t)
+		// a script from before only picks one at random
+		if r.m.Local().CanChoosePort {
+			t.Fatal("an older script is said to take a port given")
+		}
+		if _, err := r.m.ChooseLocalPort(ctx, 443); apiCode(err) != api.CodeBadRequest {
+			t.Fatalf("a port given to an older script: %v", err)
+		}
+		r.flip(ownPorts(firstPort, 0))
+		if !r.m.Local().CanChoosePort {
+			t.Fatal("the script that takes one is not said to")
+		}
+		for _, p := range []int{0, -1, 65536, firstPort} {
+			if _, err := r.m.ChooseLocalPort(ctx, p); apiCode(err) != api.CodeBadRequest {
+				t.Errorf("port %d: %v", p, err)
+			}
+		}
+		if got := r.asks.portsGiven(); len(got) != 0 {
+			t.Fatalf("refused ports reached the router: %v", got)
+		}
+
+		v, err := r.m.ChooseLocalPort(ctx, 443)
+		must(t, err)
+		if got := r.asks.portsGiven(); !slices.Equal(got, []uint16{443}) {
+			t.Fatalf("the router was asked for %v", got)
+		}
+		if v.State != api.LocalStarting || v.Reason != api.LocalWaitingRouter || v.Port == nil || *v.Port != firstPort {
+			t.Fatalf("while the router moves the port: %+v", v)
+		}
+		r.flip(ownPorts(443, 0))
+		if got := r.m.Local(); got.State != api.LocalWorking || got.Port != 443 || got.PortRefused != 0 {
+			t.Fatalf("once it moved: %+v", got)
+		}
+		ev := r.m.LocalEvents()
+		if ev[0].Kind != EventPortOpened || ev[0].Detail != "443" || ev[1].Kind != EventPortRequested || ev[1].Detail != "443" {
+			t.Errorf("events %+v", ev[:2])
+		}
+
+		// one another forward uses is left alone, and that is known as soon as the router says so
+		_, err = r.m.ChooseLocalPort(ctx, 8080)
+		must(t, err)
+		r.flip(ownPorts(443, 8080))
+		got := r.m.Local()
+		if got.State != api.LocalWorking || got.Port != 443 || got.PortRefused != 8080 {
+			t.Fatalf("after the router refused it: %+v", got)
+		}
+		if v := r.m.localView(); v.PortRefused == nil || *v.PortRefused != 8080 || !v.CanChoosePort {
+			t.Errorf("the page's view: refused %v, can choose %v", v.PortRefused, v.CanChoosePort)
+		}
+		if ev := r.m.LocalEvents(); ev[0].Kind != EventPortRefused || ev[0].Detail != "8080" {
+			t.Errorf("events %+v", ev[:1])
+		}
+
+		// asked again, the router's answer reads the same as before, so it is waited out
+		_, err = r.m.ChooseLocalPort(ctx, 8080)
+		must(t, err)
+		r.flip(ownPorts(443, 8080))
+		if got := r.m.Local(); got.State != api.LocalStarting || got.PortRefused != 0 {
+			t.Fatalf("while it is asked again: %+v", got)
+		}
+		r.advance(3 * time.Minute)
+		if got := r.m.Local(); got.State != api.LocalWorking || got.PortRefused != 8080 {
+			t.Fatalf("after the wait: %+v", got)
+		}
+
+		// any later request takes the refusal away, as the script does
+		_, err = r.m.NewLocalPort(ctx)
+		must(t, err)
+		r.flip(ownPorts(52310, 0))
+		if got := r.m.Local(); got.State != api.LocalWorking || got.Port != 52310 || got.PortRefused != 0 {
+			t.Fatalf("after a random port: %+v", got)
+		}
+	})
+}
+
 func TestWithNoWayToAskTheRouter(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newEntryRig(t, func(c *Config) { c.Asks = nil })
@@ -825,6 +936,9 @@ func TestWithNoWayToAskTheRouter(t *testing.T) {
 		synctest.Wait()
 		if _, err := r.m.NewLocalPort(context.Background()); apiCode(err) != api.CodeLocalOff {
 			t.Fatalf("a new port with nobody to ask: %v", err)
+		}
+		if _, err := r.m.ChooseLocalPort(context.Background(), 443); apiCode(err) != api.CodeLocalOff {
+			t.Fatalf("a port given with nobody to ask: %v", err)
 		}
 		// the port never comes, and after a while that is said
 		r.advance(4 * time.Minute)

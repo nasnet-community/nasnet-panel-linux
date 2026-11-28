@@ -67,6 +67,14 @@ type Facts struct {
 	// it on again gives the same links.
 	LocalPort  uint16
 	LocalRules bool
+	// LocalPortOwn is whether the script takes a port of the person's own
+	// (Asks.ChoosePort), on or off; one from before that can only pick one at
+	// random.
+	// LocalPortTaken is the last port asked for that it left alone because
+	// another forward on the router uses it, 0 when none. It stays in the
+	// report until the next request.
+	LocalPortOwn   bool
+	LocalPortTaken uint16
 	// CloudName is the router's IP Cloud name, in lower case, and PublicAddr
 	// its address as IP Cloud sees it. Either is empty when the router has
 	// none, and also when it gave something that isn't one.
@@ -145,6 +153,10 @@ func (f *Facts) line(s string) {
 		ok = port(&f.LocalPort, val)
 	case "local_rules":
 		ok = flag(&f.LocalRules, val)
+	case "local_port_own":
+		ok = flag(&f.LocalPortOwn, val)
+	case "local_port_taken":
+		ok = port(&f.LocalPortTaken, val)
 	case "cloud_name":
 		ok = hostName(&f.CloudName, val)
 	case "public_addr":
