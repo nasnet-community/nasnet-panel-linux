@@ -90,13 +90,13 @@ COPY --from=build /etc/ssl/certs/ca-certificates.crt /etc/ssl/certs/ca-certifica
 COPY --from=binary /remote-nodes /remote-nodes-bridge /
 # the hub shows these at /licenses, from the directory LICENSES_DIR names
 COPY --from=binary /licenses /licenses
-# GOMAXPROCS and GOMEMLIMIT are the hub's only: it starts the bridge with an
-# environment of its own. Putting a binary on a node holds it in RAM two or
-# three times over, 40 to 60 MB at the peak, so the heap limit sits above that
-# and still stops the hub growing without end on a small router. Two threads
-# are plenty for a process that mostly waits.
+# GOMAXPROCS is the hub's only: it starts the bridge with an environment of
+# its own. Two threads are plenty for a process that mostly waits. There is no
+# GOMEMLIMIT: the hub sizes its own heap limit and the bridge's from the
+# container's memory cap (internal/remotenodes/memlimit), and a GOMEMLIMIT
+# given to the container still sets the hub's.
 ENV LISTEN_ADDR=:8080 DATA_DIR=/data BASE_PATH= LICENSES_DIR=/licenses \
-    GOMAXPROCS=2 GOMEMLIMIT=96MiB SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
+    GOMAXPROCS=2 SSL_CERT_FILE=/etc/ssl/certs/ca-certificates.crt
 EXPOSE 8080
 # the port is whatever LISTEN_ADDR says
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \

@@ -160,6 +160,11 @@ func toExit(inbound string) *router.RoutingRule {
 	}
 }
 
+// connBuffer is what Xray holds per connection on its way through. Its own
+// default is 4 KB on arm64 but 512 KB on amd64, where a few hundred busy
+// connections would fill the container's memory.
+const connBuffer = 4 << 10
+
 // countersPolicy counts bytes per user. Each tunnel's outbound uses the node's
 // tag as its user's email, so a node's traffic is one pair of counters. With
 // outbounds, each outbound counts its own as well, under its tag.
@@ -168,6 +173,7 @@ func countersPolicy(outbounds bool) *policy.Config {
 		0: {
 			Timeout: &policy.Policy_Timeout{},
 			Stats:   &policy.Policy_Stats{UserUplink: true, UserDownlink: true},
+			Buffer:  &policy.Policy_Buffer{Connection: connBuffer},
 		},
 	}}
 	if outbounds {
