@@ -21,6 +21,7 @@ import (
 	"net"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"syscall"
 	"time"
 
@@ -65,6 +66,12 @@ import (
 // stopTimeout is how long the bridge gives Xray to close before it gives up.
 const stopTimeout = 8 * time.Second
 
+// freeEvery is how often the bridge hands what Go has freed back to the
+// system, as libXray does on iOS. The hub and the bridge share the
+// container's memory cap, and Go would otherwise keep a spike for a while
+// after the connections behind it are gone.
+const freeEvery = time.Second
+
 func main() {
 	probing := len(os.Args) > 1 && os.Args[1] == bridgespec.ProbeArg
 	// by hand from a terminal nothing is coming: say so rather than wait
@@ -85,9 +92,25 @@ func main() {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	go freeMemory(ctx, freeEvery)
 	if err := run(ctx, os.Stdin, os.Stderr); err != nil {
 		fmt.Fprintln(os.Stderr, "remote-nodes-bridge:", err)
 		os.Exit(1)
+	}
+}
+
+// freeMemory collects and returns the freed memory to the system on each
+// tick, until ctx ends.
+func freeMemory(ctx context.Context, every time.Duration) {
+	t := time.NewTicker(every)
+	defer t.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-t.C:
+			debug.FreeOSMemory()
+		}
 	}
 }
 

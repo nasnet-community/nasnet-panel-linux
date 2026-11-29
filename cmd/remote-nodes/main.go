@@ -40,6 +40,7 @@ import (
 	"net/netip"
 	"os"
 	"os/signal"
+	"runtime/debug"
 	"strconv"
 	"strings"
 	"syscall"
@@ -52,6 +53,7 @@ import (
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/bridgespec"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/jobs"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/manager"
+	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/memlimit"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/model"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/netbind"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/netroles"
@@ -88,6 +90,7 @@ type settings struct {
 	bridgeGID uint32   //
 	bridgeDNS []string // BRIDGE_DNS: the resolvers its exit asks, through the VPN
 	factsPath string   // FACTS_PATH: the router's report, default <DATA_DIR>/router/state
+	bridgeMem string   // the bridge's GOMEMLIMIT, from the container's cap; empty is bridgectl's default
 
 	// release is where an install fetches the agent from: RELEASE_BASE_URL, or
 	// the project's latest release.
@@ -198,6 +201,7 @@ func main() {
 	slog.SetDefault(log)
 	s, err := fromEnv(os.Getenv)
 	if err == nil {
+		s.bridgeMem = fitMemory(log, os.Getenv("GOMEMLIMIT") != "")
 		ctx, stop := signal.NotifyContext(context.Background(), syscall.SIGTERM, os.Interrupt)
 		defer stop()
 		err = run(ctx, log, s, nil)
@@ -206,6 +210,22 @@ func main() {
 		log.Error("remote-nodes stopped", "err", err)
 		os.Exit(1)
 	}
+}
+
+// fitMemory sets the hub's heap limit and gives the bridge's, both sized from
+// the container's memory cap. A GOMEMLIMIT given to the container is kept for
+// the hub.
+func fitMemory(log *slog.Logger, hubSet bool) string {
+	l := memlimit.For(memlimit.Read(memlimit.CgroupDir))
+	if !hubSet {
+		debug.SetMemoryLimit(l.Hub)
+	}
+	limit := "none"
+	if l.Cap > 0 {
+		limit = memlimit.Env(l.Cap)
+	}
+	log.Info("memory limits", "container", limit, "hub", memlimit.Env(debug.SetMemoryLimit(-1)), "bridge", memlimit.Env(l.Bridge))
+	return memlimit.Env(l.Bridge)
 }
 
 // boundTo is the address a role's connections leave from: its own when an
@@ -315,6 +335,7 @@ func run(ctx context.Context, log *slog.Logger, s settings, listening func(net.A
 	engine := jobs.New(jobs.Config{Log: log, StepKey: manager.StepKey, ErrorCode: manager.JobErrorCode, ErrorInfo: manager.JobErrorInfo})
 	sup, err := bridgectl.New(bridgectl.Config{
 		Binary:     s.bridgeBin,
+		MemLimit:   s.bridgeMem,
 		Credential: &bridgectl.Credential{UID: s.bridgeUID, GID: s.bridgeGID},
 		Logf:       logf(log, slog.LevelInfo, "bridge"),
 	})

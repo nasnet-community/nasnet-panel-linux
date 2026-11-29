@@ -147,7 +147,7 @@ func bridgeDeltas(t *testing.T, cfg map[string]any, s *bridgespec.Spec) {
 
 	cfg["stats"] = map[string]any{} // 9
 	cfg["policy"] = map[string]any{"levels": map[string]any{"0": map[string]any{
-		"statsUserUplink": true, "statsUserDownlink": true,
+		"statsUserUplink": true, "statsUserDownlink": true, "bufferSize": 4,
 	}}} // 9
 }
 
