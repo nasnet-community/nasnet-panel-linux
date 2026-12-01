@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -229,6 +230,22 @@ func (n Node) Validate() error {
 	if n.RealitySNI != "" {
 		if err := validSNI(n.RealitySNI); err != nil {
 			return fmt.Errorf("sni: %w", err)
+		}
+	}
+	switch n.RealitySource {
+	case "", TargetNearby, TargetRange, TargetSite, TargetTyped, TargetLegacy:
+	default:
+		return invalid("the Reality target's source %q is not one this build knows", n.RealitySource)
+	}
+	if len(n.RealityKeptNames) > MaxKeptNames {
+		return invalid("a node keeps at most %d old server names", MaxKeptNames)
+	}
+	for i, name := range n.RealityKeptNames {
+		if err := validSNI(name); err != nil {
+			return fmt.Errorf("kept server name: %w", err)
+		}
+		if slices.Contains(n.RealityKeptNames[:i], name) {
+			return invalid("the kept server name %s is there twice", name)
 		}
 	}
 	if !n.CertNotBefore.IsZero() && !n.CertNotAfter.IsZero() && !n.CertNotAfter.After(n.CertNotBefore) {

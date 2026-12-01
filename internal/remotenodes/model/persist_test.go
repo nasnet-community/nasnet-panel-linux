@@ -196,8 +196,8 @@ func TestDecodeAnswersWhatItCannotUse(t *testing.T) {
 		{"nodes of the wrong type", `{"version": 1, "nodes": {"a": 1}}`, false},
 		{"counters missing", `{"version": 1}`, false},
 		{"valid json, broken contents", strings.Replace(string(good), `"ssh_port": 22`, `"ssh_port": 0`, 1), false},
-		{"a newer version", `{"version": 4}`, true},
-		{"a newer shape", `{"version": 4, "nodes": {"a": 1}}`, true},
+		{"a newer version", `{"version": 5}`, true},
+		{"a newer shape", `{"version": 5, "nodes": {"a": 1}}`, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -247,5 +247,44 @@ func TestAnInstallTheFileHoldsAsRunningComesBackUnfinished(t *testing.T) {
 	}
 	if back.NodeCount() != 1 {
 		t.Errorf("%d nodes count", back.NodeCount())
+	}
+}
+
+// A file from before version 4 never said how a node's target was chosen:
+// one of the foreign sites older releases picked was their own choice, and
+// gets a new target found for it; any other was a person's.
+func TestAVersion3FileSaysHowEachTargetWasChosen(t *testing.T) {
+	s := small(t)
+	s.Nodes[0].RealityTarget, s.Nodes[0].RealitySNI = "www.google.com:443", ""
+	s.Nodes[1].RealityTarget, s.Nodes[1].RealitySNI = "mine.example:443", ""
+	b, err := Encode(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var doc map[string]any
+	if err := json.Unmarshal(b, &doc); err != nil {
+		t.Fatal(err)
+	}
+	doc["version"] = 3
+	old, err := json.Marshal(doc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := Decode(old)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Nodes[0].RealitySource != TargetLegacy || got.Nodes[1].RealitySource != TargetTyped || got.Version != SchemaVersion {
+		t.Fatalf("sources %q and %q, version %d", got.Nodes[0].RealitySource, got.Nodes[1].RealitySource, got.Version)
+	}
+
+	// this version's own file is read as it is
+	s.Nodes[0].RealitySource, s.Nodes[0].RealityKeptNames = TargetNearby, []string{"www.google.com"}
+	b, err = Encode(s)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got, err = Decode(b); err != nil || got.Nodes[0].RealitySource != TargetNearby || !reflect.DeepEqual(got.Nodes[0].RealityKeptNames, []string{"www.google.com"}) {
+		t.Fatalf("%+v, %v", got.Nodes[0], err)
 	}
 }

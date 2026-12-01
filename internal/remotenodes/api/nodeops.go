@@ -37,6 +37,12 @@ type NodeOps interface {
 	UpdateNode(ctx context.Context, id uint, kind string) (jobID string, err error)
 	RenewCert(ctx context.Context, id uint) (jobID string, err error)
 	RotateKeys(ctx context.Context, id uint) (jobID string, err error)
+	// FindNodeTarget starts the job in which a node finds itself a new
+	// Reality target.
+	FindNodeTarget(ctx context.Context, id uint) (jobID string, err error)
+	// ForgetOldNames starts the job that stops a node's entry accepting the
+	// server names it kept for old links.
+	ForgetOldNames(ctx context.Context, id uint) (jobID string, err error)
 	// RemoveNode starts the job that takes a node out: with a login it takes
 	// the agent off the server first, with force it only forgets the node.
 	RemoveNode(ctx context.Context, id uint, req RemoveRequest) (jobID string, err error)

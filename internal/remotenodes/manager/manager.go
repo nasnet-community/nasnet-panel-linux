@@ -121,6 +121,10 @@ type Manager struct {
 	cfg Config
 	log *slog.Logger
 
+	// targets is what the hub remembers of the nodes' Reality targets
+	// between its daily checks.
+	targets targetBook
+
 	// What the limits loop knows of stopped subscriptions' open connections:
 	// the bytes each was last seen at on a node, and when each node's Xray was
 	// last restarted to end them.
@@ -275,6 +279,7 @@ func (m *Manager) Run(ctx context.Context) {
 	m.spawn(m.watchLocal)
 	m.spawn(m.watchReleases)
 	m.spawn(m.watchCerts)
+	m.spawn(m.watchTargets)
 	<-run.Done()
 	// nothing may start while the rest are waited for
 	m.runMu.Lock()

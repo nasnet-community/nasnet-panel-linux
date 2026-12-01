@@ -34,10 +34,11 @@ func TestAHandshakeCheckReadsWhatTheAgentFound(t *testing.T) {
 		want HandshakeCheck
 		say  string // what the error says, when there is one
 	}{
-		{"one that works", good("a", 3860, 42), HandshakeCheck{OK: true, TLS13: true, X25519: true, HandshakeBytes: 3860, LatencyMs: 42}, ""},
-		{"with the post-quantum exchange", &pb.RealityDestCheck{Ok: true, TlsVersion: "TLS 1.3", KeyShare: "X25519MLKEM768", FlightBytes: 5000}, HandshakeCheck{OK: true, TLS13: true, X25519: true, HandshakeBytes: 5000}, ""},
-		{"a handshake that adds up to over 8 KB, each record small", good("a", 9895, 80), HandshakeCheck{TLS13: true, X25519: true, HandshakeBytes: 9895, LatencyMs: 80}, "9895 bytes"},
-		{"exactly 8 KB", good("a", 8192, 1), HandshakeCheck{OK: true, TLS13: true, X25519: true, HandshakeBytes: 8192, LatencyMs: 1}, ""},
+		{"one that works", good("a", 3860, 42), HandshakeCheck{OK: true, TLS13: true, X25519: true, HandshakeBytes: 3860, LatencyMs: 42, H2: true, CertOK: true}, ""},
+		{"with the post-quantum exchange, no h2", &pb.RealityDestCheck{Ok: true, TlsVersion: "TLS 1.3", KeyShare: "X25519MLKEM768", FlightBytes: 5000}, HandshakeCheck{OK: true, TLS13: true, X25519: true, HandshakeBytes: 5000, CertOK: true}, ""},
+		{"a certificate that doesn't verify", &pb.RealityDestCheck{Ok: true, TlsVersion: "TLS 1.3", KeyShare: "X25519", FlightBytes: 4000, Alpn: "h2", CertError: "x509: certificate signed by unknown authority"}, HandshakeCheck{OK: true, TLS13: true, X25519: true, HandshakeBytes: 4000, H2: true}, ""},
+		{"a handshake that adds up to over 8 KB, each record small", good("a", 9895, 80), HandshakeCheck{TLS13: true, X25519: true, HandshakeBytes: 9895, LatencyMs: 80, H2: true, CertOK: true}, "9895 bytes"},
+		{"exactly 8 KB", good("a", 8192, 1), HandshakeCheck{OK: true, TLS13: true, X25519: true, HandshakeBytes: 8192, LatencyMs: 1, H2: true, CertOK: true}, ""},
 		{"no TLS 1.3", &pb.RealityDestCheck{Reason: "tls_version", Message: "x negotiated TLS 1.2. REALITY needs TLS 1.3.", TlsVersion: "TLS 1.2", FlightBytes: 3000}, HandshakeCheck{HandshakeBytes: 3000}, "It doesn't use TLS 1.3."},
 		{"another key exchange", &pb.RealityDestCheck{Reason: "key_share", TlsVersion: "TLS 1.3", KeyShare: "P-256"}, HandshakeCheck{TLS13: true}, "It doesn't use the X25519 key exchange."},
 		{"a retry request", &pb.RealityDestCheck{Reason: "hello_retry_request", TlsVersion: "TLS 1.3", KeyShare: "X25519"}, HandshakeCheck{TLS13: true, X25519: true}, "start over"},
@@ -99,7 +100,7 @@ func TestCheckTargetAsksTheNodeAboutOneTarget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if want := (HandshakeCheck{OK: true, TLS13: true, X25519: true, HandshakeBytes: 4200, LatencyMs: 35}); chk != want {
+	if want := (HandshakeCheck{OK: true, TLS13: true, X25519: true, HandshakeBytes: 4200, LatencyMs: 35, H2: true, CertOK: true}); chk != want {
 		t.Errorf("check %+v", chk)
 	}
 	if got.Dest != "www.cloudflare.com:443" || !slices.Equal(got.ServerNames, []string{"www.cloudflare.com"}) || got.TimeoutMs != 6000 {
@@ -154,8 +155,8 @@ func TestProbeTargetsChoosesTheBestAndReportsThemAll(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if choice.Best != "d.example:443" {
-		t.Errorf("best %q: the smallest working handshake is c's and d's, and d is quicker", choice.Best)
+	if choice.Best != "b.example:443" {
+		t.Errorf("best %q: b is the first, in the order given, that passes everything", choice.Best)
 	}
 	var targets []string
 	var oks []bool
@@ -215,24 +216,37 @@ func TestProbeTargetsWithNoCandidatesTriesTheDefaults(t *testing.T) {
 	for d := range seen {
 		dests = append(dests, d)
 	}
-	slices.Sort(dests)
-	want := DefaultTargets()
-	slices.Sort(want)
-	if !slices.Equal(dests, want) {
-		t.Errorf("the node was asked about %v, want %v", dests, want)
+	// a random handful of the defaults, each once
+	if len(dests) != maxCandidates || len(choice.Results) != maxCandidates {
+		t.Fatalf("the node was asked about %d sites: %v", len(dests), dests)
 	}
-	if choice.Best != DefaultTargets()[0] {
-		t.Errorf("best %q: with all equal, the first, which is the panel's own default", choice.Best)
+	once := map[string]bool{}
+	for _, d := range dests {
+		if once[d] || !slices.Contains(DefaultTargets(), d) {
+			t.Errorf("%s asked twice or not a default", d)
+		}
+		once[d] = true
+	}
+	// all equal: the first in the shuffled order, which is one of them
+	if choice.Best != choice.Results[0].Target {
+		t.Errorf("best %q, want the first asked, %q", choice.Best, choice.Results[0].Target)
 	}
 }
 
-func TestTheDefaultTargetsAreWellFormedAndFewEnough(t *testing.T) {
-	list := DefaultTargets()
-	if len(list) < 5 || len(list) > maxCandidates {
-		t.Fatalf("%d targets", len(list))
+func TestTheDefaultSampleIsShuffled(t *testing.T) {
+	firsts := map[string]bool{}
+	for range 20 {
+		firsts[defaultSample(nil)[0]] = true
 	}
-	if list[0] != "www.google.com:443" {
-		t.Errorf("the panel's own default isn't first: %q", list[0])
+	if len(firsts) < 3 {
+		t.Errorf("20 samples began with only %v", firsts)
+	}
+}
+
+func TestTheDefaultTargetsAreWellFormed(t *testing.T) {
+	list := DefaultTargets()
+	if len(list) < 2*maxCandidates {
+		t.Fatalf("%d targets: too few to spread routers over", len(list))
 	}
 	seen := map[string]bool{}
 	for _, s := range list {
@@ -241,11 +255,14 @@ func TestTheDefaultTargetsAreWellFormedAndFewEnough(t *testing.T) {
 			t.Errorf("%q: %v", s, err)
 		}
 		seen[s] = true
-		// the pairs that can't make a good one, or the sort of site that draws attention to the node
-		for _, bad := range []string{"microsoft", "apple", "icloud", ".ir", ".ru", ".cn"} {
+		// foreign giants a node in Iran loses in a shutdown, and banks and the state
+		for _, bad := range []string{"google", "cloudflare", "microsoft", "apple", "icloud", "bank", "shaparak", ".gov.ir"} {
 			if strings.Contains(host, bad) {
 				t.Errorf("%s is no Reality target to default to", host)
 			}
+		}
+		if IsLegacyTarget(s) {
+			t.Errorf("%s is one of the old foreign defaults", s)
 		}
 	}
 	list[0] = "changed"
@@ -291,7 +308,7 @@ func TestProbeTargetsRunsSeveralAtOnce(t *testing.T) {
 		}
 	})
 	started := time.Now()
-	if _, err := r.env.ProbeTargets(context.Background(), r.connect(), DefaultTargets()); err != nil {
+	if _, err := r.env.ProbeTargets(context.Background(), r.connect(), defaultSample(nil)); err != nil {
 		t.Fatal(err)
 	}
 	if peak.Load() < 2 || peak.Load() > 4 {

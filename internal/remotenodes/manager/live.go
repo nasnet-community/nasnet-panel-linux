@@ -40,6 +40,7 @@ func (m *Manager) NodeLive(id uint) api.NodeLive {
 	out.Usage = nodeUsage(m.cfg.Usage.Node(id))
 	out.Installing = m.installing(id)
 	out.Updates = m.updatesOf(id)
+	out.TargetCheck = m.targets.view(id)
 	return out
 }
 

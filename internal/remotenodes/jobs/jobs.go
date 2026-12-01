@@ -68,10 +68,11 @@ const (
 	KindRenewCert      Kind = "renew-cert"
 	KindRotateKeys     Kind = "rotate-keys"
 	KindChangeSettings Kind = "change-settings"
+	KindFindTarget     Kind = "find-target"
 	KindRemove         Kind = "remove"
 )
 
-var kinds = [...]Kind{KindInstall, KindUpdateAgent, KindUpdateXray, KindRenewCert, KindRotateKeys, KindChangeSettings, KindRemove}
+var kinds = [...]Kind{KindInstall, KindUpdateAgent, KindUpdateXray, KindRenewCert, KindRotateKeys, KindChangeSettings, KindFindTarget, KindRemove}
 
 // State is where a job is.
 type State string

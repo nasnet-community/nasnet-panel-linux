@@ -32,6 +32,8 @@ func (a *API) nodeOpRoutes(route func(pattern string, h http.HandlerFunc)) {
 	route("POST /api/nodes/{id}/update", a.opUpdate)
 	route("POST /api/nodes/{id}/renew-cert", a.opRenewCert)
 	route("POST /api/nodes/{id}/rotate-keys", a.opRotateKeys)
+	route("POST /api/nodes/{id}/find-target", a.opFindTarget)
+	route("POST /api/nodes/{id}/forget-old-names", a.opForgetOldNames)
 	route("POST /api/nodes/{id}/remove", a.opRemove)
 }
 
@@ -261,6 +263,34 @@ func (a *API) opRotateKeys(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id, err := a.cfg.NodeOps.RotateKeys(r.Context(), n.ID)
+	if err != nil {
+		a.failOp(w, r, err)
+		return
+	}
+	started(w, id)
+}
+
+func (a *API) opFindTarget(w http.ResponseWriter, r *http.Request) {
+	_, n, err := a.nodeParam(r)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	id, err := a.cfg.NodeOps.FindNodeTarget(r.Context(), n.ID)
+	if err != nil {
+		a.failOp(w, r, err)
+		return
+	}
+	started(w, id)
+}
+
+func (a *API) opForgetOldNames(w http.ResponseWriter, r *http.Request) {
+	_, n, err := a.nodeParam(r)
+	if err != nil {
+		a.fail(w, err)
+		return
+	}
+	id, err := a.cfg.NodeOps.ForgetOldNames(r.Context(), n.ID)
 	if err != nil {
 		a.failOp(w, r, err)
 		return

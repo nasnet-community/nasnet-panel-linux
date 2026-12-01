@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strings"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/agentops"
@@ -56,7 +57,7 @@ func inputFor(st model.State, n model.Node) (nodecfg.Input, error) {
 		return nodecfg.Input{}, errNoBridge
 	}
 	return nodecfg.Input{
-		EntryPort: n.EntryPort, RealityDest: n.RealityTarget, ServerNames: []string{serverName(n)},
+		EntryPort: n.EntryPort, RealityDest: n.RealityTarget, ServerNames: serverNames(n),
 		PrivateKey: n.RealityPrivateKey, ShortIDs: []string{n.RealityShortID},
 		Clients: clientsOf(st, n.ID), Bridge: bridgeOf(n),
 	}, nil
@@ -187,7 +188,9 @@ func (m *Manager) runSettings(ctx context.Context, r *jobs.Run, ops Ops, id uint
 	}
 	defer p.unlock()
 	next := p.old
-	next.EntryPort, next.RealityDest, next.ServerNames = ch.entryPort, ch.target, []string{ch.sni}
+	cand := p.node
+	cand.RealityTarget, cand.RealitySNI = ch.target, ch.sni
+	next.EntryPort, next.RealityDest, next.ServerNames = ch.entryPort, ch.target, serverNames(cand)
 	r.Begin(agentops.StepApplyConfig)
 	if err := m.pushOrUndo(ctx, ops, p.link, p.old, next); err != nil {
 		r.Fail(agentops.StepApplyConfig, err)
@@ -202,12 +205,20 @@ func (m *Manager) runSettings(ctx context.Context, r *jobs.Run, ops Ops, id uint
 			return errNodeGone
 		}
 		n.EntryPort, n.RealityTarget, n.RealitySNI = ch.entryPort, ch.target, ch.sni
+		// a target a person typed is theirs: the hub leaves it alone from now on
+		if ch.targetMoved {
+			n.RealitySource = model.TargetTyped
+		}
+		n.RealityKeptNames = slices.DeleteFunc(n.RealityKeptNames, func(s string) bool { return s == ch.sni })
 		return nil
 	})
 	if err != nil {
 		err = m.restore(ctx, ops, p.link, p.old, err)
 		r.Fail(StepSaveNode, err)
 		return err
+	}
+	if ch.targetMoved {
+		m.targets.forget(id)
 	}
 	// the bridge dials the new port and name
 	m.Sync()

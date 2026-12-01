@@ -60,10 +60,14 @@ type fakeOps struct {
 	fingerprint string
 	install     agentops.InstallResult
 	target      string // what an install chooses, when it isn't told
+	source      string // how it says it chose it
 	check       agentops.HandshakeCheck
 	checkFor    map[string]agentops.HandshakeCheck // by target, over check
-	newAgent    string                             // what an agent update brings
-	cert        agentops.CertInfo
+	// find answers FindTarget; nil finds nothing
+	find     func(in agentops.FindInput) (agentops.Found, error)
+	finds    []agentops.FindInput
+	newAgent string // what an agent update brings
+	cert     agentops.CertInfo
 }
 
 type opsInstall struct {
@@ -263,7 +267,7 @@ func (f *fakeOps) Provision(ctx context.Context, c Client, in agentops.Provision
 	f.note(fmt.Sprintf("Provision %d", in.Node.ID))
 	f.mu.Lock()
 	f.provisions = append(f.provisions, in)
-	target, check, leak := f.target, f.check, f.leakKeys
+	target, check, leak, source := f.target, f.check, f.leakKeys, f.source
 	f.mu.Unlock()
 	if in.Target != "" {
 		target = in.Target
@@ -280,7 +284,7 @@ func (f *fakeOps) Provision(ctx context.Context, c Client, in agentops.Provision
 		sni = hostOf(target)
 	}
 	return agentops.ProvisionResult{
-		HandshakeTarget: target, SNI: sni,
+		HandshakeTarget: target, SNI: sni, Source: source,
 		PublicKey: in.Keys.PublicKey, PrivateKey: in.Keys.PrivateKey, ShortID: in.Keys.ShortID,
 		AgentVersion: f.install.AgentVersion, XrayVersion: pin.Version, Check: check,
 	}, nil
@@ -322,6 +326,36 @@ func (f *fakeOps) CheckTarget(ctx context.Context, c Client, target string) (age
 		return agentops.HandshakeCheck{}, err
 	}
 	return chk, nil
+}
+
+func (f *fakeOps) CheckTargetAs(ctx context.Context, c Client, target, sni string) (agentops.HandshakeCheck, error) {
+	f.note("CheckTargetAs " + target + " " + sni)
+	f.mu.Lock()
+	f.checks = append(f.checks, opsCheck{c, target})
+	chk, ok := f.checkFor[target]
+	if !ok {
+		chk = f.check
+	}
+	f.mu.Unlock()
+	if err := f.reach(ctx, "CheckTargetAs"); err != nil {
+		return agentops.HandshakeCheck{}, err
+	}
+	return chk, nil
+}
+
+func (f *fakeOps) FindTarget(ctx context.Context, c Client, in agentops.FindInput) (agentops.Found, error) {
+	f.note("FindTarget " + in.Keep)
+	f.mu.Lock()
+	f.finds = append(f.finds, in)
+	find := f.find
+	f.mu.Unlock()
+	if err := f.reach(ctx, "FindTarget"); err != nil {
+		return agentops.Found{}, err
+	}
+	if find == nil {
+		return agentops.Found{}, &agentops.NoTargetError{}
+	}
+	return find(in)
 }
 
 func (f *fakeOps) UpdateAgent(ctx context.Context, c Client, node model.Node, progress agentops.Progress) (agentops.Versions, error) {
