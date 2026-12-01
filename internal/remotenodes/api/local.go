@@ -65,6 +65,7 @@ type Local struct {
 	// TargetSource and KeptNames are as on a node.
 	TargetSource      string    `json:"targetSource,omitempty"`
 	KeptNames         []string  `json:"keptNames,omitempty"`
+	TargetUnkept      bool      `json:"targetUnkept,omitempty"`
 	PublicKey         string    `json:"publicKey"`
 	ShortID           string    `json:"shortId"`
 	SubscriptionCount int       `json:"subscriptionCount"` // switched on for it
@@ -97,6 +98,9 @@ type LocalLive struct {
 	PortRefused   int // 0: none
 	UptimeSec     int64
 	Usage         NodeUsage
+	// TargetUnkept is as on a node: the entry is on an old foreign default
+	// that no site found keeps the links of.
+	TargetUnkept bool
 }
 
 // SubscriptionLocal is a subscription on the router's own entry: what a
@@ -199,6 +203,7 @@ func localView(st model.State, live Live) Local {
 			v.PortRefused = &p
 		}
 		v.UptimeSec, v.Usage = ll.UptimeSec, ll.Usage
+		v.TargetUnkept = ll.TargetUnkept
 		v.XrayVersion = live.Xray()
 	}
 	switch {

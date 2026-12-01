@@ -21,6 +21,8 @@
 //   bridgeDown     the router's bridge is not running: the tunnel is off for that
 //   unmeasured     what the hub has no source for is 0 and false, as it sends it: the agent's own uptime and
 //                  memory, whether its settings are applied, and the tunnel's round trip
+//   legacy         on www.google.com, a foreign default an older release chose
+//   unkept         the hub's own search found no site that keeps the shared links
 //
 // Reality targets: one containing "fail" answers with a refused TLS 1.3 handshake, "big" with a
 // handshake over the 8 KB the tunnel allows; anything else passes.
@@ -65,6 +67,7 @@ interface Extra {
   source?: TargetSource
   /** old server names its entry still accepts */
   kept?: string[]
+  unkept?: boolean
   hostKeyChanged?: boolean
   failNext?: string
   dialFailures?: number
@@ -126,6 +129,7 @@ export function detail(n: MockNode): Node {
     sniCustom: !!x.sni && x.source !== 'nearby' && x.source !== 'range',
     targetSource: x.source ?? v.targetSource,
     keptNames: x.kept?.length ? x.kept : undefined,
+    targetUnkept: x.unkept || undefined,
     handshakeCheck: n.registered && !n.installJob ? { ok: check.ok, checkedAt: iso(check.at) } : undefined,
     cert: { notAfter: iso(base + 365 * DAY), validDays: Math.round((base + 365 * DAY - Date.now()) / DAY), renewsAt: iso(base + 335 * DAY) },
   }
@@ -326,6 +330,11 @@ export async function nodeApi({ method, path, body, res, send, fail }: Ctx): Pro
     if (body.noSubscriptions === true) for (const sub of subs) sub.on.delete(n.id)
     if (typeof body.bridgeDown === 'boolean') x.bridgeDown = body.bridgeDown
     if (typeof body.unmeasured === 'boolean') x.unmeasured = body.unmeasured
+    if (body.legacy === true) {
+      n.handshakeTarget = 'www.google.com:443'
+      x.source = 'legacy'
+    }
+    if (typeof body.unkept === 'boolean') x.unkept = body.unkept
     send(200, { ok: true })
     return true
   }

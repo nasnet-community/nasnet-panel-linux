@@ -147,6 +147,7 @@ export function NodeSettingsTab({ node, onChangePort, onChangeTarget, onFindTarg
         </div>
         {node.targetSource && <p className="text-xs text-faint">{t(`set.target.source.${node.targetSource}`)}</p>}
         {node.targetSource === 'legacy' && <p className="text-xs text-warn-text">{t('set.target.legacy')}</p>}
+        {node.targetUnkept && <p className="text-xs text-warn-text">{t('set.target.unkept')}</p>}
         {(node.keptNames?.length ?? 0) > 0 && (
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
             <span>{t('set.kept', { names: (node.keptNames ?? []).join(', ') })}</span>

@@ -633,6 +633,12 @@ test.describe('an old foreign Reality target', () => {
     await expect(page.getByText(/^It's abroad, so This router's links stop working when international traffic is cut\./)).toBeVisible()
   })
 
+  test('says why it hasn\'t been replaced when nothing keeps the links', async ({ page, request }) => {
+    await reset(request, { local: 'unkept' })
+    await openRouter(page, 'settings')
+    await expect(page.getByText(/^No popular Iranian site found keeps the links you shared working/)).toBeVisible()
+  })
+
   test('once replaced, the old name is kept until told otherwise', async ({ page, request }) => {
     await reset(request, { local: 'kept' })
     await openRouter(page, 'settings')

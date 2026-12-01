@@ -124,6 +124,8 @@ export interface Local {
   targetSource?: TargetSource
   /** old server names it still accepts for links shared before its target changed */
   keptNames?: string[]
+  /** the router found no popular Iranian site that keeps the shared links, so it left an old foreign target as it is; it tries again in a week */
+  targetUnkept?: boolean
   sni: string
   sniCustom: boolean
   publicKey: string
@@ -341,6 +343,8 @@ export interface Node {
   targetSource?: TargetSource
   /** old server names the entry still accepts, so links shared before the target changed keep working */
   keptNames?: string[]
+  /** the hub's own search found no site that keeps the shared links, so it left the target as it is; it tries again in a week */
+  targetUnkept?: boolean
   sni: string
   /** false: the same as the Reality target's host */
   sniCustom: boolean

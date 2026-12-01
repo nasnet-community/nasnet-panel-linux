@@ -41,6 +41,7 @@ func (m *Manager) NodeLive(id uint) api.NodeLive {
 	out.Installing = m.installing(id)
 	out.Updates = m.updatesOf(id)
 	out.TargetCheck = m.targets.view(id)
+	out.TargetUnkept = m.targets.unkept(id)
 	return out
 }
 

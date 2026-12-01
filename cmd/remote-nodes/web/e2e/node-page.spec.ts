@@ -533,3 +533,14 @@ test.describe('the Reality target', () => {
     await expect(kept).toHaveCount(0)
   })
 })
+
+test.describe('an old foreign Reality target on a node', () => {
+  test('says the router replaces it, and why it hasn\'t when nothing keeps the links', async ({ page, request }) => {
+    await openNode(page, 1)
+    await setNode(request, { id: 1, legacy: true, unkept: true })
+    await page.reload()
+    await page.getByRole('tab', { name: 'Settings' }).click()
+    await expect(page.getByText('An old default, abroad', { exact: true })).toBeVisible()
+    await expect(page.getByText(/^No site found keeps the links you shared working, so the router left this target as it is and tries again in a week\./)).toBeVisible()
+  })
+})
