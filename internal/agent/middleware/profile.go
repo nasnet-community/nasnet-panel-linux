@@ -42,6 +42,7 @@ var managedAllowed = methodSet(
 	pb.NodeAgent_GetAllUsersOnlineIPs_FullMethodName,
 	// set-up helpers
 	pb.NodeAgent_ProbeRealityDest_FullMethodName,
+	pb.NodeAgent_ScanRealityTargets_FullMethodName,
 	pb.NodeAgent_GenerateVLESSKeys_FullMethodName,
 	// updates and certificates
 	pb.NodeAgent_SelfUpdate_FullMethodName,

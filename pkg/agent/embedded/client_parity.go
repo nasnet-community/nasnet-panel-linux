@@ -54,6 +54,9 @@ func (c *Client) TestPoolCandidate(ctx context.Context, r *pb.PoolCandidateReque
 func (c *Client) ProbeRealityDest(ctx context.Context, r *pb.RealityDestProbeRequest) (*pb.RealityDestProbeResponse, error) {
 	return c.srv.ProbeRealityDest(ctx, r)
 }
+func (c *Client) ScanRealityTargets(ctx context.Context, r *pb.RealityScanRequest) (*pb.RealityScanResponse, error) {
+	return c.srv.ScanRealityTargets(ctx, r)
+}
 func (c *Client) StarlinkHandle(ctx context.Context, r *pb.StarlinkHandleRequest) (*pb.StarlinkHandleResponse, error) {
 	return c.srv.StarlinkHandle(ctx, r)
 }

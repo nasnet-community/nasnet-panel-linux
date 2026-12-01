@@ -349,8 +349,8 @@ func TestManagedAgentSweepOfEveryCall(t *testing.T) {
 	if got := a.reached.seen(); !slices.Equal(got, wantIn) {
 		t.Fatalf("calls that got past the profile:\n  %v\nwant\n  %v", got, wantIn)
 	}
-	if len(wantIn) != 29 || len(allCalls(t))-len(wantIn) != 31 {
-		t.Fatalf("%d calls let in, %d refused: want 29 and 31", len(wantIn), len(allCalls(t))-len(wantIn))
+	if len(wantIn) != 30 || len(allCalls(t))-len(wantIn) != 31 {
+		t.Fatalf("%d calls let in, %d refused: want 30 and 31", len(wantIn), len(allCalls(t))-len(wantIn))
 	}
 }
 

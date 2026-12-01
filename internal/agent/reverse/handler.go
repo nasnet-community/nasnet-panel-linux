@@ -82,6 +82,10 @@ func (h *CommandHandler) HandleCommand(ctx context.Context, method string, paylo
 		return h.call(ctx, payload, &pb.RealityDestProbeRequest{}, func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			return h.srv.ProbeRealityDest(ctx, req.(*pb.RealityDestProbeRequest))
 		})
+	case "ScanRealityTargets":
+		return h.call(ctx, payload, &pb.RealityScanRequest{}, func(ctx context.Context, req proto.Message) (proto.Message, error) {
+			return h.srv.ScanRealityTargets(ctx, req.(*pb.RealityScanRequest))
+		})
 	case "GetStatus":
 		return h.call(ctx, payload, &pb.Empty{}, func(ctx context.Context, req proto.Message) (proto.Message, error) {
 			return h.srv.GetStatus(ctx, req.(*pb.Empty))

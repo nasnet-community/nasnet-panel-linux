@@ -57,6 +57,7 @@ const (
 	NodeAgent_FetchPoolSource_FullMethodName             = "/nodeagent.NodeAgent/FetchPoolSource"
 	NodeAgent_TestPoolCandidate_FullMethodName           = "/nodeagent.NodeAgent/TestPoolCandidate"
 	NodeAgent_ProbeRealityDest_FullMethodName            = "/nodeagent.NodeAgent/ProbeRealityDest"
+	NodeAgent_ScanRealityTargets_FullMethodName          = "/nodeagent.NodeAgent/ScanRealityTargets"
 	NodeAgent_GetUserOnlineIPs_FullMethodName            = "/nodeagent.NodeAgent/GetUserOnlineIPs"
 	NodeAgent_GetAllUsersOnlineIPs_FullMethodName        = "/nodeagent.NodeAgent/GetAllUsersOnlineIPs"
 	NodeAgent_GenerateVLESSKeys_FullMethodName           = "/nodeagent.NodeAgent/GenerateVLESSKeys"
@@ -175,6 +176,11 @@ type NodeAgentClient interface {
 	// to its dest and reports whether REALITY could hijack it (TLS 1.3, X25519 or
 	// X25519MLKEM768 key share, records under 8 KB).
 	ProbeRealityDest(ctx context.Context, in *RealityDestProbeRequest, opts ...grpc.CallOption) (*RealityDestProbeResponse, error)
+	// ScanRealityTargets looks for REALITY targets in one small range: it tries
+	// the port on each address, reads the names on the certificates, keeps the
+	// names that resolve back into the range, and runs the ProbeRealityDest
+	// check on each, with the address as the dest.
+	ScanRealityTargets(ctx context.Context, in *RealityScanRequest, opts ...grpc.CallOption) (*RealityScanResponse, error)
 	// GetUserOnlineIPs returns the IPs currently connected for a specific user
 	GetUserOnlineIPs(ctx context.Context, in *UserEmailRequest, opts ...grpc.CallOption) (*OnlineIPsResponse, error)
 	// GetAllUsersOnlineIPs returns, in one call, the IP→timestamp map for
@@ -655,6 +661,16 @@ func (c *nodeAgentClient) ProbeRealityDest(ctx context.Context, in *RealityDestP
 	return out, nil
 }
 
+func (c *nodeAgentClient) ScanRealityTargets(ctx context.Context, in *RealityScanRequest, opts ...grpc.CallOption) (*RealityScanResponse, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(RealityScanResponse)
+	err := c.cc.Invoke(ctx, NodeAgent_ScanRealityTargets_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *nodeAgentClient) GetUserOnlineIPs(ctx context.Context, in *UserEmailRequest, opts ...grpc.CallOption) (*OnlineIPsResponse, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(OnlineIPsResponse)
@@ -969,6 +985,11 @@ type NodeAgentServer interface {
 	// to its dest and reports whether REALITY could hijack it (TLS 1.3, X25519 or
 	// X25519MLKEM768 key share, records under 8 KB).
 	ProbeRealityDest(context.Context, *RealityDestProbeRequest) (*RealityDestProbeResponse, error)
+	// ScanRealityTargets looks for REALITY targets in one small range: it tries
+	// the port on each address, reads the names on the certificates, keeps the
+	// names that resolve back into the range, and runs the ProbeRealityDest
+	// check on each, with the address as the dest.
+	ScanRealityTargets(context.Context, *RealityScanRequest) (*RealityScanResponse, error)
 	// GetUserOnlineIPs returns the IPs currently connected for a specific user
 	GetUserOnlineIPs(context.Context, *UserEmailRequest) (*OnlineIPsResponse, error)
 	// GetAllUsersOnlineIPs returns, in one call, the IP→timestamp map for
@@ -1155,6 +1176,9 @@ func (UnimplementedNodeAgentServer) TestPoolCandidate(context.Context, *PoolCand
 }
 func (UnimplementedNodeAgentServer) ProbeRealityDest(context.Context, *RealityDestProbeRequest) (*RealityDestProbeResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method ProbeRealityDest not implemented")
+}
+func (UnimplementedNodeAgentServer) ScanRealityTargets(context.Context, *RealityScanRequest) (*RealityScanResponse, error) {
+	return nil, status.Error(codes.Unimplemented, "method ScanRealityTargets not implemented")
 }
 func (UnimplementedNodeAgentServer) GetUserOnlineIPs(context.Context, *UserEmailRequest) (*OnlineIPsResponse, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetUserOnlineIPs not implemented")
@@ -1880,6 +1904,24 @@ func _NodeAgent_ProbeRealityDest_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _NodeAgent_ScanRealityTargets_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(RealityScanRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(NodeAgentServer).ScanRealityTargets(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: NodeAgent_ScanRealityTargets_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(NodeAgentServer).ScanRealityTargets(ctx, req.(*RealityScanRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _NodeAgent_GetUserOnlineIPs_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(UserEmailRequest)
 	if err := dec(in); err != nil {
@@ -2414,6 +2456,10 @@ var NodeAgent_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "ProbeRealityDest",
 			Handler:    _NodeAgent_ProbeRealityDest_Handler,
+		},
+		{
+			MethodName: "ScanRealityTargets",
+			Handler:    _NodeAgent_ScanRealityTargets_Handler,
 		},
 		{
 			MethodName: "GetUserOnlineIPs",
