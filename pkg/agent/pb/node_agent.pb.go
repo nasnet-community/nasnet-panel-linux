@@ -7403,6 +7403,234 @@ func (x *RealityDestProbeResponse) GetWarnings() []string {
 	return nil
 }
 
+type RealityScanRequest struct {
+	state            protoimpl.MessageState `protogen:"open.v1"`
+	Cidr             string                 `protobuf:"bytes,1,opt,name=cidr,proto3" json:"cidr,omitempty"`                                                    // IPv4, a /24 or narrower
+	Port             int32                  `protobuf:"varint,2,opt,name=port,proto3" json:"port,omitempty"`                                                   // 443 when 0
+	Skip             []string               `protobuf:"bytes,3,rep,name=skip,proto3" json:"skip,omitempty"`                                                    // addresses not to try
+	Workers          int32                  `protobuf:"varint,4,opt,name=workers,proto3" json:"workers,omitempty"`                                             // connections at a time; capped by the agent
+	ConnectTimeoutMs int32                  `protobuf:"varint,5,opt,name=connect_timeout_ms,json=connectTimeoutMs,proto3" json:"connect_timeout_ms,omitempty"` // per address; capped by the agent
+	MaxNames         int32                  `protobuf:"varint,6,opt,name=max_names,json=maxNames,proto3" json:"max_names,omitempty"`                           // names checked at most; capped by the agent
+	Want             int32                  `protobuf:"varint,7,opt,name=want,proto3" json:"want,omitempty"`                                                   // stop checking once this many names are usable; 0 checks all
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
+}
+
+func (x *RealityScanRequest) Reset() {
+	*x = RealityScanRequest{}
+	mi := &file_node_agent_proto_msgTypes[96]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RealityScanRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RealityScanRequest) ProtoMessage() {}
+
+func (x *RealityScanRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_node_agent_proto_msgTypes[96]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RealityScanRequest.ProtoReflect.Descriptor instead.
+func (*RealityScanRequest) Descriptor() ([]byte, []int) {
+	return file_node_agent_proto_rawDescGZIP(), []int{96}
+}
+
+func (x *RealityScanRequest) GetCidr() string {
+	if x != nil {
+		return x.Cidr
+	}
+	return ""
+}
+
+func (x *RealityScanRequest) GetPort() int32 {
+	if x != nil {
+		return x.Port
+	}
+	return 0
+}
+
+func (x *RealityScanRequest) GetSkip() []string {
+	if x != nil {
+		return x.Skip
+	}
+	return nil
+}
+
+func (x *RealityScanRequest) GetWorkers() int32 {
+	if x != nil {
+		return x.Workers
+	}
+	return 0
+}
+
+func (x *RealityScanRequest) GetConnectTimeoutMs() int32 {
+	if x != nil {
+		return x.ConnectTimeoutMs
+	}
+	return 0
+}
+
+func (x *RealityScanRequest) GetMaxNames() int32 {
+	if x != nil {
+		return x.MaxNames
+	}
+	return 0
+}
+
+func (x *RealityScanRequest) GetWant() int32 {
+	if x != nil {
+		return x.Want
+	}
+	return 0
+}
+
+type RealityScanHit struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Address       string                 `protobuf:"bytes,1,opt,name=address,proto3" json:"address,omitempty"` // where the name was found
+	ServerName    string                 `protobuf:"bytes,2,opt,name=server_name,json=serverName,proto3" json:"server_name,omitempty"`
+	Check         *RealityDestCheck      `protobuf:"bytes,3,opt,name=check,proto3" json:"check,omitempty"` // the check with dest address:port and this SNI
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RealityScanHit) Reset() {
+	*x = RealityScanHit{}
+	mi := &file_node_agent_proto_msgTypes[97]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RealityScanHit) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RealityScanHit) ProtoMessage() {}
+
+func (x *RealityScanHit) ProtoReflect() protoreflect.Message {
+	mi := &file_node_agent_proto_msgTypes[97]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RealityScanHit.ProtoReflect.Descriptor instead.
+func (*RealityScanHit) Descriptor() ([]byte, []int) {
+	return file_node_agent_proto_rawDescGZIP(), []int{97}
+}
+
+func (x *RealityScanHit) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *RealityScanHit) GetServerName() string {
+	if x != nil {
+		return x.ServerName
+	}
+	return ""
+}
+
+func (x *RealityScanHit) GetCheck() *RealityDestCheck {
+	if x != nil {
+		return x.Check
+	}
+	return nil
+}
+
+type RealityScanResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Tried         int32                  `protobuf:"varint,1,opt,name=tried,proto3" json:"tried,omitempty"`                       // addresses tried
+	Answered      int32                  `protobuf:"varint,2,opt,name=answered,proto3" json:"answered,omitempty"`                 // addresses that took a connection
+	Shook         int32                  `protobuf:"varint,3,opt,name=shook,proto3" json:"shook,omitempty"`                       // addresses that finished a handshake without a name
+	CutShort      bool                   `protobuf:"varint,4,opt,name=cut_short,json=cutShort,proto3" json:"cut_short,omitempty"` // the agent's time budget ran out first
+	Hits          []*RealityScanHit      `protobuf:"bytes,5,rep,name=hits,proto3" json:"hits,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *RealityScanResponse) Reset() {
+	*x = RealityScanResponse{}
+	mi := &file_node_agent_proto_msgTypes[98]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *RealityScanResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*RealityScanResponse) ProtoMessage() {}
+
+func (x *RealityScanResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_node_agent_proto_msgTypes[98]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use RealityScanResponse.ProtoReflect.Descriptor instead.
+func (*RealityScanResponse) Descriptor() ([]byte, []int) {
+	return file_node_agent_proto_rawDescGZIP(), []int{98}
+}
+
+func (x *RealityScanResponse) GetTried() int32 {
+	if x != nil {
+		return x.Tried
+	}
+	return 0
+}
+
+func (x *RealityScanResponse) GetAnswered() int32 {
+	if x != nil {
+		return x.Answered
+	}
+	return 0
+}
+
+func (x *RealityScanResponse) GetShook() int32 {
+	if x != nil {
+		return x.Shook
+	}
+	return 0
+}
+
+func (x *RealityScanResponse) GetCutShort() bool {
+	if x != nil {
+		return x.CutShort
+	}
+	return false
+}
+
+func (x *RealityScanResponse) GetHits() []*RealityScanHit {
+	if x != nil {
+		return x.Hits
+	}
+	return nil
+}
+
 // One message of PushXrayBinary: the header, then the data. The agent takes
 // at most 64 MiB once unpacked.
 type XrayBinaryChunk struct {
@@ -7418,7 +7646,7 @@ type XrayBinaryChunk struct {
 
 func (x *XrayBinaryChunk) Reset() {
 	*x = XrayBinaryChunk{}
-	mi := &file_node_agent_proto_msgTypes[96]
+	mi := &file_node_agent_proto_msgTypes[99]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7430,7 +7658,7 @@ func (x *XrayBinaryChunk) String() string {
 func (*XrayBinaryChunk) ProtoMessage() {}
 
 func (x *XrayBinaryChunk) ProtoReflect() protoreflect.Message {
-	mi := &file_node_agent_proto_msgTypes[96]
+	mi := &file_node_agent_proto_msgTypes[99]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7443,7 +7671,7 @@ func (x *XrayBinaryChunk) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use XrayBinaryChunk.ProtoReflect.Descriptor instead.
 func (*XrayBinaryChunk) Descriptor() ([]byte, []int) {
-	return file_node_agent_proto_rawDescGZIP(), []int{96}
+	return file_node_agent_proto_rawDescGZIP(), []int{99}
 }
 
 func (x *XrayBinaryChunk) GetPayload() isXrayBinaryChunk_Payload {
@@ -7499,7 +7727,7 @@ type XrayBinaryHeader struct {
 
 func (x *XrayBinaryHeader) Reset() {
 	*x = XrayBinaryHeader{}
-	mi := &file_node_agent_proto_msgTypes[97]
+	mi := &file_node_agent_proto_msgTypes[100]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -7511,7 +7739,7 @@ func (x *XrayBinaryHeader) String() string {
 func (*XrayBinaryHeader) ProtoMessage() {}
 
 func (x *XrayBinaryHeader) ProtoReflect() protoreflect.Message {
-	mi := &file_node_agent_proto_msgTypes[97]
+	mi := &file_node_agent_proto_msgTypes[100]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -7524,7 +7752,7 @@ func (x *XrayBinaryHeader) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use XrayBinaryHeader.ProtoReflect.Descriptor instead.
 func (*XrayBinaryHeader) Descriptor() ([]byte, []int) {
-	return file_node_agent_proto_rawDescGZIP(), []int{97}
+	return file_node_agent_proto_rawDescGZIP(), []int{100}
 }
 
 func (x *XrayBinaryHeader) GetVersion() string {
@@ -8226,7 +8454,26 @@ const file_node_agent_proto_rawDesc = "" +
 	"\x04dest\x18\x02 \x01(\tR\x04dest\x12\x18\n" +
 	"\asummary\x18\x03 \x01(\tR\asummary\x123\n" +
 	"\x06checks\x18\x04 \x03(\v2\x1b.nodeagent.RealityDestCheckR\x06checks\x12\x1a\n" +
-	"\bwarnings\x18\x05 \x03(\tR\bwarnings\"i\n" +
+	"\bwarnings\x18\x05 \x03(\tR\bwarnings\"\xc9\x01\n" +
+	"\x12RealityScanRequest\x12\x12\n" +
+	"\x04cidr\x18\x01 \x01(\tR\x04cidr\x12\x12\n" +
+	"\x04port\x18\x02 \x01(\x05R\x04port\x12\x12\n" +
+	"\x04skip\x18\x03 \x03(\tR\x04skip\x12\x18\n" +
+	"\aworkers\x18\x04 \x01(\x05R\aworkers\x12,\n" +
+	"\x12connect_timeout_ms\x18\x05 \x01(\x05R\x10connectTimeoutMs\x12\x1b\n" +
+	"\tmax_names\x18\x06 \x01(\x05R\bmaxNames\x12\x12\n" +
+	"\x04want\x18\a \x01(\x05R\x04want\"~\n" +
+	"\x0eRealityScanHit\x12\x18\n" +
+	"\aaddress\x18\x01 \x01(\tR\aaddress\x12\x1f\n" +
+	"\vserver_name\x18\x02 \x01(\tR\n" +
+	"serverName\x121\n" +
+	"\x05check\x18\x03 \x01(\v2\x1b.nodeagent.RealityDestCheckR\x05check\"\xa9\x01\n" +
+	"\x13RealityScanResponse\x12\x14\n" +
+	"\x05tried\x18\x01 \x01(\x05R\x05tried\x12\x1a\n" +
+	"\banswered\x18\x02 \x01(\x05R\banswered\x12\x14\n" +
+	"\x05shook\x18\x03 \x01(\x05R\x05shook\x12\x1b\n" +
+	"\tcut_short\x18\x04 \x01(\bR\bcutShort\x12-\n" +
+	"\x04hits\x18\x05 \x03(\v2\x19.nodeagent.RealityScanHitR\x04hits\"i\n" +
 	"\x0fXrayBinaryChunk\x125\n" +
 	"\x06header\x18\x01 \x01(\v2\x1b.nodeagent.XrayBinaryHeaderH\x00R\x06header\x12\x14\n" +
 	"\x04data\x18\x02 \x01(\fH\x00R\x04dataB\t\n" +
@@ -8247,7 +8494,7 @@ const file_node_agent_proto_rawDesc = "" +
 	"\x17HEALTH_STATUS_UNHEALTHY\x10\x03*2\n" +
 	"\bNukeMode\x12\x12\n" +
 	"\x0eNUKE_MODE_WIPE\x10\x00\x12\x12\n" +
-	"\x0eNUKE_MODE_NUKE\x10\x012\xca\"\n" +
+	"\x0eNUKE_MODE_NUKE\x10\x012\x9f#\n" +
 	"\tNodeAgent\x124\n" +
 	"\tGetStatus\x12\x10.nodeagent.Empty\x1a\x15.nodeagent.NodeStatus\x129\n" +
 	"\tStartXray\x12\x10.nodeagent.Empty\x1a\x1a.nodeagent.CommandResponse\x12>\n" +
@@ -8292,7 +8539,8 @@ const file_node_agent_proto_rawDesc = "" +
 	"\fTestOutbound\x12\x1e.nodeagent.OutboundTestRequest\x1a\x1f.nodeagent.OutboundTestResponse\x12N\n" +
 	"\x0fFetchPoolSource\x12\x1c.nodeagent.PoolSourceRequest\x1a\x1d.nodeagent.PoolSourceResponse\x12V\n" +
 	"\x11TestPoolCandidate\x12\x1f.nodeagent.PoolCandidateRequest\x1a .nodeagent.PoolCandidateResponse\x12[\n" +
-	"\x10ProbeRealityDest\x12\".nodeagent.RealityDestProbeRequest\x1a#.nodeagent.RealityDestProbeResponse\x12M\n" +
+	"\x10ProbeRealityDest\x12\".nodeagent.RealityDestProbeRequest\x1a#.nodeagent.RealityDestProbeResponse\x12S\n" +
+	"\x12ScanRealityTargets\x12\x1d.nodeagent.RealityScanRequest\x1a\x1e.nodeagent.RealityScanResponse\x12M\n" +
 	"\x10GetUserOnlineIPs\x12\x1b.nodeagent.UserEmailRequest\x1a\x1c.nodeagent.OnlineIPsResponse\x12I\n" +
 	"\x14GetAllUsersOnlineIPs\x12\x10.nodeagent.Empty\x1a\x1f.nodeagent.AllOnlineIPsResponse\x12C\n" +
 	"\x11GenerateVLESSKeys\x12\x10.nodeagent.Empty\x1a\x1c.nodeagent.VLESSKeysResponse\x12I\n" +
@@ -8329,7 +8577,7 @@ func file_node_agent_proto_rawDescGZIP() []byte {
 }
 
 var file_node_agent_proto_enumTypes = make([]protoimpl.EnumInfo, 4)
-var file_node_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 118)
+var file_node_agent_proto_msgTypes = make([]protoimpl.MessageInfo, 121)
 var file_node_agent_proto_goTypes = []any{
 	(LogType)(0),                           // 0: nodeagent.LogType
 	(HealthStatus)(0),                      // 1: nodeagent.HealthStatus
@@ -8431,28 +8679,31 @@ var file_node_agent_proto_goTypes = []any{
 	(*RealityDestProbeRequest)(nil),        // 97: nodeagent.RealityDestProbeRequest
 	(*RealityDestCheck)(nil),               // 98: nodeagent.RealityDestCheck
 	(*RealityDestProbeResponse)(nil),       // 99: nodeagent.RealityDestProbeResponse
-	(*XrayBinaryChunk)(nil),                // 100: nodeagent.XrayBinaryChunk
-	(*XrayBinaryHeader)(nil),               // 101: nodeagent.XrayBinaryHeader
-	nil,                                    // 102: nodeagent.XrayStats.UserUplinkEntry
-	nil,                                    // 103: nodeagent.XrayStats.UserDownlinkEntry
-	nil,                                    // 104: nodeagent.XrayStats.InboundUplinkEntry
-	nil,                                    // 105: nodeagent.XrayStats.InboundDownlinkEntry
-	nil,                                    // 106: nodeagent.XrayStats.OutboundUplinkEntry
-	nil,                                    // 107: nodeagent.XrayStats.OutboundDownlinkEntry
-	nil,                                    // 108: nodeagent.HealthResponse.ComponentsEntry
-	nil,                                    // 109: nodeagent.OnlineIPsResponse.IpsEntry
-	nil,                                    // 110: nodeagent.AllOnlineIPsResponse.UsersEntry
-	nil,                                    // 111: nodeagent.OnlineIPMap.IpsEntry
-	nil,                                    // 112: nodeagent.TrafficRecord.UserUplinkEntry
-	nil,                                    // 113: nodeagent.TrafficRecord.UserDownlinkEntry
-	nil,                                    // 114: nodeagent.TrafficRecord.OutboundUplinkEntry
-	nil,                                    // 115: nodeagent.TrafficRecord.OutboundDownlinkEntry
-	nil,                                    // 116: nodeagent.TrafficRecord.InboundUplinkEntry
-	nil,                                    // 117: nodeagent.TrafficRecord.InboundDownlinkEntry
-	nil,                                    // 118: nodeagent.AccessLogHourlySummary.DomainsEntry
-	nil,                                    // 119: nodeagent.AccessLogHourlySummary.SourceIpsEntry
-	nil,                                    // 120: nodeagent.AccessLogHourlySummary.RejectedDomainsEntry
-	nil,                                    // 121: nodeagent.PoolSourceRequest.HeadersEntry
+	(*RealityScanRequest)(nil),             // 100: nodeagent.RealityScanRequest
+	(*RealityScanHit)(nil),                 // 101: nodeagent.RealityScanHit
+	(*RealityScanResponse)(nil),            // 102: nodeagent.RealityScanResponse
+	(*XrayBinaryChunk)(nil),                // 103: nodeagent.XrayBinaryChunk
+	(*XrayBinaryHeader)(nil),               // 104: nodeagent.XrayBinaryHeader
+	nil,                                    // 105: nodeagent.XrayStats.UserUplinkEntry
+	nil,                                    // 106: nodeagent.XrayStats.UserDownlinkEntry
+	nil,                                    // 107: nodeagent.XrayStats.InboundUplinkEntry
+	nil,                                    // 108: nodeagent.XrayStats.InboundDownlinkEntry
+	nil,                                    // 109: nodeagent.XrayStats.OutboundUplinkEntry
+	nil,                                    // 110: nodeagent.XrayStats.OutboundDownlinkEntry
+	nil,                                    // 111: nodeagent.HealthResponse.ComponentsEntry
+	nil,                                    // 112: nodeagent.OnlineIPsResponse.IpsEntry
+	nil,                                    // 113: nodeagent.AllOnlineIPsResponse.UsersEntry
+	nil,                                    // 114: nodeagent.OnlineIPMap.IpsEntry
+	nil,                                    // 115: nodeagent.TrafficRecord.UserUplinkEntry
+	nil,                                    // 116: nodeagent.TrafficRecord.UserDownlinkEntry
+	nil,                                    // 117: nodeagent.TrafficRecord.OutboundUplinkEntry
+	nil,                                    // 118: nodeagent.TrafficRecord.OutboundDownlinkEntry
+	nil,                                    // 119: nodeagent.TrafficRecord.InboundUplinkEntry
+	nil,                                    // 120: nodeagent.TrafficRecord.InboundDownlinkEntry
+	nil,                                    // 121: nodeagent.AccessLogHourlySummary.DomainsEntry
+	nil,                                    // 122: nodeagent.AccessLogHourlySummary.SourceIpsEntry
+	nil,                                    // 123: nodeagent.AccessLogHourlySummary.RejectedDomainsEntry
+	nil,                                    // 124: nodeagent.PoolSourceRequest.HeadersEntry
 }
 var file_node_agent_proto_depIdxs = []int32{
 	5,   // 0: nodeagent.TerminalInput.resize:type_name -> nodeagent.TerminalResize
@@ -8466,27 +8717,27 @@ var file_node_agent_proto_depIdxs = []int32{
 	27,  // 8: nodeagent.StartInstallRequest.proxy:type_name -> nodeagent.ProxyConfig
 	33,  // 9: nodeagent.InstallProgressResponse.steps:type_name -> nodeagent.InstallStep
 	38,  // 10: nodeagent.UserList.users:type_name -> nodeagent.UserInfo
-	102, // 11: nodeagent.XrayStats.user_uplink:type_name -> nodeagent.XrayStats.UserUplinkEntry
-	103, // 12: nodeagent.XrayStats.user_downlink:type_name -> nodeagent.XrayStats.UserDownlinkEntry
-	104, // 13: nodeagent.XrayStats.inbound_uplink:type_name -> nodeagent.XrayStats.InboundUplinkEntry
-	105, // 14: nodeagent.XrayStats.inbound_downlink:type_name -> nodeagent.XrayStats.InboundDownlinkEntry
-	106, // 15: nodeagent.XrayStats.outbound_uplink:type_name -> nodeagent.XrayStats.OutboundUplinkEntry
-	107, // 16: nodeagent.XrayStats.outbound_downlink:type_name -> nodeagent.XrayStats.OutboundDownlinkEntry
+	105, // 11: nodeagent.XrayStats.user_uplink:type_name -> nodeagent.XrayStats.UserUplinkEntry
+	106, // 12: nodeagent.XrayStats.user_downlink:type_name -> nodeagent.XrayStats.UserDownlinkEntry
+	107, // 13: nodeagent.XrayStats.inbound_uplink:type_name -> nodeagent.XrayStats.InboundUplinkEntry
+	108, // 14: nodeagent.XrayStats.inbound_downlink:type_name -> nodeagent.XrayStats.InboundDownlinkEntry
+	109, // 15: nodeagent.XrayStats.outbound_uplink:type_name -> nodeagent.XrayStats.OutboundUplinkEntry
+	110, // 16: nodeagent.XrayStats.outbound_downlink:type_name -> nodeagent.XrayStats.OutboundDownlinkEntry
 	0,   // 17: nodeagent.LogRequest.log_type:type_name -> nodeagent.LogType
 	0,   // 18: nodeagent.LogEntry.log_type:type_name -> nodeagent.LogType
 	1,   // 19: nodeagent.HealthResponse.status:type_name -> nodeagent.HealthStatus
-	108, // 20: nodeagent.HealthResponse.components:type_name -> nodeagent.HealthResponse.ComponentsEntry
+	111, // 20: nodeagent.HealthResponse.components:type_name -> nodeagent.HealthResponse.ComponentsEntry
 	1,   // 21: nodeagent.ComponentHealth.status:type_name -> nodeagent.HealthStatus
 	11,  // 22: nodeagent.HeartbeatPong.status:type_name -> nodeagent.NodeStatus
-	109, // 23: nodeagent.OnlineIPsResponse.ips:type_name -> nodeagent.OnlineIPsResponse.IpsEntry
-	110, // 24: nodeagent.AllOnlineIPsResponse.users:type_name -> nodeagent.AllOnlineIPsResponse.UsersEntry
-	111, // 25: nodeagent.OnlineIPMap.ips:type_name -> nodeagent.OnlineIPMap.IpsEntry
-	112, // 26: nodeagent.TrafficRecord.user_uplink:type_name -> nodeagent.TrafficRecord.UserUplinkEntry
-	113, // 27: nodeagent.TrafficRecord.user_downlink:type_name -> nodeagent.TrafficRecord.UserDownlinkEntry
-	114, // 28: nodeagent.TrafficRecord.outbound_uplink:type_name -> nodeagent.TrafficRecord.OutboundUplinkEntry
-	115, // 29: nodeagent.TrafficRecord.outbound_downlink:type_name -> nodeagent.TrafficRecord.OutboundDownlinkEntry
-	116, // 30: nodeagent.TrafficRecord.inbound_uplink:type_name -> nodeagent.TrafficRecord.InboundUplinkEntry
-	117, // 31: nodeagent.TrafficRecord.inbound_downlink:type_name -> nodeagent.TrafficRecord.InboundDownlinkEntry
+	112, // 23: nodeagent.OnlineIPsResponse.ips:type_name -> nodeagent.OnlineIPsResponse.IpsEntry
+	113, // 24: nodeagent.AllOnlineIPsResponse.users:type_name -> nodeagent.AllOnlineIPsResponse.UsersEntry
+	114, // 25: nodeagent.OnlineIPMap.ips:type_name -> nodeagent.OnlineIPMap.IpsEntry
+	115, // 26: nodeagent.TrafficRecord.user_uplink:type_name -> nodeagent.TrafficRecord.UserUplinkEntry
+	116, // 27: nodeagent.TrafficRecord.user_downlink:type_name -> nodeagent.TrafficRecord.UserDownlinkEntry
+	117, // 28: nodeagent.TrafficRecord.outbound_uplink:type_name -> nodeagent.TrafficRecord.OutboundUplinkEntry
+	118, // 29: nodeagent.TrafficRecord.outbound_downlink:type_name -> nodeagent.TrafficRecord.OutboundDownlinkEntry
+	119, // 30: nodeagent.TrafficRecord.inbound_uplink:type_name -> nodeagent.TrafficRecord.InboundUplinkEntry
+	120, // 31: nodeagent.TrafficRecord.inbound_downlink:type_name -> nodeagent.TrafficRecord.InboundDownlinkEntry
 	64,  // 32: nodeagent.TrafficRecord.core_usage:type_name -> nodeagent.CoreUsageRecord
 	63,  // 33: nodeagent.BufferedTrafficStats.records:type_name -> nodeagent.TrafficRecord
 	39,  // 34: nodeagent.StatsBundle.system:type_name -> nodeagent.SystemStats
@@ -8495,145 +8746,149 @@ var file_node_agent_proto_depIdxs = []int32{
 	61,  // 37: nodeagent.StatsBundle.online_ips:type_name -> nodeagent.AllOnlineIPsResponse
 	69,  // 38: nodeagent.VLESSKeysResponse.keys:type_name -> nodeagent.VLESSKeyPair
 	72,  // 39: nodeagent.AccessLogResponse.entries:type_name -> nodeagent.AccessLogEntry
-	118, // 40: nodeagent.AccessLogHourlySummary.domains:type_name -> nodeagent.AccessLogHourlySummary.DomainsEntry
-	119, // 41: nodeagent.AccessLogHourlySummary.source_ips:type_name -> nodeagent.AccessLogHourlySummary.SourceIpsEntry
-	120, // 42: nodeagent.AccessLogHourlySummary.rejected_domains:type_name -> nodeagent.AccessLogHourlySummary.RejectedDomainsEntry
+	121, // 40: nodeagent.AccessLogHourlySummary.domains:type_name -> nodeagent.AccessLogHourlySummary.DomainsEntry
+	122, // 41: nodeagent.AccessLogHourlySummary.source_ips:type_name -> nodeagent.AccessLogHourlySummary.SourceIpsEntry
+	123, // 42: nodeagent.AccessLogHourlySummary.rejected_domains:type_name -> nodeagent.AccessLogHourlySummary.RejectedDomainsEntry
 	75,  // 43: nodeagent.BufferedAccessLogSummary.entries:type_name -> nodeagent.AccessLogHourlySummary
 	2,   // 44: nodeagent.NukeRequest.mode:type_name -> nodeagent.NukeMode
 	90,  // 45: nodeagent.NukeReport.phases:type_name -> nodeagent.NukePhaseResult
 	3,   // 46: nodeagent.NukeReport.result:type_name -> nodeagent.NukeReport.Result
 	90,  // 47: nodeagent.NukeProgress.phase:type_name -> nodeagent.NukePhaseResult
 	91,  // 48: nodeagent.NukeProgress.done:type_name -> nodeagent.NukeReport
-	121, // 49: nodeagent.PoolSourceRequest.headers:type_name -> nodeagent.PoolSourceRequest.HeadersEntry
+	124, // 49: nodeagent.PoolSourceRequest.headers:type_name -> nodeagent.PoolSourceRequest.HeadersEntry
 	98,  // 50: nodeagent.RealityDestProbeResponse.checks:type_name -> nodeagent.RealityDestCheck
-	101, // 51: nodeagent.XrayBinaryChunk.header:type_name -> nodeagent.XrayBinaryHeader
-	46,  // 52: nodeagent.HealthResponse.ComponentsEntry.value:type_name -> nodeagent.ComponentHealth
-	62,  // 53: nodeagent.AllOnlineIPsResponse.UsersEntry.value:type_name -> nodeagent.OnlineIPMap
-	7,   // 54: nodeagent.NodeAgent.GetStatus:input_type -> nodeagent.Empty
-	7,   // 55: nodeagent.NodeAgent.StartXray:input_type -> nodeagent.Empty
-	12,  // 56: nodeagent.NodeAgent.StopXray:input_type -> nodeagent.StopRequest
-	13,  // 57: nodeagent.NodeAgent.RestartXray:input_type -> nodeagent.RestartRequest
-	14,  // 58: nodeagent.NodeAgent.PushConfig:input_type -> nodeagent.ConfigPayload
-	16,  // 59: nodeagent.NodeAgent.UpdateXrayAPIConfig:input_type -> nodeagent.XrayAPIConfigPayload
-	7,   // 60: nodeagent.NodeAgent.GetCurrentConfig:input_type -> nodeagent.Empty
-	14,  // 61: nodeagent.NodeAgent.ValidateConfig:input_type -> nodeagent.ConfigPayload
-	35,  // 62: nodeagent.NodeAgent.AddUser:input_type -> nodeagent.UserPayload
-	35,  // 63: nodeagent.NodeAgent.RemoveUser:input_type -> nodeagent.UserPayload
-	36,  // 64: nodeagent.NodeAgent.ListUsers:input_type -> nodeagent.InboundSelector
-	7,   // 65: nodeagent.NodeAgent.GetSystemStats:input_type -> nodeagent.Empty
-	7,   // 66: nodeagent.NodeAgent.GetHostInfo:input_type -> nodeagent.Empty
-	40,  // 67: nodeagent.NodeAgent.GetXrayStats:input_type -> nodeagent.StatsRequest
-	43,  // 68: nodeagent.NodeAgent.StreamLogs:input_type -> nodeagent.LogRequest
-	7,   // 69: nodeagent.NodeAgent.HealthCheck:input_type -> nodeagent.Empty
-	7,   // 70: nodeagent.NodeAgent.GetVersion:input_type -> nodeagent.Empty
-	48,  // 71: nodeagent.NodeAgent.Heartbeat:input_type -> nodeagent.HeartbeatPing
-	52,  // 72: nodeagent.NodeAgent.SelfUpdate:input_type -> nodeagent.UpdateRequest
-	7,   // 73: nodeagent.NodeAgent.GetSelfChecksum:input_type -> nodeagent.Empty
-	50,  // 74: nodeagent.NodeAgent.MoveListenPort:input_type -> nodeagent.MoveListenPortRequest
-	51,  // 75: nodeagent.NodeAgent.SwitchConnectMode:input_type -> nodeagent.SwitchConnectModeRequest
-	56,  // 76: nodeagent.NodeAgent.UpdateXrayBinary:input_type -> nodeagent.UpdateXrayRequest
-	100, // 77: nodeagent.NodeAgent.PushXrayBinary:input_type -> nodeagent.XrayBinaryChunk
-	7,   // 78: nodeagent.NodeAgent.Uninstall:input_type -> nodeagent.Empty
-	89,  // 79: nodeagent.NodeAgent.Wipe:input_type -> nodeagent.NukeRequest
-	89,  // 80: nodeagent.NodeAgent.Nuke:input_type -> nodeagent.NukeRequest
-	7,   // 81: nodeagent.NodeAgent.GetSSHStatus:input_type -> nodeagent.Empty
-	10,  // 82: nodeagent.NodeAgent.UpdateSSHConfig:input_type -> nodeagent.SSHConfigPayload
-	7,   // 83: nodeagent.NodeAgent.ClearSSHLogs:input_type -> nodeagent.Empty
-	7,   // 84: nodeagent.NodeAgent.RestartSSH:input_type -> nodeagent.Empty
-	4,   // 85: nodeagent.NodeAgent.OpenTerminal:input_type -> nodeagent.TerminalInput
-	53,  // 86: nodeagent.NodeAgent.UpdateCertDenylist:input_type -> nodeagent.CertDenylist
-	15,  // 87: nodeagent.NodeAgent.WriteFile:input_type -> nodeagent.FilePayload
-	57,  // 88: nodeagent.NodeAgent.TestOutbound:input_type -> nodeagent.OutboundTestRequest
-	93,  // 89: nodeagent.NodeAgent.FetchPoolSource:input_type -> nodeagent.PoolSourceRequest
-	95,  // 90: nodeagent.NodeAgent.TestPoolCandidate:input_type -> nodeagent.PoolCandidateRequest
-	97,  // 91: nodeagent.NodeAgent.ProbeRealityDest:input_type -> nodeagent.RealityDestProbeRequest
-	59,  // 92: nodeagent.NodeAgent.GetUserOnlineIPs:input_type -> nodeagent.UserEmailRequest
-	7,   // 93: nodeagent.NodeAgent.GetAllUsersOnlineIPs:input_type -> nodeagent.Empty
-	7,   // 94: nodeagent.NodeAgent.GenerateVLESSKeys:input_type -> nodeagent.Empty
-	71,  // 95: nodeagent.NodeAgent.SetupBandwidth:input_type -> nodeagent.BandwidthRequest
-	7,   // 96: nodeagent.NodeAgent.TeardownBandwidth:input_type -> nodeagent.Empty
-	7,   // 97: nodeagent.NodeAgent.GetBufferedTraffic:input_type -> nodeagent.Empty
-	67,  // 98: nodeagent.NodeAgent.GetStatsBundle:input_type -> nodeagent.StatsBundleRequest
-	66,  // 99: nodeagent.NodeAgent.AckBufferedTraffic:input_type -> nodeagent.AckTrafficRequest
-	73,  // 100: nodeagent.NodeAgent.GetAccessLogs:input_type -> nodeagent.AccessLogRequest
-	7,   // 101: nodeagent.NodeAgent.GetBufferedAccessLogSummary:input_type -> nodeagent.Empty
-	77,  // 102: nodeagent.NodeAgent.AckBufferedAccessLogSummary:input_type -> nodeagent.AckAccessLogSummaryRequest
-	78,  // 103: nodeagent.NodeAgent.GetStarlinkStatus:input_type -> nodeagent.StarlinkRequest
-	78,  // 104: nodeagent.NodeAgent.GetStarlinkObstructionMap:input_type -> nodeagent.StarlinkRequest
-	81,  // 105: nodeagent.NodeAgent.StarlinkHandle:input_type -> nodeagent.StarlinkHandleRequest
-	83,  // 106: nodeagent.NodeAgent.InstallCertificate:input_type -> nodeagent.InstallCertificateRequest
-	85,  // 107: nodeagent.NodeAgent.InspectCertFile:input_type -> nodeagent.InspectCertFileRequest
-	87,  // 108: nodeagent.NodeAgent.ExecuteCommand:input_type -> nodeagent.ExecuteCommandRequest
-	18,  // 109: nodeagent.NodeAgent.ApplyCoreState:input_type -> nodeagent.CoreStatePayload
-	21,  // 110: nodeagent.NodeAgent.GetCoreStatus:input_type -> nodeagent.CoreStatusRequest
-	23,  // 111: nodeagent.NodeAgent.ProbeDependencies:input_type -> nodeagent.ProbeDependenciesRequest
-	30,  // 112: nodeagent.NodeAgent.StartDependencyInstall:input_type -> nodeagent.StartInstallRequest
-	32,  // 113: nodeagent.NodeAgent.GetInstallProgress:input_type -> nodeagent.InstallProgressRequest
-	11,  // 114: nodeagent.NodeAgent.GetStatus:output_type -> nodeagent.NodeStatus
-	8,   // 115: nodeagent.NodeAgent.StartXray:output_type -> nodeagent.CommandResponse
-	8,   // 116: nodeagent.NodeAgent.StopXray:output_type -> nodeagent.CommandResponse
-	8,   // 117: nodeagent.NodeAgent.RestartXray:output_type -> nodeagent.CommandResponse
-	8,   // 118: nodeagent.NodeAgent.PushConfig:output_type -> nodeagent.CommandResponse
-	8,   // 119: nodeagent.NodeAgent.UpdateXrayAPIConfig:output_type -> nodeagent.CommandResponse
-	14,  // 120: nodeagent.NodeAgent.GetCurrentConfig:output_type -> nodeagent.ConfigPayload
-	17,  // 121: nodeagent.NodeAgent.ValidateConfig:output_type -> nodeagent.ValidationResult
-	8,   // 122: nodeagent.NodeAgent.AddUser:output_type -> nodeagent.CommandResponse
-	8,   // 123: nodeagent.NodeAgent.RemoveUser:output_type -> nodeagent.CommandResponse
-	37,  // 124: nodeagent.NodeAgent.ListUsers:output_type -> nodeagent.UserList
-	39,  // 125: nodeagent.NodeAgent.GetSystemStats:output_type -> nodeagent.SystemStats
-	41,  // 126: nodeagent.NodeAgent.GetHostInfo:output_type -> nodeagent.HostInfo
-	42,  // 127: nodeagent.NodeAgent.GetXrayStats:output_type -> nodeagent.XrayStats
-	44,  // 128: nodeagent.NodeAgent.StreamLogs:output_type -> nodeagent.LogEntry
-	45,  // 129: nodeagent.NodeAgent.HealthCheck:output_type -> nodeagent.HealthResponse
-	47,  // 130: nodeagent.NodeAgent.GetVersion:output_type -> nodeagent.VersionInfo
-	49,  // 131: nodeagent.NodeAgent.Heartbeat:output_type -> nodeagent.HeartbeatPong
-	54,  // 132: nodeagent.NodeAgent.SelfUpdate:output_type -> nodeagent.UpdateResponse
-	55,  // 133: nodeagent.NodeAgent.GetSelfChecksum:output_type -> nodeagent.ChecksumResponse
-	8,   // 134: nodeagent.NodeAgent.MoveListenPort:output_type -> nodeagent.CommandResponse
-	8,   // 135: nodeagent.NodeAgent.SwitchConnectMode:output_type -> nodeagent.CommandResponse
-	8,   // 136: nodeagent.NodeAgent.UpdateXrayBinary:output_type -> nodeagent.CommandResponse
-	8,   // 137: nodeagent.NodeAgent.PushXrayBinary:output_type -> nodeagent.CommandResponse
-	8,   // 138: nodeagent.NodeAgent.Uninstall:output_type -> nodeagent.CommandResponse
-	91,  // 139: nodeagent.NodeAgent.Wipe:output_type -> nodeagent.NukeReport
-	92,  // 140: nodeagent.NodeAgent.Nuke:output_type -> nodeagent.NukeProgress
-	9,   // 141: nodeagent.NodeAgent.GetSSHStatus:output_type -> nodeagent.SSHStatus
-	8,   // 142: nodeagent.NodeAgent.UpdateSSHConfig:output_type -> nodeagent.CommandResponse
-	8,   // 143: nodeagent.NodeAgent.ClearSSHLogs:output_type -> nodeagent.CommandResponse
-	8,   // 144: nodeagent.NodeAgent.RestartSSH:output_type -> nodeagent.CommandResponse
-	6,   // 145: nodeagent.NodeAgent.OpenTerminal:output_type -> nodeagent.TerminalOutput
-	8,   // 146: nodeagent.NodeAgent.UpdateCertDenylist:output_type -> nodeagent.CommandResponse
-	8,   // 147: nodeagent.NodeAgent.WriteFile:output_type -> nodeagent.CommandResponse
-	58,  // 148: nodeagent.NodeAgent.TestOutbound:output_type -> nodeagent.OutboundTestResponse
-	94,  // 149: nodeagent.NodeAgent.FetchPoolSource:output_type -> nodeagent.PoolSourceResponse
-	96,  // 150: nodeagent.NodeAgent.TestPoolCandidate:output_type -> nodeagent.PoolCandidateResponse
-	99,  // 151: nodeagent.NodeAgent.ProbeRealityDest:output_type -> nodeagent.RealityDestProbeResponse
-	60,  // 152: nodeagent.NodeAgent.GetUserOnlineIPs:output_type -> nodeagent.OnlineIPsResponse
-	61,  // 153: nodeagent.NodeAgent.GetAllUsersOnlineIPs:output_type -> nodeagent.AllOnlineIPsResponse
-	70,  // 154: nodeagent.NodeAgent.GenerateVLESSKeys:output_type -> nodeagent.VLESSKeysResponse
-	8,   // 155: nodeagent.NodeAgent.SetupBandwidth:output_type -> nodeagent.CommandResponse
-	8,   // 156: nodeagent.NodeAgent.TeardownBandwidth:output_type -> nodeagent.CommandResponse
-	65,  // 157: nodeagent.NodeAgent.GetBufferedTraffic:output_type -> nodeagent.BufferedTrafficStats
-	68,  // 158: nodeagent.NodeAgent.GetStatsBundle:output_type -> nodeagent.StatsBundle
-	8,   // 159: nodeagent.NodeAgent.AckBufferedTraffic:output_type -> nodeagent.CommandResponse
-	74,  // 160: nodeagent.NodeAgent.GetAccessLogs:output_type -> nodeagent.AccessLogResponse
-	76,  // 161: nodeagent.NodeAgent.GetBufferedAccessLogSummary:output_type -> nodeagent.BufferedAccessLogSummary
-	8,   // 162: nodeagent.NodeAgent.AckBufferedAccessLogSummary:output_type -> nodeagent.CommandResponse
-	79,  // 163: nodeagent.NodeAgent.GetStarlinkStatus:output_type -> nodeagent.StarlinkStatusResponse
-	80,  // 164: nodeagent.NodeAgent.GetStarlinkObstructionMap:output_type -> nodeagent.StarlinkObstructionMapResponse
-	82,  // 165: nodeagent.NodeAgent.StarlinkHandle:output_type -> nodeagent.StarlinkHandleResponse
-	84,  // 166: nodeagent.NodeAgent.InstallCertificate:output_type -> nodeagent.InstallCertificateResponse
-	86,  // 167: nodeagent.NodeAgent.InspectCertFile:output_type -> nodeagent.InspectCertFileResponse
-	88,  // 168: nodeagent.NodeAgent.ExecuteCommand:output_type -> nodeagent.ExecuteCommandResponse
-	8,   // 169: nodeagent.NodeAgent.ApplyCoreState:output_type -> nodeagent.CommandResponse
-	22,  // 170: nodeagent.NodeAgent.GetCoreStatus:output_type -> nodeagent.CoreStatusResponse
-	26,  // 171: nodeagent.NodeAgent.ProbeDependencies:output_type -> nodeagent.ProbeDependenciesResponse
-	31,  // 172: nodeagent.NodeAgent.StartDependencyInstall:output_type -> nodeagent.StartInstallResponse
-	34,  // 173: nodeagent.NodeAgent.GetInstallProgress:output_type -> nodeagent.InstallProgressResponse
-	114, // [114:174] is the sub-list for method output_type
-	54,  // [54:114] is the sub-list for method input_type
-	54,  // [54:54] is the sub-list for extension type_name
-	54,  // [54:54] is the sub-list for extension extendee
-	0,   // [0:54] is the sub-list for field type_name
+	98,  // 51: nodeagent.RealityScanHit.check:type_name -> nodeagent.RealityDestCheck
+	101, // 52: nodeagent.RealityScanResponse.hits:type_name -> nodeagent.RealityScanHit
+	104, // 53: nodeagent.XrayBinaryChunk.header:type_name -> nodeagent.XrayBinaryHeader
+	46,  // 54: nodeagent.HealthResponse.ComponentsEntry.value:type_name -> nodeagent.ComponentHealth
+	62,  // 55: nodeagent.AllOnlineIPsResponse.UsersEntry.value:type_name -> nodeagent.OnlineIPMap
+	7,   // 56: nodeagent.NodeAgent.GetStatus:input_type -> nodeagent.Empty
+	7,   // 57: nodeagent.NodeAgent.StartXray:input_type -> nodeagent.Empty
+	12,  // 58: nodeagent.NodeAgent.StopXray:input_type -> nodeagent.StopRequest
+	13,  // 59: nodeagent.NodeAgent.RestartXray:input_type -> nodeagent.RestartRequest
+	14,  // 60: nodeagent.NodeAgent.PushConfig:input_type -> nodeagent.ConfigPayload
+	16,  // 61: nodeagent.NodeAgent.UpdateXrayAPIConfig:input_type -> nodeagent.XrayAPIConfigPayload
+	7,   // 62: nodeagent.NodeAgent.GetCurrentConfig:input_type -> nodeagent.Empty
+	14,  // 63: nodeagent.NodeAgent.ValidateConfig:input_type -> nodeagent.ConfigPayload
+	35,  // 64: nodeagent.NodeAgent.AddUser:input_type -> nodeagent.UserPayload
+	35,  // 65: nodeagent.NodeAgent.RemoveUser:input_type -> nodeagent.UserPayload
+	36,  // 66: nodeagent.NodeAgent.ListUsers:input_type -> nodeagent.InboundSelector
+	7,   // 67: nodeagent.NodeAgent.GetSystemStats:input_type -> nodeagent.Empty
+	7,   // 68: nodeagent.NodeAgent.GetHostInfo:input_type -> nodeagent.Empty
+	40,  // 69: nodeagent.NodeAgent.GetXrayStats:input_type -> nodeagent.StatsRequest
+	43,  // 70: nodeagent.NodeAgent.StreamLogs:input_type -> nodeagent.LogRequest
+	7,   // 71: nodeagent.NodeAgent.HealthCheck:input_type -> nodeagent.Empty
+	7,   // 72: nodeagent.NodeAgent.GetVersion:input_type -> nodeagent.Empty
+	48,  // 73: nodeagent.NodeAgent.Heartbeat:input_type -> nodeagent.HeartbeatPing
+	52,  // 74: nodeagent.NodeAgent.SelfUpdate:input_type -> nodeagent.UpdateRequest
+	7,   // 75: nodeagent.NodeAgent.GetSelfChecksum:input_type -> nodeagent.Empty
+	50,  // 76: nodeagent.NodeAgent.MoveListenPort:input_type -> nodeagent.MoveListenPortRequest
+	51,  // 77: nodeagent.NodeAgent.SwitchConnectMode:input_type -> nodeagent.SwitchConnectModeRequest
+	56,  // 78: nodeagent.NodeAgent.UpdateXrayBinary:input_type -> nodeagent.UpdateXrayRequest
+	103, // 79: nodeagent.NodeAgent.PushXrayBinary:input_type -> nodeagent.XrayBinaryChunk
+	7,   // 80: nodeagent.NodeAgent.Uninstall:input_type -> nodeagent.Empty
+	89,  // 81: nodeagent.NodeAgent.Wipe:input_type -> nodeagent.NukeRequest
+	89,  // 82: nodeagent.NodeAgent.Nuke:input_type -> nodeagent.NukeRequest
+	7,   // 83: nodeagent.NodeAgent.GetSSHStatus:input_type -> nodeagent.Empty
+	10,  // 84: nodeagent.NodeAgent.UpdateSSHConfig:input_type -> nodeagent.SSHConfigPayload
+	7,   // 85: nodeagent.NodeAgent.ClearSSHLogs:input_type -> nodeagent.Empty
+	7,   // 86: nodeagent.NodeAgent.RestartSSH:input_type -> nodeagent.Empty
+	4,   // 87: nodeagent.NodeAgent.OpenTerminal:input_type -> nodeagent.TerminalInput
+	53,  // 88: nodeagent.NodeAgent.UpdateCertDenylist:input_type -> nodeagent.CertDenylist
+	15,  // 89: nodeagent.NodeAgent.WriteFile:input_type -> nodeagent.FilePayload
+	57,  // 90: nodeagent.NodeAgent.TestOutbound:input_type -> nodeagent.OutboundTestRequest
+	93,  // 91: nodeagent.NodeAgent.FetchPoolSource:input_type -> nodeagent.PoolSourceRequest
+	95,  // 92: nodeagent.NodeAgent.TestPoolCandidate:input_type -> nodeagent.PoolCandidateRequest
+	97,  // 93: nodeagent.NodeAgent.ProbeRealityDest:input_type -> nodeagent.RealityDestProbeRequest
+	100, // 94: nodeagent.NodeAgent.ScanRealityTargets:input_type -> nodeagent.RealityScanRequest
+	59,  // 95: nodeagent.NodeAgent.GetUserOnlineIPs:input_type -> nodeagent.UserEmailRequest
+	7,   // 96: nodeagent.NodeAgent.GetAllUsersOnlineIPs:input_type -> nodeagent.Empty
+	7,   // 97: nodeagent.NodeAgent.GenerateVLESSKeys:input_type -> nodeagent.Empty
+	71,  // 98: nodeagent.NodeAgent.SetupBandwidth:input_type -> nodeagent.BandwidthRequest
+	7,   // 99: nodeagent.NodeAgent.TeardownBandwidth:input_type -> nodeagent.Empty
+	7,   // 100: nodeagent.NodeAgent.GetBufferedTraffic:input_type -> nodeagent.Empty
+	67,  // 101: nodeagent.NodeAgent.GetStatsBundle:input_type -> nodeagent.StatsBundleRequest
+	66,  // 102: nodeagent.NodeAgent.AckBufferedTraffic:input_type -> nodeagent.AckTrafficRequest
+	73,  // 103: nodeagent.NodeAgent.GetAccessLogs:input_type -> nodeagent.AccessLogRequest
+	7,   // 104: nodeagent.NodeAgent.GetBufferedAccessLogSummary:input_type -> nodeagent.Empty
+	77,  // 105: nodeagent.NodeAgent.AckBufferedAccessLogSummary:input_type -> nodeagent.AckAccessLogSummaryRequest
+	78,  // 106: nodeagent.NodeAgent.GetStarlinkStatus:input_type -> nodeagent.StarlinkRequest
+	78,  // 107: nodeagent.NodeAgent.GetStarlinkObstructionMap:input_type -> nodeagent.StarlinkRequest
+	81,  // 108: nodeagent.NodeAgent.StarlinkHandle:input_type -> nodeagent.StarlinkHandleRequest
+	83,  // 109: nodeagent.NodeAgent.InstallCertificate:input_type -> nodeagent.InstallCertificateRequest
+	85,  // 110: nodeagent.NodeAgent.InspectCertFile:input_type -> nodeagent.InspectCertFileRequest
+	87,  // 111: nodeagent.NodeAgent.ExecuteCommand:input_type -> nodeagent.ExecuteCommandRequest
+	18,  // 112: nodeagent.NodeAgent.ApplyCoreState:input_type -> nodeagent.CoreStatePayload
+	21,  // 113: nodeagent.NodeAgent.GetCoreStatus:input_type -> nodeagent.CoreStatusRequest
+	23,  // 114: nodeagent.NodeAgent.ProbeDependencies:input_type -> nodeagent.ProbeDependenciesRequest
+	30,  // 115: nodeagent.NodeAgent.StartDependencyInstall:input_type -> nodeagent.StartInstallRequest
+	32,  // 116: nodeagent.NodeAgent.GetInstallProgress:input_type -> nodeagent.InstallProgressRequest
+	11,  // 117: nodeagent.NodeAgent.GetStatus:output_type -> nodeagent.NodeStatus
+	8,   // 118: nodeagent.NodeAgent.StartXray:output_type -> nodeagent.CommandResponse
+	8,   // 119: nodeagent.NodeAgent.StopXray:output_type -> nodeagent.CommandResponse
+	8,   // 120: nodeagent.NodeAgent.RestartXray:output_type -> nodeagent.CommandResponse
+	8,   // 121: nodeagent.NodeAgent.PushConfig:output_type -> nodeagent.CommandResponse
+	8,   // 122: nodeagent.NodeAgent.UpdateXrayAPIConfig:output_type -> nodeagent.CommandResponse
+	14,  // 123: nodeagent.NodeAgent.GetCurrentConfig:output_type -> nodeagent.ConfigPayload
+	17,  // 124: nodeagent.NodeAgent.ValidateConfig:output_type -> nodeagent.ValidationResult
+	8,   // 125: nodeagent.NodeAgent.AddUser:output_type -> nodeagent.CommandResponse
+	8,   // 126: nodeagent.NodeAgent.RemoveUser:output_type -> nodeagent.CommandResponse
+	37,  // 127: nodeagent.NodeAgent.ListUsers:output_type -> nodeagent.UserList
+	39,  // 128: nodeagent.NodeAgent.GetSystemStats:output_type -> nodeagent.SystemStats
+	41,  // 129: nodeagent.NodeAgent.GetHostInfo:output_type -> nodeagent.HostInfo
+	42,  // 130: nodeagent.NodeAgent.GetXrayStats:output_type -> nodeagent.XrayStats
+	44,  // 131: nodeagent.NodeAgent.StreamLogs:output_type -> nodeagent.LogEntry
+	45,  // 132: nodeagent.NodeAgent.HealthCheck:output_type -> nodeagent.HealthResponse
+	47,  // 133: nodeagent.NodeAgent.GetVersion:output_type -> nodeagent.VersionInfo
+	49,  // 134: nodeagent.NodeAgent.Heartbeat:output_type -> nodeagent.HeartbeatPong
+	54,  // 135: nodeagent.NodeAgent.SelfUpdate:output_type -> nodeagent.UpdateResponse
+	55,  // 136: nodeagent.NodeAgent.GetSelfChecksum:output_type -> nodeagent.ChecksumResponse
+	8,   // 137: nodeagent.NodeAgent.MoveListenPort:output_type -> nodeagent.CommandResponse
+	8,   // 138: nodeagent.NodeAgent.SwitchConnectMode:output_type -> nodeagent.CommandResponse
+	8,   // 139: nodeagent.NodeAgent.UpdateXrayBinary:output_type -> nodeagent.CommandResponse
+	8,   // 140: nodeagent.NodeAgent.PushXrayBinary:output_type -> nodeagent.CommandResponse
+	8,   // 141: nodeagent.NodeAgent.Uninstall:output_type -> nodeagent.CommandResponse
+	91,  // 142: nodeagent.NodeAgent.Wipe:output_type -> nodeagent.NukeReport
+	92,  // 143: nodeagent.NodeAgent.Nuke:output_type -> nodeagent.NukeProgress
+	9,   // 144: nodeagent.NodeAgent.GetSSHStatus:output_type -> nodeagent.SSHStatus
+	8,   // 145: nodeagent.NodeAgent.UpdateSSHConfig:output_type -> nodeagent.CommandResponse
+	8,   // 146: nodeagent.NodeAgent.ClearSSHLogs:output_type -> nodeagent.CommandResponse
+	8,   // 147: nodeagent.NodeAgent.RestartSSH:output_type -> nodeagent.CommandResponse
+	6,   // 148: nodeagent.NodeAgent.OpenTerminal:output_type -> nodeagent.TerminalOutput
+	8,   // 149: nodeagent.NodeAgent.UpdateCertDenylist:output_type -> nodeagent.CommandResponse
+	8,   // 150: nodeagent.NodeAgent.WriteFile:output_type -> nodeagent.CommandResponse
+	58,  // 151: nodeagent.NodeAgent.TestOutbound:output_type -> nodeagent.OutboundTestResponse
+	94,  // 152: nodeagent.NodeAgent.FetchPoolSource:output_type -> nodeagent.PoolSourceResponse
+	96,  // 153: nodeagent.NodeAgent.TestPoolCandidate:output_type -> nodeagent.PoolCandidateResponse
+	99,  // 154: nodeagent.NodeAgent.ProbeRealityDest:output_type -> nodeagent.RealityDestProbeResponse
+	102, // 155: nodeagent.NodeAgent.ScanRealityTargets:output_type -> nodeagent.RealityScanResponse
+	60,  // 156: nodeagent.NodeAgent.GetUserOnlineIPs:output_type -> nodeagent.OnlineIPsResponse
+	61,  // 157: nodeagent.NodeAgent.GetAllUsersOnlineIPs:output_type -> nodeagent.AllOnlineIPsResponse
+	70,  // 158: nodeagent.NodeAgent.GenerateVLESSKeys:output_type -> nodeagent.VLESSKeysResponse
+	8,   // 159: nodeagent.NodeAgent.SetupBandwidth:output_type -> nodeagent.CommandResponse
+	8,   // 160: nodeagent.NodeAgent.TeardownBandwidth:output_type -> nodeagent.CommandResponse
+	65,  // 161: nodeagent.NodeAgent.GetBufferedTraffic:output_type -> nodeagent.BufferedTrafficStats
+	68,  // 162: nodeagent.NodeAgent.GetStatsBundle:output_type -> nodeagent.StatsBundle
+	8,   // 163: nodeagent.NodeAgent.AckBufferedTraffic:output_type -> nodeagent.CommandResponse
+	74,  // 164: nodeagent.NodeAgent.GetAccessLogs:output_type -> nodeagent.AccessLogResponse
+	76,  // 165: nodeagent.NodeAgent.GetBufferedAccessLogSummary:output_type -> nodeagent.BufferedAccessLogSummary
+	8,   // 166: nodeagent.NodeAgent.AckBufferedAccessLogSummary:output_type -> nodeagent.CommandResponse
+	79,  // 167: nodeagent.NodeAgent.GetStarlinkStatus:output_type -> nodeagent.StarlinkStatusResponse
+	80,  // 168: nodeagent.NodeAgent.GetStarlinkObstructionMap:output_type -> nodeagent.StarlinkObstructionMapResponse
+	82,  // 169: nodeagent.NodeAgent.StarlinkHandle:output_type -> nodeagent.StarlinkHandleResponse
+	84,  // 170: nodeagent.NodeAgent.InstallCertificate:output_type -> nodeagent.InstallCertificateResponse
+	86,  // 171: nodeagent.NodeAgent.InspectCertFile:output_type -> nodeagent.InspectCertFileResponse
+	88,  // 172: nodeagent.NodeAgent.ExecuteCommand:output_type -> nodeagent.ExecuteCommandResponse
+	8,   // 173: nodeagent.NodeAgent.ApplyCoreState:output_type -> nodeagent.CommandResponse
+	22,  // 174: nodeagent.NodeAgent.GetCoreStatus:output_type -> nodeagent.CoreStatusResponse
+	26,  // 175: nodeagent.NodeAgent.ProbeDependencies:output_type -> nodeagent.ProbeDependenciesResponse
+	31,  // 176: nodeagent.NodeAgent.StartDependencyInstall:output_type -> nodeagent.StartInstallResponse
+	34,  // 177: nodeagent.NodeAgent.GetInstallProgress:output_type -> nodeagent.InstallProgressResponse
+	117, // [117:178] is the sub-list for method output_type
+	56,  // [56:117] is the sub-list for method input_type
+	56,  // [56:56] is the sub-list for extension type_name
+	56,  // [56:56] is the sub-list for extension extendee
+	0,   // [0:56] is the sub-list for field type_name
 }
 
 func init() { file_node_agent_proto_init() }
@@ -8660,7 +8915,7 @@ func file_node_agent_proto_init() {
 		(*NukeProgress_Phase)(nil),
 		(*NukeProgress_Done)(nil),
 	}
-	file_node_agent_proto_msgTypes[96].OneofWrappers = []any{
+	file_node_agent_proto_msgTypes[99].OneofWrappers = []any{
 		(*XrayBinaryChunk_Header)(nil),
 		(*XrayBinaryChunk_Data)(nil),
 	}
@@ -8670,7 +8925,7 @@ func file_node_agent_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_node_agent_proto_rawDesc), len(file_node_agent_proto_rawDesc)),
 			NumEnums:      4,
-			NumMessages:   118,
+			NumMessages:   121,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

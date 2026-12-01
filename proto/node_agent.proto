@@ -160,6 +160,12 @@ service NodeAgent {
   // X25519MLKEM768 key share, records under 8 KB).
   rpc ProbeRealityDest(RealityDestProbeRequest) returns (RealityDestProbeResponse);
 
+  // ScanRealityTargets looks for REALITY targets in one small range: it tries
+  // the port on each address, reads the names on the certificates, keeps the
+  // names that resolve back into the range, and runs the ProbeRealityDest
+  // check on each, with the address as the dest.
+  rpc ScanRealityTargets(RealityScanRequest) returns (RealityScanResponse);
+
   // ===== Online User Detection (statsUserOnline) =====
 
   // GetUserOnlineIPs returns the IPs currently connected for a specific user
@@ -1137,6 +1143,28 @@ message RealityDestProbeResponse {
   string summary = 3;
   repeated RealityDestCheck checks = 4;
   repeated string warnings = 5;
+}
+
+message RealityScanRequest {
+  string cidr = 1;               // IPv4, a /24 or narrower
+  int32 port = 2;                // 443 when 0
+  repeated string skip = 3;      // addresses not to try
+  int32 workers = 4;             // connections at a time; capped by the agent
+  int32 connect_timeout_ms = 5;  // per address; capped by the agent
+  int32 max_names = 6;           // names checked at most; capped by the agent
+  int32 want = 7;                // stop checking once this many names are usable; 0 checks all
+}
+message RealityScanHit {
+  string address = 1;            // where the name was found
+  string server_name = 2;
+  RealityDestCheck check = 3;    // the check with dest address:port and this SNI
+}
+message RealityScanResponse {
+  int32 tried = 1;               // addresses tried
+  int32 answered = 2;            // addresses that took a connection
+  int32 shook = 3;               // addresses that finished a handshake without a name
+  bool cut_short = 4;            // the agent's time budget ran out first
+  repeated RealityScanHit hits = 5;
 }
 
 // One message of PushXrayBinary: the header, then the data. The agent takes

@@ -24,6 +24,8 @@ var rpcDeadlines = map[string]time.Duration{
 	// One TLS handshake per server name, four at a time, 8s each by default;
 	// 16 names is the agent-side cap.
 	"ProbeRealityDest": 45 * time.Second,
+	// One range: the agent stops itself at realityscan.Budget (200s).
+	"ScanRealityTargets": 230 * time.Second,
 	// Fast reads
 	"GetStatus":                   5 * time.Second,
 	"GetSystemStats":              5 * time.Second,

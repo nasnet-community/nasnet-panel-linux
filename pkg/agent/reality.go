@@ -16,6 +16,18 @@ func (c *Client) ProbeRealityDest(ctx context.Context, req *pb.RealityDestProbeR
 	return c.client.ProbeRealityDest(ctx, req)
 }
 
+// ScanRealityTargets has the agent look for REALITY targets in one range.
+// An agent from before it answers Unimplemented.
+func (c *Client) ScanRealityTargets(ctx context.Context, req *pb.RealityScanRequest) (*pb.RealityScanResponse, error) {
+	return c.client.ScanRealityTargets(ctx, req)
+}
+
+func (c *ReverseClient) ScanRealityTargets(ctx context.Context, req *pb.RealityScanRequest) (*pb.RealityScanResponse, error) {
+	var resp pb.RealityScanResponse
+	err := c.sendUnary(ctx, pb.NodeAgent_ScanRealityTargets_FullMethodName, req, &resp)
+	return &resp, err
+}
+
 func (c *ReverseClient) ProbeRealityDest(ctx context.Context, req *pb.RealityDestProbeRequest) (*pb.RealityDestProbeResponse, error) {
 	var resp pb.RealityDestProbeResponse
 	err := c.sendUnary(ctx, pb.NodeAgent_ProbeRealityDest_FullMethodName, req, &resp)

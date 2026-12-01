@@ -23,7 +23,7 @@ var wantAllowed = map[string]bool{
 	"AddUser": true, "RemoveUser": true, "ListUsers": true,
 	"GetXrayStats": true, "GetStatsBundle": true, "GetBufferedTraffic": true,
 	"AckBufferedTraffic": true, "GetUserOnlineIPs": true, "GetAllUsersOnlineIPs": true,
-	"ProbeRealityDest": true, "GenerateVLESSKeys": true,
+	"ProbeRealityDest": true, "ScanRealityTargets": true, "GenerateVLESSKeys": true,
 	"SelfUpdate": true, "GetSelfChecksum": true, "PushXrayBinary": true,
 	"InstallCertificate": true, "UpdateCertDenylist": true,
 	"StreamLogs": true,
@@ -136,8 +136,8 @@ func TestEveryCallHasAManagedDecision(t *testing.T) {
 }
 
 func TestManagedAllowListIsTheApprovedOne(t *testing.T) {
-	if len(wantAllowed) != 29 || len(managedAllowed) != 29 {
-		t.Fatalf("approved %d, allowed %d: want 29 each", len(wantAllowed), len(managedAllowed))
+	if len(wantAllowed) != 30 || len(managedAllowed) != 30 {
+		t.Fatalf("approved %d, allowed %d: want 30 each", len(wantAllowed), len(managedAllowed))
 	}
 	for name := range wantAllowed {
 		if _, ok := managedAllowed[fullName(name)]; !ok {

@@ -32,29 +32,34 @@ func FromProtoRequest(p *pb.RealityDestProbeRequest) Request {
 func ReportToProto(r *Report) *pb.RealityDestProbeResponse {
 	out := &pb.RealityDestProbeResponse{Ok: r.OK, Dest: r.Dest, Summary: r.Summary, Warnings: r.Warnings}
 	for _, c := range r.Checks {
-		pc := &pb.RealityDestCheck{
-			ServerName:         c.ServerName,
-			Ok:                 c.OK,
-			Reason:             c.Reason,
-			Message:            c.Message,
-			TlsVersion:         c.TLSVersion,
-			KeyShare:           c.KeyShare,
-			CipherSuite:        c.CipherSuite,
-			Alpn:               c.ALPN,
-			HandshakeMs:        c.HandshakeMs,
-			FlightBytes:        int32(c.FlightBytes),
-			LargestRecordBytes: int32(c.LargestRecordBytes),
-			CertSubject:        c.CertSubject,
-			CertIssuer:         c.CertIssuer,
-			CertError:          c.CertError,
-			Warnings:           c.Warnings,
-		}
-		if c.CertNotAfter != nil {
-			pc.CertNotAfter = c.CertNotAfter.Unix()
-		}
-		out.Checks = append(out.Checks, pc)
+		out.Checks = append(out.Checks, CheckToProto(c))
 	}
 	return out
+}
+
+// CheckToProto serialises one check for the wire.
+func CheckToProto(c Check) *pb.RealityDestCheck {
+	pc := &pb.RealityDestCheck{
+		ServerName:         c.ServerName,
+		Ok:                 c.OK,
+		Reason:             c.Reason,
+		Message:            c.Message,
+		TlsVersion:         c.TLSVersion,
+		KeyShare:           c.KeyShare,
+		CipherSuite:        c.CipherSuite,
+		Alpn:               c.ALPN,
+		HandshakeMs:        c.HandshakeMs,
+		FlightBytes:        int32(c.FlightBytes),
+		LargestRecordBytes: int32(c.LargestRecordBytes),
+		CertSubject:        c.CertSubject,
+		CertIssuer:         c.CertIssuer,
+		CertError:          c.CertError,
+		Warnings:           c.Warnings,
+	}
+	if c.CertNotAfter != nil {
+		pc.CertNotAfter = c.CertNotAfter.Unix()
+	}
+	return pc
 }
 
 // ReportFromProto rebuilds a report received from an agent.
