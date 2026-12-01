@@ -16,6 +16,8 @@ import (
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/agentops/fakeagent"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/model"
 	pb "github.com/nasnet-community/nasnet-panel-linux/pkg/agent/pb"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // hit is what a scan says of one name: good gives a check that passes
@@ -272,5 +274,45 @@ func TestTheIranianListsAreWellFormed(t *testing.T) {
 	}
 	if len(IranSites()) < 2*maxCandidates {
 		t.Errorf("%d sites", len(IranSites()))
+	}
+}
+
+func TestCanScanTellsAnOldAgentFromANewOne(t *testing.T) {
+	r := newLinkRig(t) // OnScan unset: an agent from before the scan
+	c := r.connect()
+	if can, err := r.env.CanScan(context.Background(), c); err != nil || can {
+		t.Fatalf("an old agent: %v, %v", can, err)
+	}
+	var asked *pb.RealityScanRequest
+	r.ag.Configure(func(a *fakeagent.Agent) {
+		a.OnScan = func(req *pb.RealityScanRequest) (*pb.RealityScanResponse, error) {
+			asked = req
+			return nil, status.Error(codes.InvalidArgument, "the range \"\" isn't a prefix")
+		}
+	})
+	if can, err := r.env.CanScan(context.Background(), c); err != nil || !can {
+		t.Fatalf("a new agent: %v, %v", can, err)
+	}
+	if asked == nil || asked.Cidr != "" {
+		t.Errorf("asked %+v: it must be a call that does nothing", asked)
+	}
+}
+
+func TestFindTargetHereKeepsTheOldName(t *testing.T) {
+	probe := func(_ context.Context, req *pb.RealityDestProbeRequest) (*pb.RealityDestProbeResponse, error) {
+		name := req.ServerNames[0]
+		if req.Dest == "strict.example.ir:443" && name != "strict.example.ir" {
+			return &pb.RealityDestProbeResponse{Checks: []*pb.RealityDestCheck{{ServerName: name, Reason: "handshake_failed"}}}, nil
+		}
+		return &pb.RealityDestProbeResponse{Checks: []*pb.RealityDestCheck{good(name, 4000, 10)}}, nil
+	}
+	in := FindInput{Keep: "www.google.com", Sites: []string{"strict.example.ir:443", "loose.example.ir:443"}}
+	found, err := FindTargetHere(context.Background(), probe, in)
+	if err != nil || found.Target != "loose.example.ir:443" || found.Source != model.TargetSite {
+		t.Fatalf("found %+v, %v", found, err)
+	}
+	in.Sites = []string{"strict.example.ir:443"}
+	if _, err := FindTargetHere(context.Background(), probe, in); !errors.Is(err, ErrUnkept) {
+		t.Fatalf("with only a strict site: %v", err)
 	}
 }

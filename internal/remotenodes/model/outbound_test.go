@@ -301,6 +301,11 @@ func TestAFileFromBeforeOutboundsLoadsWithEverythingThroughTheVPN(t *testing.T) 
 	if err != nil {
 		t.Fatalf("a version 2 file: %v", err)
 	}
+	// a target from before version 4 that isn't one of the old defaults was a person's
+	want.Local.RealitySource = TargetTyped
+	if b, err = Encode(want); err != nil {
+		t.Fatal(err)
+	}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("a version 2 file came back as\n%+v\nwant\n%+v", got, want)
 	}

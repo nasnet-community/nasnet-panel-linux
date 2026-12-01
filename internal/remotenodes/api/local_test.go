@@ -88,6 +88,9 @@ func (f *fakeLocal) ChooseLocalPort(_ context.Context, port int) (Local, error) 
 	return f.answer("port %d", port)
 }
 func (f *fakeLocal) RotateLocalKeys(context.Context) (Local, error) { return f.answer("rotate-keys") }
+func (f *fakeLocal) ForgetLocalOldNames(context.Context) (Local, error) {
+	return f.answer("forget-old-names")
+}
 
 func (f *fakeLocal) CheckLocalTarget(_ context.Context, target string) (HandshakeCheck, error) {
 	if err := f.note("check %q", target); err != nil {
@@ -268,6 +271,7 @@ func localRoutes() []subsReq {
 		{"POST", "/api/local/new-port", ""},
 		{"PUT", "/api/local/port", `{"port":443}`},
 		{"POST", "/api/local/rotate-keys", ""},
+		{"POST", "/api/local/forget-old-names", ""},
 		{"POST", "/api/local/handshake-check", `{"target":"www.example.com"}`},
 		{"PUT", "/api/subscriptions/3/local", `{"enabled":true}`},
 		{"GET", "/api/subscriptions/3/local/link", ""},
@@ -293,7 +297,7 @@ func TestTheEntrysCallsReachWhatCarriesThemOut(t *testing.T) {
 			t.Fatalf("off = %d %s", code, body)
 		}
 		want := []string{
-			"enable true", `settings host="home.example.com" target=- sni=-`, "new-port", "port 443", "rotate-keys", `check "www.example.com"`,
+			"enable true", `settings host="home.example.com" target=- sni=-`, "new-port", "port 443", "rotate-keys", "forget-old-names", `check "www.example.com"`,
 			"switch 3 true", "link 3", "replace 3", `settings host="" target="" sni="example.com"`, "enable false",
 		}
 		if got := fake.called(); !reflect.DeepEqual(got, want) {

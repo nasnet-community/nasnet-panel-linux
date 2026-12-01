@@ -53,6 +53,8 @@ type Ops interface {
 	CheckTargetAs(ctx context.Context, c Client, target, sni string) (agentops.HandshakeCheck, error)
 	// FindTarget has the node look for a Reality target of its own.
 	FindTarget(ctx context.Context, c Client, in agentops.FindInput) (agentops.Found, error)
+	// CanScan is whether the node's agent can look for a target nearby.
+	CanScan(ctx context.Context, c Client) (bool, error)
 	UpdateAgent(ctx context.Context, c Client, node model.Node, progress agentops.Progress) (agentops.Versions, error)
 	UpdateXray(ctx context.Context, c Client, node model.Node, progress agentops.Progress) (agentops.Versions, error)
 	RenewCert(ctx context.Context, c Client, node model.Node) (agentops.CertInfo, error)
@@ -138,6 +140,14 @@ func (o envOps) CheckTargetAs(ctx context.Context, c Client, target, sni string)
 		return agentops.HandshakeCheck{}, err
 	}
 	return o.env.CheckTargetAs(ctx, ac, target, sni)
+}
+
+func (o envOps) CanScan(ctx context.Context, c Client) (bool, error) {
+	ac, err := agentOf(c)
+	if err != nil {
+		return false, err
+	}
+	return o.env.CanScan(ctx, ac)
 }
 
 func (o envOps) FindTarget(ctx context.Context, c Client, in agentops.FindInput) (agentops.Found, error) {

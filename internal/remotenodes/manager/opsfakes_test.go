@@ -64,10 +64,12 @@ type fakeOps struct {
 	check       agentops.HandshakeCheck
 	checkFor    map[string]agentops.HandshakeCheck // by target, over check
 	// find answers FindTarget; nil finds nothing
-	find     func(in agentops.FindInput) (agentops.Found, error)
-	finds    []agentops.FindInput
-	newAgent string // what an agent update brings
-	cert     agentops.CertInfo
+	find  func(in agentops.FindInput) (agentops.Found, error)
+	finds []agentops.FindInput
+	// cannotScan makes CanScan say no, as an agent from before the scan
+	cannotScan bool
+	newAgent   string // what an agent update brings
+	cert       agentops.CertInfo
 }
 
 type opsInstall struct {
@@ -341,6 +343,17 @@ func (f *fakeOps) CheckTargetAs(ctx context.Context, c Client, target, sni strin
 		return agentops.HandshakeCheck{}, err
 	}
 	return chk, nil
+}
+
+func (f *fakeOps) CanScan(ctx context.Context, c Client) (bool, error) {
+	f.note("CanScan")
+	f.mu.Lock()
+	no := f.cannotScan
+	f.mu.Unlock()
+	if err := f.reach(ctx, "CanScan"); err != nil {
+		return false, err
+	}
+	return !no, nil
 }
 
 func (f *fakeOps) FindTarget(ctx context.Context, c Client, in agentops.FindInput) (agentops.Found, error) {

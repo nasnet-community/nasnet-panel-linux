@@ -232,21 +232,8 @@ func (n Node) Validate() error {
 			return fmt.Errorf("sni: %w", err)
 		}
 	}
-	switch n.RealitySource {
-	case "", TargetNearby, TargetRange, TargetSite, TargetTyped, TargetLegacy:
-	default:
-		return invalid("the Reality target's source %q is not one this build knows", n.RealitySource)
-	}
-	if len(n.RealityKeptNames) > MaxKeptNames {
-		return invalid("a node keeps at most %d old server names", MaxKeptNames)
-	}
-	for i, name := range n.RealityKeptNames {
-		if err := validSNI(name); err != nil {
-			return fmt.Errorf("kept server name: %w", err)
-		}
-		if slices.Contains(n.RealityKeptNames[:i], name) {
-			return invalid("the kept server name %s is there twice", name)
-		}
+	if err := validTargetSource(n.RealitySource, n.RealityKeptNames); err != nil {
+		return err
 	}
 	if !n.CertNotBefore.IsZero() && !n.CertNotAfter.IsZero() && !n.CertNotAfter.After(n.CertNotBefore) {
 		return invalid("the certificate ends before it starts")
@@ -341,6 +328,28 @@ func validShortID(s string) bool {
 
 // Validate checks the router's own entry. Its keys come as a whole or not at
 // all, and it can't be on without them: they are what its links are made of.
+// validTargetSource checks how a Reality target was chosen and the old
+// server names kept with it, a node's or the router's.
+func validTargetSource(source string, kept []string) error {
+	switch source {
+	case "", TargetNearby, TargetRange, TargetSite, TargetTyped, TargetLegacy:
+	default:
+		return invalid("the Reality target's source %q is not one this build knows", source)
+	}
+	if len(kept) > MaxKeptNames {
+		return invalid("an entry keeps at most %d old server names", MaxKeptNames)
+	}
+	for i, name := range kept {
+		if err := validSNI(name); err != nil {
+			return fmt.Errorf("kept server name: %w", err)
+		}
+		if slices.Contains(kept[:i], name) {
+			return invalid("the kept server name %s is there twice", name)
+		}
+	}
+	return nil
+}
+
 func (l Local) Validate() error {
 	if l.Host != "" {
 		host, err := CleanHost(l.Host)
@@ -360,6 +369,9 @@ func (l Local) Validate() error {
 		if err := validSNI(l.RealitySNI); err != nil {
 			return fmt.Errorf("sni: %w", err)
 		}
+	}
+	if err := validTargetSource(l.RealitySource, l.RealityKeptNames); err != nil {
+		return err
 	}
 	set := 0
 	for _, v := range []string{l.RealityPrivateKey, l.RealityPublicKey, l.RealityShortID} {

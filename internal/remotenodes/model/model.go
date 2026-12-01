@@ -28,11 +28,11 @@ const (
 	// 3 added Outbounds and the routes that name them. A file of version 2 is
 	// read as one with no outbounds, everything leaving through the VPN.
 	//
-	// 4 added a node's RealitySource and RealityKeptNames. An older build would
-	// drop the kept names and with them the links they keep working. A file of
-	// version 3 is read with each node's source worked out from its target:
-	// one of the foreign sites older releases chose is TargetLegacy, any other
-	// TargetTyped.
+	// 4 added RealitySource and RealityKeptNames to each node and to Local. An
+	// older build would drop the kept names and with them the links they keep
+	// working. A file of version 3 is read with each source worked out from
+	// its target: one of the foreign sites older releases chose is
+	// TargetLegacy, any other TargetTyped.
 	SchemaVersion = 4
 
 	// MaxKeptNames is how many old server names a node's entry keeps
@@ -302,6 +302,9 @@ type Local struct {
 	RealityPublicKey  string `json:"reality_public_key,omitempty"`
 	RealityShortID    string `json:"reality_short_id,omitempty"`
 	RealityPrivateKey string `json:"reality_private_key,omitempty"` // hub only
+	// RealitySource and RealityKeptNames are as on a node.
+	RealitySource    string   `json:"reality_source,omitempty"`
+	RealityKeptNames []string `json:"reality_kept_names,omitempty"`
 
 	// OutboundID is the outbound its traffic leaves through, as a node's.
 	OutboundID uint `json:"outbound_id,omitempty"`
@@ -374,6 +377,7 @@ func (s State) Clone() State {
 	for i := range s.Nodes {
 		s.Nodes[i].RealityKeptNames = slices.Clone(s.Nodes[i].RealityKeptNames)
 	}
+	s.Local.RealityKeptNames = slices.Clone(s.Local.RealityKeptNames)
 	s.Subscriptions = slices.Clone(s.Subscriptions)
 	s.Enablements = slices.Clone(s.Enablements)
 	s.LocalClients = slices.Clone(s.LocalClients)

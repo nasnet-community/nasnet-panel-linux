@@ -12,6 +12,8 @@ interface Props {
   onNewPort: () => void
   onChangeTarget: () => void
   onRotate: () => void
+  /** stop accepting the old server names it kept */
+  onForgetNames: () => void
   /** a server name to confirm; empty is the Reality target's own */
   onChangeSni: (sni: string) => void
   onTurnOff: () => void
@@ -20,7 +22,7 @@ interface Props {
 }
 
 /** What can be changed on the router's own entry. Each change is a button that opens its own dialog; none saves from the page. */
-export function RouterSettingsTab({ local, onChangeName, onNewPort, onChangeTarget, onRotate, onChangeSni, onTurnOff, onRoute }: Props) {
+export function RouterSettingsTab({ local, onChangeName, onNewPort, onChangeTarget, onRotate, onForgetNames, onChangeSni, onTurnOff, onRoute }: Props) {
   const { t } = useLang()
   const source = local.hostSource === 'own' ? t('router.source.own') : local.hostSource === 'cloud' ? t('router.source.cloud') : ''
 
@@ -80,6 +82,16 @@ export function RouterSettingsTab({ local, onChangeName, onNewPort, onChangeTarg
         <div className="flex flex-wrap items-center gap-2 text-[13px]">
           {local.handshakeTarget ? <b dir="ltr">{local.handshakeTarget}</b> : <span className="text-muted">{t('router.set.target.none')}</span>}
         </div>
+        {local.handshakeTarget && local.targetSource && <p className="text-xs text-faint">{t(`set.target.source.${local.targetSource}`)}</p>}
+        {local.targetSource === 'legacy' && <p className="text-xs text-warn-text">{t('router.target.legacy')}</p>}
+        {(local.keptNames?.length ?? 0) > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+            <span>{t('set.kept', { names: (local.keptNames ?? []).join(', ') })}</span>
+            <Button size="sm" onClick={onForgetNames}>
+              {t('set.kept.forget')}
+            </Button>
+          </div>
+        )}
       </Card>
 
       <Card className="flex flex-col gap-3 p-4">

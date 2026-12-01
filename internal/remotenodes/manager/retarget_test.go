@@ -105,30 +105,53 @@ func TestTheHubReplacesAnOldForeignDefaultWithoutBreakingLinks(t *testing.T) {
 		})
 		s.start()
 		defer s.stop()
-		var asked []agentops.FindInput
-		s.ops.find = func(in agentops.FindInput) (agentops.Found, error) {
-			asked = append(asked, in)
-			if len(asked) == 1 {
-				return agentops.Found{}, agentops.ErrAgentOutdated
-			}
-			return nearby, nil
-		}
-		// an agent that can't look nearby yet: nothing changes, and the hub waits a day
+		s.ops.find = func(agentops.FindInput) (agentops.Found, error) { return nearby, nil }
+
+		// an agent that can't look nearby yet: asked once, no job, nothing changes
+		s.ops.cannotScan = true
+		s.m.checkTargets(context.Background())
 		s.m.checkTargets(context.Background())
 		synctest.Wait()
-		if len(asked) != 1 || !asked[0].RequireScan || asked[0].Keep != "www.google.com" || s.current().RealitySource != model.TargetLegacy {
-			t.Fatalf("asked %+v, node %+v", asked, s.current())
+		if n := s.ops.called("CanScan"); n != 1 || len(s.ops.finds) != 0 || len(findJobs(s.opsRig)) != 0 {
+			t.Fatalf("%d asks, %d searches, %d jobs", n, len(s.ops.finds), len(findJobs(s.opsRig)))
 		}
+		// the node updated: its new agent is asked, and the switch keeps the old name
+		s.ops.cannotScan = false
+		must(t, s.cfg.Store.Update(func(st *model.State) error { st.FindNode(s.node.ID).AgentVersion = "1.4.0"; return nil }))
 		s.m.checkTargets(context.Background())
 		synctest.Wait()
-		if len(asked) != 1 {
-			t.Fatalf("searched again within the day: %d", len(asked))
+		if len(s.ops.finds) != 1 || !s.ops.finds[0].RequireScan || s.ops.finds[0].Keep != "www.google.com" {
+			t.Fatalf("searched %+v", s.ops.finds)
 		}
-		time.Sleep(targetRetry + targetTick) // the next look after the day is over
-		synctest.Wait()
 		got := s.current()
-		if len(asked) != 2 || got.RealitySource != model.TargetNearby || !slices.Equal(got.RealityKeptNames, []string{"www.google.com"}) {
-			t.Fatalf("asked %d times, node %+v", len(asked), got)
+		if got.RealitySource != model.TargetNearby || !slices.Equal(got.RealityKeptNames, []string{"www.google.com"}) {
+			t.Fatalf("node %+v", got)
+		}
+	})
+}
+
+// One search a day: a node whose search failed is not searched again sooner.
+func TestTheHubSearchesForANodeOnceADay(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newSetUp(t, func(n *model.Node) {
+			n.RealityTarget, n.RealitySNI, n.RealitySource = "www.google.com:443", "www.google.com", model.TargetLegacy
+		})
+		s.start()
+		defer s.stop()
+		s.ops.find = func(in agentops.FindInput) (agentops.Found, error) {
+			return agentops.Found{}, &agentops.UnkeptError{Name: in.Keep, Passed: 2}
+		}
+		s.m.checkTargets(context.Background())
+		synctest.Wait()
+		s.m.checkTargets(context.Background())
+		synctest.Wait()
+		if len(s.ops.finds) != 1 || s.current().RealitySource != model.TargetLegacy {
+			t.Fatalf("%d searches, node %+v", len(s.ops.finds), s.current())
+		}
+		time.Sleep(targetRetry + targetTick)
+		synctest.Wait()
+		if len(s.ops.finds) != 2 {
+			t.Fatalf("%d searches after a day", len(s.ops.finds))
 		}
 	})
 }
@@ -254,4 +277,86 @@ func TestKeptNames(t *testing.T) {
 			t.Errorf("keptNames(%v, %s, %s, %v) = %v, want %v", c.prev, c.old, c.sni, c.kept, got, c.want)
 		}
 	}
+}
+
+func TestTheEntryOnAnOldForeignDefaultMovesToAnIranianSite(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newEntryRig(t)
+		r.start()
+		defer r.stop()
+		r.on(t)
+		ctx := context.Background()
+		r.sites.set(func(s *sites) { s.h2 = true; s.strict = map[string]bool{} })
+		// as an older release left it
+		must(t, r.cfg.Store.Update(func(st *model.State) error {
+			st.Local.RealityTarget, st.Local.RealitySNI, st.Local.RealitySource = "www.google.com:443", "", model.TargetLegacy
+			return nil
+		}))
+		// every other site refuses a name it doesn't host; a random 16 always holds one that answers it
+		for i, site := range agentops.DefaultTargets() {
+			if i%2 == 0 {
+				r.sites.strict[site] = true
+			}
+		}
+		r.m.checkLocalTarget(ctx)
+		synctest.Wait()
+		l := r.local()
+		if !slices.Contains(agentops.DefaultTargets(), l.RealityTarget) || r.sites.strict[l.RealityTarget] {
+			t.Fatalf("took %q", l.RealityTarget)
+		}
+		if l.RealitySource != model.TargetSite || !slices.Equal(l.RealityKeptNames, []string{"www.google.com"}) {
+			t.Fatalf("entry %+v", l)
+		}
+		host := hostOf(l.RealityTarget)
+		r.advance(3 * time.Second)
+		if spec := r.bridge.last(); spec == nil || spec.Local == nil || !slices.Equal(spec.Local.ServerNames, []string{host, "www.google.com"}) {
+			t.Fatalf("the bridge's entry: %v", spec)
+		}
+		if got := kinds(r.m.LocalEvents()); !slices.Contains(got, EventTargetChanged) {
+			t.Errorf("events %v", got)
+		}
+		// links that still carry the old name stop working when asked
+		v, err := r.m.ForgetLocalOldNames(ctx)
+		must(t, err)
+		if v.KeptNames != nil || r.local().RealityKeptNames != nil {
+			t.Fatalf("kept %v", v.KeptNames)
+		}
+		r.advance(3 * time.Second)
+		if spec := r.bridge.last(); !slices.Equal(spec.Local.ServerNames, []string{host}) {
+			t.Fatalf("the bridge's entry still has %v", spec.Local.ServerNames)
+		}
+	})
+}
+
+func TestTheEntrysOldDefaultIsReplacedKeepingTheOldName(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newEntryRig(t)
+		r.start()
+		defer r.stop()
+		r.on(t)
+		ctx := context.Background()
+		r.sites.set(func(s *sites) { s.h2 = true })
+		must(t, r.cfg.Store.Update(func(st *model.State) error {
+			st.Local.RealityTarget, st.Local.RealitySNI, st.Local.RealitySource = "www.google.com:443", "", model.TargetLegacy
+			return nil
+		}))
+		r.m.checkLocalTarget(ctx)
+		synctest.Wait()
+		l := r.local()
+		if !slices.Contains(agentops.DefaultTargets(), l.RealityTarget) || l.RealitySource != model.TargetSite ||
+			!slices.Equal(l.RealityKeptNames, []string{"www.google.com"}) {
+			t.Fatalf("entry %+v", l)
+		}
+		// a day's wait before the next try, and a target a person types is theirs
+		asked := len(r.sites.checked())
+		r.m.checkLocalTarget(ctx)
+		if len(r.sites.checked()) != asked {
+			t.Error("tried again at once")
+		}
+		v, err := r.m.ChangeLocalSettings(ctx, api.LocalSettings{HandshakeTarget: ptrTo("www.example.org")})
+		must(t, err)
+		if v.TargetSource != model.TargetTyped || r.local().RealitySource != model.TargetTyped {
+			t.Fatalf("source %q", v.TargetSource)
+		}
+	})
 }

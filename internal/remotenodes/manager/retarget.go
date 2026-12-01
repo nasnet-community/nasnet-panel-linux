@@ -64,6 +64,9 @@ type targetNote struct {
 	failures  int       // failed checks in a row
 	next      time.Time // when the next one is due
 	tried     time.Time // when the hub last started a search of its own
+	// noScan is the agent version found unable to scan, so that it isn't
+	// asked again until the node runs another
+	noScan string
 }
 
 func (b *targetBook) note(id uint) targetNote {
@@ -320,15 +323,84 @@ func (m *Manager) runForget(ctx context.Context, r *jobs.Run, ops Ops, id uint) 
 }
 
 // watchTargets looks after the targets the plugin chose, as the comment at the
-// top of this file says. Without operations and jobs there is nothing it
-// could do.
+// top of this file says: the nodes', and the router's own entry's.
 func (m *Manager) watchTargets(ctx context.Context) {
-	if m.cfg.NewOps == nil || m.cfg.Jobs == nil {
+	for wait := targetCheckFirst; sleep(ctx, wait); wait = targetTick {
+		if m.cfg.NewOps != nil && m.cfg.Jobs != nil {
+			m.checkTargets(ctx)
+		}
+		m.checkLocalTarget(ctx)
+	}
+}
+
+// checkLocalTarget replaces the router's own entry's target when it is one of
+// the old foreign defaults. The hub can't scan from the router yet, so it
+// takes a popular Iranian site, and only one that also answers the old name:
+// the links handed out keep working, and the entry keeps accepting that name.
+// One try a day.
+func (m *Manager) checkLocalTarget(ctx context.Context) {
+	l := m.cfg.Store.Read().Local
+	if !l.Enabled || !l.HasKeys() || l.RealitySource != model.TargetLegacy || m.cfg.LocalProbe == nil {
 		return
 	}
-	for wait := targetCheckFirst; sleep(ctx, wait); wait = targetTick {
-		m.checkTargets(ctx)
+	now := m.now()
+	m.mu.Lock()
+	wait := m.local.choosing || (!m.local.legacyTried.IsZero() && now.Sub(m.local.legacyTried) < targetRetry)
+	if !wait {
+		m.local.legacyTried = now
 	}
+	m.mu.Unlock()
+	if wait {
+		return
+	}
+	old := localServerName(l)
+	cctx, cancel := context.WithTimeout(ctx, localTargetWait)
+	found, err := agentops.FindTargetHere(cctx, m.cfg.LocalProbe, agentops.FindInput{Keep: old, Avoid: otherNames(m.cfg.Store.Read(), 0)})
+	cancel()
+	if err != nil {
+		m.log.Info("the entry keeps its old foreign Reality target for now", "target", l.RealityTarget, "err", err)
+		return
+	}
+	saved := false
+	err = m.cfg.Store.Update(func(s *model.State) error {
+		cur := s.Local
+		if !cur.Enabled || cur.RealityTarget != l.RealityTarget || cur.RealitySource != model.TargetLegacy {
+			return nil // changed while this looked
+		}
+		s.Local.RealityTarget, s.Local.RealitySNI, s.Local.RealitySource = found.Target, "", found.Source
+		s.Local.RealityKeptNames = keptNames(cur.RealityKeptNames, old, found.Name, true)
+		saved = true
+		return nil
+	})
+	if err != nil || !saved {
+		if err != nil {
+			m.log.Error("the entry's new Reality target could not be saved", "err", err)
+		}
+		return
+	}
+	m.mu.Lock()
+	m.localEventLocked(EventTargetChanged, found.Name)
+	m.mu.Unlock()
+	m.log.Info("the entry has a new Reality target", "target", found.Target, "kept", old)
+	m.kickBridge()
+}
+
+// ForgetLocalOldNames stops the router's own entry accepting the names it
+// kept for links handed out before its target changed. Those links stop
+// working.
+func (m *Manager) ForgetLocalOldNames(_ context.Context) (api.Local, error) {
+	if len(m.cfg.Store.Read().Local.RealityKeptNames) == 0 {
+		return api.Local{}, invalidf("the entry accepts no old server names")
+	}
+	if err := m.cfg.Store.Update(func(s *model.State) error {
+		s.Local.RealityKeptNames = nil
+		return nil
+	}); err != nil {
+		return api.Local{}, err
+	}
+	m.log.Info("the entry stopped accepting its old server names")
+	m.kickBridge()
+	return m.localView(), nil
 }
 
 // checkTargets is one look at every node. A node with a job running, or one
@@ -353,6 +425,19 @@ func (m *Manager) checkTargets(ctx context.Context) {
 		}
 		note := m.targets.note(n.ID)
 		if n.RealitySource == model.TargetLegacy {
+			// the switch waits for an agent that can look nearby: asked first,
+			// so that an old one doesn't put a failed job in the tray each day
+			if note.noScan != "" && note.noScan == n.AgentVersion {
+				continue
+			}
+			can, err := ops.CanScan(ctx, c)
+			if err != nil {
+				continue
+			}
+			if !can {
+				m.targets.update(n.ID, func(t *targetNote) { t.noScan = n.AgentVersion })
+				continue
+			}
 			m.retargetSoon(n, ops, note, now, retargetLegacy)
 			continue
 		}

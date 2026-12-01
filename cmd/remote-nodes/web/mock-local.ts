@@ -15,13 +15,15 @@
 //   "target"       the router found no Reality target that works
 //   "nat"          working, behind another router
 //   "random-only"  working, with a router script from before that can only pick a port at random
+//   "legacy"       working, on www.google.com, a foreign default an older release chose
+//   "kept"         working, moved off that default onto a popular Iranian site, still accepting the old name
 // Whatever the state, entry being off (reset with { entry }) pauses it, as on the hub.
 //
 // Turning it on, and asking for a new port, take a few seconds of "starting" here where the router takes
 // up to a minute. Ports 80 and 8080 stand for ones another forward on the router uses: given, they are
 // refused, and the router keeps the port it has. Reality targets follow the node mock: one containing "fail" or "big" doesn't pass.
 import { randomUUID } from 'node:crypto'
-import type { HandshakeCheck, Link, Local, LocalReason, LocalState, NodeEvent, NodeSubscription, SubscriptionLocal, Traffic } from './src/lib/api'
+import type { HandshakeCheck, Link, Local, LocalReason, LocalState, NodeEvent, NodeSubscription, SubscriptionLocal, TargetSource, Traffic } from './src/lib/api'
 import { entryIsOn, stepPace, stoppedOf, subs, XRAY_VERSION, type MockSub } from './mock-api'
 import { localRouteOf } from './mock-outbounds'
 
@@ -34,7 +36,7 @@ const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z')
 /** The router as a place in the mock's sets of node ids. */
 export const ROUTER = 0
 
-export type LocalMode = 'off' | 'on' | 'starting' | 'no-port' | 'no-address' | 'bridge-down' | 'target' | 'nat' | 'random-only'
+export type LocalMode = 'off' | 'on' | 'starting' | 'no-port' | 'no-address' | 'bridge-down' | 'target' | 'nat' | 'random-only' | 'legacy' | 'kept'
 
 interface State {
   enabled: boolean
@@ -53,6 +55,10 @@ interface State {
   target: string
   /** a server name of its own; '' is the target's */
   sni: string
+  /** how the target was chosen */
+  source?: TargetSource
+  /** old server names it still accepts */
+  kept: string[]
   publicKey: string
   shortId: string
   /** when its Xray started */
@@ -95,6 +101,7 @@ function blank(): State {
     taken: null,
     target: '',
     sni: '',
+    kept: [],
     publicKey: '',
     shortId: '',
     startedAt: 0,
@@ -137,6 +144,8 @@ export function seedLocal(mode: LocalMode = 'on') {
   if (mode === 'no-address') s.cloudName = ''
   if (mode === 'target') s.target = ''
   if (mode === 'nat') s.domesticAddr = '192.168.1.20'
+  if (mode === 'legacy') Object.assign(s, { target: 'www.google.com:443', source: 'legacy' })
+  if (mode === 'kept') Object.assign(s, { target: 'www.digikala.com:443', source: 'site', kept: ['www.google.com'] })
 }
 
 /** The subscriptions the sample data has on the router, and the two connected to it. Called after the subscriptions are made. */
@@ -216,6 +225,8 @@ export function localView(): Local {
     // as the hub sends it: empty unless it has a server name of its own
     sni: s.sni,
     sniCustom: !!s.sni,
+    targetSource: s.source,
+    keptNames: s.kept.length ? s.kept : undefined,
     publicKey: s.publicKey,
     shortId: s.shortId,
     subscriptionCount: enabledHere().length,
@@ -390,6 +401,7 @@ export function localApi({ method, path, body, send, fail, view }: LocalCall): b
     if (handshakeTarget !== undefined && handshakeTarget !== s.target) {
       // left to the router, it finds one at once here
       s.target = handshakeTarget || 'www.example.org:443'
+      s.source = handshakeTarget ? 'typed' : 'site'
       s.sni = ''
       if (s.mode === 'target') s.mode = 'on'
       event('target_changed', s.target)
@@ -422,6 +434,12 @@ export function localApi({ method, path, body, send, fail, view }: LocalCall): b
   if (path === 'local/rotate-keys' && method === 'POST') {
     Object.assign(s, { publicKey: randomKey(), shortId: randomHex(8) })
     event('keys_rotated')
+    return reply(200, localView())
+  }
+
+  if (path === 'local/forget-old-names' && method === 'POST') {
+    if (!s.kept.length) return refuse(400, 'bad_request', 'the entry accepts no old server names')
+    s.kept = []
     return reply(200, localView())
   }
 

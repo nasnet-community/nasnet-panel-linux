@@ -120,6 +120,10 @@ export interface Local {
   /** the last port given that the router left alone because another forward on it uses it; null when none */
   portRefused: number | null
   handshakeTarget: string
+  /** how its target was chosen: site (the router chose it), typed, or legacy (an old foreign default it replaces) */
+  targetSource?: TargetSource
+  /** old server names it still accepts for links shared before its target changed */
+  keptNames?: string[]
   sni: string
   sniCustom: boolean
   publicKey: string
@@ -652,6 +656,8 @@ export const local = {
   /** asks the router for this port; it keeps the one it has when another forward uses this one */
   choosePort: (port: number) => request<Local>('PUT', 'local/port', { port }),
   rotateKeys: () => request<Local>('POST', 'local/rotate-keys'),
+  /** stop accepting the old server names it kept */
+  forgetOldNames: () => request<Local>('POST', 'local/forget-old-names'),
   /** tries a Reality target from the router */
   handshakeCheck: (target: string) => request<HandshakeCheck>('POST', 'local/handshake-check', { target }),
   subscriptions: () => request<NodeSubscription[]>('GET', 'local/subscriptions'),

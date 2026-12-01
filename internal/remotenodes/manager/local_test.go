@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/netip"
 	"net/url"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -88,10 +89,13 @@ func (a *fakeAsks) left() (local bool, host string, ports int) {
 // sites stands in for the check of a Reality target run on the router: every
 // site works unless the test says what is wrong with it.
 type sites struct {
-	mu    sync.Mutex
-	bad   map[string]string // by host:port, the reason code
-	all   string            // a reason for every site
-	asked []string
+	mu  sync.Mutex
+	bad map[string]string // by host:port, the reason code
+	all string            // a reason for every site
+	h2  bool              // the sites speak h2 with a trusted certificate
+	// strict sites, by host:port, refuse a name they don't host
+	strict map[string]bool
+	asked  []string
 }
 
 func (s *sites) probe(_ context.Context, req *pb.RealityDestProbeRequest) (*pb.RealityDestProbeResponse, error) {
@@ -102,12 +106,17 @@ func (s *sites) probe(_ context.Context, req *pb.RealityDestProbeRequest) (*pb.R
 	if r, ok := s.bad[req.Dest]; ok {
 		reason = r
 	}
+	if s.strict[req.Dest] && len(req.ServerNames) == 1 && req.ServerNames[0] != hostOf(req.Dest) {
+		reason = "handshake_failed"
+	}
 	if reason != "" {
 		return &pb.RealityDestProbeResponse{Checks: []*pb.RealityDestCheck{{Reason: reason}}}, nil
 	}
-	return &pb.RealityDestProbeResponse{Checks: []*pb.RealityDestCheck{{
-		Ok: true, TlsVersion: "TLS 1.3", KeyShare: "X25519", FlightBytes: 4000, HandshakeMs: 20,
-	}}}, nil
+	chk := &pb.RealityDestCheck{Ok: true, TlsVersion: "TLS 1.3", KeyShare: "X25519", FlightBytes: 4000, HandshakeMs: 20}
+	if s.h2 {
+		chk.Alpn = "h2"
+	}
+	return &pb.RealityDestProbeResponse{Checks: []*pb.RealityDestCheck{chk}}, nil
 }
 
 func (s *sites) set(f func(*sites)) {
@@ -267,7 +276,7 @@ func TestSwitchingTheEntryOn(t *testing.T) {
 		_, err = r.m.SetLocalEnabled(context.Background(), true)
 		must(t, err)
 		synctest.Wait()
-		if again := r.local(); again != l || len(r.sites.checked()) != before {
+		if again := r.local(); !reflect.DeepEqual(again, l) || len(r.sites.checked()) != before {
 			t.Error("switching it on a second time changed something")
 		}
 	})
@@ -301,7 +310,7 @@ func TestSwitchingTheEntryOffKeepsWhatItHad(t *testing.T) {
 		}
 		now := r.local()
 		was.Enabled = false
-		if now != was {
+		if !reflect.DeepEqual(now, was) {
 			t.Fatalf("switching off changed more than the switch:\n got %+v\nwant %+v", now, was)
 		}
 		if c := r.clientHere(id); c == nil || !c.Enabled {

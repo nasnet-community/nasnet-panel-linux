@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"net/netip"
+	"reflect"
 	"slices"
 	"strconv"
 	"strings"
@@ -69,10 +70,13 @@ type localLive struct {
 	targetErr string    // why no Reality target is in use, "" when one is or none was tried
 	choosing  bool      // a choice is under way
 	triedAt   time.Time // when the last choice ended
-	movingAt  time.Time // when a new port was asked for
-	movedFrom uint16    // and the port it had then
-	wanted    uint16    // the port given, 0 for one at random
-	takenThen uint16    // and the port the report said was taken then
+	// legacyTried is when the hub last tried to replace an old foreign
+	// default (checkLocalTarget)
+	legacyTried time.Time
+	movingAt    time.Time // when a new port was asked for
+	movedFrom   uint16    // and the port it had then
+	wanted      uint16    // the port given, 0 for one at random
+	takenThen   uint16    // and the port the report said was taken then
 
 	// under bridgeMu: what was last sent to the bridge, as its start time and
 	// the hash of the clients, and the last failure to send that was logged
@@ -125,6 +129,19 @@ func localServerName(l model.Local) string {
 	return hostOf(l.RealityTarget)
 }
 
+// localServerNames is the names the entry accepts: its own, then the ones it
+// keeps for links handed out before its target changed.
+func localServerNames(l model.Local) []string {
+	own := localServerName(l)
+	out := []string{own}
+	for _, n := range l.RealityKeptNames {
+		if n != own {
+			out = append(out, n)
+		}
+	}
+	return out
+}
+
 // localBlock is the entry as the bridge's spec has it, or nil while it is
 // switched off or not ready: without its keys, or with no target yet.
 func (m *Manager) localBlock(st model.State) *bridgespec.Local {
@@ -137,7 +154,7 @@ func (m *Manager) localBlock(st model.State) *bridgespec.Local {
 		Port:        uint16(m.cfg.LocalPort),
 		PrivateKey:  l.RealityPrivateKey,
 		ShortIDs:    []string{l.RealityShortID},
-		ServerNames: []string{localServerName(l)},
+		ServerNames: localServerNames(l),
 		Target:      l.RealityTarget,
 		Flow:        bridgespec.VisionFlow,
 		Clients:     localWanted(st),
@@ -434,7 +451,7 @@ func (m *Manager) chooseLocalTarget(ctx context.Context) {
 				best = "" // switched off, or given a target, while this looked
 				return nil
 			}
-			s.Local.RealityTarget, s.Local.RealitySNI = best, ""
+			s.Local.RealityTarget, s.Local.RealitySNI, s.Local.RealitySource = best, "", model.TargetSite
 			return nil
 		})
 		if err != nil {
@@ -550,7 +567,7 @@ func (m *Manager) ChangeLocalSettings(ctx context.Context, req api.LocalSettings
 	if err := next.Validate(); err != nil {
 		return api.Local{}, err
 	}
-	if next == cur {
+	if reflect.DeepEqual(next, cur) {
 		return api.Local{}, invalidf("those are its settings already")
 	}
 	if moved && next.RealityTarget != "" && m.cfg.LocalProbe != nil {
@@ -566,6 +583,18 @@ func (m *Manager) ChangeLocalSettings(ctx context.Context, req api.LocalSettings
 
 	err := m.cfg.Store.Update(func(s *model.State) error {
 		s.Local.Host, s.Local.RealityTarget, s.Local.RealitySNI = next.Host, next.RealityTarget, next.RealitySNI
+		if moved {
+			// a target typed is a person's; none has the router choose again
+			s.Local.RealitySource = ""
+			if next.RealityTarget != "" {
+				s.Local.RealitySource = model.TargetTyped
+			}
+		}
+		own := localServerName(s.Local)
+		s.Local.RealityKeptNames = slices.DeleteFunc(s.Local.RealityKeptNames, func(n string) bool { return n == own })
+		if len(s.Local.RealityKeptNames) == 0 {
+			s.Local.RealityKeptNames = nil
+		}
 		return nil
 	})
 	if err != nil {
