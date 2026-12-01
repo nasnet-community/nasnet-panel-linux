@@ -743,7 +743,7 @@ func TestTheWordsAreTheContracts(t *testing.T) {
 	for _, c := range []struct{ got, want string }{
 		{string(KindInstall), "install"}, {string(KindUpdateAgent), "update-agent"}, {string(KindUpdateXray), "update-xray"},
 		{string(KindRenewCert), "renew-cert"}, {string(KindRotateKeys), "rotate-keys"}, {string(KindChangeSettings), "change-settings"},
-		{string(KindRemove), "remove"},
+		{string(KindFindTarget), "find-target"}, {string(KindRemove), "remove"},
 		{string(StateRunning), "running"}, {string(StateOK), "ok"}, {string(StateFailed), "failed"},
 		{string(StepPending), "pending"}, {string(StepRunning), "running"}, {string(StepOK), "ok"}, {string(StepFailed), "failed"},
 	} {
@@ -751,7 +751,7 @@ func TestTheWordsAreTheContracts(t *testing.T) {
 			t.Errorf("%q, want %q", c.got, c.want)
 		}
 	}
-	if len(kinds) != 7 {
-		t.Errorf("%d kinds, the contract has 7", len(kinds))
+	if len(kinds) != 8 {
+		t.Errorf("%d kinds, the contract has 8", len(kinds))
 	}
 }

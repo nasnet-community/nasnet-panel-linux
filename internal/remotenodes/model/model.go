@@ -27,7 +27,17 @@ const (
 	//
 	// 3 added Outbounds and the routes that name them. A file of version 2 is
 	// read as one with no outbounds, everything leaving through the VPN.
-	SchemaVersion = 3
+	//
+	// 4 added a node's RealitySource and RealityKeptNames. An older build would
+	// drop the kept names and with them the links they keep working. A file of
+	// version 3 is read with each node's source worked out from its target:
+	// one of the foreign sites older releases chose is TargetLegacy, any other
+	// TargetTyped.
+	SchemaVersion = 4
+
+	// MaxKeptNames is how many old server names a node's entry keeps
+	// accepting.
+	MaxKeptNames = 4
 
 	// The caps stay hard-coded until the plugin has been measured on a real
 	// router.
@@ -110,6 +120,12 @@ type Node struct {
 	RealityPublicKey  string `json:"reality_public_key,omitempty"`
 	RealityShortID    string `json:"reality_short_id,omitempty"`
 	RealityPrivateKey string `json:"reality_private_key,omitempty"` // hub only
+	// RealitySource is how the target was chosen: one of the Target* values.
+	RealitySource string `json:"reality_source,omitempty"`
+	// RealityKeptNames are server names the entry still accepts besides its
+	// own, so that links handed out before the target changed keep working.
+	// They never go into a new link.
+	RealityKeptNames []string `json:"reality_kept_names,omitempty"`
 
 	// What the node last reported. Written when it changes, not on every
 	// heartbeat.
@@ -137,6 +153,41 @@ type Node struct {
 	// OutboundID is the outbound the node's traffic leaves through. Zero is
 	// the router's VPN.
 	OutboundID uint `json:"outbound_id,omitempty"`
+}
+
+// How a node's Reality target was chosen, as Node.RealitySource says.
+const (
+	// TargetNearby is a site the node found in its own /24.
+	TargetNearby = "nearby"
+	// TargetRange is a site the node found in one of the Iranian ranges the
+	// plugin carries.
+	TargetRange = "range"
+	// TargetSite is one of the popular Iranian sites the plugin carries.
+	TargetSite = "site"
+	// TargetTyped is a target a person gave.
+	TargetTyped = "typed"
+	// TargetLegacy is one of the foreign sites releases before the finder
+	// chose. The hub finds the node a new one.
+	TargetLegacy = "legacy"
+)
+
+// legacyTargets are the foreign sites releases before the finder chose from
+// when no target was given.
+var legacyTargets = []string{
+	"www.google.com:443", "www.cloudflare.com:443", "dl.google.com:443", "www.wikipedia.org:443",
+	"www.debian.org:443", "addons.mozilla.org:443", "www.python.org:443", "www.samsung.com:443",
+}
+
+// LegacyTargets is legacyTargets. A copy.
+func LegacyTargets() []string { return slices.Clone(legacyTargets) }
+
+// IsLegacyTarget is whether a target, host:port, is one of LegacyTargets.
+func IsLegacyTarget(target string) bool { return slices.Contains(legacyTargets, target) }
+
+// TargetFound says whether the plugin chose the target itself, which is when
+// it may choose another without asking.
+func TargetFound(source string) bool {
+	return source == TargetNearby || source == TargetRange || source == TargetSite || source == TargetLegacy
 }
 
 // Unfinished says whether the record is an install that stopped before it
@@ -320,6 +371,9 @@ func NewState() State {
 // it that way).
 func (s State) Clone() State {
 	s.Nodes = slices.Clone(s.Nodes)
+	for i := range s.Nodes {
+		s.Nodes[i].RealityKeptNames = slices.Clone(s.Nodes[i].RealityKeptNames)
+	}
 	s.Subscriptions = slices.Clone(s.Subscriptions)
 	s.Enablements = slices.Clone(s.Enablements)
 	s.LocalClients = slices.Clone(s.LocalClients)

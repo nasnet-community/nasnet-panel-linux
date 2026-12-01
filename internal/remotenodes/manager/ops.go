@@ -49,6 +49,10 @@ type Ops interface {
 	Provision(ctx context.Context, c Client, in agentops.ProvisionInput, progress agentops.Progress) (agentops.ProvisionResult, error)
 	PushConfig(ctx context.Context, c Client, in nodecfg.Input) error
 	CheckTarget(ctx context.Context, c Client, target string) (agentops.HandshakeCheck, error)
+	// CheckTargetAs is CheckTarget with the name in the hello given.
+	CheckTargetAs(ctx context.Context, c Client, target, sni string) (agentops.HandshakeCheck, error)
+	// FindTarget has the node look for a Reality target of its own.
+	FindTarget(ctx context.Context, c Client, in agentops.FindInput) (agentops.Found, error)
 	UpdateAgent(ctx context.Context, c Client, node model.Node, progress agentops.Progress) (agentops.Versions, error)
 	UpdateXray(ctx context.Context, c Client, node model.Node, progress agentops.Progress) (agentops.Versions, error)
 	RenewCert(ctx context.Context, c Client, node model.Node) (agentops.CertInfo, error)
@@ -126,6 +130,22 @@ func (o envOps) CheckTarget(ctx context.Context, c Client, target string) (agent
 		return agentops.HandshakeCheck{}, err
 	}
 	return o.env.CheckTarget(ctx, ac, target)
+}
+
+func (o envOps) CheckTargetAs(ctx context.Context, c Client, target, sni string) (agentops.HandshakeCheck, error) {
+	ac, err := agentOf(c)
+	if err != nil {
+		return agentops.HandshakeCheck{}, err
+	}
+	return o.env.CheckTargetAs(ctx, ac, target, sni)
+}
+
+func (o envOps) FindTarget(ctx context.Context, c Client, in agentops.FindInput) (agentops.Found, error) {
+	ac, err := agentOf(c)
+	if err != nil {
+		return agentops.Found{}, err
+	}
+	return o.env.FindTarget(ctx, ac, in)
 }
 
 func (o envOps) UpdateAgent(ctx context.Context, c Client, node model.Node, progress agentops.Progress) (agentops.Versions, error) {

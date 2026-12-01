@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -628,7 +629,7 @@ func TestRotatingTheKeysFailsWithTheNodeAndTheStateAsTheyWere(t *testing.T) {
 		if !strings.Contains(j.Error, "bad short id") || stepStates(j)[agentops.StepCreateKeys] != jobs.StepOK || stepStates(j)[agentops.StepApplyConfig] != jobs.StepFailed {
 			t.Errorf("job = %q %v", j.Error, j.Steps)
 		}
-		if s.current() != before || len(s.ops.pushes) != 1 {
+		if !reflect.DeepEqual(s.current(), before) || len(s.ops.pushes) != 1 {
 			t.Error("the state changed, or a node that refused the config was pushed to again")
 		}
 
@@ -654,7 +655,7 @@ func TestRotatingTheKeysFailsWithTheNodeAndTheStateAsTheyWere(t *testing.T) {
 			t.Errorf("job = %q, %d pushes", j.Error, len(s.ops.pushes))
 		}
 
-		if s.current() != before {
+		if !reflect.DeepEqual(s.current(), before) {
 			t.Errorf("the node changed: %+v", s.current())
 		}
 		if len(s.m.NodeEvents(s.node.ID)) != events {

@@ -5,6 +5,7 @@ package manager
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -592,7 +593,7 @@ func TestAnUpdateThatFailsChangesNothing(t *testing.T) {
 					t.Errorf("job = %q %v", j.Error, j.Steps)
 				}
 				r.advance(3 * time.Minute)
-				if got := nodeOf(r.cfg.Store, n.ID); got != before {
+				if got := nodeOf(r.cfg.Store, n.ID); !reflect.DeepEqual(got, before) {
 					t.Errorf("the node changed: %+v", got)
 				}
 				if len(r.m.NodeEvents(n.ID)) != events {

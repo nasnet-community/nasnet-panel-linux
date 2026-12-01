@@ -5,6 +5,7 @@ package agentops
 import (
 	"context"
 	"fmt"
+	"math/rand/v2"
 	"net"
 	"strconv"
 	"strings"
@@ -41,7 +42,16 @@ type HandshakeCheck struct {
 	HandshakeBytes int    `json:"handshakeBytes"` // the target's side of the handshake
 	LatencyMs      int    `json:"latencyMs"`
 	Error          string `json:"error"` // why it won't do, in a sentence; empty when it will
+	// H2 and CertOK are what a target the plugin picks itself also needs: a
+	// site that speaks h2, as REALITY's own guide asks, with a certificate
+	// valid for the name, which is what a prober handed to it sees. A target
+	// a person types only needs OK.
+	H2     bool `json:"h2"`
+	CertOK bool `json:"certOk"`
 }
+
+// Picked is whether the plugin would pick the target itself.
+func (h HandshakeCheck) Picked() bool { return h.OK && h.H2 && h.CertOK }
 
 // TargetResult is the check of one candidate.
 type TargetResult struct {
@@ -85,21 +95,27 @@ func lowerFirst(s string) string {
 	return s
 }
 
-// DefaultTargets are well-known sites to choose from when the user names none.
-// Tried from a development machine, each answered with TLS 1.3 and X25519 and
-// a handshake of 3,860 to 6,322 bytes, under the 8 KB Xray reads. The Linux
-// panel's own default, www.google.com, comes first. They are candidates, not a
-// promise: whether one works is for the node to say, and it varies from one
-// server to the next.
-func DefaultTargets() []string {
-	return []string{
-		"www.google.com:443", "www.cloudflare.com:443", "dl.google.com:443", "www.wikipedia.org:443",
-		"www.debian.org:443", "addons.mozilla.org:443", "www.python.org:443", "www.samsung.com:443",
-	}
-}
+// DefaultTargets are the sites to choose from when no one names one: popular
+// Iranian sites (iran_sites.txt), in the order of the file. A choice tries a
+// random handful of them (defaultSample). Iranian ones, because a node or
+// router in Iran keeps reaching them when international traffic is cut, and
+// REALITY reaches its target on every connection. They are candidates, not a
+// promise: whether one works is for the node to say.
+func DefaultTargets() []string { return IranSites() }
 
 // maxCandidates is how many targets one choice looks at.
 const maxCandidates = 16
+
+// defaultSample is maxCandidates of DefaultTargets, in random order, so that
+// nodes and routers spread over the list instead of all taking the same site.
+func defaultSample(rnd *rand.Rand) []string {
+	list := DefaultTargets()
+	shuffle(rnd, list)
+	if len(list) > maxCandidates {
+		list = list[:maxCandidates]
+	}
+	return list
+}
 
 // parseTarget reads host or host:port, with 443 for the port, and returns the
 // target as host:port.
@@ -166,6 +182,21 @@ func CheckTargetHere(ctx context.Context, probe LocalProbe, target string) (Hand
 	return checkOne(ctx, localProber(probe), target)
 }
 
+// CheckTargetAs is CheckTarget with the name in the hello given, which a
+// target written as an address needs: the node's own check of a target it
+// found, whose name is the SNI.
+func (e *Env) CheckTargetAs(ctx context.Context, c *agent.Client, target, sni string) (_ HandshakeCheck, err error) {
+	defer func() { err = ctxErr(ctx, err) }()
+	host, port, err := parseTarget(target)
+	if err != nil {
+		return HandshakeCheck{}, err
+	}
+	if sni == "" {
+		return checkTarget(ctx, agentProber(c), host, port)
+	}
+	return checkNamed(ctx, agentProber(c), net.JoinHostPort(host, strconv.Itoa(port)), sni)
+}
+
 func checkOne(ctx context.Context, p prober, target string) (_ HandshakeCheck, err error) {
 	defer func() { err = ctxErr(ctx, err) }()
 	host, port, err := parseTarget(target)
@@ -181,10 +212,15 @@ func checkTarget(ctx context.Context, p prober, host string, port int) (Handshak
 	if net.ParseIP(host) != nil {
 		sni = ""
 	}
+	return checkNamed(ctx, p, net.JoinHostPort(host, strconv.Itoa(port)), sni)
+}
+
+// checkNamed has p check dest with sni as the name in the hello.
+func checkNamed(ctx context.Context, p prober, dest, sni string) (HandshakeCheck, error) {
 	ctx, cancel := context.WithTimeout(ctx, probeTimeout+6*time.Second)
 	defer cancel()
 	resp, err := p.probe(ctx, &pb.RealityDestProbeRequest{
-		Dest:        net.JoinHostPort(host, strconv.Itoa(port)),
+		Dest:        dest,
 		ServerNames: []string{sni},
 		TimeoutMs:   int32(probeTimeout / time.Millisecond),
 	})
@@ -220,6 +256,8 @@ func handshakeCheck(c *pb.RealityDestCheck) HandshakeCheck {
 		X25519:         c.KeyShare == "X25519" || c.KeyShare == "X25519MLKEM768",
 		HandshakeBytes: int(c.FlightBytes),
 		LatencyMs:      int(c.HandshakeMs),
+		H2:             c.Alpn == "h2",
+		CertOK:         c.Ok && c.CertError == "",
 	}
 	if h.OK && h.HandshakeBytes > maxHandshakeBytes {
 		h.OK = false
@@ -255,7 +293,7 @@ func explainCheck(c *pb.RealityDestCheck) string {
 
 // ProbeTargets has the node check each candidate, a few at a time, and picks
 // the best of them. Candidates are host or host:port, with 443 for the port;
-// none given means DefaultTargets. A target that doesn't work isn't an error:
+// none given means a random handful of DefaultTargets. A target that doesn't work isn't an error:
 // it is a result that says why. An error is for what stopped the checks.
 func (e *Env) ProbeTargets(ctx context.Context, c *agent.Client, candidates []string) (TargetChoice, error) {
 	return probeTargets(ctx, agentProber(c), candidates)
@@ -270,7 +308,7 @@ func ProbeTargetsHere(ctx context.Context, probe LocalProbe, candidates []string
 func probeTargets(ctx context.Context, p prober, candidates []string) (_ TargetChoice, err error) {
 	defer func() { err = ctxErr(ctx, err) }()
 	if len(candidates) == 0 {
-		candidates = DefaultTargets()
+		candidates = defaultSample(nil)
 	}
 	type cand struct {
 		host   string
@@ -320,25 +358,23 @@ func probeTargets(ctx context.Context, p prober, candidates []string) (_ TargetC
 		}
 	}
 
-	choice := TargetChoice{Results: results}
-	best := -1
-	for i, r := range results {
-		if r.Check.OK && (best < 0 || betterCheck(r.Check, results[best].Check)) {
-			best = i
-		}
-	}
-	if best >= 0 {
-		choice.Best = results[best].Target
-	}
-	return choice, nil
+	return TargetChoice{Best: bestOf(results), Results: results}, nil
 }
 
-// betterCheck is whether a is a better target than b, both working: the
-// smaller handshake wins, since it has the most room under what Xray reads,
-// then the quicker one. A tie goes to the one that came first.
-func betterCheck(a, b HandshakeCheck) bool {
-	if a.HandshakeBytes != b.HandshakeBytes {
-		return a.HandshakeBytes < b.HandshakeBytes
+// bestOf is the first result, in the order given, that the plugin would pick
+// itself, or else the first that works at all. The order is the preference:
+// a person's, or a shuffle that spreads routers over the sites. Picking the
+// smallest handshake instead would put every router on the same site.
+func bestOf(results []TargetResult) string {
+	for _, r := range results {
+		if r.Check.Picked() {
+			return r.Target
+		}
 	}
-	return a.LatencyMs < b.LatencyMs
+	for _, r := range results {
+		if r.Check.OK {
+			return r.Target
+		}
+	}
+	return ""
 }

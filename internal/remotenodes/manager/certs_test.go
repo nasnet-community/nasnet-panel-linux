@@ -5,6 +5,7 @@ package manager
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -86,7 +87,7 @@ func TestACertificateThatCantBeRenewedIsLeftAsItWas(t *testing.T) {
 		if j.Error != "the disk is full" || stepStates(j)[StepRenewCert] != jobs.StepOK || stepStates(j)[StepSaveNode] != jobs.StepFailed {
 			t.Errorf("job = %q %v", j.Error, j.Steps)
 		}
-		if s.current() != before || len(s.m.NodeEvents(s.node.ID)) != 0 {
+		if !reflect.DeepEqual(s.current(), before) || len(s.m.NodeEvents(s.node.ID)) != 0 {
 			t.Errorf("the node changed: %+v, events %v", s.current(), kinds(s.m.NodeEvents(s.node.ID)))
 		}
 	})

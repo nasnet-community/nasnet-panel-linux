@@ -74,29 +74,39 @@ type Route struct {
 }
 
 type Node struct {
-	ID                uint        `json:"id"`
-	Name              string      `json:"name"`
-	Host              string      `json:"host"`
-	SSHPort           int         `json:"sshPort"`
-	SSHUser           string      `json:"sshUser"`
-	Registered        bool        `json:"registered"` // false: installing, or an install that didn't finish
-	CreatedAt         time.Time   `json:"createdAt"`
-	EntryPort         int         `json:"entryPort"`
-	HandshakeTarget   string      `json:"handshakeTarget"` // host:port the REALITY handshake borrows
-	SNI               string      `json:"sni"`
-	SNICustom         bool        `json:"sniCustom"` // false: the same as the Reality target's host
-	PublicKey         string      `json:"publicKey"`
-	ShortID           string      `json:"shortId"`
-	Arch              string      `json:"arch"`
-	AgentVersion      string      `json:"agentVersion"`
-	XrayVersion       string      `json:"xrayVersion"` // as the node reports it
-	LastSeenAt        *time.Time  `json:"lastSeenAt"`
-	SubscriptionCount int         `json:"subscriptionCount"` // enabled on this node
-	Tunnel            TunnelState `json:"tunnel"`
-	Agent             *AgentState `json:"agent"`
-	Cert              Cert        `json:"cert"`
-	Updates           Updates     `json:"updates"`
-	Usage             NodeUsage   `json:"usage"`
+	ID              uint      `json:"id"`
+	Name            string    `json:"name"`
+	Host            string    `json:"host"`
+	SSHPort         int       `json:"sshPort"`
+	SSHUser         string    `json:"sshUser"`
+	Registered      bool      `json:"registered"` // false: installing, or an install that didn't finish
+	CreatedAt       time.Time `json:"createdAt"`
+	EntryPort       int       `json:"entryPort"`
+	HandshakeTarget string    `json:"handshakeTarget"` // host:port the REALITY handshake borrows
+	SNI             string    `json:"sni"`
+	SNICustom       bool      `json:"sniCustom"` // false: the same as the Reality target's host
+	// TargetSource is how the target was chosen: nearby, range, site (the
+	// plugin found it), typed (a person gave it) or legacy (a foreign site
+	// an older release chose, which the hub replaces).
+	TargetSource string `json:"targetSource,omitempty"`
+	// KeptNames are server names the entry still accepts for links handed
+	// out before the target changed.
+	KeptNames []string `json:"keptNames,omitempty"`
+	// HandshakeCheck is the hub's last daily check of a target the plugin
+	// chose.
+	HandshakeCheck    *TargetCheck `json:"handshakeCheck,omitempty"`
+	PublicKey         string       `json:"publicKey"`
+	ShortID           string       `json:"shortId"`
+	Arch              string       `json:"arch"`
+	AgentVersion      string       `json:"agentVersion"`
+	XrayVersion       string       `json:"xrayVersion"` // as the node reports it
+	LastSeenAt        *time.Time   `json:"lastSeenAt"`
+	SubscriptionCount int          `json:"subscriptionCount"` // enabled on this node
+	Tunnel            TunnelState  `json:"tunnel"`
+	Agent             *AgentState  `json:"agent"`
+	Cert              Cert         `json:"cert"`
+	Updates           Updates      `json:"updates"`
+	Usage             NodeUsage    `json:"usage"`
 	// Events is only in the view of one node. A pointer, so that a node with
 	// none says "events": [] and a list of nodes leaves the key out.
 	Events     *[]NodeEvent `json:"events,omitempty"`
@@ -279,6 +289,15 @@ func enabledCounts(st model.State) map[uint]int {
 	return on
 }
 
+// sniCustom is whether a person chose the server name. A target the plugin
+// found by scanning is an address, and its name comes with it.
+func sniCustom(n model.Node) bool {
+	if n.RealitySource == model.TargetNearby || n.RealitySource == model.TargetRange {
+		return false
+	}
+	return n.RealitySNI != "" && n.RealitySNI != hostOf(n.RealityTarget)
+}
+
 func nodeView(n model.Node, enabled int, now time.Time, live Live) Node {
 	v := Node{
 		ID:                n.ID,
@@ -291,7 +310,9 @@ func nodeView(n model.Node, enabled int, now time.Time, live Live) Node {
 		EntryPort:         n.EntryPort,
 		HandshakeTarget:   n.RealityTarget,
 		SNI:               n.RealitySNI,
-		SNICustom:         n.RealitySNI != "" && n.RealitySNI != hostOf(n.RealityTarget),
+		SNICustom:         sniCustom(n),
+		TargetSource:      n.RealitySource,
+		KeptNames:         n.RealityKeptNames,
 		PublicKey:         n.RealityPublicKey,
 		ShortID:           n.RealityShortID,
 		Arch:              n.Arch,
@@ -305,6 +326,7 @@ func nodeView(n model.Node, enabled int, now time.Time, live Live) Node {
 	if live != nil {
 		l := live.NodeLive(n.ID)
 		v.LastSeenAt, v.Agent, v.Updates, v.Usage, v.Installing = l.LastSeenAt, l.Agent, l.Updates, l.Usage, l.Installing
+		v.HandshakeCheck = l.TargetCheck
 		if l.Tunnel.State != "" {
 			v.Tunnel = l.Tunnel
 		}

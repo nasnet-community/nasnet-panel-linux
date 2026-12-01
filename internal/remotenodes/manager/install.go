@@ -208,7 +208,7 @@ func (m *Manager) install(ctx context.Context, r *jobs.Run, ops Ops, node model.
 
 	st := m.cfg.Store.Read()
 	prov, err := ops.Provision(ctx, c, agentops.ProvisionInput{
-		Node: node, Target: target, Keys: keys, Clients: clientsOf(st, node.ID), Bridge: bridgeOf(node), XrayKept: res.XrayKept,
+		Node: node, Target: target, Avoid: otherNames(st, node.ID), Keys: keys, Clients: clientsOf(st, node.ID), Bridge: bridgeOf(node), XrayKept: res.XrayKept,
 	}, progress)
 	if err != nil {
 		return did, err
@@ -343,7 +343,7 @@ func (m *Manager) register(id uint, res agentops.InstallResult, prov agentops.Pr
 		n.Arch = res.Arch
 		n.AgentVersion = firstOf(agentVersionOf(prov.AgentVersion), agentVersionOf(res.AgentVersion))
 		n.XrayVersion = firstOf(xrayVersionOf(prov.XrayVersion), xrayVersionOf(res.XrayVersion))
-		n.RealityTarget, n.RealitySNI = prov.HandshakeTarget, prov.SNI
+		n.RealityTarget, n.RealitySNI, n.RealitySource = prov.HandshakeTarget, prov.SNI, prov.Source
 		n.RealityPublicKey, n.RealityShortID, n.RealityPrivateKey = prov.PublicKey, prov.ShortID, prov.PrivateKey
 		n.CertNotBefore, n.CertNotAfter = res.CertNotBefore.UTC(), res.CertNotAfter.UTC()
 		return nil

@@ -21,11 +21,14 @@ type ProvisionInput struct {
 	Node model.Node
 
 	// Target is a Reality target to use as it is: host or host:port. It is
-	// checked, and the node isn't set up if it doesn't work. Empty means one is
-	// chosen from Targets.
+	// checked, and the node isn't set up if it doesn't work. Empty means the
+	// node finds one (FindTarget), or, with Targets, chooses among those.
 	Target string
-	// Targets are the candidates to choose from; none means DefaultTargets.
+	// Targets are candidates to choose from in place of a search.
 	Targets []string
+	// Avoid are the names this hub's other nodes use, which a search takes
+	// only when nothing else passes.
+	Avoid []string
 	// SNI is the name in the hello. Empty means the target's host, which an
 	// address can't be, so for one the name has to be given.
 	SNI string
@@ -48,6 +51,7 @@ type ProvisionInput struct {
 type ProvisionResult struct {
 	HandshakeTarget string // host:port
 	SNI             string
+	Source          string // how the target was chosen: model.Target*
 	PublicKey       string
 	PrivateKey      string
 	ShortID         string
@@ -85,16 +89,21 @@ func (e *Env) Provision(ctx context.Context, c *agent.Client, in ProvisionInput,
 
 	var res ProvisionResult
 	done := st.begin(StepChooseTarget)
-	target, check, err := e.chooseTarget(ctx, c, in)
+	chosen, err := e.chooseTarget(ctx, c, in, func(detail string) { st.progress(StepChooseTarget, detail) })
 	if err != nil {
 		return res, done("", err)
 	}
-	sni, err := sniFor(target, in.SNI)
+	asked := in.SNI
+	if asked == "" {
+		asked = chosen.SNI
+	}
+	sni, err := sniFor(chosen.Target, asked)
 	if err != nil {
 		return res, done("", err)
 	}
-	res.HandshakeTarget, res.SNI, res.Check = target, sni, check
-	done(target, nil)
+	target := chosen.Target
+	res.HandshakeTarget, res.SNI, res.Check, res.Source = target, sni, chosen.Check, chosen.Source
+	done(chosen.Detail(), nil)
 
 	done = st.begin(StepCreateKeys)
 	keys := in.Keys
@@ -119,7 +128,7 @@ func (e *Env) Provision(ctx context.Context, c *agent.Client, in ProvisionInput,
 	}
 	res.AgentVersion, res.XrayVersion = v.Agent, v.Xray
 	done("Xray "+v.Xray+" runs, and the entry answers on port "+strconv.Itoa(node.EntryPort), nil)
-	e.log().Info("provisioned the node", "node", node.ID, "host", node.Host, "target", target, "xray", v.Xray)
+	e.log().Info("provisioned the node", "node", node.ID, "host", node.Host, "target", target, "sni", sni, "source", res.Source, "xray", v.Xray)
 	return res, nil
 }
 
@@ -159,37 +168,41 @@ func (e *Env) checkProvision(in ProvisionInput) error {
 }
 
 // chooseTarget is the target the node will use and what the node found out
-// about it: the one it was told to use, if it works, or the best of the
-// candidates.
-func (e *Env) chooseTarget(ctx context.Context, c *agent.Client, in ProvisionInput) (string, HandshakeCheck, error) {
+// about it: the one it was told to use, if it works; the best of the
+// candidates it was given; or, given neither, what it finds itself.
+func (e *Env) chooseTarget(ctx context.Context, c *agent.Client, in ProvisionInput, progress func(string)) (Found, error) {
 	if in.Target != "" {
 		host, port, err := parseTarget(in.Target)
 		if err != nil {
-			return "", HandshakeCheck{}, err
+			return Found{}, err
 		}
 		check, err := checkTarget(ctx, agentProber(c), host, port)
 		if err != nil {
-			return "", HandshakeCheck{}, err
+			return Found{}, err
 		}
 		target := net.JoinHostPort(host, strconv.Itoa(port))
 		if !check.OK {
-			return "", HandshakeCheck{}, &NoTargetError{Results: []TargetResult{{Target: target, Check: check}}}
+			return Found{}, &NoTargetError{Results: []TargetResult{{Target: target, Check: check}}}
 		}
-		return target, check, nil
+		return Found{Target: target, Name: host, Source: model.TargetTyped, Check: check}, nil
+	}
+	if len(in.Targets) == 0 {
+		return e.FindTarget(ctx, c, FindInput{Node: in.Node, Avoid: in.Avoid, Progress: progress})
 	}
 	choice, err := e.ProbeTargets(ctx, c, in.Targets)
 	if err != nil {
-		return "", HandshakeCheck{}, err
+		return Found{}, err
 	}
 	if choice.Best == "" {
-		return "", HandshakeCheck{}, &NoTargetError{Results: choice.Results}
+		return Found{}, &NoTargetError{Results: choice.Results}
 	}
 	for _, r := range choice.Results {
 		if r.Target == choice.Best {
-			return choice.Best, r.Check, nil
+			host, _, _ := net.SplitHostPort(r.Target)
+			return Found{Target: r.Target, Name: host, Source: model.TargetTyped, Check: r.Check}, nil
 		}
 	}
-	return choice.Best, HandshakeCheck{}, nil // not reached: the best is one of the results
+	return Found{}, &NoTargetError{Results: choice.Results} // not reached: the best is one of the results
 }
 
 // sniFor is the name in the hello: the one asked for, or the target's host.

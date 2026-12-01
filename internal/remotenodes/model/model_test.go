@@ -262,6 +262,13 @@ func TestCloneIsIndependent(t *testing.T) {
 		t.Fatal("a clone shares memory with its original")
 	}
 
+	s.Nodes[0].RealityKeptNames = []string{"www.google.com"}
+	kc := s.Clone()
+	kc.Nodes[0].RealityKeptNames[0] = "changed"
+	if s.Nodes[0].RealityKeptNames[0] != "www.google.com" {
+		t.Fatal("a clone shares a node's kept names with its original")
+	}
+
 	o := withOutbounds(t)
 	oc := o.Clone()
 	oc.Outbounds[1].Settings.ALPN[0] = "changed"
@@ -274,7 +281,7 @@ func TestCloneIsIndependent(t *testing.T) {
 // Clone copies slices shallowly: that is only a deep copy while the records
 // have nothing inside them to share, apart from what it copies by hand.
 func TestRecordsHoldOnlyValues(t *testing.T) {
-	byHand := map[string]bool{"OutboundSettings.ALPN": true}
+	byHand := map[string]bool{"OutboundSettings.ALPN": true, "Node.RealityKeptNames": true}
 	for _, v := range []any{Node{}, Subscription{}, Enablement{}, Settings{}, Local{}, LocalClient{}, Outbound{}, OutboundSettings{}} {
 		typ := reflect.TypeOf(v)
 		for i := 0; i < typ.NumField(); i++ {
@@ -297,17 +304,23 @@ func TestValidateCatchesBrokenStates(t *testing.T) {
 		"bad settings":              func(s *State) { s.Settings.AgentPort = 0 },
 		"settings ports collide":    func(s *State) { s.Settings.AgentPort = s.Settings.EntryPort },
 		"node id used twice":        func(s *State) { s.Nodes[1].ID = 1 },
-		"node id not below counter": func(s *State) { s.NextNodeID = 2 },
-		"node without id":           func(s *State) { s.Nodes[0].ID = 0 },
-		"bad node":                  func(s *State) { s.Nodes[0].Host = "not a host" },
-		"subscription id twice":     func(s *State) { s.Subscriptions[1].ID = 1 },
-		"subscription id counter":   func(s *State) { s.NextSubscriptionID = 2 },
-		"bad subscription":          func(s *State) { s.Subscriptions[0].Name = "" },
-		"client of a missing node":  func(s *State) { s.Enablements[0].NodeID = 9 },
-		"client of a missing sub":   func(s *State) { s.Enablements[0].SubscriptionID = 9 },
-		"client twice on a node":    func(s *State) { s.Enablements[1].NodeID = 1 },
-		"client id shared":          func(s *State) { s.Enablements[1].ClientUUID = uuidA },
-		"client without a uuid":     func(s *State) { s.Enablements[0].ClientUUID = "" },
+		"unknown target source":     func(s *State) { s.Nodes[0].RealitySource = "guessed" },
+		"too many kept names": func(s *State) {
+			s.Nodes[0].RealityKeptNames = []string{"a.example", "b.example", "c.example", "d.example", "e.example"}
+		},
+		"a kept name twice":           func(s *State) { s.Nodes[0].RealityKeptNames = []string{"a.example", "a.example"} },
+		"a kept name that is no host": func(s *State) { s.Nodes[0].RealityKeptNames = []string{"not a host"} },
+		"node id not below counter":   func(s *State) { s.NextNodeID = 2 },
+		"node without id":             func(s *State) { s.Nodes[0].ID = 0 },
+		"bad node":                    func(s *State) { s.Nodes[0].Host = "not a host" },
+		"subscription id twice":       func(s *State) { s.Subscriptions[1].ID = 1 },
+		"subscription id counter":     func(s *State) { s.NextSubscriptionID = 2 },
+		"bad subscription":            func(s *State) { s.Subscriptions[0].Name = "" },
+		"client of a missing node":    func(s *State) { s.Enablements[0].NodeID = 9 },
+		"client of a missing sub":     func(s *State) { s.Enablements[0].SubscriptionID = 9 },
+		"client twice on a node":      func(s *State) { s.Enablements[1].NodeID = 1 },
+		"client id shared":            func(s *State) { s.Enablements[1].ClientUUID = uuidA },
+		"client without a uuid":       func(s *State) { s.Enablements[0].ClientUUID = "" },
 	}
 	for name, mutate := range cases {
 		t.Run(name, func(t *testing.T) {

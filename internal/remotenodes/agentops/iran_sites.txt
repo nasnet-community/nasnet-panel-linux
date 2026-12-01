@@ -1,0 +1,56 @@
+# Popular Iranian sites a node tries, a random handful at a time, when
+# nothing in its own range or in iran_ranges.txt will do. The target is the
+# site's name, as a visitor's browser would ask for it.
+#
+# Picked 2026-11-30: the best-known Iranian sites (Chrome UX Report's top
+# list for Iran, ordered by Tranco), hosted on Iranian addresses, that passed
+# the strict check (TLS 1.3, X25519, h2, a valid certificate, at most 8 KB)
+# from a server inside Iran. Banks, payment gateways, government bodies and
+# state outlets are left out on purpose.
+www.digikala.com
+divar.ir
+www.aparat.com
+torob.com
+basalam.com
+snapp.ir
+snappfood.ir
+snapp.market
+tapsi.ir
+cafebazaar.ir
+myket.ir
+bama.ir
+emalls.ir
+esam.ir
+www.khanoumi.com
+www.technolife.com
+mrbilit.com
+safar724.com
+khodro45.com
+www.hamrah-mechanic.com
+www.iranketab.ir
+nobitex.ir
+bitpin.ir
+tabdeal.org
+arzdigital.com
+www.tgju.org
+jobvision.ir
+www.e-estekhdam.com
+balad.ir
+neshan.org
+www.filimo.com
+www.zoomit.ir
+www.ninisite.com
+namnak.com
+www.delgarm.com
+footballi.net
+www.khabarvarzeshi.com
+www.khabaronline.ir
+www.tabnak.ir
+www.asriran.com
+www.entekhab.ir
+www.hamshahrionline.ir
+www.paziresh24.com
+doctoreto.com
+drdr.ir
+nobat.ir
+bale.ai

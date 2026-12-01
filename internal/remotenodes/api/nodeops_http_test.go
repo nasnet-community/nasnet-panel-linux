@@ -114,6 +114,14 @@ func (f *fakeNodeOps) RotateKeys(_ context.Context, id uint) (string, error) {
 	return "job-rotate", f.note("RotateKeys", id)
 }
 
+func (f *fakeNodeOps) FindNodeTarget(_ context.Context, id uint) (string, error) {
+	return "job-find", f.note("FindNodeTarget", id)
+}
+
+func (f *fakeNodeOps) ForgetOldNames(_ context.Context, id uint) (string, error) {
+	return "job-forget", f.note("ForgetOldNames", id)
+}
+
 func (f *fakeNodeOps) RemoveNode(_ context.Context, id uint, req RemoveRequest) (string, error) {
 	err := f.note("RemoveNode", id)
 	f.mu.Lock()

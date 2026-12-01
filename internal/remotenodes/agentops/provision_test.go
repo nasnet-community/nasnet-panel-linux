@@ -323,10 +323,10 @@ func TestProvisionWithNoTargetThatWorksSaysSo(t *testing.T) {
 	p.ag.Configure(func(a *fakeagent.Agent) { a.OnProbe = nil }) // fails every name
 	_, err := p.provision()
 	var nt *NoTargetError
-	if !errors.Is(err, ErrNoTarget) || !errors.As(err, &nt) || len(nt.Results) != len(DefaultTargets()) {
+	if !errors.Is(err, ErrNoTarget) || !errors.As(err, &nt) || len(nt.Results) != maxCandidates {
 		t.Fatalf("err = %v", err)
 	}
-	if !strings.Contains(err.Error(), "None of the 8 sites") {
+	if !strings.Contains(err.Error(), "None of the 16 sites") {
 		t.Errorf("the message: %q", err)
 	}
 	if slices.Contains(p.ag.Calls(), "PushConfig") {

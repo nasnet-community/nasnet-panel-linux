@@ -75,6 +75,9 @@ type Agent struct {
 	NoProbe bool
 	// OnProbe answers ProbeRealityDest. Nil fails every name.
 	OnProbe func(r *pb.RealityDestProbeRequest) *pb.RealityDestProbeResponse
+	// OnScan answers ScanRealityTargets. Nil makes it Unimplemented, as on an
+	// agent that predates it.
+	OnScan func(r *pb.RealityScanRequest) (*pb.RealityScanResponse, error)
 
 	// restart is how long the agent stays down when it restarts.
 	restartDown time.Duration
@@ -373,6 +376,16 @@ func (a *Agent) ListUsers(_ context.Context, r *pb.InboundSelector) (*pb.UserLis
 		return hook(r.InboundTag)
 	}
 	return &pb.UserList{}, nil
+}
+
+func (a *Agent) ScanRealityTargets(_ context.Context, r *pb.RealityScanRequest) (*pb.RealityScanResponse, error) {
+	a.mu.Lock()
+	hook := a.OnScan
+	a.mu.Unlock()
+	if hook == nil {
+		return nil, status.Error(codes.Unimplemented, "method ScanRealityTargets not implemented")
+	}
+	return hook(r)
 }
 
 func (a *Agent) ProbeRealityDest(_ context.Context, r *pb.RealityDestProbeRequest) (*pb.RealityDestProbeResponse, error) {

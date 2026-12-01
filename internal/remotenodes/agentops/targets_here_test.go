@@ -117,11 +117,19 @@ func TestProbeTargetsHereChoosesTheBest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if choice.Best != "b.example.com:443" || len(choice.Results) != 3 || choice.Results[2].Check.OK {
+	// neither speaks h2: the first that works, in the order given
+	if choice.Best != "a.example.com:443" || len(choice.Results) != 3 || choice.Results[2].Check.OK {
+		t.Fatalf("choice %+v", choice)
+	}
+	// one that passes everything goes before one that only works
+	b := goodCheck(4000, 90)
+	b.Alpn = "h2"
+	h.answers["b.example.com:443"] = b
+	if choice, _ = ProbeTargetsHere(context.Background(), h.probe, []string{"a.example.com", "b.example.com:443", "c.example.com"}); choice.Best != "b.example.com:443" {
 		t.Fatalf("choice %+v", choice)
 	}
 
-	// none given: the same well-known sites a node is offered
+	// none given: a random handful of the sites a node is offered
 	h = &hereProbe{answers: map[string]*pb.RealityDestCheck{}}
 	for _, target := range DefaultTargets() {
 		h.answers[target] = &pb.RealityDestCheck{Reason: "no_response"}
@@ -130,7 +138,7 @@ func TestProbeTargetsHereChoosesTheBest(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if choice.Best != "" || len(choice.Results) != len(DefaultTargets()) {
+	if choice.Best != "" || len(choice.Results) != maxCandidates {
 		t.Fatalf("with none working: %+v", choice)
 	}
 }

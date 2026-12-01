@@ -63,6 +63,26 @@ func Decode(b []byte) (State, error) {
 	if head.Version < 3 && s.NextOutboundID == 0 {
 		s.NextOutboundID = 1
 	}
+	// Nodes from before version 4 never said how their target was chosen. One
+	// of the foreign sites the plugin used to choose was its choice; any
+	// other, a person's.
+	if head.Version < 4 {
+		for i := range s.Nodes {
+			n := &s.Nodes[i]
+			switch {
+			case n.RealityTarget == "" || n.RealitySource != "":
+			case IsLegacyTarget(n.RealityTarget):
+				n.RealitySource = TargetLegacy
+			default:
+				n.RealitySource = TargetTyped
+			}
+		}
+	}
+	for i := range s.Nodes {
+		if len(s.Nodes[i].RealityKeptNames) == 0 {
+			s.Nodes[i].RealityKeptNames = nil
+		}
+	}
 	s.Version = SchemaVersion
 	// as a state that never had one, which is what the file's [] stands for
 	if len(s.LocalClients) == 0 {

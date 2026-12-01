@@ -52,6 +52,15 @@ type NodeLive struct {
 	Usage      NodeUsage
 	// Installing is set while the node's install job runs.
 	Installing *Installing
+	// TargetCheck is the hub's last check of a Reality target the plugin
+	// chose; nil before the first, and for a target a person typed.
+	TargetCheck *TargetCheck
+}
+
+// TargetCheck is whether a node's Reality target answered when last checked.
+type TargetCheck struct {
+	OK        bool      `json:"ok"`
+	CheckedAt time.Time `json:"checkedAt"`
 }
 
 // SubscriptionUsage is what a subscription used, on one node or over all of

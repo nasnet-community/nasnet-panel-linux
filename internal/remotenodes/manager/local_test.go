@@ -224,19 +224,19 @@ func TestSwitchingTheEntryOn(t *testing.T) {
 		synctest.Wait()
 		r.advance(3 * time.Second)
 		l = r.local()
-		if l.RealityTarget != "www.google.com:443" || l.RealitySNI != "" {
+		if !slices.Contains(agentops.DefaultTargets(), l.RealityTarget) || l.RealitySNI != "" {
 			t.Fatalf("the target chosen: %q, sni %q", l.RealityTarget, l.RealitySNI)
 		}
-		if got := r.sites.checked(); len(got) != len(agentops.DefaultTargets()) {
-			t.Errorf("%d sites were tried, want the well-known ones", len(got))
+		if got := r.sites.checked(); len(got) != 16 {
+			t.Errorf("%d sites were tried, want a random handful (16) of the popular Iranian ones", len(got))
 		}
 		spec := r.bridge.last()
 		if spec == nil || spec.Local == nil || len(spec.Nodes) != 0 {
 			t.Fatalf("the bridge's spec: %v", spec)
 		}
 		e := spec.Local
-		if e.ListenAddr != "192.168.150.1" || e.Port != DefaultLocalPort || e.Target != "www.google.com:443" ||
-			!slices.Equal(e.ServerNames, []string{"www.google.com"}) || e.Flow != bridgespec.VisionFlow ||
+		if e.ListenAddr != "192.168.150.1" || e.Port != DefaultLocalPort || e.Target != l.RealityTarget ||
+			!slices.Equal(e.ServerNames, []string{hostOf(l.RealityTarget)}) || e.Flow != bridgespec.VisionFlow ||
 			e.PrivateKey != l.RealityPrivateKey || !slices.Equal(e.ShortIDs, []string{l.RealityShortID}) || len(e.Token) != 32 || len(e.Clients) != 0 {
 			t.Errorf("the entry in the spec: %+v", e.String())
 		}
@@ -366,7 +366,7 @@ func TestASubscriptionOnTheEntry(t *testing.T) {
 		q := u.Query()
 		if u.Scheme != "vless" || u.User.Username() != c.ClientUUID || u.Host != cloudName+":41873" || u.Fragment != "سارا" ||
 			q.Get("security") != "reality" || q.Get("pbk") != l.RealityPublicKey || q.Get("sid") != l.RealityShortID ||
-			q.Get("sni") != "www.google.com" || q.Get("flow") != "xtls-rprx-vision" || q.Get("type") != "tcp" {
+			q.Get("sni") != hostOf(l.RealityTarget) || q.Get("flow") != "xtls-rprx-vision" || q.Get("type") != "tcp" {
 			t.Errorf("the link: %s", strings.Replace(link.Vless, c.ClientUUID, "<id>", 1))
 		}
 
@@ -627,12 +627,13 @@ func TestChangingTheEntrysTarget(t *testing.T) {
 		specs, _ := r.bridge.counts()
 
 		// a target that doesn't work from the router is refused, and nothing changes
+		chosen := r.local().RealityTarget
 		r.sites.set(func(s *sites) { s.bad = map[string]string{"old.example.com:443": "tls_version"} })
 		_, err := r.m.ChangeLocalSettings(ctx, api.LocalSettings{HandshakeTarget: str("old.example.com")})
 		if apiCode(err) != api.CodeRealityTargetFailed || !strings.Contains(err.Error(), "old.example.com:443") || !strings.Contains(err.Error(), "TLS 1.3") {
 			t.Fatalf("a target without TLS 1.3: %v", err)
 		}
-		if got := r.local().RealityTarget; got != "www.google.com:443" {
+		if got := r.local().RealityTarget; got != chosen {
 			t.Fatalf("a refused target was saved: %q", got)
 		}
 
@@ -694,7 +695,7 @@ func TestChangingTheEntrysTarget(t *testing.T) {
 		v, err = r.m.ChangeLocalSettings(ctx, api.LocalSettings{HandshakeTarget: str("")})
 		must(t, err)
 		synctest.Wait()
-		if got := r.local(); got.RealityTarget != "www.google.com:443" || got.RealitySNI != "" {
+		if got := r.local(); !slices.Contains(agentops.DefaultTargets(), got.RealityTarget) || got.RealitySNI != "" {
 			t.Fatalf("after leaving the choice to the router: %q, sni %q", got.RealityTarget, got.RealitySNI)
 		}
 		if got := kinds(r.m.LocalEvents()); !slices.Contains(got, EventTargetChanged) {
