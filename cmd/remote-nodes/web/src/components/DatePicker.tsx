@@ -98,13 +98,17 @@ export function DatePicker({
     } else if (e.key === 'Enter' || e.key === ' ') {
       e.preventDefault()
       pick(focus)
-    } else if (e.key === 'Escape') {
-      // the calendar closes; the dialog it sits in stays
-      e.preventDefault()
-      e.stopPropagation()
-      setOpen(false)
-      trigger.current?.focus()
     }
+  }
+
+  // Escape anywhere in the calendar closes it, its month buttons as much as its days; the dialog it
+  // sits in stays, with what is typed in it
+  const onEscape = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key !== 'Escape') return
+    e.preventDefault()
+    e.stopPropagation()
+    setOpen(false)
+    trigger.current?.focus()
   }
 
   const shown = value && isDay(value) ? endOfDay(value) : null
@@ -138,7 +142,7 @@ export function DatePicker({
       </button>
 
       {open && (
-        <div role="dialog" aria-label={t('date.choose')} className="rounded-md border border-border-strong bg-surface p-2 shadow-sm">
+        <div role="dialog" aria-label={t('date.choose')} onKeyDown={onEscape} className="rounded-md border border-border-strong bg-surface p-2 shadow-sm">
           <div className="mb-1 flex items-center justify-between gap-1">
             <button type="button" aria-label={t('date.prev')} className={NAV} onClick={() => show(cal.shiftMonth(focus, -1))}>
               <Prev className="h-4 w-4" />

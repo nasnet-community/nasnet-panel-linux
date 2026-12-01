@@ -176,13 +176,16 @@ test('the calendar can\'t pick a day that has passed, and a picked day ends at i
   await endField(d).click()
   const cal = d.getByRole('dialog', { name: 'Choose a day' })
   const yesterday = inDays(-1)
-  if (!(await cal.locator(`[data-day="${yesterday}"]`).count())) await cal.getByRole('button', { name: 'Previous month' }).click()
+  // on the first of a month yesterday is on the month before, and today isn't
+  const back = !(await cal.locator(`[data-day="${yesterday}"]`).count())
+  if (back) await cal.getByRole('button', { name: 'Previous month' }).click()
   const past = cal.locator(`[data-day="${yesterday}"]`)
   await expect(past).toHaveAttribute('aria-disabled', 'true')
   // a click on it does nothing (force: Playwright itself won't click a disabled button)
   await past.click({ force: true })
   await expect(cal).toBeVisible()
   await expect(endField(d)).toHaveAttribute('data-value', '')
+  if (back) await cal.getByRole('button', { name: 'Next month' }).click()
   // today is still to come: it ends tonight
   await expect(cal.locator(`[data-day="${inDays(0)}"]`)).not.toHaveAttribute('aria-disabled', 'true')
   await expect(cal.locator(`[data-day="${inDays(0)}"]`)).toHaveAttribute('aria-current', 'date')
@@ -200,6 +203,20 @@ test('the calendar can\'t pick a day that has passed, and a picked day ends at i
   expect([at.getHours(), at.getMinutes(), at.getSeconds()]).toEqual([23, 59, 59])
   expect(at.getDate()).toBe(Number(day.slice(8)))
   await expect(row(page, 'Mina')).toContainText(/in \d+ (day|days|hours?)/)
+})
+
+test('Escape on a month button closes the calendar and not the dialog', async ({ page }) => {
+  await openSubscriptions(page)
+  await pick(page, 'Kian', 'Edit')
+  const d = edit(page, 'Kian')
+  await d.getByLabel('Traffic limit').fill('7')
+  await endField(d).click()
+  const cal = d.getByRole('dialog', { name: 'Choose a day' })
+  await cal.getByRole('button', { name: 'Next month' }).click()
+  await page.keyboard.press('Escape')
+  await expect(cal).toHaveCount(0)
+  await expect(d).toBeVisible()
+  await expect(d.getByLabel('Traffic limit')).toHaveValue('7')
 })
 
 test('the calendar works from the keyboard, and Escape closes it and not the dialog', async ({ page }) => {
