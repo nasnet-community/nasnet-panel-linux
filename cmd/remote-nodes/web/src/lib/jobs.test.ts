@@ -100,7 +100,7 @@ describe('titles', () => {
   })
 
   it('has a title in both languages for every kind and state', () => {
-    const kinds: Job['kind'][] = ['install', 'update-agent', 'update-xray', 'renew-cert', 'rotate-keys', 'change-settings', 'remove']
+    const kinds: Job['kind'][] = ['install', 'update-agent', 'update-xray', 'renew-cert', 'rotate-keys', 'change-settings', 'find-target', 'remove']
     for (const lang of ['en', 'fa'] as Lang[])
       for (const kind of kinds)
         for (const state of ['running', 'ok', 'failed'] as const) {

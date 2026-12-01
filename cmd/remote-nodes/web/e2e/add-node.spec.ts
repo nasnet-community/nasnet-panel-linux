@@ -327,7 +327,7 @@ test.describe('the Reality target', () => {
     const field = form.getByLabel('Reality target')
     await expect(field).toHaveValue('')
     await expect(field).toHaveAttribute('placeholder', 'www.example.com:443')
-    await expect(form).toContainText('Optional. Left empty, the node picks one that works.')
+    await expect(form).toContainText('Optional. Left empty, the node looks for a site in its own network, then elsewhere in Iran.')
     const sent = post(page)
     await form.getByRole('button', { name: 'Connect and install' }).click()
     const body = (await sent).postDataJSON()

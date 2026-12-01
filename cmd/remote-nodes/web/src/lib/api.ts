@@ -202,7 +202,10 @@ export interface JobStep {
   detail?: string
 }
 
-export type JobKind = 'install' | 'update-agent' | 'update-xray' | 'renew-cert' | 'rotate-keys' | 'change-settings' | 'remove'
+export type JobKind = 'install' | 'update-agent' | 'update-xray' | 'renew-cert' | 'rotate-keys' | 'change-settings' | 'find-target' | 'remove'
+
+/** How a node's Reality target was chosen: the plugin found it next to the node, in an Iranian hosting range or among popular Iranian sites; a person typed it; or it is a foreign site an older release chose, which the router replaces. */
+export type TargetSource = 'nearby' | 'range' | 'site' | 'typed' | 'legacy'
 
 /** What an install was asked for, but the login's secrets: enough to offer the same install again. */
 export interface InstallForm {
@@ -328,8 +331,12 @@ export interface Node {
   entryPort: number
   /** host:port of the Reality target */
   handshakeTarget: string
-  /** how the hub's last look at the target went. Not in the contract yet: the Settings tab shows the badge only when it is here. */
+  /** how the hub's daily look at a target it chose went; absent before the first, and for a target a person typed */
   handshakeCheck?: { ok: boolean; checkedAt: string }
+  /** how the target was chosen; absent on a node from before the hub said */
+  targetSource?: TargetSource
+  /** old server names the entry still accepts, so links shared before the target changed keep working */
+  keptNames?: string[]
   sni: string
   /** false: the same as the Reality target's host */
   sniCustom: boolean
@@ -608,6 +615,10 @@ export const api = {
   update: (id: number, kind: 'agent' | 'xray') => request<Started>('POST', `${node(id)}/update`, { kind }),
   renewCert: (id: number) => request<Started>('POST', `${node(id)}/renew-cert`),
   rotateKeys: (id: number) => request<Started>('POST', `${node(id)}/rotate-keys`),
+  /** the node looks for a new Reality target: nearby, then in Iran */
+  findTarget: (id: number) => request<Started>('POST', `${node(id)}/find-target`),
+  /** the entry stops accepting the old server names it kept */
+  forgetOldNames: (id: number) => request<Started>('POST', `${node(id)}/forget-old-names`),
   remove: (id: number, req: RemoveRequest) => request<Started>('POST', `${node(id)}/remove`, req),
   nodeSubscriptions: (id: number) => request<NodeSubscription[]>('GET', `${node(id)}/subscriptions`),
   traffic: (id: number) => request<Traffic>('GET', `${node(id)}/traffic`),

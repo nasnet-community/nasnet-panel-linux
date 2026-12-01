@@ -60,6 +60,14 @@ describe('request', () => {
     expect(fetchMock.mock.calls[1][1].headers['Content-Type']).toBe('application/json')
   })
 
+  it('sends a search for a Reality target, and the end of the old names, to the node', async () => {
+    fetchMock.mockImplementation(() => Promise.resolve(reply(202, { jobId: 'j' })))
+    await api.findTarget(3)
+    await api.forgetOldNames(3)
+    const calls = fetchMock.mock.calls.map(([url, init]) => `${init.method} ${url}`)
+    expect(calls).toEqual(['POST api/nodes/3/find-target', 'POST api/nodes/3/forget-old-names'])
+  })
+
   it('builds the subscription paths of the contract', async () => {
     fetchMock.mockResolvedValue(reply(200, {}))
     await subscriptions.link(2, 3)

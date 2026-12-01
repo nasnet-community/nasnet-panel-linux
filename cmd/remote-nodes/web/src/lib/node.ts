@@ -53,6 +53,10 @@ export const CERT_SOON_DAYS = 14
 const HOST = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z](?:[a-z0-9-]*[a-z0-9])?$/
 
 /** A server name for the handshake: a host name, as typed (case aside). */
+/** The Reality target as the page shows it: a site a scan found is an address, so its name, the server name, goes first. */
+export const targetText = (n: Pick<Node, 'handshakeTarget' | 'sni' | 'targetSource'>) =>
+  (n.targetSource === 'nearby' || n.targetSource === 'range') && n.sni ? `${n.sni} · ${n.handshakeTarget}` : n.handshakeTarget
+
 export const validServerName = (s: string) => s.length <= 253 && HOST.test(s.trim().toLowerCase())
 
 /**
