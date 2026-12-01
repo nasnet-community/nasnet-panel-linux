@@ -84,6 +84,7 @@ export function RouterSettingsTab({ local, onChangeName, onNewPort, onChangeTarg
         </div>
         {local.handshakeTarget && local.targetSource && <p className="text-xs text-faint">{t(`set.target.source.${local.targetSource}`)}</p>}
         {local.targetSource === 'legacy' && <p className="text-xs text-warn-text">{t('router.target.legacy')}</p>}
+        {local.targetUnkept && <p className="text-xs text-warn-text">{t('router.target.unkept')}</p>}
         {(local.keptNames?.length ?? 0) > 0 && (
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
             <span>{t('set.kept', { names: (local.keptNames ?? []).join(', ') })}</span>

@@ -17,6 +17,7 @@
 //   "random-only"  working, with a router script from before that can only pick a port at random
 //   "legacy"       working, on www.google.com, a foreign default an older release chose
 //   "kept"         working, moved off that default onto a popular Iranian site, still accepting the old name
+//   "unkept"       on that default, and no popular Iranian site found keeps the shared links
 // Whatever the state, entry being off (reset with { entry }) pauses it, as on the hub.
 //
 // Turning it on, and asking for a new port, take a few seconds of "starting" here where the router takes
@@ -36,7 +37,7 @@ const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z')
 /** The router as a place in the mock's sets of node ids. */
 export const ROUTER = 0
 
-export type LocalMode = 'off' | 'on' | 'starting' | 'no-port' | 'no-address' | 'bridge-down' | 'target' | 'nat' | 'random-only' | 'legacy' | 'kept'
+export type LocalMode = 'off' | 'on' | 'starting' | 'no-port' | 'no-address' | 'bridge-down' | 'target' | 'nat' | 'random-only' | 'legacy' | 'kept' | 'unkept'
 
 interface State {
   enabled: boolean
@@ -144,7 +145,7 @@ export function seedLocal(mode: LocalMode = 'on') {
   if (mode === 'no-address') s.cloudName = ''
   if (mode === 'target') s.target = ''
   if (mode === 'nat') s.domesticAddr = '192.168.1.20'
-  if (mode === 'legacy') Object.assign(s, { target: 'www.google.com:443', source: 'legacy' })
+  if (mode === 'legacy' || mode === 'unkept') Object.assign(s, { target: 'www.google.com:443', source: 'legacy' })
   if (mode === 'kept') Object.assign(s, { target: 'www.digikala.com:443', source: 'site', kept: ['www.google.com'] })
 }
 
@@ -227,6 +228,7 @@ export function localView(): Local {
     sniCustom: !!s.sni,
     targetSource: s.source,
     keptNames: s.kept.length ? s.kept : undefined,
+    targetUnkept: (s.mode === 'unkept' && s.source === 'legacy') || undefined,
     publicKey: s.publicKey,
     shortId: s.shortId,
     subscriptionCount: enabledHere().length,

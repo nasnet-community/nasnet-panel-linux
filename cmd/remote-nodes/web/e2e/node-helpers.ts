@@ -18,6 +18,8 @@ export interface NodeState {
   noSubscriptions?: boolean
   bridgeDown?: boolean
   unmeasured?: boolean
+  legacy?: boolean
+  unkept?: boolean
 }
 
 /** Puts one of the mock's nodes in a state, after the test's reset. */

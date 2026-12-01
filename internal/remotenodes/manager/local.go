@@ -71,8 +71,10 @@ type localLive struct {
 	choosing  bool      // a choice is under way
 	triedAt   time.Time // when the last choice ended
 	// legacyTried is when the hub last tried to replace an old foreign
-	// default (checkLocalTarget)
+	// default (checkLocalTarget), and unkeptAt when that found sites, none of
+	// which keeps the old links
 	legacyTried time.Time
+	unkeptAt    time.Time
 	movingAt    time.Time // when a new port was asked for
 	movedFrom   uint16    // and the port it had then
 	wanted      uint16    // the port given, 0 for one at random
@@ -292,6 +294,7 @@ func (m *Manager) Local() api.LocalLive {
 		out.PortRefused = int(f.LocalPortTaken)
 	}
 	out.State, out.Reason, out.Detail = m.localStateLocked(st)
+	out.TargetUnkept = !m.local.unkeptAt.IsZero() && st.Local.RealitySource == model.TargetLegacy
 	if m.bv.local && m.bv.up() {
 		if up := m.now().Sub(m.bv.status.Bridge.Started); up > 0 {
 			out.UptimeSec = int64(up / time.Second)
@@ -606,7 +609,7 @@ func (m *Manager) ChangeLocalSettings(ctx context.Context, req api.LocalSettings
 	}
 	if moved {
 		// a target taken away is chosen again at once, whatever the last try said
-		m.local.targetErr, m.local.triedAt = "", time.Time{}
+		m.local.targetErr, m.local.triedAt, m.local.unkeptAt = "", time.Time{}, time.Time{}
 		if next.RealityTarget != "" {
 			m.localEventLocked(EventTargetChanged, next.RealityTarget)
 		}

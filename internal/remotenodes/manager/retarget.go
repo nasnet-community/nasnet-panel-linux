@@ -34,6 +34,9 @@ const (
 	targetRecheck    = 30 * time.Minute // a failed check is tried again this soon
 	targetFailures   = 2                // failed checks in a row before a new target is found
 	targetRetry      = 24 * time.Hour   // a search the hub started is not started again sooner
+	// targetUnkeptRetry is how long the hub waits after a search found sites
+	// but none that keeps the old links: the answer rarely changes overnight
+	targetUnkeptRetry = 7 * 24 * time.Hour
 )
 
 // retargetWhy is who started a search, which decides what it may take.
@@ -67,6 +70,9 @@ type targetNote struct {
 	// noScan is the agent version found unable to scan, so that it isn't
 	// asked again until the node runs another
 	noScan string
+	// unkeptAt is when the hub's own search last found sites, none of which
+	// keeps the old links; the page says so until a switch is made
+	unkeptAt time.Time
 }
 
 func (b *targetBook) note(id uint) targetNote {
@@ -113,10 +119,14 @@ func (b *targetBook) checked(id uint, now time.Time, ok bool) int {
 // fresh is a node whose target was just chosen: it works, as the search found.
 func (b *targetBook) fresh(id uint, now time.Time) {
 	b.update(id, func(n *targetNote) {
-		n.checkedAt, n.ok, n.failures = now, true, 0
+		n.checkedAt, n.ok, n.failures, n.unkeptAt = now, true, 0, time.Time{}
 		n.next = now.Add(targetCheckEvery + rand.N(targetJitter))
 	})
 }
+
+// unkept is whether the hub's last search for a node found no site that keeps
+// its old links.
+func (b *targetBook) unkept(id uint) bool { return !b.note(id).unkeptAt.IsZero() }
 
 func (b *targetBook) forget(id uint) {
 	b.mu.Lock()
@@ -182,6 +192,9 @@ func (m *Manager) runRetarget(ctx context.Context, r *jobs.Run, ops Ops, id uint
 		found, err = ops.FindTarget(ctx, c, in)
 	}
 	if err != nil {
+		if errors.Is(err, agentops.ErrUnkept) {
+			m.targets.update(id, func(t *targetNote) { t.unkeptAt = m.now() })
+		}
 		r.Fail(agentops.StepChooseTarget, err)
 		return err
 	}
@@ -345,7 +358,8 @@ func (m *Manager) checkLocalTarget(ctx context.Context) {
 	}
 	now := m.now()
 	m.mu.Lock()
-	wait := m.local.choosing || (!m.local.legacyTried.IsZero() && now.Sub(m.local.legacyTried) < targetRetry)
+	wait := m.local.choosing || (!m.local.legacyTried.IsZero() && now.Sub(m.local.legacyTried) < targetRetry) ||
+		(!m.local.unkeptAt.IsZero() && now.Sub(m.local.unkeptAt) < targetUnkeptRetry)
 	if !wait {
 		m.local.legacyTried = now
 	}
@@ -358,6 +372,11 @@ func (m *Manager) checkLocalTarget(ctx context.Context) {
 	found, err := agentops.FindTargetHere(cctx, m.cfg.LocalProbe, agentops.FindInput{Keep: old, Avoid: otherNames(m.cfg.Store.Read(), 0)})
 	cancel()
 	if err != nil {
+		if errors.Is(err, agentops.ErrUnkept) {
+			m.mu.Lock()
+			m.local.unkeptAt = now
+			m.mu.Unlock()
+		}
 		m.log.Info("the entry keeps its old foreign Reality target for now", "target", l.RealityTarget, "err", err)
 		return
 	}
@@ -379,6 +398,7 @@ func (m *Manager) checkLocalTarget(ctx context.Context) {
 		return
 	}
 	m.mu.Lock()
+	m.local.unkeptAt = time.Time{}
 	m.localEventLocked(EventTargetChanged, found.Name)
 	m.mu.Unlock()
 	m.log.Info("the entry has a new Reality target", "target", found.Target, "kept", old)
@@ -464,6 +484,9 @@ func (m *Manager) checkTargets(ctx context.Context) {
 // the last day.
 func (m *Manager) retargetSoon(n model.Node, ops Ops, note targetNote, now time.Time, why retargetWhy) {
 	if !note.tried.IsZero() && now.Sub(note.tried) < targetRetry {
+		return
+	}
+	if !note.unkeptAt.IsZero() && now.Sub(note.unkeptAt) < targetUnkeptRetry {
 		return
 	}
 	m.targets.update(n.ID, func(t *targetNote) { t.tried = now })

@@ -130,7 +130,7 @@ func TestTheHubReplacesAnOldForeignDefaultWithoutBreakingLinks(t *testing.T) {
 	})
 }
 
-// One search a day: a node whose search failed is not searched again sooner.
+// One search a day: a node whose search found nothing is not searched again sooner.
 func TestTheHubSearchesForANodeOnceADay(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		s := newSetUp(t, func(n *model.Node) {
@@ -138,20 +138,57 @@ func TestTheHubSearchesForANodeOnceADay(t *testing.T) {
 		})
 		s.start()
 		defer s.stop()
-		s.ops.find = func(in agentops.FindInput) (agentops.Found, error) {
-			return agentops.Found{}, &agentops.UnkeptError{Name: in.Keep, Passed: 2}
-		}
+		s.ops.find = func(agentops.FindInput) (agentops.Found, error) { return agentops.Found{}, &agentops.NoTargetError{} }
 		s.m.checkTargets(context.Background())
 		synctest.Wait()
 		s.m.checkTargets(context.Background())
 		synctest.Wait()
-		if len(s.ops.finds) != 1 || s.current().RealitySource != model.TargetLegacy {
+		if len(s.ops.finds) != 1 || s.current().RealitySource != model.TargetLegacy || s.m.NodeLive(s.node.ID).TargetUnkept {
 			t.Fatalf("%d searches, node %+v", len(s.ops.finds), s.current())
 		}
 		time.Sleep(targetRetry + targetTick)
 		synctest.Wait()
 		if len(s.ops.finds) != 2 {
 			t.Fatalf("%d searches after a day", len(s.ops.finds))
+		}
+	})
+}
+
+// A search that found sites, none of which keeps the old links, waits a week
+// before the next, and the page says why the node wasn't switched.
+func TestAnUnkeptSearchWaitsAWeekAndSaysSo(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newSetUp(t, func(n *model.Node) {
+			n.RealityTarget, n.RealitySNI, n.RealitySource = "www.google.com:443", "www.google.com", model.TargetLegacy
+		})
+		s.start()
+		defer s.stop()
+		s.ops.find = func(in agentops.FindInput) (agentops.Found, error) {
+			return agentops.Found{}, &agentops.UnkeptError{Name: in.Keep, Passed: 3}
+		}
+		s.m.checkTargets(context.Background())
+		synctest.Wait()
+		if len(s.ops.finds) != 1 || !s.m.NodeLive(s.node.ID).TargetUnkept {
+			t.Fatalf("%d searches, unkept %v", len(s.ops.finds), s.m.NodeLive(s.node.ID).TargetUnkept)
+		}
+		// two days on: still waiting
+		s.m.targets.update(s.node.ID, func(n *targetNote) {
+			n.tried, n.unkeptAt = n.tried.Add(-2*24*time.Hour), n.unkeptAt.Add(-2*24*time.Hour)
+		})
+		s.m.checkTargets(context.Background())
+		synctest.Wait()
+		if len(s.ops.finds) != 1 {
+			t.Fatalf("searched again after two days: %d", len(s.ops.finds))
+		}
+		// a week on: tried again, and this time one keeps them
+		s.m.targets.update(s.node.ID, func(n *targetNote) {
+			n.tried, n.unkeptAt = n.tried.Add(-6*24*time.Hour), n.unkeptAt.Add(-6*24*time.Hour)
+		})
+		s.ops.find = func(agentops.FindInput) (agentops.Found, error) { return nearby, nil }
+		s.m.checkTargets(context.Background())
+		synctest.Wait()
+		if s.current().RealitySource != model.TargetNearby || s.m.NodeLive(s.node.ID).TargetUnkept {
+			t.Fatalf("node %+v, unkept %v", s.current(), s.m.NodeLive(s.node.ID).TargetUnkept)
 		}
 	})
 }
@@ -357,6 +394,44 @@ func TestTheEntrysOldDefaultIsReplacedKeepingTheOldName(t *testing.T) {
 		must(t, err)
 		if v.TargetSource != model.TargetTyped || r.local().RealitySource != model.TargetTyped {
 			t.Fatalf("source %q", v.TargetSource)
+		}
+	})
+}
+
+func TestTheEntrysUnkeptSearchWaitsAWeekAndSaysSo(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newEntryRig(t)
+		r.start()
+		defer r.stop()
+		r.on(t)
+		ctx := context.Background()
+		strict := map[string]bool{}
+		for _, site := range agentops.DefaultTargets() {
+			strict[site] = true
+		}
+		r.sites.set(func(s *sites) { s.h2, s.strict = true, strict })
+		must(t, r.cfg.Store.Update(func(st *model.State) error {
+			st.Local.RealityTarget, st.Local.RealitySNI, st.Local.RealitySource = "www.google.com:443", "", model.TargetLegacy
+			return nil
+		}))
+		r.m.checkLocalTarget(ctx)
+		if l := r.local(); l.RealityTarget != "www.google.com:443" || !r.m.Local().TargetUnkept || !r.m.localView().TargetUnkept {
+			t.Fatalf("entry %+v, unkept %v", l, r.m.Local().TargetUnkept)
+		}
+		// two days on: still waiting
+		r.m.mu.Lock()
+		r.m.local.legacyTried, r.m.local.unkeptAt = r.m.local.legacyTried.Add(-48*time.Hour), r.m.local.unkeptAt.Add(-48*time.Hour)
+		r.m.mu.Unlock()
+		asked := len(r.sites.checked())
+		r.m.checkLocalTarget(ctx)
+		if len(r.sites.checked()) != asked {
+			t.Fatal("tried again after two days")
+		}
+		// a person changing the target ends it
+		_, err := r.m.ChangeLocalSettings(ctx, api.LocalSettings{HandshakeTarget: ptrTo("www.example.org")})
+		must(t, err)
+		if r.m.Local().TargetUnkept {
+			t.Fatal("still says it couldn't switch")
 		}
 	})
 }

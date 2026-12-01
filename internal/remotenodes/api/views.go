@@ -94,19 +94,23 @@ type Node struct {
 	KeptNames []string `json:"keptNames,omitempty"`
 	// HandshakeCheck is the hub's last daily check of a target the plugin
 	// chose.
-	HandshakeCheck    *TargetCheck `json:"handshakeCheck,omitempty"`
-	PublicKey         string       `json:"publicKey"`
-	ShortID           string       `json:"shortId"`
-	Arch              string       `json:"arch"`
-	AgentVersion      string       `json:"agentVersion"`
-	XrayVersion       string       `json:"xrayVersion"` // as the node reports it
-	LastSeenAt        *time.Time   `json:"lastSeenAt"`
-	SubscriptionCount int          `json:"subscriptionCount"` // enabled on this node
-	Tunnel            TunnelState  `json:"tunnel"`
-	Agent             *AgentState  `json:"agent"`
-	Cert              Cert         `json:"cert"`
-	Updates           Updates      `json:"updates"`
-	Usage             NodeUsage    `json:"usage"`
+	HandshakeCheck *TargetCheck `json:"handshakeCheck,omitempty"`
+	// TargetUnkept says the hub's own search found no site that keeps the
+	// links handed out, so it left the target as it was; it tries again in a
+	// week.
+	TargetUnkept      bool        `json:"targetUnkept,omitempty"`
+	PublicKey         string      `json:"publicKey"`
+	ShortID           string      `json:"shortId"`
+	Arch              string      `json:"arch"`
+	AgentVersion      string      `json:"agentVersion"`
+	XrayVersion       string      `json:"xrayVersion"` // as the node reports it
+	LastSeenAt        *time.Time  `json:"lastSeenAt"`
+	SubscriptionCount int         `json:"subscriptionCount"` // enabled on this node
+	Tunnel            TunnelState `json:"tunnel"`
+	Agent             *AgentState `json:"agent"`
+	Cert              Cert        `json:"cert"`
+	Updates           Updates     `json:"updates"`
+	Usage             NodeUsage   `json:"usage"`
 	// Events is only in the view of one node. A pointer, so that a node with
 	// none says "events": [] and a list of nodes leaves the key out.
 	Events     *[]NodeEvent `json:"events,omitempty"`
@@ -326,7 +330,7 @@ func nodeView(n model.Node, enabled int, now time.Time, live Live) Node {
 	if live != nil {
 		l := live.NodeLive(n.ID)
 		v.LastSeenAt, v.Agent, v.Updates, v.Usage, v.Installing = l.LastSeenAt, l.Agent, l.Updates, l.Usage, l.Installing
-		v.HandshakeCheck = l.TargetCheck
+		v.HandshakeCheck, v.TargetUnkept = l.TargetCheck, l.TargetUnkept
 		if l.Tunnel.State != "" {
 			v.Tunnel = l.Tunnel
 		}
