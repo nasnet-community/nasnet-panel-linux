@@ -58,10 +58,13 @@ type Local struct {
 	CanChoosePort bool `json:"canChoosePort"`
 	// PortRefused is the last port given that the router left alone because
 	// another forward on it uses that port; null when none.
-	PortRefused       *int      `json:"portRefused"`
-	HandshakeTarget   string    `json:"handshakeTarget"` // host:port the REALITY handshake borrows
-	SNI               string    `json:"sni"`
-	SNICustom         bool      `json:"sniCustom"` // false: the same as the Reality target's host
+	PortRefused     *int   `json:"portRefused"`
+	HandshakeTarget string `json:"handshakeTarget"` // host:port the REALITY handshake borrows
+	SNI             string `json:"sni"`
+	SNICustom       bool   `json:"sniCustom"` // false: the same as the Reality target's host
+	// TargetSource and KeptNames are as on a node.
+	TargetSource      string    `json:"targetSource,omitempty"`
+	KeptNames         []string  `json:"keptNames,omitempty"`
 	PublicKey         string    `json:"publicKey"`
 	ShortID           string    `json:"shortId"`
 	SubscriptionCount int       `json:"subscriptionCount"` // switched on for it
@@ -133,6 +136,9 @@ type LocalOps interface {
 	ChooseLocalPort(ctx context.Context, port int) (Local, error)
 	// RotateLocalKeys makes new REALITY keys, which changes every link.
 	RotateLocalKeys(ctx context.Context) (Local, error)
+	// ForgetLocalOldNames stops the entry accepting the server names it kept
+	// for old links.
+	ForgetLocalOldNames(ctx context.Context) (Local, error)
 	// CheckLocalTarget tries a Reality target from the router.
 	CheckLocalTarget(ctx context.Context, target string) (HandshakeCheck, error)
 	SetLocalSubscription(ctx context.Context, subID uint, enabled bool) (Subscription, error)
@@ -165,6 +171,8 @@ func localView(st model.State, live Live) Local {
 		HandshakeTarget:   l.RealityTarget,
 		SNI:               l.RealitySNI,
 		SNICustom:         l.RealitySNI != "" && l.RealitySNI != hostOf(l.RealityTarget),
+		TargetSource:      l.RealitySource,
+		KeptNames:         l.RealityKeptNames,
 		PublicKey:         l.RealityPublicKey,
 		ShortID:           l.RealityShortID,
 		SubscriptionCount: enabledHere(st),
@@ -274,6 +282,7 @@ func (a *API) localRoutes(route func(pattern string, h http.HandlerFunc)) {
 	route("POST /api/local/new-port", a.newLocalPort)
 	route("PUT /api/local/port", a.chooseLocalPort)
 	route("POST /api/local/rotate-keys", a.rotateLocalKeys)
+	route("POST /api/local/forget-old-names", a.forgetLocalOldNames)
 	route("POST /api/local/handshake-check", a.checkLocalTarget)
 	route("PUT /api/subscriptions/{id}/local", a.switchLocalSubscription)
 	route("GET /api/subscriptions/{id}/local/link", a.localLink)
@@ -364,6 +373,11 @@ func (a *API) chooseLocalPort(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) rotateLocalKeys(w http.ResponseWriter, r *http.Request) {
 	v, err := a.cfg.Local.RotateLocalKeys(r.Context())
+	a.answerLocal(w, r, v, err)
+}
+
+func (a *API) forgetLocalOldNames(w http.ResponseWriter, r *http.Request) {
+	v, err := a.cfg.Local.ForgetLocalOldNames(r.Context())
 	a.answerLocal(w, r, v, err)
 }
 

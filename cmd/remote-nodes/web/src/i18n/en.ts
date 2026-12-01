@@ -783,6 +783,8 @@ export const en = {
   'router.toast.port': 'The router is opening a new port',
   'router.toast.portGiven': 'The router is moving to port {port}',
   'router.toast.keys': 'Keys rotated on This router',
+  'router.toast.oldNames': 'This router no longer accepts the old server names',
+  'router.target.legacy': "It's abroad, so This router's links stop working when international traffic is cut. The router replaces it with a popular Iranian site that keeps the links you shared working.",
   'router.toast.sni': 'Server name changed on This router',
   'router.toast.name': 'Links now carry {name}',
   'router.toast.cloudName': "Links now carry the router's IP Cloud name",

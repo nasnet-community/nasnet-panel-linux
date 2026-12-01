@@ -281,7 +281,7 @@ func TestCloneIsIndependent(t *testing.T) {
 // Clone copies slices shallowly: that is only a deep copy while the records
 // have nothing inside them to share, apart from what it copies by hand.
 func TestRecordsHoldOnlyValues(t *testing.T) {
-	byHand := map[string]bool{"OutboundSettings.ALPN": true, "Node.RealityKeptNames": true}
+	byHand := map[string]bool{"OutboundSettings.ALPN": true, "Node.RealityKeptNames": true, "Local.RealityKeptNames": true}
 	for _, v := range []any{Node{}, Subscription{}, Enablement{}, Settings{}, Local{}, LocalClient{}, Outbound{}, OutboundSettings{}} {
 		typ := reflect.TypeOf(v)
 		for i := 0; i < typ.NumField(); i++ {

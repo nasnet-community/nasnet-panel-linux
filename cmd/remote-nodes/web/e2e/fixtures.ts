@@ -38,7 +38,7 @@ export interface Reset {
   /** an install that didn't finish beside the nodes: "Old install", 192.0.2.77, id 9 */
   unfinished?: boolean
   /** This router: "on" is the sample data's working entry; left out here, it is off */
-  local?: 'off' | 'on' | 'starting' | 'no-port' | 'no-address' | 'bridge-down' | 'target' | 'nat' | 'random-only'
+  local?: 'off' | 'on' | 'starting' | 'no-port' | 'no-address' | 'bridge-down' | 'target' | 'nat' | 'random-only' | 'legacy' | 'kept'
   /** false: no outbounds (the sample has five, see mock-outbounds.ts) */
   outbounds?: boolean
   /** how many outbounds may be added (16) */

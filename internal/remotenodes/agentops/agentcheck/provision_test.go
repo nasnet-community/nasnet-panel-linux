@@ -30,7 +30,7 @@ func TestProvisionWithTheRealAgent(t *testing.T) {
 
 	in := agentops.ProvisionInput{
 		Node:    r.node,
-		Targets: []string{old, bigger, small},
+		Targets: []string{old, small, bigger}, // the first that works is the choice
 		SNI:     "small.example.test",
 		Clients: []nodecfg.Client{{UUID: "aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee", Email: nodecfg.SubscriptionEmail(1)}},
 		Bridge:  nodecfg.Bridge{UUID: "11111111-2222-4333-8444-555555555555", Email: nodecfg.BridgeEmail(7), ReverseTag: "r7"},

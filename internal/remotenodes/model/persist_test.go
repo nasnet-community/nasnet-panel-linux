@@ -147,7 +147,7 @@ func TestAnOlderFileLoadsWithTheEntryOff(t *testing.T) {
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("a version 1 file came back as\n%+v\nwant\n%+v", got, want)
 	}
-	if got.Version != SchemaVersion || got.Local != (Local{}) || got.LocalClients != nil {
+	if got.Version != SchemaVersion || !reflect.DeepEqual(got.Local, Local{}) || got.LocalClients != nil {
 		t.Fatalf("version %d, entry %+v, clients %v", got.Version, got.Local, got.LocalClients)
 	}
 	again, err := Encode(got)

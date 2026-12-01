@@ -624,3 +624,26 @@ test.describe('the rest of the page', () => {
     await expect(chip(page, "Router's Xray", 'running')).toBeVisible()
   })
 })
+
+test.describe('an old foreign Reality target', () => {
+  test('says the router replaces it', async ({ page, request }) => {
+    await reset(request, { local: 'legacy' })
+    await openRouter(page, 'settings')
+    await expect(page.getByText('An old default, abroad', { exact: true })).toBeVisible()
+    await expect(page.getByText(/^It's abroad, so This router's links stop working when international traffic is cut\./)).toBeVisible()
+  })
+
+  test('once replaced, the old name is kept until told otherwise', async ({ page, request }) => {
+    await reset(request, { local: 'kept' })
+    await openRouter(page, 'settings')
+    await expect(page.getByText('A popular Iranian site', { exact: true })).toBeVisible()
+    const kept = page.getByText('Links shared before the target changed still use www.google.com.', { exact: true })
+    await expect(kept).toBeVisible()
+    await page.getByRole('button', { name: 'Stop accepting it' }).click()
+    const d = confirmDialog(page, 'Stop accepting www.google.com on This router?')
+    await expect(d).toContainText('Share the new links first.')
+    await d.getByRole('button', { name: 'Stop accepting' }).click()
+    await expect(toast(page, 'This router no longer accepts the old server names')).toBeVisible()
+    await expect(kept).toHaveCount(0)
+  })
+})

@@ -150,6 +150,25 @@ export function RotateKeysDialog({ local, onClose, onChanged }: Props) {
   )
 }
 
+/** Stop accepting the old server names kept for links shared before the target changed. */
+export function RouterForgetNamesDialog({ local, onClose, onChanged }: Props) {
+  const { t } = useLang()
+  const apply = useApply(onChanged)
+  const names = (local.keptNames ?? []).join(', ')
+  return (
+    <Confirm
+      danger
+      title={t('oldNames.title', { names, name: t('router.name') })}
+      action={t('oldNames.action')}
+      onClose={onClose}
+      onConfirm={apply(localApi.forgetOldNames, t('router.toast.oldNames'))}
+    >
+      <LinksImpact n={local.subscriptionCount} />
+      <p>{t('oldNames.note', { names })}</p>
+    </Confirm>
+  )
+}
+
 /** Confirms a new server name (the empty one is the Reality target's own). */
 export function RouterServerNameDialog({ local, sni, onClose, onChanged }: Props & { sni: string }) {
   const { t } = useLang()

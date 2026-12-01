@@ -10,12 +10,15 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/model"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent"
 	pb "github.com/nasnet-community/nasnet-panel-linux/pkg/agent/pb"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/sitename"
+	"google.golang.org/grpc/codes"
+	"google.golang.org/grpc/status"
 )
 
 // A node finds its own Reality target, in three stages, and stops at the first
@@ -40,8 +43,10 @@ const (
 	// among, and to step past one that won't keep the old links.
 	scanWant = 6
 	// maxKeepTries is how many candidates are asked whether they keep the old
-	// links working before the search gives up on keeping them.
-	maxKeepTries = 6
+	// links working before the search gives up on keeping them: each is one
+	// quick handshake, and a handful of sites that refuse a name they don't
+	// host shouldn't hide one that answers it.
+	maxKeepTries = maxCandidates
 	// scanTimeout bounds one range's scan from here, past the agent's own
 	// budget.
 	scanTimeout = 230 * time.Second
@@ -207,7 +212,7 @@ func (f *finder) scan(ctx context.Context, r netip.Prefix, skip []netip.Addr, so
 	resp, err := f.c.ScanRealityTargets(sctx, req)
 	cancel()
 	if err != nil {
-		if agent.IsUnimplemented(err) {
+		if unknownCall(err) {
 			f.noScan = true
 			return Found{}, nil
 		}
@@ -332,6 +337,39 @@ func (f *finder) keeps(ctx context.Context, cand Found) (bool, error) {
 		return false, nil
 	}
 	return handshakeCheck(resp.Checks[0]).OK, nil
+}
+
+// CanScan is whether the node's agent can look for targets nearby. It asks
+// with a call the agent refuses as malformed before it does anything, which
+// an agent from before the scan doesn't know at all: the hub's own switch
+// waits for it without a failed job each day.
+func (e *Env) CanScan(ctx context.Context, c *agent.Client) (bool, error) {
+	ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
+	defer cancel()
+	_, err := c.ScanRealityTargets(ctx, &pb.RealityScanRequest{})
+	switch {
+	case err == nil || status.Code(err) == codes.InvalidArgument:
+		return true, nil
+	case unknownCall(err):
+		return false, nil
+	}
+	return false, ctxErr(ctx, probeFailure(err, c))
+}
+
+// unknownCall is an agent that doesn't know the call: Unimplemented over a
+// direct link, "unknown method" over a reverse one.
+func unknownCall(err error) bool {
+	return agent.IsUnimplemented(err) || strings.Contains(err.Error(), "unknown method")
+}
+
+// FindTargetHere is the search for the router's own entry. The hub can't scan
+// from the router yet, so it tries a random handful of the popular Iranian
+// sites, through probe, keeping in.Keep working when it is set: the same
+// stage 3 a node ends with, and the same errors.
+func FindTargetHere(ctx context.Context, probe LocalProbe, in FindInput) (_ Found, err error) {
+	defer func() { err = ctxErr(ctx, err) }()
+	f := &finder{p: localProber(probe), in: in}
+	return f.sites(ctx)
 }
 
 // resolve looks a node's name up the way the hub reaches the node: through

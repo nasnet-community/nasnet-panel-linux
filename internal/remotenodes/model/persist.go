@@ -38,6 +38,19 @@ func Encode(s State) ([]byte, error) {
 // any other error means the contents can't be used as they are. An install
 // the file holds as running comes back as an unfinished one: whatever ran it
 // is gone.
+// sourceOf is how a target from before version 4 was chosen, as well as can
+// be told: one of the old foreign defaults was the plugin's, any other a
+// person's.
+func sourceOf(target, source string) string {
+	switch {
+	case target == "" || source != "":
+		return source
+	case IsLegacyTarget(target):
+		return TargetLegacy
+	}
+	return TargetTyped
+}
+
 func Decode(b []byte) (State, error) {
 	// the version first: a newer file may differ in ways the full decode would trip on
 	var head struct {
@@ -69,19 +82,17 @@ func Decode(b []byte) (State, error) {
 	if head.Version < 4 {
 		for i := range s.Nodes {
 			n := &s.Nodes[i]
-			switch {
-			case n.RealityTarget == "" || n.RealitySource != "":
-			case IsLegacyTarget(n.RealityTarget):
-				n.RealitySource = TargetLegacy
-			default:
-				n.RealitySource = TargetTyped
-			}
+			n.RealitySource = sourceOf(n.RealityTarget, n.RealitySource)
 		}
+		s.Local.RealitySource = sourceOf(s.Local.RealityTarget, s.Local.RealitySource)
 	}
 	for i := range s.Nodes {
 		if len(s.Nodes[i].RealityKeptNames) == 0 {
 			s.Nodes[i].RealityKeptNames = nil
 		}
+	}
+	if len(s.Local.RealityKeptNames) == 0 {
+		s.Local.RealityKeptNames = nil
 	}
 	s.Version = SchemaVersion
 	// as a state that never had one, which is what the file's [] stands for
