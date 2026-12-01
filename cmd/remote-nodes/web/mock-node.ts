@@ -31,7 +31,7 @@
 // config.backup.lastExportAt, which a reset clears.
 import { createHash } from 'node:crypto'
 import type { ServerResponse } from 'node:http'
-import type { HandshakeCheck, JobKind, Node, Traffic } from './src/lib/api'
+import type { HandshakeCheck, JobKind, Node, TargetSource, Traffic } from './src/lib/api'
 import { NAME_TOO_LONG, STEPS, claimNodeId, configView, event, node as makeNode, nodes, startJob, subs, tooLong, view, type MockNode, type Step } from './mock-api'
 
 const DAY = 86400e3
@@ -61,6 +61,10 @@ interface Extra {
   /** a server name of its own; empty or missing: the Reality target's */
   sni?: string
   check?: { ok: boolean; at: number }
+  /** how its Reality target was chosen, once something changed it */
+  source?: TargetSource
+  /** old server names its entry still accepts */
+  kept?: string[]
   hostKeyChanged?: boolean
   failNext?: string
   dialFailures?: number
@@ -118,7 +122,10 @@ export function detail(n: MockNode): Node {
     publicKey: x.keys?.publicKey ?? v.publicKey,
     shortId: x.keys?.shortId ?? v.shortId,
     sni: x.sni || v.sni,
-    sniCustom: !!x.sni,
+    // a target a scan found is an address, and its name comes with it
+    sniCustom: !!x.sni && x.source !== 'nearby' && x.source !== 'range',
+    targetSource: x.source ?? v.targetSource,
+    keptNames: x.kept?.length ? x.kept : undefined,
     handshakeCheck: n.registered && !n.installJob ? { ok: check.ok, checkedAt: iso(check.at) } : undefined,
     cert: { notAfter: iso(base + 365 * DAY), validDays: Math.round((base + 365 * DAY - Date.now()) / DAY), renewsAt: iso(base + 335 * DAY) },
   }
@@ -169,6 +176,7 @@ const FAILURE: Partial<Record<JobKind, string>> = {
   'renew-cert': 'the node refused the certificate: x509: unknown authority',
   'rotate-keys': 'xray -test failed on the node: invalid short id',
   'change-settings': 'xray -test failed on the node: port already in use',
+  'find-target': 'None of the 16 sites tried works as a Reality target from this server.',
 }
 
 /** Starts a job on a node, and keeps the node busy until it ends. */
@@ -336,7 +344,7 @@ export async function nodeApi({ method, path, body, res, send, fail }: Ctx): Pro
   if (!m) return false
   const n = nodes.find((x) => x.id === Number(m[1]))
   const rest = m[2] ?? ''
-  const known = (method === 'GET' && (rest === '' || rest === 'traffic')) || ['PATCH:', 'PATCH:settings', 'POST:handshake-check', 'POST:check-updates', 'POST:update', 'POST:renew-cert', 'POST:rotate-keys', 'POST:remove'].includes(`${method}:${rest}`)
+  const known = (method === 'GET' && (rest === '' || rest === 'traffic')) || ['PATCH:', 'PATCH:settings', 'POST:handshake-check', 'POST:check-updates', 'POST:update', 'POST:renew-cert', 'POST:rotate-keys', 'POST:find-target', 'POST:forget-old-names', 'POST:remove'].includes(`${method}:${rest}`)
   // the node's own list of subscriptions is another page's
   if (!known) return false
   if (!n) return fail(404, 'not_found', 'no such node'), true
@@ -397,6 +405,7 @@ export async function nodeApi({ method, path, body, res, send, fail }: Ctx): Pro
           if (handshakeTarget !== undefined) {
             n.handshakeTarget = handshakeTarget
             x.check = { ok: true, at: Date.now() }
+            x.source = 'typed'
           }
           if (sni !== undefined) x.sni = sni
         },
@@ -459,6 +468,40 @@ export async function nodeApi({ method, path, body, res, send, fail }: Ctx): Pro
             event(n, 'cert_renewed')
           },
         },
+      ]),
+    }), true
+  }
+
+  // the node finds a site next to it; the entry keeps answering the name the links carry
+  if (rest === 'find-target') {
+    const found = { target: '185.7.172.54:443', name: 'ravinodesign.ir' }
+    return send(202, {
+      jobId: run('find-target', n, [
+        { ...STEPS.chooseTarget, detail: `${found.name} (185.7.172.54), next to this server`, ms: 900 },
+        { ...STEPS.applyConfig, ms: 500 },
+        {
+          ...STEPS.saveNode,
+          ms: 450,
+          then: () => {
+            const was = detail(n).sni
+            n.handshakeTarget = found.target
+            x.sni = found.name
+            x.source = 'nearby'
+            x.kept = [...(x.kept ?? []).filter((k) => k !== was && k !== found.name), ...(was !== found.name ? [was] : [])].slice(-4)
+            x.check = { ok: true, at: Date.now() }
+            event(n, 'target_changed', found.name)
+          },
+        },
+      ]),
+    }), true
+  }
+
+  if (rest === 'forget-old-names') {
+    if (!x.kept?.length) return fail(400, 'bad_request', 'this node accepts no old server names'), true
+    return send(202, {
+      jobId: run('change-settings', n, [
+        { ...STEPS.applyConfig, ms: 400 },
+        { ...STEPS.saveNode, ms: 300, then: () => void (x.kept = []) },
       ]),
     }), true
   }

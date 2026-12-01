@@ -26,6 +26,7 @@ import {
   QrCode as LQrCode,
   RefreshCw as LRefreshCw,
   RotateCcw as LRotateCcw,
+  Search as LSearch,
   Sun as LSun,
   Trash2 as LTrash2,
   TriangleAlert as LTriangleAlert,
@@ -64,6 +65,7 @@ export const Plus = panel(LPlus)
 export const QrCode = panel(LQrCode)
 export const RefreshCw = panel(LRefreshCw)
 export const RotateCcw = panel(LRotateCcw)
+export const Search = panel(LSearch)
 export const Sun = panel(LSun)
 export const Trash2 = panel(LTrash2)
 export const TriangleAlert = panel(LTriangleAlert)

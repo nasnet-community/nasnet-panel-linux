@@ -86,6 +86,37 @@ export function RotateDialog({ node, start, onClose }: { node: Node; start: Star
   )
 }
 
+/** Have the node find itself a new Reality target: nearby, then in Iran. */
+export function FindTargetDialog({ node, start, onClose }: { node: Node; start: StartJob; onClose: () => void }) {
+  const { t } = useLang()
+  const confirmed = useConfirmed()
+  return (
+    <Confirm title={t('find.title', { name: node.name })} action={t('find.action')} onClose={onClose} onConfirm={confirmed(start, () => api.findTarget(node.id))}>
+      <p>{t('find.note')}</p>
+    </Confirm>
+  )
+}
+
+/** Stop accepting the old server names kept for links shared before the target changed. */
+export function ForgetNamesDialog({ node, start, onClose }: { node: Node; start: StartJob; onClose: () => void }) {
+  const { t } = useLang()
+  const confirmed = useConfirmed()
+  const names = (node.keptNames ?? []).join(', ')
+  const n = node.subscriptionCount
+  return (
+    <Confirm
+      danger
+      title={t('oldNames.title', { names, name: node.name })}
+      action={t('oldNames.action')}
+      onClose={onClose}
+      onConfirm={confirmed(start, () => api.forgetOldNames(node.id))}
+    >
+      <Impact n={n}>{t(n ? 'links.some' : 'links.none', { n })}</Impact>
+      <p>{t('oldNames.note', { names })}</p>
+    </Confirm>
+  )
+}
+
 export function RenewDialog({ node, start, onClose }: { node: Node; start: StartJob; onClose: () => void }) {
   const { t } = useLang()
   const confirmed = useConfirmed()

@@ -1,11 +1,11 @@
 import { useState } from 'react'
-import { Check, Copy, KeyRound, Pencil, RefreshCw } from '../components/icons'
+import { Check, Copy, KeyRound, Pencil, RefreshCw, Search } from '../components/icons'
 import { Head } from '../components/section'
 import { Badge, Button, Card, Disclosure, Field, Input, copyText } from '../components/ui'
 import { useLang } from '../i18n'
 import type { Node } from '../lib/api'
 import { unreachable } from '../lib/health'
-import { renewLeadDays, validServerName } from '../lib/node'
+import { renewLeadDays, targetText, validServerName } from '../lib/node'
 import { LeavesThroughCard } from './LeavesThrough'
 
 /** A key shown in full, with a button to copy it. */
@@ -88,6 +88,10 @@ interface Props {
   node: Node
   onChangePort: () => void
   onChangeTarget: () => void
+  /** have the node find itself a new Reality target */
+  onFindTarget: () => void
+  /** stop accepting the old server names it kept */
+  onForgetNames: () => void
   onRotate: () => void
   onRenew: () => void
   /** a server name to confirm; empty is the Reality target's own */
@@ -97,7 +101,7 @@ interface Props {
 }
 
 /** What can be changed on a node. Each change is a button that opens its own dialog; none saves from the page. */
-export function NodeSettingsTab({ node, onChangePort, onChangeTarget, onRotate, onRenew, onChangeName, onRoute }: Props) {
+export function NodeSettingsTab({ node, onChangePort, onChangeTarget, onFindTarget, onForgetNames, onRotate, onRenew, onChangeName, onRoute }: Props) {
   const { t, fmt } = useLang()
   // the agent applies every change, so none can be made while the router can't reach it
   const down = unreachable(node)
@@ -127,15 +131,30 @@ export function NodeSettingsTab({ node, onChangePort, onChangeTarget, onRotate, 
 
       <Card className="flex flex-col gap-2 p-4">
         <Head title={t('set.target')} hint={t('set.target.hint')}>
-          <Button size="sm" disabled={down} title={why} onClick={onChangeTarget}>
-            <Pencil className="h-3.5 w-3.5" /> {t('set.target.change')}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button size="sm" disabled={down} title={why} onClick={onFindTarget}>
+              <Search className="h-3.5 w-3.5" /> {t('set.target.find')}
+            </Button>
+            <Button size="sm" disabled={down} title={why} onClick={onChangeTarget}>
+              <Pencil className="h-3.5 w-3.5" /> {t('set.target.change')}
+            </Button>
+          </div>
         </Head>
         <div className="flex flex-wrap items-center gap-2 text-[13px]">
-          <b dir="ltr">{node.handshakeTarget}</b>
+          <b dir="ltr">{targetText(node)}</b>
           {check && <Badge tone={check.ok ? 'online' : 'danger'}>{check.ok ? t('hs.working') : t('hs.failing')}</Badge>}
           {check && <span className="text-xs text-faint">{t('hs.checkedAgo', { ago: fmt.relative(check.checkedAt) })}</span>}
         </div>
+        {node.targetSource && <p className="text-xs text-faint">{t(`set.target.source.${node.targetSource}`)}</p>}
+        {node.targetSource === 'legacy' && <p className="text-xs text-warn-text">{t('set.target.legacy')}</p>}
+        {(node.keptNames?.length ?? 0) > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+            <span>{t('set.kept', { names: (node.keptNames ?? []).join(', ') })}</span>
+            <Button size="sm" disabled={down} title={why} onClick={onForgetNames}>
+              {t('set.kept.forget')}
+            </Button>
+          </div>
+        )}
       </Card>
 
       <Card className="flex flex-col gap-3 p-4">

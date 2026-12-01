@@ -507,3 +507,29 @@ test.describe('tabs', () => {
     await expect(page.getByRole('heading', { name: 'Reality target' })).toBeVisible()
   })
 })
+
+test.describe('the Reality target', () => {
+  test('the node finds one next to it, keeps the old links working, and stops when told', async ({ page }) => {
+    await openNode(page, 1)
+    await page.getByRole('tab', { name: 'Settings' }).click()
+    await page.getByRole('button', { name: 'Find a new target' }).click()
+    const confirm = confirmDialog(page, 'Find a new Reality target for Node 1?')
+    await expect(confirm).toContainText('then among popular Iranian sites')
+    await confirm.getByRole('button', { name: 'Find a target' }).click()
+    // the step says where it found the site
+    await expect(dialog(page, 'Reality target found')).toContainText('ravinodesign.ir (185.7.172.54), next to this server', { timeout: 20000 })
+    await finishJob(page, 'Reality target found')
+
+    await expect(page.getByText('ravinodesign.ir · 185.7.172.54:443', { exact: true })).toBeVisible()
+    await expect(page.getByText('Found next to this server', { exact: true })).toBeVisible()
+    const kept = page.getByText('Links shared before the target changed still use www.example.com.', { exact: true })
+    await expect(kept).toBeVisible()
+
+    await page.getByRole('button', { name: 'Stop accepting it' }).click()
+    const stop = confirmDialog(page, 'Stop accepting www.example.com on Node 1?')
+    await expect(stop).toContainText('Share the new links first.')
+    await stop.getByRole('button', { name: 'Stop accepting' }).click()
+    await finishJob(page, 'Settings applied')
+    await expect(kept).toHaveCount(0)
+  })
+})

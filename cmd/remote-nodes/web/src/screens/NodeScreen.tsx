@@ -14,14 +14,26 @@ import { jobTitle } from '../lib/jobs'
 import { agentUptime } from '../lib/node'
 import { AttentionList, type AttentionItem } from './Attention'
 import { RouteDialog } from './LeavesThrough'
-import { HandshakeDialog, PortDialog, RemoveDialog, RenameDialog, RenewDialog, RotateDialog, ServerNameDialog, UpdateDialog, type StartJob } from './NodeDialogs'
+import {
+  FindTargetDialog,
+  ForgetNamesDialog,
+  HandshakeDialog,
+  PortDialog,
+  RemoveDialog,
+  RenameDialog,
+  RenewDialog,
+  RotateDialog,
+  ServerNameDialog,
+  UpdateDialog,
+  type StartJob,
+} from './NodeDialogs'
 import { NodeSettingsTab } from './NodeSettingsTab'
 import { NodeStatusTab } from './NodeStatusTab'
 import { NodeSubscriptionsTab } from './NodeSubscriptionsTab'
 import { InstallGone, UnfinishedDialogs, UnfinishedView, type UnfinishedModal } from './Unfinished'
 
 type Modal =
-  | { kind: 'rename' | 'remove' | 'rotate' | 'renew' | 'port' | 'target' }
+  | { kind: 'rename' | 'remove' | 'rotate' | 'renew' | 'port' | 'target' | 'find' | 'forget' }
   | { kind: 'update'; what: 'agent' | 'xray' }
   | { kind: 'sni'; sni: string }
   | { kind: 'route'; outboundId: number; target: string }
@@ -284,6 +296,8 @@ export function NodeScreen({ id, tab }: { id: string; tab: NodeTab }) {
               node={node}
               onChangePort={() => setModal({ kind: 'port' })}
               onChangeTarget={() => setModal({ kind: 'target' })}
+              onFindTarget={() => setModal({ kind: 'find' })}
+              onForgetNames={() => setModal({ kind: 'forget' })}
               onRotate={() => setModal({ kind: 'rotate' })}
               onRenew={() => setModal({ kind: 'renew' })}
               onChangeName={(sni) => setModal({ kind: 'sni', sni })}
@@ -295,6 +309,8 @@ export function NodeScreen({ id, tab }: { id: string; tab: NodeTab }) {
       {modal?.kind === 'rename' && <RenameDialog node={node} onClose={close} onRenamed={take} />}
       {modal?.kind === 'remove' && <RemoveDialog node={node} onClose={close} onStarted={(jobId) => void start(async () => ({ jobId }))} />}
       {modal?.kind === 'rotate' && <RotateDialog node={node} start={start} onClose={close} />}
+      {modal?.kind === 'find' && <FindTargetDialog node={node} start={start} onClose={close} />}
+      {modal?.kind === 'forget' && <ForgetNamesDialog node={node} start={start} onClose={close} />}
       {modal?.kind === 'renew' && <RenewDialog node={node} start={start} onClose={close} />}
       {modal?.kind === 'update' && <UpdateDialog node={node} what={modal.what} start={start} onClose={close} />}
       {modal?.kind === 'port' && <PortDialog node={node} start={start} onClose={close} />}

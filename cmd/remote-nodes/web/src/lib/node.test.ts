@@ -23,6 +23,7 @@ import {
   sourceUrl,
   validServerName,
   versionRelation,
+  targetText,
 } from './node'
 
 // Intl can add direction marks around Persian text; they are not part of what the page shows
@@ -320,5 +321,16 @@ describe('the round trip of the tunnel', () => {
     expect(roundTrip(tunnel({ rttMs: 0 }))).toBeNull()
     expect(roundTrip(tunnel({ state: 'down' }))).toBeNull()
     expect(roundTrip(tunnel({ state: 'off', reason: 'entry_off' }))).toBeNull()
+  })
+})
+
+describe('the Reality target as the page shows it', () => {
+  it('puts the name first for a site a scan found, which is an address', () => {
+    expect(targetText({ handshakeTarget: '185.7.172.54:443', sni: 'ravinodesign.ir', targetSource: 'nearby' })).toBe('ravinodesign.ir · 185.7.172.54:443')
+    expect(targetText({ handshakeTarget: '5.144.130.191:443', sni: 'malatel.ir', targetSource: 'range' })).toBe('malatel.ir · 5.144.130.191:443')
+  })
+  it('shows any other target as it is', () => {
+    expect(targetText({ handshakeTarget: 'www.digikala.com:443', sni: 'www.digikala.com', targetSource: 'site' })).toBe('www.digikala.com:443')
+    expect(targetText({ handshakeTarget: 'www.example.com:443', sni: 'www.example.com' })).toBe('www.example.com:443')
   })
 })
