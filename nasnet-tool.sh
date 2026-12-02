@@ -855,8 +855,13 @@ wizard_gen_secret() {
     openssl rand -hex 32 2>/dev/null || head -c 64 /dev/urandom | od -An -tx1 | tr -d ' \n' | head -c 64
 }
 
+# Letters and digits without look-alikes (0 O 1 l I): people type it on a phone.
 wizard_gen_password() {
-    openssl rand -base64 24 2>/dev/null | tr -d '\n' || head -c 32 /dev/urandom | base64 | tr -d '\n/+=' | head -c 32
+    local raw
+    raw=$(head -c 96 /dev/urandom | base64 | tr -d '\n') || return 1
+    raw="${raw//[^A-HJ-NP-Za-km-z2-9]/}"
+    [[ ${#raw} -ge 20 ]] || return 1
+    printf '%s' "${raw:0:20}"
 }
 
 wizard_gen_bcrypt() {
@@ -2982,7 +2987,7 @@ wizard_apply_install() {
         fi
     fi
     if [[ -z "$WIZ_ADMIN_HASH" ]]; then
-        if [[ "$WIZ_ROUTER_MODE" == true && -z "$WIZ_ADMIN_PASS" ]]; then
+        if [[ -z "$WIZ_ADMIN_PASS" ]]; then
             WIZ_ADMIN_PASS=$(wizard_gen_password) || return 1
             [[ ${#WIZ_ADMIN_PASS} -ge 16 ]] || { step_fail "Could not generate an admin password"; return 1; }
             WIZ_ADMIN_GENERATED=true
@@ -3069,9 +3074,8 @@ wizard_prepare_router_access() {
     fi
     WIZ_MODE=ip; WIZ_IP="$WIZ_ROUTER_IP"
     WIZ_APP_PORT="${WIZ_APP_PORT:-9761}"
-    WIZ_BASE_PATH=""; WIZ_PATH_GENERATED=true
     WIZ_APP_BASE_URL="http://${WIZ_ROUTER_IP}:${WIZ_APP_PORT}"
-    WIZ_SUB_PANEL_URL="$WIZ_APP_BASE_URL"
+    WIZ_SUB_PANEL_URL="${WIZ_APP_BASE_URL}${WIZ_BASE_PATH}"
     WIZ_COOKIE_DOMAIN=""; WIZ_COOKIE_SECURE=false
     WIZ_ACME_ENABLED=false; WIZ_ACME_STAGING=false; WIZ_ACME_EMAIL=""
     WIZ_TLS_CERT_FILE=""; WIZ_TLS_KEY_FILE=""
@@ -3115,179 +3119,233 @@ wizard_store_admin_password() {
 
 # Collect answers without changing the host. The history contains only steps
 # actually shown, so Back skips systemd-only steps in Docker/offline installs.
-wizard_collect_install_settings() {
-    local setup_step="${1:-deployment}" setup_status=0 setup_choice=-1
-    local setup_history=() ARROW_MENU_DEFAULT=0
-    local password_input="" password_confirm="" password_error=""
-    while true; do
-        setup_status=0
-        ARROW_MENU_DEFAULT=0
-        case "$setup_step" in
-            deployment)
-                if [[ "$OFFLINE_MODE" == true ]]; then
-                    setup_step=role; continue
-                fi
-                [[ "$WIZ_DEPLOY_MODE" == docker ]] && ARROW_MENU_DEFAULT=1
-                wizard_navigation_menu "Deployment" setup_choice \
-                    "Systemd — release binaries (recommended for Debian/Ubuntu)" \
-                    "Docker — build from source" || setup_status=$?
-                if [[ $setup_status -eq 0 ]]; then
-                    if [[ $setup_choice -eq 0 ]]; then WIZ_DEPLOY_MODE=systemd; else WIZ_DEPLOY_MODE=docker; fi
-                fi
-                ;;
-            role)
-                [[ "$WIZ_ROUTER_MODE" != true ]] && ARROW_MENU_DEFAULT=1
-                wizard_navigation_menu "How will you use this device?" setup_choice \
-                    "Router" "VPN Server (recommended for VPS)" || setup_status=$?
-                if [[ $setup_status -eq 0 ]]; then
-                    if [[ $setup_choice -eq 0 ]]; then WIZ_ROUTER_MODE=true; else WIZ_ROUTER_MODE=false; fi
-                fi
-                ;;
-            database)
-                [[ "$WIZ_DB_DRIVER" != sqlite ]] && ARROW_MENU_DEFAULT=1
-                wizard_navigation_menu "Database" setup_choice "SQLite (recommended)" "PostgreSQL" || setup_status=$?
-                if [[ $setup_status -eq 0 ]]; then
-                    if [[ $setup_choice -eq 0 ]]; then WIZ_DB_DRIVER=sqlite; else WIZ_DB_DRIVER=postgres; fi
-                fi
-                ;;
-            method)
-                [[ "$WIZ_INSTALL_METHOD" == source ]] && ARROW_MENU_DEFAULT=1
-                wizard_navigation_menu "Install method" setup_choice \
-                    "Verified release binaries (recommended)" "Build from source" || setup_status=$?
-                if [[ $setup_status -eq 0 ]]; then
-                    if [[ $setup_choice -eq 0 ]]; then WIZ_INSTALL_METHOD=release; else WIZ_INSTALL_METHOD=source; fi
-                fi
-                ;;
-            access)
-                if [[ "$WIZ_ROUTER_MODE" == true ]]; then
-                    local ARROW_MENU_DETAILS=wizard_self_signed_details
-                    [[ "${WIZ_SELF_SIGNED:-}" == false ]] && ARROW_MENU_DEFAULT=1
-                    wizard_navigation_menu "Panel HTTPS" setup_choice \
-                        "HTTPS with a self-signed certificate (recommended)" "Plain HTTP" || setup_status=$?
-                    ARROW_MENU_DETAILS=""
-                    if [[ $setup_status -eq 0 ]]; then
-                        if [[ $setup_choice -eq 0 ]]; then WIZ_SELF_SIGNED=true; else WIZ_SELF_SIGNED=false; fi
-                        if wizard_prepare_router_access; then
-                            # Back from review returns to this question.
-                            setup_history+=("$setup_step"); setup_step=review; continue
-                        fi
-                        setup_status=2
-                    fi
-                else
-                    [[ -n "$WIZ_APP_PORT" ]] || WIZ_APP_PORT=$(wizard_random_port)
-                    wizard_prompt_access_mode || setup_status=$?
-                fi
-                ;;
-            password)
-                clear
-                draw_box "nasnet-panel-linux Admin Tool"
-                draw_header "Admin password"
-                if [[ -n "$password_error" ]]; then
-                    step_fail "$password_error"
-                    password_error=""
-                fi
-                password_input=""; password_confirm=""
-                echo -ne "  ${CYAN}Admin password (at least 6 characters)${RESET}: "
-                wizard_read_answer password_input true || setup_status=$?
-                if [[ $setup_status -eq 0 ]]; then
-                    if [[ -z "$password_input" && ( -n "$WIZ_ADMIN_PASS" || -n "$WIZ_ADMIN_HASH" ) ]]; then
-                        : # Keep the previous password without displaying it.
-                    elif [[ ${#password_input} -lt 6 ]]; then
-                        password_error="Password is too short (at least 6 characters)"; setup_status=1
-                    else
-                        echo -ne "  ${CYAN}Confirm password${RESET}: "
-                        wizard_read_answer password_confirm true || setup_status=$?
-                        if [[ $setup_status -eq 0 ]]; then
-                            if [[ "$password_input" == "$password_confirm" ]]; then
-                                WIZ_ADMIN_PASS="$password_input"; WIZ_ADMIN_HASH=""
-                            else
-                                password_error="Passwords do not match"; setup_status=1
-                            fi
-                        fi
-                    fi
-                fi
-                password_input=""; password_confirm=""
-                ;;
-            review)
-                wizard_validate_access || return 1
-                if [[ -f "$ENV_FILE" && ( "${DEPLOY_MODE:-$WIZ_DEPLOY_MODE}" != "$WIZ_DEPLOY_MODE" || "${DB_DRIVER:-$WIZ_DB_DRIVER}" != "$WIZ_DB_DRIVER" ) ]]; then
-                    step_fail "Changing deployment or database engine requires a separate data migration; existing settings kept"
-                    setup_status=2
-                else
-                    local ARROW_MENU_DETAILS=wizard_install_review
-                    wizard_navigation_menu "Review installation" setup_choice "Apply this configuration and install" || setup_status=$?
-                    ARROW_MENU_DETAILS=""
-                    [[ $setup_status -ne 0 ]] || return 0
-                fi
-                ;;
-        esac
-        case "$setup_status" in
-            1) continue ;; # Invalid answers stay on the current step.
-            2)
-                if [[ ${#setup_history[@]} -gt 0 ]]; then
-                    setup_step="${setup_history[${#setup_history[@]}-1]}"
-                    unset 'setup_history[${#setup_history[@]}-1]'
-                elif [[ "$setup_step" == review ]]; then
-                    # Saved configurations start at review; Back opens editing.
-                    setup_step=deployment
-                fi
-                continue
-                ;;
-            3) step_info "Cancelled; no installation changes applied"; return 1 ;;
-        esac
-        setup_history+=("$setup_step")
-        case "$setup_step" in
-            deployment)
-                if [[ "$WIZ_DEPLOY_MODE" == docker ]]; then
-                    WIZ_ROUTER_MODE=false; WIZ_INSTALL_METHOD=source
-                    [[ -f "$ENV_FILE" ]] || WIZ_DB_USER=postgres
-                    setup_step=database
-                else
-                    [[ -f "$ENV_FILE" ]] || WIZ_DB_USER=nasnet_panel
-                    setup_step=role
-                fi
-                ;;
-            role) setup_step=database ;;
-            database)
-                if [[ "$WIZ_DEPLOY_MODE" == systemd && "$OFFLINE_MODE" != true ]]; then
-                    setup_step=method
-                else
-                    [[ "$OFFLINE_MODE" != true ]] || WIZ_INSTALL_METHOD=offline
-                    setup_step=access
-                fi
-                ;;
-            method) setup_step=access ;;
-            access) setup_step=password ;;
-            password) setup_step=review ;;
-        esac
-    done
+# ── Install choices ──────────────────────────────────────────────────────────
+# The install asks nothing. These flags opt into what isn't the default:
+# systemd, router, SQLite, release binaries, self-signed HTTPS.
+INSTALL_ROLE=""
+INSTALL_FORCE_ROUTER=false
+INSTALL_DB=""
+INSTALL_DOCKER=false
+INSTALL_SOURCE=false
+INSTALL_DOMAIN=""
+INSTALL_EMAIL=""
+INSTALL_YES=false
+
+# How to run the install again, for hints.
+install_command() {
+    if [[ -x /usr/local/bin/nasnet ]]; then echo "nasnet install"; else echo "bash nasnet-tool.sh install"; fi
 }
 
+parse_install_flags() {
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --vpn-server) INSTALL_ROLE=vpn-server ;;
+            --router) INSTALL_ROLE=router; INSTALL_FORCE_ROUTER=true ;;
+            --postgres) INSTALL_DB=postgres ;;
+            --docker) INSTALL_DOCKER=true ;;
+            --source) INSTALL_SOURCE=true ;;
+            --offline) OFFLINE_MODE=true ;;
+            --yes|-y) INSTALL_YES=true ;;
+            --domain|--email)
+                if [[ -z "${2:-}" || "$2" == -* ]]; then step_fail "$1 needs a value"; return 1; fi
+                if [[ "$1" == --domain ]]; then INSTALL_DOMAIN="$2"; else INSTALL_EMAIL="$2"; fi
+                shift ;;
+            --domain=*) INSTALL_DOMAIN="${1#*=}" ;;
+            --email=*) INSTALL_EMAIL="${1#*=}" ;;
+            -h|--help) print_usage; exit 0 ;;
+            *) step_fail "Unknown option: $1"; step_info "See the options with: bash nasnet-tool.sh --help"; return 1 ;;
+        esac
+        shift
+    done
+    # Docker and a domain only make sense on a VPN server.
+    if [[ "$INSTALL_DOCKER" == true || -n "$INSTALL_DOMAIN" ]]; then
+        if [[ "$INSTALL_ROLE" == router ]]; then
+            step_fail "--docker and --domain install a VPN server; drop --router"; return 1
+        fi
+        INSTALL_ROLE=vpn-server
+    fi
+    if [[ -n "$INSTALL_DOMAIN" ]]; then
+        local why=""
+        if wizard_valid_ip "$INSTALL_DOMAIN"; then
+            step_fail "--domain takes a name; leave it out to use the server's IP"; return 1
+        fi
+        why=$(wizard_valid_domain "$INSTALL_DOMAIN") || { step_fail "--domain: ${why}"; return 1; }
+        if [[ "$INSTALL_EMAIL" != *@* ]]; then
+            step_fail "Let's Encrypt needs an email: add --email you@example.com"; return 1
+        fi
+    elif [[ -n "$INSTALL_EMAIL" ]]; then
+        step_fail "--email is for Let's Encrypt; add --domain too"; return 1
+    fi
+    if [[ "$OFFLINE_MODE" == true && ( "$INSTALL_DOCKER" == true || "$INSTALL_SOURCE" == true ) ]]; then
+        step_fail "An offline install uses the bundle's binaries; drop --docker and --source"; return 1
+    fi
+    return 0
+}
+
+# Private, loopback, link-local, CGNAT and benchmark ranges aren't public.
+is_public_ipv4() {
+    case "$1" in
+        0.*|10.*|127.*|169.254.*|192.168.*|172.1[6-9].*|172.2[0-9].*|172.3[01].*) return 1 ;;
+        100.6[4-9].*|100.[7-9][0-9].*|100.1[01][0-9].*|100.12[0-7].*|198.1[89].*) return 1 ;;
+    esac
+    wizard_valid_ip "$1"
+}
+
+# Why this box looks like a cloud server, or nothing. Counting network ports
+# can't tell: a home router can have one port, a VPS can have two.
+cloud_server_signal() {
+    local dmi="${NASNET_DMI_DIR:-/sys/class/dmi/id}" f v dev addr
+    for f in sys_vendor product_name bios_vendor chassis_asset_tag; do
+        v=$(cat "$dmi/$f" 2>/dev/null) || continue
+        case "$(printf '%s' "$v" | tr '[:upper:]' '[:lower:]')" in
+            *hetzner*|*digitalocean*|*amazon*|*google*|*vultr*|*linode*|*akamai*|*ovh*|*scaleway*|*alibaba*|*tencent*|*oraclecloud*|*upcloud*|*contabo*|*openstack*|*arvan*)
+                echo "its hardware reports \"${v}\""; return 0 ;;
+        esac
+    done
+    v=$(cloud-id 2>/dev/null) || v=""
+    case "$v" in
+        ""|none|nocloud*|lxd|unknown|disabled) ;;
+        *) echo "cloud-init says it runs on ${v}"; return 0 ;;
+    esac
+    # Home routers sit behind a modem or dial PPPoE; a public address right on
+    # the wired uplink is how a VPS looks.
+    dev=$(ip -4 route show default 2>/dev/null | awk '{for (i = 1; i < NF; i++) if ($i == "dev") { print $(i + 1); exit }}') || dev=""
+    case "$dev" in ""|ppp*|wwan*|wg*|tun*) return 1 ;; esac
+    for addr in $(ip -o -4 addr show dev "$dev" scope global 2>/dev/null | awk '{split($4, a, "/"); print a[1]}'); do
+        if is_public_ipv4 "$addr"; then echo "${dev} holds the public address ${addr}"; return 0; fi
+    done
+    return 1
+}
+
+# A router install takes over the network of the box it runs on. Stop before
+# doing that to what looks like a VPS, unless --router says it's meant.
+wizard_router_guard() {
+    [[ "$WIZ_ROUTER_MODE" == true && "$INSTALL_FORCE_ROUTER" != true ]] || return 0
+    local why
+    why=$(cloud_server_signal) || return 0
+    step_fail "This looks like a cloud server: ${why}."
+    step_info "A router install takes over this box's network, which can cut a server off."
+    step_info "Install a VPN server:  $(install_command) --vpn-server"
+    step_info "If this really is your router:  $(install_command) --router"
+    return 1
+}
+
+# Where the panel answers. Router: its LAN address on 9761. VPN server: the
+# public IP on a random port, or the --domain with Let's Encrypt. Every panel
+# gets a random path. Assignments target the caller's WIZ_* locals.
+wizard_default_access() {
+    WIZ_BASE_PATH="/$(head -c 64 /dev/urandom | base64 | tr -dc 'a-z0-9' | head -c 6)"
+    WIZ_PATH_GENERATED=true
+    WIZ_COOKIE_DOMAIN=""; WIZ_ACME_STAGING=false; WIZ_TLS_CERT_FILE=""; WIZ_TLS_KEY_FILE=""
+    if [[ "$WIZ_ROUTER_MODE" == true ]]; then
+        WIZ_SELF_SIGNED=true
+        WIZ_ROUTER_IP=""
+        wizard_prepare_router_access
+        return
+    fi
+    WIZ_APP_PORT=$(wizard_random_port)
+    if [[ -n "$INSTALL_DOMAIN" ]]; then
+        WIZ_MODE=domain; WIZ_ACCESS_PROTO=https; WIZ_SELF_SIGNED=false
+        WIZ_DOMAIN="$INSTALL_DOMAIN"; WIZ_API_DOMAIN="$INSTALL_DOMAIN"; WIZ_PANEL_DOMAIN="$INSTALL_DOMAIN"
+        WIZ_APP_BASE_URL="https://${INSTALL_DOMAIN}:${WIZ_APP_PORT}"
+        WIZ_COOKIE_SECURE=true; WIZ_ACME_ENABLED=true; WIZ_ACME_EMAIL="$INSTALL_EMAIL"
+        WIZ_AGENT_HUB_URL=""
+    else
+        [[ -n "${WIZ_IP:-}" ]] || WIZ_IP=$(wizard_detect_ip)
+        if ! wizard_valid_ip "$WIZ_IP"; then
+            step_fail "Couldn't find this server's IPv4 address"; return 1
+        fi
+        WIZ_MODE=ip; WIZ_ACCESS_PROTO=http; WIZ_SELF_SIGNED=true
+        WIZ_APP_BASE_URL="http://${WIZ_IP}:${WIZ_APP_PORT}"
+        WIZ_COOKIE_SECURE=false; WIZ_ACME_ENABLED=false; WIZ_ACME_EMAIL=""
+        # Remote nodes install with one command from an https address; a
+        # self-signed panel pins its own key for them.
+        WIZ_AGENT_HUB_URL="https://${WIZ_IP}:${WIZ_APP_PORT}"
+    fi
+    WIZ_SUB_PANEL_URL="${WIZ_APP_BASE_URL}${WIZ_BASE_PATH}"
+    WIZ_DERIVED_API="$WIZ_APP_BASE_URL"; WIZ_DERIVED_PANEL="$WIZ_SUB_PANEL_URL"
+    wizard_validate_access
+}
+
+wizard_new_admin_password() {
+    WIZ_ADMIN_PASS=$(wizard_gen_password) || WIZ_ADMIN_PASS=""
+    if [[ ${#WIZ_ADMIN_PASS} -lt 16 ]]; then
+        step_fail "Could not generate an admin password"; return 1
+    fi
+    WIZ_ADMIN_HASH=""; WIZ_ADMIN_GENERATED=true
+}
+
+# A fresh install, from the flags alone.
+wizard_default_settings() {
+    WIZ_DEPLOY_MODE=systemd; WIZ_INSTALL_METHOD=release; WIZ_DB_DRIVER=sqlite; WIZ_ROUTER_MODE=true
+    [[ "$INSTALL_ROLE" != vpn-server ]] || WIZ_ROUTER_MODE=false
+    [[ "$INSTALL_DB" != postgres ]] || WIZ_DB_DRIVER=postgres
+    if [[ "$INSTALL_DOCKER" == true ]]; then
+        WIZ_DEPLOY_MODE=docker; WIZ_INSTALL_METHOD=source; WIZ_DB_USER=postgres
+    elif [[ "$INSTALL_SOURCE" == true ]]; then
+        WIZ_INSTALL_METHOD=source
+    fi
+    [[ "$OFFLINE_MODE" != true ]] || WIZ_INSTALL_METHOD=offline
+    wizard_router_guard || return 1
+    wizard_default_access || return 1
+    wizard_new_admin_password
+}
+
+# A rerun keeps the saved settings and password. Flags still apply, except a
+# change of deployment or database engine, which needs a data migration.
+wizard_saved_settings() {
+    if [[ ( "$INSTALL_DOCKER" == true && "$WIZ_DEPLOY_MODE" != docker ) \
+        || ( "$INSTALL_DB" == postgres && "$WIZ_DB_DRIVER" != postgres ) ]]; then
+        step_fail "Changing deployment or database engine requires a separate data migration; existing settings kept"
+        return 1
+    fi
+    [[ "$INSTALL_SOURCE" != true || "$WIZ_DEPLOY_MODE" == docker ]] || WIZ_INSTALL_METHOD=source
+    [[ "$OFFLINE_MODE" != true ]] || WIZ_INSTALL_METHOD=offline
+    local role_changed=false
+    if [[ "$INSTALL_ROLE" == vpn-server && "$WIZ_ROUTER_MODE" == true ]]; then
+        WIZ_ROUTER_MODE=false; role_changed=true
+    elif [[ "$INSTALL_ROLE" == router && "$WIZ_ROUTER_MODE" != true ]]; then
+        WIZ_ROUTER_MODE=true; role_changed=true
+    fi
+    if $role_changed || [[ -n "$INSTALL_DOMAIN" ]]; then
+        wizard_router_guard || return 1
+        wizard_default_access || return 1
+    fi
+    [[ -n "$WIZ_ADMIN_HASH" ]] || wizard_new_admin_password
+}
+
+# The one screen before installing: where the panel will be, and the login.
 wizard_install_review() {
-    draw_header "Review installation"
-    draw_table "Setting|Value" \
-        "Deployment|${WIZ_DEPLOY_MODE}" "Install method|${WIZ_INSTALL_METHOD}" \
-        "Router mode|${WIZ_ROUTER_MODE}" "Database|${WIZ_DB_DRIVER}" \
-        "Database role|${WIZ_DB_USER}" "Database host|${WIZ_DB_HOST}:${WIZ_DB_PORT}" \
-        "Web panel|$(panel_login_url "$WIZ_SUB_PANEL_URL" "${WIZ_SELF_SIGNED:-false}")" "Backend API|${WIZ_APP_BASE_URL}" \
-        "ACME|${WIZ_ACME_ENABLED}" "Self-signed HTTPS|${WIZ_SELF_SIGNED:-false}" "Telegram|${WIZ_TELEGRAM_ENABLED}" \
-        "Config|${ENV_FILE}" "Secrets|Existing values kept; missing values generated during install"
-    if [[ "$WIZ_ROUTER_MODE" == true && -z "$WIZ_ADMIN_HASH" ]]; then
-        step_info "An admin password will be generated during installation"
+    local password="${WIZ_ADMIN_PASS:-}"
+    if [[ -z "$password" ]]; then
+        password="unchanged"
+        [[ ! -f "$INSTALL_DIR/admin-credentials.env" ]] || password="unchanged (in ${INSTALL_DIR}/admin-credentials.env)"
     fi
-    step_info "This installs dependencies, writes the configuration, opens the panel firewall port and starts services"
-    if [[ "$WIZ_ROUTER_MODE" == "true" ]]; then
-        step_warn "Router setup stops dnsmasq, hostapd and iwd so nasnet can manage them"
-    fi
-    if [[ "$WIZ_INSTALL_METHOD" == "source" && ! -f "$PROJECT_DIR/go.mod" ]]; then
-        step_info "Source will be cloned to ${HOME}/nasnet-panel-linux"
-    fi
+    echo -e "  ${DIM}Panel${RESET}      ${CYAN}$(panel_login_url "$WIZ_SUB_PANEL_URL" "${WIZ_SELF_SIGNED:-false}")${RESET}"
+    echo -e "  ${DIM}Password${RESET}   ${BOLD}${password}${RESET}   ${DIM}(username admin)${RESET}"
     echo ""
+    if [[ "$WIZ_ROUTER_MODE" == true ]]; then
+        step_warn "Router setup stops dnsmasq, hostapd and iwd so nasnet can manage them"
+        echo ""
+    fi
+}
+
+wizard_confirm_install() {
+    if [[ "$INSTALL_YES" == true ]]; then
+        draw_header "Installing"
+        wizard_install_review
+        return 0
+    fi
+    local choice=-1 ARROW_MENU_DETAILS=wizard_install_review
+    arrow_menu "Ready to install" choice "Install" "Cancel"
+    [[ "$choice" != 0 ]] || return 0
+    step_info "Cancelled; nothing was installed"
+    return 1
 }
 
 wizard_install() {
     clear
-    draw_box "nasnet-panel-linux Installation Wizard"
+    draw_box "nasnet-panel-linux Installation"
     local WIZ_DEPLOY_MODE="systemd" WIZ_ROUTER_MODE="true" WIZ_DB_DRIVER="sqlite"
     local WIZ_INSTALL_METHOD="release" WIZ_MODE="" WIZ_DOMAIN="" WIZ_BASE_PATH=""
     local WIZ_APP_BASE_URL="" WIZ_SUB_PANEL_URL="" WIZ_APP_PORT=""
@@ -3298,42 +3356,21 @@ wizard_install() {
     local WIZ_ADMIN_PASS="" WIZ_ADMIN_HASH="" WIZ_JWT_SECRET="" WIZ_DB_PASSWORD=""
     local WIZ_DB_USER="nasnet_panel" WIZ_DB_NAME="nasnet_panel" WIZ_DB_HOST="localhost" WIZ_DB_PORT="5432"
     local WIZ_DB_SSL_MODE="disable" WIZ_DB_PATH="" WIZ_PGSQL_SERVICE_NAME="postgresql" WIZ_INSTALL_STATUS="pending"
-    local saved=false choice=-1 WIZ_PROVISIONED=false WIZ_NAVIGATION=true
+    local choice=-1 WIZ_PROVISIONED=false WIZ_NAVIGATION=true
     local WIZ_ROUTER_IP="" WIZ_ADMIN_GENERATED=false WIZ_ADMIN_PENDING=false WIZ_ADMIN_STORE_ERROR=""
     local WIZ_API_DOMAIN="" WIZ_PANEL_DOMAIN="" WIZ_IP="" WIZ_PATH_GENERATED=false
     local WIZ_DERIVED_API="" WIZ_DERIVED_PANEL="" WIZ_ACCESS_PROTO=https
 
     if [[ -f "$ENV_FILE" ]]; then
         load_env
-        arrow_menu "Existing configuration at ${ENV_FILE}" choice \
-            "Retry installation with saved settings (recommended)" \
-            "Choose new settings (keep database credentials)" "← Cancel"
-        case "$choice" in
-            0) wizard_restore_saved_config; saved=true ;;
-            1)
-                WIZ_DB_PASSWORD="${DB_PASSWORD:-}"
-                WIZ_DB_USER="${DB_USER:-nasnet_panel}"
-                WIZ_DB_HOST="${DB_HOST:-localhost}"
-                WIZ_DB_PORT="${DB_PORT:-5432}"
-                WIZ_DB_NAME="${DB_NAME:-nasnet_panel}"
-                WIZ_DB_SSL_MODE="${DB_SSL_MODE:-disable}"
-                WIZ_PGSQL_SERVICE_NAME="${PGSQL_SERVICE_NAME:-postgresql}"
-                ;;
-            *) return 1 ;;
-        esac
-    fi
-
-    if $saved && [[ -z "$WIZ_ADMIN_HASH" ]]; then
-        step_fail "Saved configuration has no admin password; choose new settings to set one"
-        return 1
-    fi
-    [[ "$OFFLINE_MODE" != true ]] || WIZ_INSTALL_METHOD=offline
-    if $saved; then
-        WIZ_PATH_GENERATED=true
-        wizard_collect_install_settings review || return 1
+        wizard_restore_saved_config
+        wizard_saved_settings || return 1
     else
-        wizard_collect_install_settings || return 1
+        wizard_default_settings || return 1
     fi
+    wizard_validate_access || return 1
+    wizard_confirm_install || return 1
+
     if [[ $EUID -ne 0 ]] && ! sudo -v; then
         step_fail "sudo is required to install nasnet-panel-linux"; return 1
     fi
@@ -6979,17 +7016,28 @@ print_usage() {
 
   nasnet-tool — installer and operations tool for nasnet-panel-linux
 
-  Usage: $(basename "${BASH_SOURCE[0]}") [command]
+  Usage: $(basename "${BASH_SOURCE[0]}") [command] [options]
 
   Commands:
     (none)         Open the interactive menu
-    install        Run the installation wizard
+    install        Install the panel. It asks nothing: a router with SQLite,
+                   HTTPS and a generated admin password, unless options say otherwise
     reconfigure    Change settings, keeping existing secrets
     update         Pull and rebuild from a git checkout
     auto-update    Update from the latest GitHub release
     config         Show the current configuration
-    --offline      Install from an offline bundle
+    --offline      Install from an offline bundle (takes the install options)
     --help         Show this message
+
+  Install options:
+    --vpn-server       A VPN server instead of a router
+    --router           A router even where the box looks like a cloud server
+    --domain NAME      Serve the panel on NAME with Let's Encrypt (VPN server)
+    --email ADDRESS    Your address for Let's Encrypt, with --domain
+    --postgres         PostgreSQL instead of SQLite
+    --docker           Run in Docker, built from source (VPN server)
+    --source           Build from source instead of release binaries
+    --yes              Skip the review screen
 
   Paths:
     Install dir    ${INSTALL_DIR}
@@ -7016,6 +7064,8 @@ main() {
             exit 0
             ;;
         install)
+            shift
+            parse_install_flags "$@" || exit 1
             load_env
             wizard_install && exit 0
             exit 1
@@ -7053,7 +7103,9 @@ main() {
             exit 0
             ;;
         --offline)
+            shift
             OFFLINE_MODE=true
+            parse_install_flags "$@" || exit 1
             load_env 2>/dev/null || true
             wizard_install && exit 0
             exit 1

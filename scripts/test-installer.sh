@@ -90,17 +90,20 @@ test_config_failure() {
 }
 test_cancel_before_changes() {
     answers; wizard_write_env systemd test >/dev/null || return 1
-    arrow_menu() { if [[ "$1" == "Review installation" ]]; then printf -v "$2" -2; else printf -v "$2" 0; fi; }; confirm_action() { return 1; }
+    arrow_menu() { if [[ "$1" == "Ready to install" ]]; then printf -v "$2" -2; else printf -v "$2" 0; fi; }; confirm_action() { return 1; }
     wizard_apply_install() { echo mutation >> "$EVENT_LOG"; return 0; }
     if wizard_install; then fail 'cancel reported success'; return 1; fi
     [[ ! -s "$EVENT_LOG" ]]
 }
 test_template_rejected() {
+    # A saved config without a password gets a generated one, shown before install.
     answers; WIZ_ADMIN_HASH=''; wizard_write_env systemd test >/dev/null || return 1
-    arrow_menu() { printf -v "$2" 0; }; confirm_action() { return 0; }
+    wizard_gen_password() { echo fixture-generated-password; }
+    local seen=''
+    arrow_menu() { [[ "$1" == "Ready to install" ]] && seen=$("$ARROW_MENU_DETAILS"); printf -v "$2" 1; }
     wizard_apply_install() { echo mutation >> "$EVENT_LOG"; return 0; }
-    if wizard_install; then fail 'empty saved password accepted'; return 1; fi
-    [[ ! -s "$EVENT_LOG" ]]
+    if wizard_install > /dev/null; then fail 'cancel reported success'; return 1; fi
+    [[ "$seen" == *fixture-generated-password* && ! -s "$EVENT_LOG" ]]
 }
 test_prereq_stops_install() {
     answers
@@ -182,66 +185,6 @@ scripted_menu() {
     menu_index=$((menu_index+1))
     printf -v "$target" '%s' "${expected##*|}"
 }
-test_navigation_role_back() {
-    answers; WIZ_NAVIGATION=true
-    local menu_index=0 menu_script=(
-        'Deployment|0' 'How will you use this device?|0' 'Database|-1'
-        'How will you use this device?|1' 'Database|1' 'Install method|1'
-        'Install method|0'
-        'Review installation|0'
-    )
-    arrow_menu() { scripted_menu "$@"; }
-    local access_visits=0
-    wizard_prompt_access_mode() { access_visits=$((access_visits+1)); [[ $access_visits -ne 1 ]] || return 2; }
-    wizard_collect_install_settings <<< '' || return 1
-    [[ $menu_index -eq ${#menu_script[@]} && "$WIZ_ROUTER_MODE" == false && "$WIZ_INSTALL_METHOD" == release ]] || return 1
-    [[ "$WIZ_ADMIN_HASH" == '$2a$10$already-hashed' && "$WIZ_APP_PORT" == 12345 && "$WIZ_BASE_PATH" == /secret ]] || return 1
-    [[ ! -s "$EVENT_LOG" && ! -f "$ENV_FILE" ]]
-}
-test_navigation_docker_back() {
-    answers; WIZ_NAVIGATION=true
-    local menu_index=0 menu_script=(
-        'Deployment|0' 'How will you use this device?|0' 'Database|2'
-        'How will you use this device?|2' 'Deployment|1' 'Database|2'
-        'Deployment|1' 'Database|0' 'Review installation|0'
-    )
-    arrow_menu() { scripted_menu "$@"; }
-    wizard_prompt_access_mode() { return 0; }
-    wizard_collect_install_settings <<< '' || return 1
-    [[ $menu_index -eq ${#menu_script[@]} && "$WIZ_DEPLOY_MODE" == docker && "$WIZ_DB_DRIVER" == sqlite ]] || return 1
-    [[ "$WIZ_ROUTER_MODE" == false && "$WIZ_INSTALL_METHOD" == source && "$WIZ_DB_USER" == postgres ]]
-}
-test_navigation_offline_back() {
-    answers; OFFLINE_MODE=true; WIZ_NAVIGATION=true
-    local menu_index=0 menu_script=(
-        'How will you use this device?|-1' 'How will you use this device?|1'
-        'Database|1' 'Database|0' 'Review installation|0'
-    )
-    arrow_menu() { scripted_menu "$@"; }
-    local access_visits=0
-    wizard_prompt_access_mode() { access_visits=$((access_visits+1)); [[ $access_visits -ne 1 ]] || return 2; }
-    wizard_collect_install_settings <<< '' || return 1
-    [[ $menu_index -eq ${#menu_script[@]} && "$WIZ_INSTALL_METHOD" == offline && "$WIZ_DB_DRIVER" == sqlite ]]
-}
-test_navigation_review_back() {
-    answers; WIZ_NAVIGATION=true; WIZ_ADMIN_HASH=''; WIZ_ADMIN_PASS=''
-    local menu_index=0 menu_script=(
-        'Deployment|0' 'How will you use this device?|1' 'Database|1' 'Install method|0'
-        'Review installation|1'
-        'Review installation|-2'
-    )
-    arrow_menu() { scripted_menu "$@"; }
-    wizard_prompt_access_mode() { return 0; }
-    if wizard_collect_install_settings <<'INPUT'
-secret123
-secret123
-:back
-
-INPUT
-    then fail 'cancel at review accepted'; return 1; fi
-    [[ $menu_index -eq ${#menu_script[@]} && "$WIZ_ADMIN_PASS" == secret123 ]] || return 1
-    [[ ! -s "$EVENT_LOG" && ! -f "$ENV_FILE" ]]
-}
 test_navigation_text_commands() {
     local WIZ_NAVIGATION=true value=retained status=0
     wizard_read_answer value <<< ':back' || status=$?
@@ -309,12 +252,10 @@ test_navigation_access_cancel() {
 }
 test_navigation_saved_back() {
     answers; wizard_write_env systemd test >/dev/null || return 1
-    local before="$(cat "$ENV_FILE")" menu_index=0 menu_script=(
-        "Existing configuration at ${ENV_FILE}|0" 'Review installation|1' 'Deployment|-2'
-    )
+    local before="$(cat "$ENV_FILE")" menu_index=0 menu_script=('Ready to install|1')
     arrow_menu() { scripted_menu "$@"; }
     wizard_apply_install() { echo mutation >> "$EVENT_LOG"; }
-    if wizard_install; then fail 'cancel after saved review accepted'; return 1; fi
+    if wizard_install > /dev/null; then fail 'cancel after saved review accepted'; return 1; fi
     [[ $menu_index -eq ${#menu_script[@]} && "$(cat "$ENV_FILE")" == "$before" && ! -s "$EVENT_LOG" ]]
 }
 test_navigation_access_preserves_urls() {
@@ -346,35 +287,32 @@ INPUT
     [[ "$WIZ_APP_BASE_URL" == https://api.example.com:8443 && "$WIZ_SUB_PANEL_URL" == https://panel.example.com:8443/secret ]]
 }
 test_navigation_install_after_review() {
-    local menu_index=0 menu_script=(
-        'Deployment|0' 'How will you use this device?|1' 'Database|0' 'Install method|0'
-        'How will users access this server?|1' 'Panel HTTPS|0' 'Public URLs|0'
-        'Review installation|0'
-    )
+    # --vpn-server asks nothing: the IP, a random port and path, self-signed HTTPS.
+    INSTALL_ROLE=vpn-server
+    local menu_index=0 menu_script=('Ready to install|0')
     arrow_menu() { scripted_menu "$@"; }
+    wizard_read_answer() { fail 'the install asked a question'; exit 1; }
     wizard_random_port() { echo 12345; }; wizard_detect_ip() { echo 192.0.2.1; }
-    sudo() { [[ "$*" == -v ]]; }
+    wizard_gen_password() { echo fixture-generated-password; }
+    sudo() { case "$1" in -v) return 0 ;; mkdir|install) command "$@" ;; *) return 1 ;; esac; }
     wizard_apply_install() {
-        [[ $menu_index -eq ${#menu_script[@]} && "$WIZ_ADMIN_PASS" == secret123 ]] || return 1
-        [[ "$WIZ_SUB_PANEL_URL" == http://192.0.2.1:12345/secret && "$WIZ_DB_DRIVER" == sqlite ]] || return 1
+        [[ $menu_index -eq ${#menu_script[@]} && "$WIZ_ADMIN_PASS" == fixture-generated-password ]] || return 1
+        [[ "$WIZ_SUB_PANEL_URL" == http://192.0.2.1:12345/* && "$WIZ_DB_DRIVER" == sqlite && "$WIZ_ROUTER_MODE" == false ]] || return 1
         WIZ_ADMIN_HASH=fixture-hash; WIZ_JWT_SECRET=fixture-secret
         echo applied >> "$EVENT_LOG"
     }
     _sync_env_to_install_dir() { :; }
     curl() { printf '{"status":"ok","tls_fingerprint":"AB:CD:EF"}'; }
-    wizard_install <<'INPUT' > "$PROJECT_DIR/ip-output" || return 1
-
-/secret
-secret123
-secret123
-INPUT
+    wizard_install < /dev/null > "$PROJECT_DIR/ip-output" || return 1
     contains applied "$EVENT_LOG" || return 1
     contains 'INSTALL_STATUS=complete' "$ENV_FILE" || return 1
     # Subscription links stay on http; the panel and nodes use https.
-    contains 'SUB_PANEL_URL=http://192.0.2.1:12345/secret' "$ENV_FILE" || return 1
+    contains 'SUB_PANEL_URL=http://192.0.2.1:12345/' "$ENV_FILE" || return 1
     contains 'TLS_SELF_SIGNED=true' "$ENV_FILE" || return 1
+    contains 'ROUTER_MODE=false' "$ENV_FILE" || return 1
     contains 'AGENT_HUB_URL=https://192.0.2.1:12345' "$ENV_FILE" || return 1
-    contains 'Web panel: https://192.0.2.1:12345/secret' "$PROJECT_DIR/ip-output"
+    contains 'Web panel: https://192.0.2.1:12345/' "$PROJECT_DIR/ip-output" || return 1
+    contains 'Password: fixture-generated-password' "$PROJECT_DIR/ip-output"
 }
 test_password_masking() {
     local WIZ_NAVIGATION=true value='' status=0
@@ -395,31 +333,6 @@ test_password_masking() {
     [[ $status -eq 2 && "$value" == é界 ]] || return 1
     status=0; wizard_read_answer value true < /dev/null > "$PROJECT_DIR/mask" || status=$?
     [[ $status -eq 3 && "$value" == é界 ]]
-}
-test_password_validation_visible() {
-    answers; WIZ_NAVIGATION=true; WIZ_ADMIN_HASH=''; WIZ_ADMIN_PASS=''
-    local menu_index=0 menu_script=('Review installation|0')
-    arrow_menu() { scripted_menu "$@"; }
-    # Simulate screen clearing by discarding prior output. Every new prompt
-    # must retain the preceding failure after its redraw.
-    clear() { printf 'SCREEN\n'; }
-    wizard_collect_install_settings password > "$PROJECT_DIR/password-screen" <<'INPUT' || return 1
-short
-secret123
-wrong123
-correct123
-correct123
-INPUT
-    [[ "$WIZ_ADMIN_PASS" == correct123 && $menu_index -eq 1 ]] || return 1
-    contains 'Password is too short (at least 6 characters)' "$PROJECT_DIR/password-screen" || return 1
-    contains 'Passwords do not match' "$PROJECT_DIR/password-screen" || return 1
-    absent secret123 "$PROJECT_DIR/password-screen" || return 1
-    absent correct123 "$PROJECT_DIR/password-screen" || return 1
-    # Errors belong to the second and third screens, not the erased ones.
-    awk '/^SCREEN$/ { screen++ }
-         /Password is too short/ { if (screen != 2) exit 1; short_seen=1 }
-         /Passwords do not match/ { if (screen != 3) exit 1; mismatch_seen=1 }
-         END { if (!short_seen || !mismatch_seen) exit 1 }' "$PROJECT_DIR/password-screen"
 }
 test_first_run_default_yes() {
     confirm_action 'Run the installation wizard now?' yes <<< '' > "$PROJECT_DIR/confirm" || return 1
@@ -444,37 +357,13 @@ test_router_address_detection() {
     if wizard_detect_router_ip; then fail 'missing router address accepted'; return 1; fi
     [[ ! -s "$EVENT_LOG" ]]
 }
-test_router_review_back() {
-    answers; WIZ_NAVIGATION=true; WIZ_ROUTER_MODE=true; WIZ_ADMIN_HASH=''; WIZ_ADMIN_PASS=''
-    local menu_index=0 menu_script=(
-        'Deployment|0' 'How will you use this device?|0' 'Database|0' 'Install method|0'
-        'Panel HTTPS|0' 'Review installation|1' 'Panel HTTPS|-1' 'Install method|0'
-        'Panel HTTPS|1' 'Review installation|-2'
-    )
-    arrow_menu() { scripted_menu "$@"; }
-    wizard_detect_router_ip() { echo 192.168.4.1; }
-    wizard_prompt_access_mode() { fail 'Router requested an address'; exit 1; }
-    wizard_read_answer() { fail 'Router requested credentials'; exit 1; }
-    wizard_gen_password() { echo premature-secret-generation >> "$EVENT_LOG"; return 1; }
-    if wizard_collect_install_settings < /dev/null; then return 1; fi
-    [[ $menu_index -eq ${#menu_script[@]} && "$WIZ_SELF_SIGNED" == false ]] || return 1
-    [[ ! -s "$EVENT_LOG" && ! -f "$ENV_FILE" ]]
-}
 test_router_defaults_and_credentials() {
-    local menu_index=0 menu_script=(
-        'Deployment|0' 'How will you use this device?|0' 'Database|0' 'Install method|0'
-        'Panel HTTPS|0' 'Review installation|0'
-    )
+    local menu_index=0 menu_script=('Ready to install|0') review=''
     arrow_menu() {
-        if [[ "$1" == 'How will you use this device?' ]]; then
-            [[ "$3" == Router && "$ARROW_MENU_DEFAULT" == 0 ]] || exit 1
-        elif [[ "$1" == 'Panel HTTPS' ]]; then
-            [[ "$3" == 'HTTPS with a self-signed certificate (recommended)' && "$ARROW_MENU_DEFAULT" == 0 ]] || exit 1
-        elif [[ "$1" == Database ]]; then
-            [[ "$3" == 'SQLite (recommended)' && "$ARROW_MENU_DEFAULT" == 0 ]] || exit 1
-        fi
+        [[ "$1" != 'Ready to install' ]] || review=$("$ARROW_MENU_DETAILS")
         scripted_menu "$@"
     }
+    cloud_server_signal() { return 1; }
     wizard_detect_router_ip() { echo 192.168.4.1; }
     wizard_prompt_access_mode() { fail 'Router requested an address'; exit 1; }
     wizard_read_answer() { fail 'Router requested credentials'; exit 1; }
@@ -495,15 +384,18 @@ test_router_defaults_and_credentials() {
     }
     wizard_install < /dev/null > "$PROJECT_DIR/router-output" || return 1
     [[ $menu_index -eq ${#menu_script[@]} ]] || return 1
+    # The review shows the address and the password, and warns about the services.
+    [[ "$review" == *https://192.168.4.1:9761/* && "$review" == *fixture-generated-password* && "$review" == *dnsmasq* ]] || return 1
     contains 'APP_BASE_URL=http://192.168.4.1:9761' "$ENV_FILE" || return 1
-    contains 'SUB_PANEL_URL=http://192.168.4.1:9761' "$ENV_FILE" || return 1
+    contains 'SUB_PANEL_URL=http://192.168.4.1:9761/' "$ENV_FILE" || return 1
     contains 'ROUTER_MODE=true' "$ENV_FILE" || return 1
     contains 'TLS_SELF_SIGNED=true' "$ENV_FILE" || return 1
     contains 'AGENT_HUB_URL=' "$ENV_FILE" || return 1
     absent 'AGENT_HUB_URL=https' "$ENV_FILE" || return 1
-    contains 'Web panel: https://192.168.4.1:9761' "$PROJECT_DIR/router-output" || return 1
+    contains 'Web panel: https://192.168.4.1:9761/' "$PROJECT_DIR/router-output" || return 1
     contains 'AB:CD:EF' "$PROJECT_DIR/router-output" || return 1
     contains 'DB_DRIVER=sqlite' "$ENV_FILE" || return 1
+    contains 'DEPLOY_MODE=systemd' "$ENV_FILE" || return 1
     contains 'TELEGRAM_ENABLED=false' "$ENV_FILE" || return 1
     absent fixture-generated-password "$ENV_FILE" || return 1
     contains 'Password: fixture-generated-password' "$PROJECT_DIR/router-output" || return 1
@@ -511,10 +403,12 @@ test_router_defaults_and_credentials() {
     local mode
     mode=$(stat -f '%Lp' "$INSTALL_DIR/admin-credentials.env" 2>/dev/null) || mode=$(stat -c '%a' "$INSTALL_DIR/admin-credentials.env")
     [[ "$mode" == 600 ]] || return 1
-    # Resume an interrupted saved installation; it must keep the same password.
-    menu_index=0; menu_script=("Existing configuration at ${ENV_FILE}|0" 'Review installation|0')
+    # Running it again keeps the settings and the password.
+    local first_url; first_url=$(env_value SUB_PANEL_URL)
+    menu_index=0; menu_script=('Ready to install|0')
     wizard_install < /dev/null > "$PROJECT_DIR/retry-output" || return 1
-    [[ "$(cat "$EVENT_LOG")" == generated ]] || return 1
+    [[ "$(cat "$EVENT_LOG")" == generated && "$(env_value SUB_PANEL_URL)" == "$first_url" ]] || return 1
+    [[ "$review" == *"unchanged (in $INSTALL_DIR/admin-credentials.env)"* ]] || return 1
     contains 'Saved login details:' "$PROJECT_DIR/retry-output"
 }
 test_navigation_menu_keys() {
@@ -713,16 +607,15 @@ wizard_rerun_fixture() {
             exec) echo "docker $* stdin=$(cat)" >> "$EVENT_LOG" ;;
         esac
     }
-    # "Choose new settings" asks for the password again; saved settings start at review.
-    wizard_collect_install_settings() {
-        [[ "${1:-}" != review ]] || return 0
+    # Without a .env the install starts from defaults and generates a password.
+    wizard_default_settings() {
         answers; WIZ_DEPLOY_MODE="$RERUN_DEPLOY"; WIZ_DB_DRIVER="$RERUN_DRIVER"; WIZ_ROUTER_MODE="$RERUN_ROUTER"
-        WIZ_JWT_SECRET=''; WIZ_ADMIN_HASH=''; WIZ_ADMIN_PASS=new-password-1
-        [[ "$RERUN_ROUTER" != true ]] || WIZ_ADMIN_PASS=''
+        WIZ_JWT_SECRET=''; WIZ_ADMIN_HASH=''; WIZ_ADMIN_PASS=new-password-1; WIZ_ADMIN_GENERATED=true
+        [[ "$RERUN_ROUTER" != true ]] || WIZ_ADMIN_PASS=$(wizard_gen_password)
     }
     arrow_menu() {
         case "$1" in
-            'Existing configuration at'*) printf -v "$2" %s "$RERUN_CHOICE" ;;
+            'Ready to install') printf -v "$2" 0 ;;
             'Retry installation') printf -v "$2" 2 ;;
             *) fail "unexpected menu $1"; exit 1 ;;
         esac
@@ -822,15 +715,17 @@ test_security_menu_has_no_create_admin() {
 }
 test_wizard_new_password_systemd_sqlite() {
     wizard_rerun_fixture systemd sqlite || return 1
+    rm -f "$ENV_FILE"
     rerun_wizard || return 1
     # Stored by the panel binary once the service runs, then recorded as done.
     logged_before started 'args=set-admin-password-hash' "$EVENT_LOG" || return 1
     contains "driver=sqlite path=$INSTALL_DIR/data/nasnet_panel.db" "$EVENT_LOG" && contains "stdin=$RESET_HASH" "$EVENT_LOG" || return 1
     [[ "$(env_value ADMIN_PASSWORD_HASH)" == "$RESET_HASH" && "$(env_value ADMIN_PASSWORD_PENDING)" == false ]] || return 1
-    absent new-password-1 "$PROJECT_DIR/wizard-screen"
+    contains 'Password: new-password-1' "$PROJECT_DIR/wizard-screen"
 }
 test_wizard_new_password_systemd_postgres() {
     wizard_rerun_fixture systemd postgres || return 1
+    rm -f "$ENV_FILE"
     rerun_wizard || return 1
     logged_before started 'args=set-admin-password-hash' "$EVENT_LOG" || return 1
     contains 'driver=postgres path=' "$EVENT_LOG" && contains 'dbpass=existing-password' "$EVENT_LOG" || return 1
@@ -841,6 +736,7 @@ test_wizard_new_password_docker() {
     for driver in postgres sqlite; do
         (
             wizard_rerun_fixture docker "$driver" || exit 1
+            rm -f "$ENV_FILE"
             rerun_wizard || exit 1
             logged_before started "docker exec -i nasnet_panel_backend ./main set-admin-password-hash stdin=$RESET_HASH" "$EVENT_LOG" || exit 1
             [[ "$(env_value ADMIN_PASSWORD_PENDING)" == false ]]
@@ -848,10 +744,10 @@ test_wizard_new_password_docker() {
         rm -rf "$INSTALL_DIR" && mkdir -p "$INSTALL_DIR" && : > "$EVENT_LOG"
     done
 }
-# A router's "Choose new settings" shows a generated password; it must work.
+# A router install shows its generated password; it must work.
 test_wizard_generated_password_router() {
     wizard_rerun_fixture systemd sqlite || return 1
-    RERUN_ROUTER=true
+    RERUN_ROUTER=true; rm -f "$ENV_FILE"
     rerun_wizard || return 1
     contains 'Password: fixture-generated-password' "$PROJECT_DIR/wizard-screen" || return 1
     logged_before started "stdin=$RESET_HASH" "$EVENT_LOG"
@@ -872,7 +768,6 @@ test_wizard_password_fresh_install() {
 # Keeping the saved password must not undo a change made in the panel since.
 test_wizard_saved_settings_keep_panel_password() {
     wizard_rerun_fixture systemd sqlite || return 1
-    RERUN_CHOICE=0
     rerun_wizard || return 1
     contains started "$EVENT_LOG" && absent 'args=' "$EVENT_LOG" || return 1
     [[ "$(env_value ADMIN_PASSWORD_HASH)" == '$2a$10$old-hash' && "$(env_value ADMIN_PASSWORD_PENDING)" == false ]]
@@ -880,18 +775,20 @@ test_wizard_saved_settings_keep_panel_password() {
 # A failed save is retried in the same run, or on the next run with saved settings.
 test_wizard_password_store_retry() {
     wizard_rerun_fixture systemd sqlite || return 1
+    rm -f "$ENV_FILE"
     fake_panel_binary 1 'Error: connect to database: disk I/O error'
     if rerun_wizard; then fail 'unsaved password reported complete'; return 1; fi
     contains 'not saved in the panel database: Error: connect to database: disk I/O error' "$PROJECT_DIR/wizard-screen" || return 1
     [[ "$(env_value ADMIN_PASSWORD_HASH)" == "$RESET_HASH" && "$(env_value ADMIN_PASSWORD_PENDING)" == true ]] || return 1
-    : > "$EVENT_LOG"; fake_panel_binary 0; RERUN_CHOICE=0
+    # The next run keeps the saved settings and stores the pending password.
+    : > "$EVENT_LOG"; fake_panel_binary 0
     rerun_wizard || return 1
     logged_before started "stdin=$RESET_HASH" "$EVENT_LOG" && [[ "$(env_value ADMIN_PASSWORD_PENDING)" == false ]] || return 1
     # "Retry access checks only" also saves it once the panel answers.
-    : > "$EVENT_LOG"; fake_panel_binary 1 'Error: database is locked'; RERUN_CHOICE=1
+    rm -f "$ENV_FILE"; : > "$EVENT_LOG"; fake_panel_binary 1 'Error: database is locked'
     arrow_menu() {
         case "$1" in
-            'Existing configuration at'*) printf -v "$2" %s "$RERUN_CHOICE" ;;
+            'Ready to install') printf -v "$2" 0 ;;
             'Retry installation') : > "$EVENT_LOG"; fake_panel_binary 0; printf -v "$2" 1 ;;
         esac
     }
@@ -899,6 +796,90 @@ test_wizard_password_store_retry() {
     rerun_wizard || return 1
     logged_before verified "stdin=$RESET_HASH" "$EVENT_LOG" && [[ "$(env_value ADMIN_PASSWORD_PENDING)" == false ]]
 }
-for case_name in first_run_default_yes router_address_detection router_review_back router_defaults_and_credentials password_masking password_validation_visible navigation_access_preserves_urls navigation_install_after_review navigation_role_back navigation_docker_back navigation_offline_back navigation_review_back navigation_text_commands navigation_access_back navigation_access_tls navigation_access_cancel navigation_saved_back navigation_menu_keys root_sudo tls_probe panel_marker readiness_failure path_validation config_roundtrip config_failure cancel_before_changes template_rejected prereq_stops_install write_stops_install start_failure deploy_failure no_access_bypass xray_dirs offline_xray pg_preserves_role existing_pg_dependency unit_runs_as_root router_unit_caps old_unit_switched_to_root root_unit_left_alone docker_unit_ignored update_system_writes_units auto_update_delegates menu_reads_the_panel_check release_manifest_fields unverifiable_signature_is_said release_signature_checked cli_fetch_takes_the_release_copy sources_without_home reset_password_takes_effect reset_password_failure_changes_nothing reset_password_before_first_start reset_password_sql_fallback_sqlite reset_password_postgres_systemd reset_password_docker security_menu_has_no_create_admin wizard_new_password_systemd_sqlite wizard_new_password_systemd_postgres wizard_new_password_docker wizard_generated_password_router wizard_password_fresh_install wizard_saved_settings_keep_panel_password wizard_password_store_retry; do
+test_install_flags() {
+    parse_install_flags > /dev/null || return 1
+    [[ -z "$INSTALL_ROLE" && -z "$INSTALL_DB" && "$INSTALL_DOCKER" == false ]] || return 1
+    parse_install_flags --vpn-server --postgres --source --yes > /dev/null || return 1
+    [[ "$INSTALL_ROLE" == vpn-server && "$INSTALL_DB" == postgres && "$INSTALL_SOURCE" == true && "$INSTALL_YES" == true ]] || return 1
+    INSTALL_ROLE=''; parse_install_flags --docker > /dev/null || return 1
+    [[ "$INSTALL_ROLE" == vpn-server ]] || return 1
+    INSTALL_ROLE=''; parse_install_flags --domain panel.example.com --email=me@example.com > /dev/null || return 1
+    [[ "$INSTALL_ROLE" == vpn-server && "$INSTALL_DOMAIN" == panel.example.com && "$INSTALL_EMAIL" == me@example.com ]] || return 1
+    local bad
+    for bad in '--router --docker' '--domain panel.example.com' '--email me@example.com' '--domain 203.0.113.9 --email me@example.com' \
+        '--domain' '--wat' '--offline --docker'; do
+        ( INSTALL_ROLE=''; INSTALL_DOMAIN=''; INSTALL_EMAIL=''; INSTALL_DOCKER=false; OFFLINE_MODE=false
+          parse_install_flags $bad > "$PROJECT_DIR/flags" ) && { fail "accepted: $bad"; return 1; }
+    done
+    return 0
+}
+test_cloud_guard() {
+    local dmi="$PROJECT_DIR/dmi" route='' addrs=''
+    mkdir -p "$dmi"; NASNET_DMI_DIR="$dmi"
+    ip() { if [[ "$2" == route ]]; then printf '%s\n' "$route"; else printf '%s\n' "$addrs"; fi; }
+    # A one-port home router behind a modem passes.
+    echo 'Raspberry Pi Foundation' > "$dmi/sys_vendor"
+    route='default via 192.168.1.1 dev eth0 proto dhcp'; addrs='2: eth0    inet 192.168.1.20/24 brd 192.168.1.255 scope global eth0'
+    if cloud_server_signal > /dev/null; then fail 'home router flagged'; return 1; fi
+    # So does PPPoE with a public address.
+    route='default dev ppp0 scope link'; addrs='5: ppp0    inet 203.0.113.7 peer 10.0.0.1/32 scope global ppp0'
+    if cloud_server_signal > /dev/null; then fail 'PPPoE flagged'; return 1; fi
+    # A public address right on the wired uplink looks like a VPS.
+    route='default via 203.0.113.1 dev eth0'; addrs='2: eth0    inet 203.0.113.7/24 scope global eth0'
+    [[ "$(cloud_server_signal)" == *'eth0 holds the public address 203.0.113.7'* ]] || return 1
+    # So does a known cloud vendor, whatever the address.
+    route='default via 10.0.0.1 dev eth0'; addrs='2: eth0    inet 10.0.0.5/24 scope global eth0'
+    echo 'Hetzner' > "$dmi/sys_vendor"
+    [[ "$(cloud_server_signal)" == *Hetzner* ]] || return 1
+    # The guard stops a default router install there; --router or --vpn-server go on.
+    local WIZ_ROUTER_MODE=true
+    if wizard_router_guard > "$PROJECT_DIR/guard"; then fail 'cloud router install allowed'; return 1; fi
+    contains '--vpn-server' "$PROJECT_DIR/guard" || return 1
+    INSTALL_FORCE_ROUTER=true; wizard_router_guard > /dev/null || return 1
+    INSTALL_FORCE_ROUTER=false; WIZ_ROUTER_MODE=false; wizard_router_guard > /dev/null
+}
+test_install_vpn_domain() {
+    INSTALL_ROLE=vpn-server; INSTALL_DOMAIN=panel.example.com; INSTALL_EMAIL=me@example.com
+    local WIZ_ROUTER_MODE WIZ_DEPLOY_MODE WIZ_INSTALL_METHOD WIZ_DB_DRIVER WIZ_DB_USER=nasnet_panel WIZ_MODE WIZ_ACCESS_PROTO
+    local WIZ_SELF_SIGNED WIZ_DOMAIN WIZ_API_DOMAIN WIZ_PANEL_DOMAIN WIZ_APP_BASE_URL WIZ_SUB_PANEL_URL WIZ_APP_PORT WIZ_BASE_PATH
+    local WIZ_PATH_GENERATED WIZ_COOKIE_DOMAIN WIZ_COOKIE_SECURE WIZ_ACME_ENABLED WIZ_ACME_EMAIL WIZ_ACME_STAGING WIZ_TLS_CERT_FILE
+    local WIZ_TLS_KEY_FILE WIZ_AGENT_HUB_URL WIZ_DERIVED_API WIZ_DERIVED_PANEL WIZ_ADMIN_PASS WIZ_ADMIN_HASH WIZ_ADMIN_GENERATED WIZ_IP=''
+    wizard_random_port() { echo 23456; }; wizard_gen_password() { echo fixture-generated-password; }
+    wizard_default_settings > /dev/null || return 1
+    [[ "$WIZ_APP_BASE_URL" == https://panel.example.com:23456 && "$WIZ_SUB_PANEL_URL" == https://panel.example.com:23456/* ]] || return 1
+    [[ "$WIZ_ACME_ENABLED" == true && "$WIZ_ACME_EMAIL" == me@example.com && "$WIZ_COOKIE_SECURE" == true && "$WIZ_SELF_SIGNED" == false ]] || return 1
+    [[ "$WIZ_ROUTER_MODE" == false && "$WIZ_DEPLOY_MODE" == systemd && "$WIZ_ADMIN_PASS" == fixture-generated-password ]]
+}
+test_install_docker_postgres() {
+    INSTALL_ROLE=vpn-server; INSTALL_DOCKER=true; INSTALL_DB=postgres
+    local WIZ_ROUTER_MODE WIZ_DEPLOY_MODE WIZ_INSTALL_METHOD WIZ_DB_DRIVER WIZ_DB_USER=nasnet_panel WIZ_MODE WIZ_ACCESS_PROTO
+    local WIZ_SELF_SIGNED WIZ_DOMAIN WIZ_API_DOMAIN WIZ_PANEL_DOMAIN WIZ_APP_BASE_URL WIZ_SUB_PANEL_URL WIZ_APP_PORT WIZ_BASE_PATH
+    local WIZ_PATH_GENERATED WIZ_COOKIE_DOMAIN WIZ_COOKIE_SECURE WIZ_ACME_ENABLED WIZ_ACME_EMAIL WIZ_ACME_STAGING WIZ_TLS_CERT_FILE
+    local WIZ_TLS_KEY_FILE WIZ_AGENT_HUB_URL WIZ_DERIVED_API WIZ_DERIVED_PANEL WIZ_ADMIN_PASS WIZ_ADMIN_HASH WIZ_ADMIN_GENERATED WIZ_IP=''
+    wizard_random_port() { echo 23456; }; wizard_detect_ip() { echo 192.0.2.1; }; wizard_gen_password() { echo fixture-generated-password; }
+    wizard_default_settings > /dev/null || return 1
+    [[ "$WIZ_DEPLOY_MODE" == docker && "$WIZ_INSTALL_METHOD" == source && "$WIZ_DB_DRIVER" == postgres && "$WIZ_DB_USER" == postgres ]]
+}
+test_saved_engine_change_blocked() {
+    answers; WIZ_DB_DRIVER=sqlite; wizard_write_env systemd test >/dev/null || return 1
+    INSTALL_DB=postgres
+    arrow_menu() { fail "unexpected menu $1"; exit 1; }
+    wizard_apply_install() { echo mutation >> "$EVENT_LOG"; }
+    if wizard_install > "$PROJECT_DIR/out"; then fail 'engine change accepted'; return 1; fi
+    contains 'requires a separate data migration' "$PROJECT_DIR/out" && [[ ! -s "$EVENT_LOG" ]]
+}
+test_install_yes_skips_review() {
+    INSTALL_ROLE=vpn-server; INSTALL_YES=true
+    arrow_menu() { fail "unexpected menu $1"; exit 1; }
+    wizard_random_port() { echo 12345; }; wizard_detect_ip() { echo 192.0.2.1; }
+    wizard_gen_password() { echo fixture-generated-password; }
+    sudo() { [[ "$1" == -v ]]; }
+    wizard_apply_install() { WIZ_ADMIN_HASH=fixture-hash; WIZ_JWT_SECRET=fixture-secret; echo applied >> "$EVENT_LOG"; }
+    _sync_env_to_install_dir() { :; }
+    curl() { printf '{"status":"ok"}'; }
+    wizard_install < /dev/null > "$PROJECT_DIR/out" 2>&1 || return 1
+    contains applied "$EVENT_LOG" && contains fixture-generated-password "$PROJECT_DIR/out"
+}
+for case_name in first_run_default_yes router_address_detection router_defaults_and_credentials password_masking navigation_access_preserves_urls navigation_install_after_review install_flags cloud_guard install_vpn_domain install_docker_postgres saved_engine_change_blocked install_yes_skips_review navigation_text_commands navigation_access_back navigation_access_tls navigation_access_cancel navigation_saved_back navigation_menu_keys root_sudo tls_probe panel_marker readiness_failure path_validation config_roundtrip config_failure cancel_before_changes template_rejected prereq_stops_install write_stops_install start_failure deploy_failure no_access_bypass xray_dirs offline_xray pg_preserves_role existing_pg_dependency unit_runs_as_root router_unit_caps old_unit_switched_to_root root_unit_left_alone docker_unit_ignored update_system_writes_units auto_update_delegates menu_reads_the_panel_check release_manifest_fields unverifiable_signature_is_said release_signature_checked cli_fetch_takes_the_release_copy sources_without_home reset_password_takes_effect reset_password_failure_changes_nothing reset_password_before_first_start reset_password_sql_fallback_sqlite reset_password_postgres_systemd reset_password_docker security_menu_has_no_create_admin wizard_new_password_systemd_sqlite wizard_new_password_systemd_postgres wizard_new_password_docker wizard_generated_password_router wizard_password_fresh_install wizard_saved_settings_keep_panel_password wizard_password_store_retry; do
     if (setup; "test_$case_name"); then echo "PASS $case_name"; else echo "FAIL $case_name" >&2; exit 1; fi
 done
