@@ -98,11 +98,13 @@ The codebase follows a clean, layered architecture (`domain` → `usecase` → `
 
 > 🧭 **New here?** Follow the simple step-by-step [Getting Started guide](./docs/getting-started.md) ([فارسی](./docs/getting-started.fa.md)) — it walks you through the whole install.
 
-**One-liner install** (Debian/Ubuntu) — downloads the interactive installer; no clone, no toolchains. It walks you through everything and installs verified release binaries:
+**One-liner install** (Debian/Ubuntu): no clone, no toolchains, no questions. It installs verified release binaries as a router with SQLite, HTTPS and a generated admin password, then shows the panel address and password before it starts:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-panel-linux/main/nasnet-tool.sh -o nasnet-tool.sh && bash nasnet-tool.sh
+curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-panel-linux/main/nasnet-tool.sh -o nasnet-tool.sh && bash nasnet-tool.sh install
 ```
+
+On a VPS add `--vpn-server` (and `--domain panel.example.com --email you@example.com` for a Let's Encrypt certificate). `bash nasnet-tool.sh --help` lists every option.
 
 ### Docker (manual)
 

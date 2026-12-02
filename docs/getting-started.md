@@ -23,24 +23,21 @@ That's it. The installer takes care of Docker, the database, and all secrets for
 
 ## Option A — Guided installer (easiest) ⭐
 
-One script asks a few questions and does everything: installs Docker if missing, generates all secrets and your admin password, writes the config, and starts the panel.
+One command does everything and asks nothing: it generates all secrets and your admin password, writes the config, and starts the panel.
 
 ```bash
-# 1. Download the project
-git clone https://github.com/nasnet-community/nasnet-panel-linux.git
-cd nasnet-panel-linux
+curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-panel-linux/main/nasnet-tool.sh -o nasnet-tool.sh
 
-# 2. Run the installer (sudo — it may install Docker and set up services)
-sudo ./nasnet-tool.sh
+# On your router (the default)
+sudo bash nasnet-tool.sh install
+
+# On a VPS
+sudo bash nasnet-tool.sh install --vpn-server
 ```
 
-The wizard will ask you:
+Before it changes anything, one screen shows your **panel address** and **password**. Press Enter to install. When it finishes it prints them again; open the address, log in as `admin`, and you're done. ✅
 
-1. **How is the server reached?** — pick **IP address** or **Domain name**.
-2. **Admin username and password** — you type them; the tool hashes the password for you.
-3. **Reverse proxy?** — answer **No** unless you already run nginx/Caddy for TLS.
-
-Then it installs everything and starts the panel. When it finishes, it prints your **panel URL** — open it and log in. Done. ✅
+Want a domain with a real certificate? Add `--domain panel.example.com --email you@example.com` (DNS must already point at the server). See [Installation](./installation.md#guided-installer) for every option.
 
 > Later, run `sudo ./nasnet-tool.sh` again anytime to **update**, **back up / restore**, **reconfigure**, or **uninstall** — all from the same menu.
 
