@@ -3,7 +3,7 @@
 This guide covers every supported way to install **nasnet-panel**. Pick one:
 
 - [Docker Compose](#docker-compose) — recommended; runs the app, database, and Prometheus together.
-- [Guided installer (`nasnet-tool.sh`)](#guided-installer) — interactive wizard for Docker or systemd.
+- [Guided installer (`nasnet-tool.sh`)](#guided-installer) — one command, no questions; systemd by default.
 - [Prebuilt release binaries](#prebuilt-release-binaries) — drop-in binaries for `systemd`/manual setups.
 - [Offline bundle](#offline-bundle) — release archive with PostgreSQL and Xray-core included.
 - [Build from source](#build-from-source) — for contributors.
@@ -80,8 +80,24 @@ Compose creates named volumes for `postgres_data`, `acme_data`, and `prometheus_
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-panel-linux/main/nasnet-tool.sh -o nasnet-tool.sh
-bash nasnet-tool.sh
+bash nasnet-tool.sh install
 ```
+
+The install asks nothing. Out of the box it sets up a **router** with systemd, SQLite, release binaries, a self-signed HTTPS certificate, a random panel path and a generated admin password. One screen shows the panel address and the password before anything changes; press Enter to install. Options change the defaults:
+
+| Option | What it does |
+|---|---|
+| `--vpn-server` | A VPN server instead of a router: the panel answers on the server's IP, on a random port |
+| `--domain NAME --email ADDRESS` | A VPN server on `NAME` with a Let's Encrypt certificate |
+| `--postgres` | PostgreSQL instead of SQLite |
+| `--docker` | Run in Docker, built from source (VPN server only) |
+| `--source` | Build from source instead of release binaries |
+| `--router` | Install a router even where the box looks like a cloud server |
+| `--yes` | Skip the review screen, for scripted installs |
+
+A router install takes over the box's network, so it stops on what looks like a cloud server: a known cloud vendor in the hardware info, a cloud-init datasource, or a public IPv4 address right on the wired uplink. Rerun with `--vpn-server`, or with `--router` if it really is your router. A one-port home router behind a modem, or on PPPoE, passes.
+
+Running `install` again keeps the saved settings and password. The password lives in `/usr/local/nasnet-panel/admin-credentials.env`; `nasnet` → *Security* → *Reset Admin Password* sets a new one. A reverse proxy or your own certificate files are set later with `nasnet reconfigure`.
 
 The default systemd path (**Download release binaries**) fetches checksum-verified binaries from GitHub Releases and installs everything under `/usr/local/nasnet-panel` — no Go, Node, or repository on the box. It also installs itself as `/usr/local/bin/nasnet`, so afterwards you manage the panel by running **`nasnet`** from anywhere:
 
