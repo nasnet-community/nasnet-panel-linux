@@ -214,7 +214,7 @@ jobs:
             > checksums.txt
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v3.0.3
+        uses: softprops/action-gh-release@v3.0.4
         with:
           name: ${{ steps.meta.outputs.version }}
           prerelease: ${{ contains(github.ref_name, '-') }}
