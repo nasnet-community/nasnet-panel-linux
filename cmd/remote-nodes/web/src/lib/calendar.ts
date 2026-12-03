@@ -21,6 +21,9 @@ export const addDays = (day: Day, n: number): Day => {
   return fromUTC(d)
 }
 
+/** Days from one day to another: 1 from today to tomorrow, -1 back to yesterday. */
+export const daysBetween = (from: Day, to: Day): number => Math.round((toUTC(to).getTime() - toUTC(from).getTime()) / 864e5)
+
 /** Whether a string is a day that exists: "2026-02-30" is not. */
 export const isDay = (s: string): boolean => /^\d{4}-\d{2}-\d{2}$/.test(s) && fromUTC(toUTC(s)) === s
 

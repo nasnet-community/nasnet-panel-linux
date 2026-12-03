@@ -17,6 +17,7 @@ import {
   Ellipsis as LEllipsis,
   ExternalLink as LExternalLink,
   History as LHistory,
+  Infinity as LInfinity,
   Info as LInfo,
   KeyRound as LKeyRound,
   Loader2 as LLoader2,
@@ -30,6 +31,7 @@ import {
   Sun as LSun,
   Trash2 as LTrash2,
   TriangleAlert as LTriangleAlert,
+  Undo2 as LUndo2,
   Upload as LUpload,
   Users as LUsers,
   Waypoints as LWaypoints,
@@ -56,6 +58,8 @@ export const Download = panel(LDownload)
 export const Ellipsis = panel(LEllipsis)
 export const ExternalLink = panel(LExternalLink)
 export const History = panel(LHistory)
+/** "No limit", "no end date": the infinity sign (named so as not to hide the global Infinity) */
+export const InfinityIcon = panel(LInfinity)
 export const Info = panel(LInfo)
 export const KeyRound = panel(LKeyRound)
 export const Loader = panel(LLoader2)
@@ -69,6 +73,7 @@ export const Search = panel(LSearch)
 export const Sun = panel(LSun)
 export const Trash2 = panel(LTrash2)
 export const TriangleAlert = panel(LTriangleAlert)
+export const Undo2 = panel(LUndo2)
 export const Upload = panel(LUpload)
 export const Users = panel(LUsers)
 export const Waypoints = panel(LWaypoints)
