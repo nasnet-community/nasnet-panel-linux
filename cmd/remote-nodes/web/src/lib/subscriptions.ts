@@ -272,6 +272,11 @@ const startOfDay = (ms: number) => {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime()
 }
 
+/** Calendar days from today to the day an instant falls on, in the person's zone: 0 today, 1 tomorrow, -2 the day before yesterday. */
+export const daysFromToday = (iso: string, now = Date.now()): number =>
+  // rounded, as a day the clocks change on is 23 or 25 hours long
+  Math.round((startOfDay(Date.parse(iso)) - startOfDay(now)) / DAY)
+
 /** Days left to an end date, counted in calendar days: an end date of today is "Ends today", not "0 days". */
 export function daysLeftOf(expiresAt: string | null, t: T, fmt: Format, now = Date.now()): DaysLeft {
   if (!expiresAt) return { head: t('subs.quota.noEnd'), long: '', date: '', tone: 'muted' }
@@ -282,6 +287,57 @@ export function daysLeftOf(expiresAt: string | null, t: T, fmt: Format, now = Da
   const n = Math.round((startOfDay(at) - startOfDay(now)) / DAY)
   if (n <= 0) return { head: t('subs.days.today'), long: t('subs.days.today'), date, tone: 'warn' }
   return { head: t('subs.days.left', { n }), long: t('subs.days.leftLong', { n }), date, tone: n <= 7 ? 'warn' : 'muted' }
+}
+
+/**
+ * A limit field's text with some gigabytes added: to the number it holds, or to `fallback` (bytes)
+ * when it holds none that reads. "20" and 10 make "30".
+ */
+export function addGigabytes(text: string, gb: number, fallback = 0): string {
+  const now = parseLimit(text)
+  return limitText((typeof now === 'number' ? now : fallback) + gb * GB)
+}
+
+/** What the edit dialog says under its two sections, from what its fields hold now; null where it says nothing. */
+export interface EditOutlook {
+  /**
+   * badLimit: the field holds no number of gigabytes; stillStopped: it is stopped at its limit and nothing
+   * here starts it again; worksAgain: saving starts it again; stopsOnSave: the new limit is below what it used.
+   */
+  traffic: 'badLimit' | 'stillStopped' | 'worksAgain' | 'stopsOnSave' | null
+  /** badDate: a new day that has passed; worksAgain: it ended, and saving starts it again */
+  time: 'badDate' | 'worksAgain' | null
+}
+
+/**
+ * Reads the edit dialog's fields against the subscription as the hub has it. `reset` is a reset of
+ * its usage, waiting for Save like the rest. A day left as it was is read by the hub's own end, so
+ * one that ended earlier today counts as ended.
+ */
+export function editOutlook(
+  sub: Pick<Subscription, 'trafficLimit' | 'trafficUsed' | 'stopped' | 'expiresAt'>,
+  form: { gb: string; day: string; reset: boolean },
+  now = Date.now(),
+): EditOutlook {
+  const baseLimit = sub.trafficLimit > 0 ? sub.trafficLimit : null
+  const read = parseLimit(form.gb)
+  const limit = read === undefined ? baseLimit : read
+  const used = form.reset ? 0 : sub.trafficUsed
+  const limitOk = limit === null || used < limit
+  const limitChanged = read !== undefined && read !== baseLimit
+  const dayChanged = form.day !== (sub.expiresAt ? localDay(sub.expiresAt) : '')
+  const end = dayChanged ? (form.day ? endOfDay(form.day) : null) : sub.expiresAt
+  const dayOk = end === null ? form.day === '' : Date.parse(end) > now
+
+  let traffic: EditOutlook['traffic'] = null
+  if (read === undefined) traffic = 'badLimit'
+  else if (sub.stopped === 'limit') traffic = limitOk && (form.reset || limitChanged) ? 'worksAgain' : 'stillStopped'
+  else if (!sub.stopped && limitChanged && !limitOk) traffic = 'stopsOnSave'
+
+  let time: EditOutlook['time'] = null
+  if (dayChanged && !dayOk) time = 'badDate'
+  else if (sub.stopped === 'expired' && dayChanged) time = 'worksAgain'
+  return { traffic, time }
 }
 
 /** What the two limit fields hold. `limit` is bytes and `expiresAt` an instant; null is "none". A bad field is flagged and read as none. */

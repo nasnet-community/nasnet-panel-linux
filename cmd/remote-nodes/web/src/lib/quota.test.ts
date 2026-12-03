@@ -5,7 +5,10 @@ import type { NodeSubscription, Subscription } from './api'
 import { makeFormat } from './format'
 import {
   MAX_LIMIT_GB,
+  addGigabytes,
+  daysFromToday,
   daysLeftOf,
+  editOutlook,
   endOfDay,
   limitsOf,
   statusText,
@@ -249,5 +252,68 @@ describe('the end date presets', () => {
   it('add a year as the same day a year on, and the 28th for a 29th of February', () => {
     expect(extendDay('', { years: 1 }, at('2026-10-03T12:00:00'))).toBe('2027-10-03')
     expect(extendDay('2028-02-29', { years: 1 }, at('2028-01-01T12:00:00'))).toBe('2029-02-28')
+  })
+})
+
+describe('the +GB buttons of the edit dialog', () => {
+  it('add to the number in the field, a comma or a fraction too', () => {
+    expect(addGigabytes('20', 10)).toBe('30')
+    expect(addGigabytes('12,5', 10)).toBe('22.5')
+    expect(addGigabytes('0.5', 100)).toBe('100.5')
+  })
+
+  it('add to the saved limit when the field holds no number', () => {
+    expect(addGigabytes('ten', 10, 20e9)).toBe('30')
+    expect(addGigabytes('', 50)).toBe('50')
+  })
+})
+
+describe('calendar days from today', () => {
+  it('counts days, not 24 hours: tonight is today, last night yesterday', () => {
+    expect(daysFromToday(new Date('2026-10-03T23:59:59').toISOString(), NOW)).toBe(0)
+    expect(daysFromToday(new Date('2026-10-04T00:00:01').toISOString(), NOW)).toBe(1)
+    expect(daysFromToday(new Date('2026-10-02T23:59:59').toISOString(), NOW)).toBe(-1)
+    expect(daysFromToday(new Date('2026-10-01T08:00:00').toISOString(), NOW)).toBe(-2)
+  })
+})
+
+describe('what the edit dialog says under its fields', () => {
+  const at = (s: string) => new Date(s).toISOString()
+  const active = { trafficLimit: 20e9, trafficUsed: 17.2e9, stopped: '' as const, expiresAt: at('2027-02-14T23:59:59') }
+  const form = (f: Partial<{ gb: string; day: string; reset: boolean }> = {}) => ({ gb: '20', day: '2027-02-14', reset: false, ...f })
+
+  it('says nothing while nothing that matters changed', () => {
+    expect(editOutlook(active, form(), NOW)).toEqual({ traffic: null, time: null })
+    expect(editOutlook(active, form({ gb: '30', reset: true, day: '2027-03-14' }), NOW)).toEqual({ traffic: null, time: null })
+  })
+
+  it('refuses a limit that is not a number, and a new day that has passed', () => {
+    expect(editOutlook(active, form({ gb: 'ten' }), NOW).traffic).toBe('badLimit')
+    expect(editOutlook(active, form({ day: '2026-10-02' }), NOW).time).toBe('badDate')
+    // today still works: it ends tonight
+    expect(editOutlook(active, form({ day: '2026-10-03' }), NOW).time).toBe(null)
+  })
+
+  it('warns that a limit below what was used stops it, unless the usage is reset too', () => {
+    expect(editOutlook(active, form({ gb: '15' }), NOW).traffic).toBe('stopsOnSave')
+    expect(editOutlook(active, form({ gb: '15', reset: true }), NOW).traffic).toBe(null)
+  })
+
+  it('says what starts one stopped at its limit again, and when it still would not', () => {
+    const stopped = { ...active, trafficLimit: 10e9, trafficUsed: 10e9, stopped: 'limit' as const }
+    expect(editOutlook(stopped, form({ gb: '10' }), NOW).traffic).toBe('stillStopped')
+    expect(editOutlook(stopped, form({ gb: '10', reset: true }), NOW).traffic).toBe('worksAgain')
+    expect(editOutlook(stopped, form({ gb: '20' }), NOW).traffic).toBe('worksAgain')
+    expect(editOutlook(stopped, form({ gb: '' }), NOW).traffic).toBe('worksAgain')
+    // raised, but not past what it used
+    expect(editOutlook(stopped, form({ gb: '9' }), NOW).traffic).toBe('stillStopped')
+  })
+
+  it('says a new day starts an ended one again, and leaves the day it ended on be', () => {
+    // set by hand to end at noon yesterday: unchanged, it has ended, and that is not refused
+    const ended = { ...active, stopped: 'expired' as const, expiresAt: at('2026-10-02T12:00:00') }
+    expect(editOutlook(ended, form({ day: '2026-10-02' }), NOW)).toEqual({ traffic: null, time: null })
+    expect(editOutlook(ended, form({ day: '2026-11-02' }), NOW).time).toBe('worksAgain')
+    expect(editOutlook(ended, form({ day: '' }), NOW).time).toBe('worksAgain')
   })
 })

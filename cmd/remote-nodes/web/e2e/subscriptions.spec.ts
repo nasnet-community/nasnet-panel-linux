@@ -371,9 +371,11 @@ test('deletes a subscription after asking, and the count drops', async ({ page }
   // the button that does it is the danger one
   await expect(d.getByRole('button', { name: 'Delete subscription' })).toHaveClass(/bg-bad/)
 
-  // Cancel keeps it, and closes the Edit dialog the question came from
+  // Cancel keeps it, and goes back to the Edit dialog the question came from
   await d.getByRole('button', { name: 'Cancel' }).click()
   await expect(d).toHaveCount(0)
+  await expect(page.getByRole('dialog', { name: 'Edit Sara' })).toBeVisible()
+  await page.keyboard.press('Escape')
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(row(page, 'Sara')).toBeVisible()
 

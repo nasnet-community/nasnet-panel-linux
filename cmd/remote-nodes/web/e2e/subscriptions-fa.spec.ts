@@ -170,7 +170,10 @@ test('edit, delete and replace-link questions in Persian', async ({ page }) => {
   const del = page.getByRole('alertdialog', { name: 'حذف Sarah؟' })
   await expect(del).toContainText('اشتراک از همه‌جا حذف می‌شود و لینک‌هایش از کار می‌افتند.')
   await expect(del.getByRole('button', { name: 'حذف اشتراک' })).toHaveClass(/bg-bad/)
+  // Cancel goes back to the Edit dialog
   await del.getByRole('button', { name: 'لغو' }).click()
+  await expect(dialog(page, 'ویرایش Sarah')).toBeVisible()
+  await page.keyboard.press('Escape')
 
   await share(page, 'Ali').click()
   await dialog(page, 'اشتراک‌گذاری لینک Ali').getByRole('button', { name: 'جایگزینی این لینک…' }).click()
@@ -259,6 +262,6 @@ test("a node's tab in Persian", async ({ page }) => {
   await expect(row(page, 'Kian').getByRole('button')).toHaveCount(1)
   await pick(page, 'Kian', 'Edit', 'fa')
   const d = dialog(page, 'ویرایش Kian')
-  await expect(d.getByRole('button', { name: 'صفر کردن مصرف…' })).toBeVisible()
+  await expect(d.getByRole('button', { name: 'صفر کردن مصرف', exact: true })).toBeVisible()
   await expect(d.getByRole('button', { name: 'حذف اشتراک…' })).toBeVisible()
 })

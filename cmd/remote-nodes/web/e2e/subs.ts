@@ -35,15 +35,20 @@ export const listed = (page: Page, node: string, on = 'on') =>
 
 /**
  * Starts one of a subscription's actions. Share and Edit are buttons of its row; resetting its usage and
- * deleting it are in the Edit dialog. `lang`: the page is in Persian.
+ * deleting it are in the Edit dialog. A reset waits there for Save, so this saves it; a delete asks first,
+ * and this leaves the question open. `lang`: the page is in Persian.
  */
 export async function pick(page: Page, name: string, item: 'Edit' | 'Share link' | 'Reset usage' | 'Delete subscription', lang: 'en' | 'fa' = 'en') {
   if (item === 'Share link') return row(page, name).getByRole('button', { name: lang === 'fa' ? 'اشتراک‌گذاری' : 'Share', exact: true }).click()
   const edit = lang === 'fa' ? `ویرایش ${name}` : `Edit ${name}`
   await page.getByRole('button', { name: edit, exact: true }).click()
   if (item === 'Edit') return
-  const inside = { en: { 'Reset usage': 'Reset usage…', 'Delete subscription': 'Delete subscription…' }, fa: { 'Reset usage': 'صفر کردن مصرف…', 'Delete subscription': 'حذف اشتراک…' } }
-  await page.getByRole('dialog', { name: edit }).getByRole('button', { name: inside[lang][item] }).click()
+  const d = page.getByRole('dialog', { name: edit })
+  if (item === 'Reset usage') {
+    await d.getByRole('button', { name: lang === 'fa' ? 'صفر کردن مصرف' : 'Reset usage', exact: true }).click()
+    return d.getByRole('button', { name: lang === 'fa' ? 'ذخیره' : 'Save', exact: true }).click()
+  }
+  await d.getByRole('button', { name: lang === 'fa' ? 'حذف اشتراک…' : 'Delete subscription…' }).click()
 }
 
 /** The button that adds, in the Add dialog: "Add and share" while a place is ticked, since its link is ready at once. */
