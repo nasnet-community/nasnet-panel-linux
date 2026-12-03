@@ -76,12 +76,13 @@ Compose creates named volumes for `postgres_data`, `acme_data`, and `prometheus_
 
 `nasnet-tool.sh` is an interactive terminal UI that wraps the whole lifecycle: it checks prerequisites, generates `.env` (secrets, admin hash, URLs, ports), and brings the service up in either **Docker** or **systemd** mode.
 
-**No clone needed** — the script runs standalone. Download it and run:
+**No clone needed** — run it straight from GitHub:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-panel-linux/main/nasnet-tool.sh -o nasnet-tool.sh
-bash nasnet-tool.sh install
+bash <(curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-panel-linux/main/nasnet-tool.sh) install
 ```
+
+Run it as root or as a user with sudo, without `sudo` in front: sudo can't read the `<(…)` part, and the script asks for it when it needs it. To read the script first, save it with `curl -fsSL … -o nasnet-tool.sh` and run `bash nasnet-tool.sh install`.
 
 The install asks nothing. Out of the box it sets up a **router** with systemd, SQLite, release binaries, a self-signed HTTPS certificate, a random panel path and a generated admin password. One screen shows the panel address and the password before anything changes; press Enter to install. Options change the defaults:
 

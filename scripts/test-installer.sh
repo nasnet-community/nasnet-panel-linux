@@ -551,6 +551,37 @@ test_sources_without_home() {
     # the panel's update runner is a bare systemd unit: no HOME
     ( unset HOME; set -u; source "$ROOT/nasnet-tool.sh" ) >/dev/null 2>&1 || { fail 'the script needs HOME'; return 1; }
 }
+test_file_run_copies_itself() {
+    sudo() { "$@"; }
+    save_self "$PROJECT_DIR/installed" || { fail 'no copy saved'; return 1; }
+    cmp -s "$ROOT/nasnet-tool.sh" "$PROJECT_DIR/installed" || { fail 'saved copy differs'; return 1; }
+    absent 'curl' "$EVENT_LOG"
+}
+test_pipe_run_fetches_its_copy() {
+    # bash <(curl …) runs the script from a pipe, which can't be copied
+    local dir="$PROJECT_DIR"
+    source <(cat "$ROOT/nasnet-tool.sh")
+    curl() {
+        local out="" url="${*: -1}"
+        while [[ $# -gt 0 ]]; do [[ "$1" == -o ]] && out="$2"; shift; done
+        echo "curl $url" >> "$EVENT_LOG"
+        cp "$ROOT/nasnet-tool.sh" "$out"
+    }
+    sudo() { "$@"; }
+    save_self "$dir/installed" || { fail 'no copy saved'; return 1; }
+    cmp -s "$ROOT/nasnet-tool.sh" "$dir/installed" || { fail 'saved copy differs'; return 1; }
+    contains 'curl https://raw.githubusercontent.com/nasnet-community/nasnet-panel-linux/main/nasnet-tool.sh' "$EVENT_LOG" || return 1
+    # a box with the nasnet command hints that instead
+    [[ -x /usr/local/bin/nasnet || "$(install_command)" == "bash <(curl -fsSL $TOOL_URL) install" ]] || { fail "hint was $(install_command)"; return 1; }
+}
+test_runs_from_a_pipe() {
+    # a root-owned install makes it fetch a copy and rerun under sudo
+    [[ -d /usr/local/nasnet-panel/data && ! -w /usr/local/nasnet-panel/data ]] && return 0
+    bash <(cat "$ROOT/nasnet-tool.sh") --help > "$PROJECT_DIR/out" 2>&1 || { fail 'help failed from a pipe'; return 1; }
+    contains 'Usage: nasnet-tool.sh' "$PROJECT_DIR/out" || return 1
+    if bash <(cat "$ROOT/nasnet-tool.sh") < /dev/null > "$PROJECT_DIR/out" 2>&1; then fail 'menu ran without a terminal'; return 1; fi
+    contains 'bash <(curl -fsSL https://raw.githubusercontent.com/' "$PROJECT_DIR/out"
+}
 RESET_HASH='$2a$10$YN/ZfhKoWOGMv98B.8KvTO.q6TzrGFve34zI9kEwTQ42lCcaobdC2'
 # Default install: systemd + SQLite. The fake panel binary logs how it was run.
 reset_fixture() {
@@ -880,6 +911,6 @@ test_install_yes_skips_review() {
     wizard_install < /dev/null > "$PROJECT_DIR/out" 2>&1 || return 1
     contains applied "$EVENT_LOG" && contains fixture-generated-password "$PROJECT_DIR/out"
 }
-for case_name in first_run_default_yes router_address_detection router_defaults_and_credentials password_masking navigation_access_preserves_urls navigation_install_after_review install_flags cloud_guard install_vpn_domain install_docker_postgres saved_engine_change_blocked install_yes_skips_review navigation_text_commands navigation_access_back navigation_access_tls navigation_access_cancel navigation_saved_back navigation_menu_keys root_sudo tls_probe panel_marker readiness_failure path_validation config_roundtrip config_failure cancel_before_changes template_rejected prereq_stops_install write_stops_install start_failure deploy_failure no_access_bypass xray_dirs offline_xray pg_preserves_role existing_pg_dependency unit_runs_as_root router_unit_caps old_unit_switched_to_root root_unit_left_alone docker_unit_ignored update_system_writes_units auto_update_delegates menu_reads_the_panel_check release_manifest_fields unverifiable_signature_is_said release_signature_checked cli_fetch_takes_the_release_copy sources_without_home reset_password_takes_effect reset_password_failure_changes_nothing reset_password_before_first_start reset_password_sql_fallback_sqlite reset_password_postgres_systemd reset_password_docker security_menu_has_no_create_admin wizard_new_password_systemd_sqlite wizard_new_password_systemd_postgres wizard_new_password_docker wizard_generated_password_router wizard_password_fresh_install wizard_saved_settings_keep_panel_password wizard_password_store_retry; do
+for case_name in first_run_default_yes router_address_detection router_defaults_and_credentials password_masking navigation_access_preserves_urls navigation_install_after_review install_flags cloud_guard install_vpn_domain install_docker_postgres saved_engine_change_blocked install_yes_skips_review navigation_text_commands navigation_access_back navigation_access_tls navigation_access_cancel navigation_saved_back navigation_menu_keys root_sudo tls_probe panel_marker readiness_failure path_validation config_roundtrip config_failure cancel_before_changes template_rejected prereq_stops_install write_stops_install start_failure deploy_failure no_access_bypass xray_dirs offline_xray pg_preserves_role existing_pg_dependency unit_runs_as_root router_unit_caps old_unit_switched_to_root root_unit_left_alone docker_unit_ignored update_system_writes_units auto_update_delegates menu_reads_the_panel_check release_manifest_fields unverifiable_signature_is_said release_signature_checked cli_fetch_takes_the_release_copy file_run_copies_itself pipe_run_fetches_its_copy runs_from_a_pipe sources_without_home reset_password_takes_effect reset_password_failure_changes_nothing reset_password_before_first_start reset_password_sql_fallback_sqlite reset_password_postgres_systemd reset_password_docker security_menu_has_no_create_admin wizard_new_password_systemd_sqlite wizard_new_password_systemd_postgres wizard_new_password_docker wizard_generated_password_router wizard_password_fresh_install wizard_saved_settings_keep_panel_password wizard_password_store_retry; do
     if (setup; "test_$case_name"); then echo "PASS $case_name"; else echo "FAIL $case_name" >&2; exit 1; fi
 done
