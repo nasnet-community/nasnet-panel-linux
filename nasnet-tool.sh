@@ -41,6 +41,8 @@ XRAY_PINNED_ZIP_SHA256_arm64="64ed6858982a7f5eb85d88b811089063bd4f17561f4c8f44e0
 
 # GitHub release auto-update settings
 GITHUB_REPO="${GITHUB_REPO:-nasnet-community/nasnet-panel-linux}"
+# What the one-line install runs: bash <(curl -fsSL "$TOOL_URL")
+TOOL_URL="https://raw.githubusercontent.com/${GITHUB_REPO}/main/nasnet-tool.sh"
 GITHUB_TOKEN="${GITHUB_TOKEN:-}"
 # Ed25519 keys releases are signed with, as base64 DER: "release-sign keygen"
 # prints the line. Keep them in step with pkg/signing; a test checks.
@@ -1098,6 +1100,27 @@ fetch_release_tool() {
     [[ "$(sha256sum "$dest" | awk '{print $1}')" == "$sha" ]] && bash -n "$dest" 2>/dev/null
 }
 
+# Run as bash <(curl …), this script is a pipe bash is still reading: there's
+# nothing to copy and sudo can't reopen it, so fetch the link's copy again.
+fetch_self() {
+    curl -fsSL --max-time 30 -o "$1" "$TOOL_URL" 2>/dev/null && bash -n "$1" 2>/dev/null
+}
+
+# save_self DEST: this script, installed at DEST.
+save_self() {
+    local dest="$1" src="${BASH_SOURCE[0]}" tmp="" rc=0
+    if [[ -f "$src" ]]; then
+        [[ "$src" -ef "$dest" ]] && return 0
+    else
+        tmp=$(mktemp) || return 1
+        fetch_self "$tmp" || { rm -f "$tmp"; return 1; }
+        src="$tmp"
+    fi
+    sudo install -m 755 "$src" "$dest" || rc=1
+    [[ -z "$tmp" ]] || rm -f "$tmp"
+    return $rc
+}
+
 # install_cli_command [--fetch]
 # Default installs the script that is running, so what you ran is what you
 # get. --fetch takes the latest release's copy first (used by auto-update,
@@ -1123,7 +1146,7 @@ install_cli_command() {
     if [[ -z "$src" ]]; then
         if [[ -s "$INSTALL_DIR/nasnet-tool.sh" ]]; then
             src="$INSTALL_DIR/nasnet-tool.sh"
-        elif [[ -s "${BASH_SOURCE[0]}" ]]; then
+        elif [[ -f "${BASH_SOURCE[0]}" ]]; then
             src="${BASH_SOURCE[0]}"
         fi
     fi
@@ -2032,10 +2055,7 @@ wizard_deploy_release() {
     echo "$RELEASE_VERSION" | sudo tee "$INSTALL_DIR/.version" >/dev/null || return 1
 
     # Keep the tool next to the install so later runs manage it from there.
-    if [[ "${BASH_SOURCE[0]}" != "$INSTALL_DIR/nasnet-tool.sh" && -f "${BASH_SOURCE[0]}" ]]; then
-        sudo cp "${BASH_SOURCE[0]}" "$INSTALL_DIR/nasnet-tool.sh" 2>/dev/null || true
-        sudo chmod +x "$INSTALL_DIR/nasnet-tool.sh" 2>/dev/null || true
-    fi
+    save_self "$INSTALL_DIR/nasnet-tool.sh" 2>/dev/null || true
 
     sudo chown -R "$PANEL_USER:$PANEL_USER" "$INSTALL_DIR" || return 1
     ensure_root_service || return 1
@@ -2098,10 +2118,7 @@ wizard_deploy_artifacts() {
     # A repo checkout drives itself; only standalone installs need the
     # tool copied out of the source tree and onto PATH.
     if [[ "$STANDALONE_MODE" == "true" ]]; then
-        if [[ "${BASH_SOURCE[0]}" != "$INSTALL_DIR/nasnet-tool.sh" && -f "${BASH_SOURCE[0]}" ]]; then
-            sudo cp "${BASH_SOURCE[0]}" "$INSTALL_DIR/nasnet-tool.sh" 2>/dev/null || true
-            sudo chmod +x "$INSTALL_DIR/nasnet-tool.sh" 2>/dev/null || true
-        fi
+        save_self "$INSTALL_DIR/nasnet-tool.sh" 2>/dev/null || true
         install_cli_command
     fi
 
@@ -3131,10 +3148,14 @@ INSTALL_DOMAIN=""
 INSTALL_EMAIL=""
 INSTALL_YES=false
 
-# How to run the install again, for hints.
-install_command() {
-    if [[ -x /usr/local/bin/nasnet ]]; then echo "nasnet install"; else echo "bash nasnet-tool.sh install"; fi
+# How to run this tool again, for hints.
+tool_command() {
+    if [[ -x /usr/local/bin/nasnet ]]; then echo "nasnet"
+    elif [[ -f "${BASH_SOURCE[0]}" ]]; then echo "bash ${BASH_SOURCE[0]}"
+    else echo "bash <(curl -fsSL ${TOOL_URL})"
+    fi
 }
+install_command() { echo "$(tool_command) install"; }
 
 parse_install_flags() {
     while [[ $# -gt 0 ]]; do
@@ -3427,11 +3448,7 @@ wizard_install() {
             step_info "Saved login details: ${INSTALL_DIR}/admin-credentials.env"
         fi
         step_info "Configuration: ${ENV_FILE}"
-        if [[ -x /usr/local/bin/nasnet ]]; then
-            step_info "Manage: nasnet"
-        else
-            step_info "Manage: bash ${BASH_SOURCE[0]}"
-        fi
+        step_info "Manage: $(tool_command)"
         if [[ "$WIZ_DEPLOY_MODE" == "systemd" ]]; then
             step_info "Service logs: journalctl -u ${BACKEND_SERVICE} -f"
         else
@@ -7012,11 +7029,13 @@ cleanup() {
 }
 
 print_usage() {
+    local name=nasnet-tool.sh
+    [[ -f "${BASH_SOURCE[0]}" ]] && name=$(basename "${BASH_SOURCE[0]}")
     cat <<USAGE
 
   nasnet-tool — installer and operations tool for nasnet-panel-linux
 
-  Usage: $(basename "${BASH_SOURCE[0]}") [command] [options]
+  Usage: ${name} [command] [options]
 
   Commands:
     (none)         Open the interactive menu
@@ -7051,9 +7070,13 @@ USAGE
 main() {
     # The install belongs to root, like its panel; manage it as root.
     local self="$SCRIPT_DIR/${BASH_SOURCE[0]##*/}"
-    if [[ $EUID -ne 0 && -d "$INSTALL_DIR/data" && ! -w "$INSTALL_DIR/data" && -f "$self" ]] \
+    if [[ $EUID -ne 0 && -d "$INSTALL_DIR/data" && ! -w "$INSTALL_DIR/data" ]] \
         && command -v sudo &>/dev/null; then
-        exec sudo bash "$self" "$@"
+        if [[ ! -f "$self" ]]; then
+            self="$(mktemp -d)/nasnet-tool.sh"
+            fetch_self "$self" || self=""
+        fi
+        [[ -z "$self" ]] || exec sudo bash "$self" "$@"
     fi
     trap cleanup EXIT
 
@@ -7116,11 +7139,9 @@ main() {
     # leaves it with no terminal to read from.
     if [[ ! -t 0 ]]; then
         echo "" >&2
-        echo "  nasnet-tool needs an interactive terminal." >&2
-        echo "  Download it first, then run it:" >&2
+        echo "  nasnet-tool needs an interactive terminal. Run it like this:" >&2
         echo "" >&2
-        echo "    curl -fsSL https://raw.githubusercontent.com/${GITHUB_REPO}/main/nasnet-tool.sh -o nasnet-tool.sh" >&2
-        echo "    bash nasnet-tool.sh" >&2
+        echo "    bash <(curl -fsSL ${TOOL_URL})" >&2
         echo "" >&2
         exit 1
     fi

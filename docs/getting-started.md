@@ -26,20 +26,20 @@ That's it. The installer takes care of Docker, the database, and all secrets for
 One command does everything and asks nothing: it generates all secrets and your admin password, writes the config, and starts the panel.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-panel-linux/main/nasnet-tool.sh -o nasnet-tool.sh
-
 # On your router (the default)
-sudo bash nasnet-tool.sh install
+bash <(curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-panel-linux/main/nasnet-tool.sh) install
 
 # On a VPS
-sudo bash nasnet-tool.sh install --vpn-server
+bash <(curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-panel-linux/main/nasnet-tool.sh) install --vpn-server
 ```
+
+Run it as root, or as a user with sudo. Don't put `sudo` in front; the script asks for it when it needs it.
 
 Before it changes anything, one screen shows your **panel address** and **password**. Press Enter to install. When it finishes it prints them again; open the address, log in as `admin`, and you're done. ✅
 
 Want a domain with a real certificate? Add `--domain panel.example.com --email you@example.com` (DNS must already point at the server). See [Installation](./installation.md#guided-installer) for every option.
 
-> Later, run `sudo ./nasnet-tool.sh` again anytime to **update**, **back up / restore**, **reconfigure**, or **uninstall** — all from the same menu.
+> Later, run `nasnet` anytime to **update**, **back up / restore**, **reconfigure**, or **uninstall** — all from the same menu.
 
 ---
 
@@ -116,14 +116,14 @@ docker compose -f docker-compose.yml -f docker-compose.sqlite.yml up -d
 
 ## Keeping it running
 
-- **Update:** `sudo ./nasnet-tool.sh` → **Update**, or (Docker) `git pull && docker compose up -d --build`.
+- **Update:** `nasnet` → **Update**, or (Docker) `git pull && docker compose up -d --build`.
 - **Back up first** — schema migrations run automatically on update. See [Backup & Restore](./backup-and-restore.md).
-- **Uninstall:** `sudo ./nasnet-tool.sh` → **Uninstall**, or (Docker) `docker compose down` (`-v` also deletes data — destructive).
+- **Uninstall:** `nasnet` → **Uninstall**, or (Docker) `docker compose down` (`-v` also deletes data — destructive).
 
 ---
 
 ## Something went wrong?
 
-- Check the logs: `docker compose logs -f app` (or `sudo ./nasnet-tool.sh` → view logs).
+- Check the logs: `docker compose logs -f app` (or `nasnet` → view logs).
 - See [Troubleshooting & FAQ](./troubleshooting-and-faq.md).
 - Need a different setup (bare binary, systemd, offline server, build from source)? The full [Installation reference](./installation.md) covers every method.

@@ -28,20 +28,20 @@
 یک دستور همه‌چیز را انجام می‌دهد و هیچ سؤالی نمی‌پرسد: تمام رمزها و رمز عبور مدیر شما را می‌سازد، پیکربندی را می‌نویسد و پنل را راه‌اندازی می‌کند.
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-panel-linux/main/nasnet-tool.sh -o nasnet-tool.sh
-
 # روی روتر شما (پیش‌فرض)
-sudo bash nasnet-tool.sh install
+bash <(curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-panel-linux/main/nasnet-tool.sh) install
 
 # روی سرور مجازی (VPS)
-sudo bash nasnet-tool.sh install --vpn-server
+bash <(curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-panel-linux/main/nasnet-tool.sh) install --vpn-server
 ```
+
+آن را با کاربر root یا کاربری که sudo دارد اجرا کنید. ‏`sudo` را جلوی دستور نگذارید؛ اسکریپت هر جا لازم باشد خودش آن را می‌خواهد.
 
 پیش از هر تغییری، یک صفحه **آدرس پنل** و **رمز عبور** شما را نشان می‌دهد. برای نصب Enter را بزنید. وقتی نصب تمام شد دوباره آن‌ها را چاپ می‌کند؛ آدرس را باز کنید، با نام کاربری `admin` وارد شوید و تمام. ✅
 
 دامنه با گواهی معتبر می‌خواهید؟ ‏`--domain panel.example.com --email you@example.com` را اضافه کنید (DNS باید از قبل به سرور اشاره کند). همهٔ گزینه‌ها در [نصب](./installation.md#guided-installer) آمده‌اند.
 
-> بعداً هر وقت خواستید دوباره `sudo ./nasnet-tool.sh` را اجرا کنید تا از همان منو **به‌روزرسانی**، **پشتیبان‌گیری / بازیابی**، **پیکربندی مجدد** یا **حذف نصب** کنید.
+> بعداً هر وقت خواستید `nasnet` را اجرا کنید تا از همان منو **به‌روزرسانی**، **پشتیبان‌گیری / بازیابی**، **پیکربندی مجدد** یا **حذف نصب** کنید.
 
 ---
 
@@ -118,15 +118,15 @@ docker compose -f docker-compose.yml -f docker-compose.sqlite.yml up -d
 
 ## نگه‌داشتن در حال اجرا
 
-- **به‌روزرسانی:** `sudo ./nasnet-tool.sh` ← **Update**، یا (Docker) ‏`git pull && docker compose up -d --build`.
+- **به‌روزرسانی:** `nasnet` ← **Update**، یا (Docker) ‏`git pull && docker compose up -d --build`.
 - **اول پشتیبان بگیرید** — مهاجرت‌های اسکیما هنگام به‌روزرسانی به‌طور خودکار اجرا می‌شوند. [پشتیبان‌گیری و بازیابی](./backup-and-restore.md) را ببینید.
-- **حذف نصب:** `sudo ./nasnet-tool.sh` ← **Uninstall**، یا (Docker) ‏`docker compose down` (‏`-v` داده‌ها را هم حذف می‌کند — مخرب).
+- **حذف نصب:** `nasnet` ← **Uninstall**، یا (Docker) ‏`docker compose down` (‏`-v` داده‌ها را هم حذف می‌کند — مخرب).
 
 ---
 
 ## مشکلی پیش آمد؟
 
-- لاگ‌ها را بررسی کنید: `docker compose logs -f app` (یا `sudo ./nasnet-tool.sh` ← مشاهدهٔ لاگ‌ها).
+- لاگ‌ها را بررسی کنید: `docker compose logs -f app` (یا `nasnet` ← مشاهدهٔ لاگ‌ها).
 - [عیب‌یابی و پرسش‌های متداول](./troubleshooting-and-faq.md) را ببینید.
 - راه‌اندازی متفاوتی می‌خواهید (باینری خام، systemd، سرور آفلاین، ساخت از سورس)؟ [مرجع کامل نصب](./installation.md) هر روش را پوشش می‌دهد.
 
