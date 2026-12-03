@@ -160,15 +160,18 @@ export function subscriptionRoutes<S extends Sub, N extends HostNode>(c: Subscri
     return reply(200, { ok: true })
   }
 
-  // the switch: off removes the node's client, on adds it back
+  // the switch: off removes the node's client, on adds it back. On also takes away an end date
+  // that has passed, as the hub does, so an expired subscription works again.
   if (nodeId !== undefined && !action && method === 'PUT') {
     if (!s) return refuse(404, 'not_found', 'no such subscription')
     const n = nodes.find((x) => x.id === nodeId)
     if (!n || !n.registered) return refuse(404, 'not_found', 'no such node')
     if (n.installJob) return refuse(409, 'busy', 'this node is still being installed')
     if (typeof body.enabled !== 'boolean') return refuse(400, 'bad_request', 'enabled must be true or false')
-    if (body.enabled) s.on.add(nodeId)
-    else s.on.delete(nodeId)
+    if (body.enabled) {
+      s.on.add(nodeId)
+      if (s.endsAt !== null && s.endsAt <= Date.now()) s.endsAt = null
+    } else s.on.delete(nodeId)
     return reply(200, c.view(s))
   }
 

@@ -244,6 +244,8 @@ type Subscription struct {
 	// Stopped is why the hub took the subscription off the nodes: StopLimit or
 	// StopExpired. Empty means it is running. The switches on the nodes are
 	// left as they were, so lifting the reason puts the clients back.
+	// Switching an expired subscription on is one way to lift it: that takes
+	// its end date away.
 	Stopped string `json:"stopped,omitempty"`
 }
 

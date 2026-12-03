@@ -120,6 +120,117 @@ func TestAnExpiredSubscriptionIsTakenOffItsNodes(t *testing.T) {
 	})
 }
 
+// A later date puts the same client back, and the checks after leave it be.
+func TestALaterDateStartsAnExpiredSubscriptionAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, _, n := limitsRig(t)
+		defer r.stop()
+		id := r.subscribe(t, n, "Sara", api.SubscriptionLimits{ExpiresAt: r.cfg.Now().Add(time.Hour)})
+		before := idOnNode(t, r.cfg.Store, id, n.ID).ClientUUID
+		r.advance(61 * time.Minute)
+		if got := r.stopped(id); got != model.StopExpired {
+			t.Fatalf("stopped = %q after its date", got)
+		}
+
+		later := r.cfg.Now().Add(5 * 24 * time.Hour)
+		_, err := r.m.UpdateSubscription(context.Background(), id, api.SubscriptionPatch{ExpiresAt: api.Opt[time.Time]{Set: true, Value: later}})
+		must(t, err)
+		r.advance(5 * time.Minute)
+		if got := r.stopped(id); got != "" {
+			t.Fatalf("stopped = %q with its date moved on", got)
+		}
+		if got, ok := holds(r.net.agent(n.ID), subEmail(id)); !ok || got != before {
+			t.Errorf("the node holds %q (%v), want the old client %q", got, ok, before)
+		}
+	})
+}
+
+// Switching an expired subscription on, as an admin does to keep it working,
+// takes its end date away: off and on again, or on where it is on already.
+func TestSwitchingAnExpiredSubscriptionOnTakesItsDateAway(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		offToo bool
+	}{{"off and on again", true}, {"on where it is on", false}} {
+		t.Run(tc.name, func(t *testing.T) {
+			synctest.Test(t, func(t *testing.T) {
+				r, _, n := limitsRig(t)
+				defer r.stop()
+				ctx := context.Background()
+				id := r.subscribe(t, n, "Sara", api.SubscriptionLimits{TrafficLimit: 1000, ExpiresAt: r.cfg.Now().Add(time.Hour)})
+				before := idOnNode(t, r.cfg.Store, id, n.ID).ClientUUID
+				r.advance(61 * time.Minute)
+				if got := r.stopped(id); got != model.StopExpired {
+					t.Fatalf("stopped = %q after its date", got)
+				}
+
+				if tc.offToo {
+					_, err := r.m.SetEnabled(ctx, id, n.ID, false)
+					must(t, err)
+					if st := r.cfg.Store.Read(); r.stopped(id) != model.StopExpired || st.FindSubscription(id).ExpiresAt.IsZero() {
+						t.Fatal("switching off took the date away")
+					}
+				}
+				v, err := r.m.SetEnabled(ctx, id, n.ID, true)
+				must(t, err)
+				if v.Stopped != "" || v.ExpiresAt != nil || v.TrafficLimit != 1000 {
+					t.Fatalf("view = %+v", v)
+				}
+				if got, ok := holds(r.net.agent(n.ID), subEmail(id)); !ok || got != before {
+					t.Errorf("the node holds %q (%v), want the old client %q", got, ok, before)
+				}
+				if got := kinds(r.m.NodeEvents(n.ID)); !slices.Contains(got, EventSubscriptionResumed) {
+					t.Errorf("events = %v", got)
+				}
+				r.advance(10 * time.Minute)
+				if got := r.stopped(id); got != "" {
+					t.Errorf("stopped = %q again after it was switched on", got)
+				}
+				if _, ok := holds(r.net.agent(n.ID), subEmail(id)); !ok {
+					t.Error("the client went again")
+				}
+			})
+		})
+	}
+}
+
+// The switch lifts a date, not a limit: one that has used its traffic too
+// loses its date and stays stopped, now for the limit. And a date still ahead
+// stays.
+func TestSwitchingOnLeavesALimitAndADateAhead(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r, mt, n := limitsRig(t)
+		defer r.stop()
+		ctx := context.Background()
+		used := r.subscribe(t, n, "Sara", api.SubscriptionLimits{TrafficLimit: 1000, ExpiresAt: r.cfg.Now().Add(time.Hour)})
+		ahead := r.subscribe(t, n, "Reza", api.SubscriptionLimits{ExpiresAt: r.cfg.Now().Add(48 * time.Hour)})
+		mt.set(used, 600, 600)
+		r.advance(61 * time.Minute)
+		if got := r.stopped(used); got != model.StopLimit {
+			t.Fatalf("stopped = %q", got)
+		}
+		must(t, r.cfg.Store.Update(func(s *model.State) error {
+			s.FindSubscription(used).Stopped = model.StopExpired // as a check after the date would have marked it
+			return nil
+		}))
+
+		v, err := r.m.SetEnabled(ctx, used, n.ID, true)
+		must(t, err)
+		if v.Stopped != model.StopLimit || v.ExpiresAt != nil {
+			t.Errorf("view = %+v", v)
+		}
+		if _, ok := holds(r.net.agent(n.ID), subEmail(used)); ok {
+			t.Error("the node holds the client of a subscription at its limit")
+		}
+
+		v, err = r.m.SetEnabled(ctx, ahead, n.ID, true)
+		must(t, err)
+		if v.ExpiresAt == nil || v.Stopped != "" {
+			t.Errorf("view = %+v", v)
+		}
+	})
+}
+
 func TestADateInThePastIsRefused(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r, _, n := limitsRig(t)

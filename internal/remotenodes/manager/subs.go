@@ -292,6 +292,10 @@ func (m *Manager) DeleteSubscription(ctx context.Context, id uint) error {
 //
 // Asking for what is so already does no harm: no event is made, but the node
 // is told again, which puts right a node that never got the last change.
+//
+// Switching on a subscription whose end date has passed takes the date away,
+// so that it runs again here and at every other place it is switched on (see
+// liftExpiry); asking for on when it is on already does the same.
 func (m *Manager) SetEnabled(ctx context.Context, subID, nodeID uint, enabled bool) (api.Subscription, error) {
 	st := m.cfg.Store.Read()
 	if st.FindSubscription(subID) == nil {
@@ -304,6 +308,9 @@ func (m *Manager) SetEnabled(ctx context.Context, subID, nodeID uint, enabled bo
 	if err != nil {
 		return api.Subscription{}, err
 	}
+	// let go before the other places are told of a lifted date, which takes
+	// this node again
+	unlock = sync.OnceFunc(unlock)
 	defer unlock()
 
 	var (
@@ -311,7 +318,9 @@ func (m *Manager) SetEnabled(ctx context.Context, subID, nodeID uint, enabled bo
 		client  subscriptions.Client
 		known   bool // the state has a client id for the pair
 		changed bool
-		stopped bool // the subscription is stopped, so its client stays off the node
+		stopped bool   // the subscription is stopped, so its client stays off the node
+		was     string // why it was stopped before this
+		lifted  bool   // it had expired, and switching it on took its date away
 	)
 	err = m.cfg.Store.Update(func(s *model.State) error {
 		sub := s.FindSubscription(subID)
@@ -321,6 +330,9 @@ func (m *Manager) SetEnabled(ctx context.Context, subID, nodeID uint, enabled bo
 		if n := s.FindNode(nodeID); n == nil || n.State != model.NodeRegistered {
 			return notFound("node", nodeID)
 		}
+		// read before the lift changes it
+		was = sub.Stopped
+		lifted = enabled && m.liftExpiry(sub)
 		name, stopped = sub.Name, !sub.Running()
 		e := s.FindEnablement(subID, nodeID)
 		switch {
@@ -347,6 +359,7 @@ func (m *Manager) SetEnabled(ctx context.Context, subID, nodeID uint, enabled bo
 	} else if known && !enabled {
 		m.applyTo(ctx, nodeID, "off", func(ctx context.Context, a Client) error { return subscriptions.Disable(ctx, a, client.Email) })
 	}
+	unlock()
 	if changed {
 		kind := EventSubscriptionOff
 		if enabled {
@@ -354,6 +367,10 @@ func (m *Manager) SetEnabled(ctx context.Context, subID, nodeID uint, enabled bo
 		}
 		m.Event(nodeID, kind, name)
 		m.log.Info("subscription switched", "subscription", subID, "node", nodeID, "on", enabled)
+	}
+	if lifted {
+		m.log.Info("an expired subscription was switched on, so its end date was taken away", "subscription", subID, "node", nodeID)
+		m.afterLimitChange(ctx, subID, was)
 	}
 	return m.subscriptionView(subID)
 }
