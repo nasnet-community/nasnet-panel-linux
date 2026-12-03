@@ -723,8 +723,11 @@ func (m *Manager) CheckLocalTarget(ctx context.Context, target string) (api.Hand
 // SetLocalSubscription switches a subscription on or off for the entry. Off
 // keeps its client id in the state, so on again gives the same link. The
 // entry has to be switched on: while it is off its switches stay as they were.
+// Switching on one whose end date has passed takes the date away, as at a node
+// (see liftExpiry).
 func (m *Manager) SetLocalSubscription(ctx context.Context, subID uint, enabled bool) (api.Subscription, error) {
 	name, changed := "", false
+	was, lifted := "", false
 	err := m.cfg.Store.Update(func(s *model.State) error {
 		sub := s.FindSubscription(subID)
 		if sub == nil {
@@ -734,6 +737,9 @@ func (m *Manager) SetLocalSubscription(ctx context.Context, subID uint, enabled 
 			return api.ErrLocalOff
 		}
 		name = sub.Name
+		// read before the lift changes it
+		was = sub.Stopped
+		lifted = enabled && m.liftExpiry(sub)
 		c := s.FindLocalClient(subID)
 		switch {
 		case c == nil && !enabled:
@@ -762,6 +768,10 @@ func (m *Manager) SetLocalSubscription(ctx context.Context, subID uint, enabled 
 		m.log.Info("subscription switched on the router's own entry", "subscription", subID, "on", enabled)
 	}
 	m.kickBridge()
+	if lifted {
+		m.log.Info("an expired subscription was switched on at the router's own entry, so its end date was taken away", "subscription", subID)
+		m.afterLimitChange(ctx, subID, was)
+	}
 	return m.subscriptionView(subID)
 }
 

@@ -459,8 +459,11 @@ export function localApi({ method, path, body, send, fail, view }: LocalCall): b
   if (!m[2] && method === 'PUT') {
     if (typeof body.enabled !== 'boolean') return refuse(400, 'bad_request', 'enabled must be true or false.')
     if (!s.enabled) return refuse(409, 'local_off', OFF)
-    if (body.enabled) x.on.add(ROUTER)
-    else {
+    if (body.enabled) {
+      x.on.add(ROUTER)
+      // as at a node, on takes away an end date that has passed
+      if (x.endsAt !== null && x.endsAt <= Date.now()) x.endsAt = null
+    } else {
       x.on.delete(ROUTER)
       if (x.onlineOn === ROUTER) Object.assign(x, { onlineOn: null, conns: 0 })
     }

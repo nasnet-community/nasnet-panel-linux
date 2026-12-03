@@ -23,7 +23,14 @@ import (
 // filling, which is gone from the hub's memory for a moment after a restart,
 // so a check that also cleared the mark would let a stopped subscription
 // through until the next poll. Only a change a person makes (a new limit or
-// date, or a reset) clears it.
+// date, a reset, or switching an expired subscription on) clears it.
+//
+// Switching on is how an admin says a subscription should go on working. For
+// one that has expired, the date is what would stop it again at the next check
+// and on every node, so switching it on, at a node or on the router's own
+// entry, takes the date away. A traffic limit it has used up still holds it:
+// that has a fix of its own (a higher limit or a reset), and the switch says
+// nothing about how much more it may use.
 
 // Taking a stopped subscription's client off a node stops new connections, but
 // Xray lets the ones already open run to their end, so a long download or a
@@ -313,7 +320,7 @@ func (m *Manager) UpdateSubscription(ctx context.Context, id uint, patch api.Sub
 
 // ResetUsage starts a subscription's traffic count again from zero. A
 // subscription that was stopped for its limit runs again; one that has
-// expired stays stopped until its date moves.
+// expired stays stopped until its date moves or it is switched on.
 func (m *Manager) ResetUsage(ctx context.Context, id uint) (api.Subscription, error) {
 	was := ""
 	err := m.cfg.Store.Update(func(s *model.State) error {
@@ -333,6 +340,23 @@ func (m *Manager) ResetUsage(ctx context.Context, id uint) (api.Subscription, er
 	m.log.Info("subscription usage reset", "subscription", id)
 	m.afterLimitChange(ctx, id, was)
 	return m.subscriptionView(id)
+}
+
+// liftExpiry takes the end date off a subscription whose date has passed, for
+// a switch that turns it on, and says whether it did. One that was stopped
+// for the date runs again unless its traffic limit is used up too; one
+// stopped for its limit stays so. The caller tells the nodes, with
+// afterLimitChange, once it has let go of any it holds.
+func (m *Manager) liftExpiry(sub *model.Subscription) bool {
+	now := m.now()
+	if sub.ExpiresAt.IsZero() || now.Before(sub.ExpiresAt) {
+		return false
+	}
+	sub.ExpiresAt = time.Time{}
+	if sub.Stopped == "" || sub.Stopped == model.StopExpired {
+		sub.Stopped = sub.StopReason(m.trafficUsed(*sub), now)
+	}
+	return true
 }
 
 // afterLimitChange tells the nodes when a change made a subscription stop or

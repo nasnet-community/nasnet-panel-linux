@@ -341,6 +341,40 @@ func TestSwitchingTheEntryOffKeepsWhatItHad(t *testing.T) {
 	})
 }
 
+// As at a node, switching an expired subscription on at the entry takes its
+// end date away and puts its client back.
+func TestSwitchingAnExpiredSubscriptionOnAtTheEntryTakesItsDateAway(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newEntryRig(t)
+		r.start()
+		defer r.stop()
+		r.on(t)
+		id := r.sub(t, "Sara")
+		r.here(t, id, true)
+		must(t, r.cfg.Store.Update(func(s *model.State) error {
+			s.FindSubscription(id).ExpiresAt = r.cfg.Now().Add(time.Minute).UTC().Truncate(time.Second)
+			return nil
+		}))
+		r.advance(2 * time.Minute)
+		if st := r.cfg.Store.Read(); st.FindSubscription(id).Stopped != model.StopExpired {
+			t.Fatalf("stopped = %q after its date", st.FindSubscription(id).Stopped)
+		}
+		if got := r.bridge.emails(); len(got) != 0 {
+			t.Fatalf("the bridge still holds %v", got)
+		}
+
+		r.here(t, id, true)
+		st := r.cfg.Store.Read()
+		sub := st.FindSubscription(id)
+		if sub.Stopped != "" || !sub.ExpiresAt.IsZero() {
+			t.Fatalf("after switching on: stopped %q, expires %v", sub.Stopped, sub.ExpiresAt)
+		}
+		if got := r.bridge.emails(); !slices.Equal(got, []string{subEmail(id)}) {
+			t.Errorf("the bridge holds %v", got)
+		}
+	})
+}
+
 func TestASubscriptionOnTheEntry(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newEntryRig(t)
