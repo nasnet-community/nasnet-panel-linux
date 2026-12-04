@@ -308,7 +308,7 @@ const UndoButton = ({ label, onClick }: { label: string; onClick: () => void }) 
     aria-label={label}
     title={label}
     onClick={onClick}
-    className="me-0.5 inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[6px] text-muted hover:bg-track hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent sm:h-[26px] sm:w-[26px]"
+    className="me-0.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[6px] text-muted hover:bg-track hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent sm:h-[26px] sm:w-[26px]"
   >
     <Undo2 className="h-3.5 w-3.5" />
   </button>
@@ -323,7 +323,7 @@ const NoneButton = ({ on, label, onClick }: { on: boolean; label: string; onClic
     title={label}
     onClick={onClick}
     className={cx(
-      'inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full border transition sm:h-9 sm:w-9',
+      'inline-flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full border transition sm:h-9 sm:w-9',
       'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
       on ? 'border-accent bg-accent text-accent-fg' : 'border-border text-muted hover:bg-track hover:text-foreground',
     )}
@@ -335,8 +335,9 @@ const NoneButton = ({ on, label, onClick }: { on: boolean; label: string; onClic
 // a label beside its field from sm up, over it on a phone; the chips under a field start where it starts
 const ROW = 'flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-2.5'
 const ROW_LABEL = 'flex items-center text-[13px] font-medium text-muted sm:min-h-9 sm:w-[72px] sm:shrink-0'
-// flex-1 is added where a field sits in a row: in a column it would set the height and undo h-11
-const BOX = 'field-box flex h-11 min-w-0 items-center rounded-md border bg-surface text-foreground sm:h-9'
+// flex-1 is added where a field sits in a row: in a column it would set the height and undo h-[46px].
+// On a phone the border sits outside the 44 px the input or the day button inside gets to fill.
+const BOX = 'field-box flex h-[46px] min-w-0 items-center rounded-md border bg-surface text-foreground sm:h-9'
 const INPUT = 'h-full min-w-0 flex-1 rounded-md bg-transparent pe-1 ps-3 outline-none placeholder:text-faint'
 const CHIPS = 'flex gap-2 sm:ms-[82px]'
 const TERM = cx(
