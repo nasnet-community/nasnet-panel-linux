@@ -110,7 +110,11 @@ test('the controls are big enough to tap', async ({ page }) => {
   await row(page, 'Sara').getByRole('button', { name: 'Edit Sara', exact: true }).click()
   const edit = dialog(page, 'Edit Sara')
   for (const [what, c] of [
-    ['Reset usage', edit.getByRole('button', { name: 'Reset usage…' })],
+    ['Reset usage', edit.getByRole('button', { name: 'Reset usage', exact: true })],
+    ['No limit', edit.getByRole('button', { name: 'No limit', exact: true })],
+    ['+10 GB', edit.getByRole('button', { name: '+10 GB' })],
+    ['+30d', edit.getByRole('button', { name: '+30d' })],
+    ['Ends on', edit.getByRole('button', { name: /^Ends on / })],
     ['Delete subscription', edit.getByRole('button', { name: 'Delete subscription…' })],
     ['Save', edit.getByRole('button', { name: 'Save' })],
   ] as [string, Locator][])

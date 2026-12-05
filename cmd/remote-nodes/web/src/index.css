@@ -124,6 +124,15 @@
   }
 }
 
+@layer components {
+  /* A field that holds more than its input (a unit, what it was, an Undo): the ring is the field's while its input or
+     its trigger has the focus. An Undo inside it has its own. */
+  .field-box:has(> input:focus-visible),
+  .field-box:has(> [data-trigger]:focus-visible) {
+    outline: 2px solid var(--accent);
+  }
+}
+
 /* on phones a sheet keeps its buttons at the bottom: toasts go up top while one is open */
 @media (max-width: 639.98px) {
   body:has([role='dialog'], [role='alertdialog']) [data-toasts] {

@@ -86,6 +86,14 @@ export function makeFormat(lang: Lang) {
     /** "in 3 days", "2 hours ago", "just now", relative to `now`; `short` gives "2 min ago". */
     relative,
 
+    /** A count of calendar days from today in words: "today", "yesterday", "2 days ago", "in 3 days". */
+    relativeDays(n: number): string {
+      const key = `${lang}-days`
+      let rtf = relatives.get(key)
+      if (!rtf) relatives.set(key, (rtf = new Intl.RelativeTimeFormat(LANGS[lang].intl, { numeric: 'auto' })))
+      return rtf.format(n, 'day')
+    },
+
     /** "12 s ago" for the last two minutes, then like relative. */
     secondsAgo(iso: string, now = Date.now()): string {
       const s = Math.max(0, Math.round((now - Date.parse(iso)) / 1000))

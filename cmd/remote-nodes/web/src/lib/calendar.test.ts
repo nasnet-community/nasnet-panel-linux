@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { addDays, calendarFor, isDay, weekday } from './calendar'
+import { addDays, calendarFor, daysBetween, isDay, weekday } from './calendar'
 
 const fa = calendarFor('fa')
 const en = calendarFor('en')
@@ -12,6 +12,13 @@ describe('days', () => {
     for (const bad of ['2026-02-30', '2026-13-01', '26-01-01', '', 'today']) expect(isDay(bad), bad).toBe(false)
     // 1 January 2023 was a Sunday
     expect(weekday('2023-01-01')).toBe(0)
+  })
+
+  it('count the days between two, across a month, a year and a leap day', () => {
+    expect(daysBetween('2026-12-03', '2026-12-08')).toBe(5)
+    expect(daysBetween('2026-12-03', '2026-12-01')).toBe(-2)
+    expect(daysBetween('2026-12-31', '2027-01-01')).toBe(1)
+    expect(daysBetween('2028-02-28', '2028-03-01')).toBe(2)
   })
 })
 
