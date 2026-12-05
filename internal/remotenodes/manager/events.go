@@ -42,6 +42,11 @@ const (
 	// new", the two addresses.
 	EventXrayRestarted = "xray_restarted"
 
+	// EventLinksChanged is a switch of a node's Reality target to one that
+	// doesn't answer the old name: every link on the node changed, and each
+	// subscription there needs its new one shared. The detail is the new name.
+	EventLinksChanged = "links_changed"
+
 	// The router's own entry has events of its own, on its own list (see
 	// local.go): switched on and off, the port the router opened for it (the
 	// detail is the port) and a new one asked of the router (the port given,

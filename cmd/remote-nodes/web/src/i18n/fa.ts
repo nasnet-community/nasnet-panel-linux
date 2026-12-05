@@ -376,6 +376,7 @@ export const fa: Record<MsgKey, Message> = {
   'event.connections_cut': 'Xray دوباره راه‌اندازی شد تا اتصال‌های باز اشتراک متوقف‌شده بسته شود',
   'event.keys_rotated': 'کلیدها تعویض شدند',
   'event.xray_restarted': 'Xray دوباره راه‌اندازی شد: آدرس روتر تغییر کرد',
+  'event.links_changed': 'لینک ها به دلیل تغییر reality target تغییر پیدا کردند!',
   'node.port': 'پورت {port}',
   'node.up': '{time} روشن',
   'node.updateTo': 'به‌روزرسانی به {version}',

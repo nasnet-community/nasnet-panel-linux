@@ -197,7 +197,7 @@ describe('what a node reports', () => {
   })
 
   it("words an event by its kind, and shows one the page doesn't know as itself", () => {
-    const kinds = ['tunnel_up', 'tunnel_down', 'node_unreachable', 'node_back', 'agent_updated', 'xray_changed', 'cert_renewed', 'subscription_on', 'subscription_off', 'keys_rotated', 'xray_restarted']
+    const kinds = ['tunnel_up', 'tunnel_down', 'node_unreachable', 'node_back', 'agent_updated', 'xray_changed', 'cert_renewed', 'subscription_on', 'subscription_off', 'keys_rotated', 'xray_restarted', 'links_changed']
     for (const kind of kinds) {
       // every kind the contract lists has its words in both languages
       expect(en, kind).toHaveProperty(`event.${kind}`)

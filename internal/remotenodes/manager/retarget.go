@@ -23,9 +23,13 @@ import (
 // typed is theirs and is left alone.
 //
 // Clients carry the old name in their links, and there is no subscription URL
-// to hand them a new one. So a switch the hub makes on its own takes only a
+// to hand them a new one. So a switch the hub makes on its own looks for a
 // target that also answers the old name, and the entry keeps accepting that
-// name (Node.RealityKeptNames): links already handed out keep working.
+// name (Node.RealityKeptNames): links already handed out keep working. When no
+// site does, a switch from a dead target takes one that changes the links
+// anyway: REALITY dials its target on every connection, so the old links died
+// with it, and the node's events say every link changed. A switch from an old
+// foreign default, which still works, waits for one that keeps them.
 const (
 	targetCheckFirst = 3 * time.Minute  // after the manager starts, so that the nodes are reached first
 	targetTick       = 30 * time.Minute // how often the nodes are looked at
@@ -34,8 +38,9 @@ const (
 	targetRecheck    = 30 * time.Minute // a failed check is tried again this soon
 	targetFailures   = 2                // failed checks in a row before a new target is found
 	targetRetry      = 24 * time.Hour   // a search the hub started is not started again sooner
-	// targetUnkeptRetry is how long the hub waits after a search found sites
-	// but none that keeps the old links: the answer rarely changes overnight
+	// targetUnkeptRetry is how long the hub waits after its switch from an old
+	// foreign default found sites but none that keeps the old links: the
+	// answer rarely changes overnight
 	targetUnkeptRetry = 7 * 24 * time.Hour
 )
 
@@ -50,7 +55,8 @@ const (
 	// waits for an agent that can look nearby, and keeps the links.
 	retargetLegacy
 	// retargetFailing is the hub's, for a target that stopped working. It
-	// keeps the links.
+	// keeps the links when a target that does so can be found, and otherwise
+	// takes one that changes them, since they stopped working with the target.
 	retargetFailing
 )
 
@@ -187,7 +193,9 @@ func (m *Manager) runRetarget(ctx context.Context, r *jobs.Run, ops Ops, id uint
 	}
 	found, err := ops.FindTarget(ctx, c, in)
 	kept := err == nil
-	if errors.Is(err, agentops.ErrUnkept) && why == retargetAsked {
+	// a person who asked, or a dead target whose links died with it, takes
+	// one that changes the links when none keeps them
+	if errors.Is(err, agentops.ErrUnkept) && (why == retargetAsked || why == retargetFailing) {
 		in.Keep = ""
 		found, err = ops.FindTarget(ctx, c, in)
 	}
@@ -238,6 +246,9 @@ func (m *Manager) runRetarget(ctx context.Context, r *jobs.Run, ops Ops, id uint
 	// the bridge dials the new name
 	m.Sync()
 	m.Event(id, EventTargetChanged, found.Name)
+	if !kept && sni != old {
+		m.Event(id, EventLinksChanged, sni)
+	}
 	r.Done(StepSaveNode)
 	m.log.Info("a node has a new Reality target", "node", id, "target", found.Target, "sni", sni, "source", found.Source, "kept", names, "why", int(why))
 	return nil
