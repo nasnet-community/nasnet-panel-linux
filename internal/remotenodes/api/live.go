@@ -55,8 +55,9 @@ type NodeLive struct {
 	// TargetCheck is the hub's last check of a Reality target the plugin
 	// chose; nil before the first, and for a target a person typed.
 	TargetCheck *TargetCheck
-	// TargetUnkept is a search of the hub's own that found sites, none of
-	// which keeps the links handed out, so the node was left as it was.
+	// TargetUnkept is the hub's switch from an old foreign default that found
+	// sites, none of which keeps the links handed out, so the node was left as
+	// it was. A switch from a dead target takes one that changes the links.
 	TargetUnkept bool
 }
 

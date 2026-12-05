@@ -385,6 +385,7 @@ export const en = {
   'event.connections_cut': "Xray restarted to end a stopped subscription's connections",
   'event.keys_rotated': 'Keys rotated',
   'event.xray_restarted': "Xray restarted: the router's address changed",
+  'event.links_changed': "Every link changed: share each subscription's new link",
   // the node page: header, menu, dialogs
   'node.port': 'port {port}',
   'node.up': 'up {time}',

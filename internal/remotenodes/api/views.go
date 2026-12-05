@@ -95,9 +95,9 @@ type Node struct {
 	// HandshakeCheck is the hub's last daily check of a target the plugin
 	// chose.
 	HandshakeCheck *TargetCheck `json:"handshakeCheck,omitempty"`
-	// TargetUnkept says the hub's own search found no site that keeps the
-	// links handed out, so it left the target as it was; it tries again in a
-	// week.
+	// TargetUnkept says the hub's switch from an old foreign default found no
+	// site that keeps the links handed out, so it left the target as it was;
+	// it tries again in a week.
 	TargetUnkept      bool        `json:"targetUnkept,omitempty"`
 	PublicKey         string      `json:"publicKey"`
 	ShortID           string      `json:"shortId"`

@@ -228,7 +228,63 @@ func TestADeadTargetIsReplacedAfterTwoFailedChecks(t *testing.T) {
 		if c := s.m.NodeLive(s.node.ID).TargetCheck; c == nil || !c.OK {
 			t.Fatalf("after the switch the page is told %+v", c)
 		}
+		if slices.Contains(eventKinds(s.m, s.node.ID), EventLinksChanged) {
+			t.Error("a switch that kept the links says they changed")
+		}
 	})
+}
+
+func TestADeadTargetChangesTheLinksWhenNothingKeepsThem(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		s := newSetUp(t, func(n *model.Node) {
+			n.RealityTarget, n.RealitySNI, n.RealitySource = "185.7.172.9:443", "gone.example.ir", model.TargetNearby
+			n.RealityKeptNames = []string{"older.example"}
+		})
+		s.ops.check = agentops.HandshakeCheck{Error: "It doesn't answer the handshake."}
+		var asked []agentops.FindInput
+		s.ops.find = func(in agentops.FindInput) (agentops.Found, error) {
+			asked = append(asked, in)
+			if in.Keep != "" {
+				return agentops.Found{}, &agentops.UnkeptError{Name: in.Keep, Passed: 3}
+			}
+			return nearby, nil
+		}
+		s.start()
+		defer s.stop()
+
+		// two failed checks half an hour apart, then a search that finds sites
+		// but none that answers the old name: the old links died with the
+		// target, so the node takes one that changes them, not a week's wait
+		time.Sleep(targetCheckFirst + time.Second)
+		synctest.Wait()
+		time.Sleep(targetTick)
+		synctest.Wait()
+		if len(asked) != 2 || asked[0].Keep != "gone.example.ir" || asked[1].Keep != "" {
+			t.Fatalf("asked %+v", asked)
+		}
+		got := s.current()
+		if got.RealityTarget != nearby.Target || got.RealitySNI != nearby.SNI || got.RealityKeptNames != nil {
+			t.Fatalf("node %+v", got)
+		}
+		if p := s.ops.pushes; len(p) == 0 || !slices.Equal(p[len(p)-1].in.ServerNames, []string{nearby.SNI}) {
+			t.Errorf("pushed %+v", p)
+		}
+		if s.m.NodeLive(s.node.ID).TargetUnkept {
+			t.Error("the page is told the target was left as it was")
+		}
+		if !slices.Contains(eventKinds(s.m, s.node.ID), EventLinksChanged) {
+			t.Errorf("events %v", eventKinds(s.m, s.node.ID))
+		}
+	})
+}
+
+// eventKinds is the kinds on a node's event list, newest first.
+func eventKinds(m *Manager, id uint) []string {
+	var out []string
+	for _, e := range m.NodeEvents(id) {
+		out = append(out, e.Kind)
+	}
+	return out
 }
 
 func TestATargetAPersonTypedIsLeftAlone(t *testing.T) {

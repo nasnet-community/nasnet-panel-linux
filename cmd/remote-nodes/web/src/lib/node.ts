@@ -100,6 +100,7 @@ const EVENT_KEYS = [
   'connections_cut',
   'keys_rotated',
   'xray_restarted',
+  'links_changed',
   // the router's own entry
   'local_on',
   'local_off',
