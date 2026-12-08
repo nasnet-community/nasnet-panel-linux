@@ -1,31 +1,25 @@
-# Proto Generation
+# gRPC definitions
 
-Generate Go code from protobuf definitions.
+Two files describe how the panel and a node's agent talk:
 
-## Prerequisites
+| File | Service | Generated code |
+|------|---------|----------------|
+| `node_agent.proto` | The API the agent serves. The panel calls it in Direct mode. | `pkg/agent/pb` |
+| `agent_hub.proto` | The API the panel serves for nodes that dial in (Reverse mode). | `pkg/hub/pb` |
 
-Install protoc and Go plugins:
+## Regenerate
+
+You need `protoc` and the two Go plugins:
 
 ```bash
-# Install protoc (using brew on macOS)
-brew install protobuf
-
-# Install Go protoc plugins
 go install google.golang.org/protobuf/cmd/protoc-gen-go@latest
 go install google.golang.org/grpc/cmd/protoc-gen-go-grpc@latest
 ```
 
-## Generate
-
-```bash
-# From project root
-protoc --go_out=. --go_opt=paths=source_relative \
-       --go-grpc_out=. --go-grpc_opt=paths=source_relative \
-       proto/node_agent.proto
-```
-
-Or use the Makefile:
+Then, from the repository root:
 
 ```bash
 make proto
 ```
+
+Commit the generated files together with the `.proto` change.
