@@ -1,184 +1,93 @@
-<div align="center">
+<div dir="rtl" align="right">
 
-# پنل NasNet (nasnet-panel)
+# NasNet Panel
 
-**یک پنل کنترل خودمیزبان برای اجرا و مدیریت اشتراک‌های VPN مبتنی بر Xray روی یک سرور واحد.**
+**فارسی** · [English](./README.md)
 
-یک باینری. پنل وب مدیریت را اجرا می‌کند، یک پردازهٔ محلی Xray-core را مدیریت می‌کند، لینک‌های اشتراک جهانی سرو می‌کند و یک بات تلگرام اختیاری را می‌گرداند — همه از یک باینری واحد Go.
+نرم افزار NasNet Panel یک دستگاه لینوکسی را به روتر یا سرور VPN تبدیل می کند و برای اداره آن، یک پنل وب در اختیارتان می گذارد.
 
-[![License: AGPL v3](https://img.shields.io/badge/License-AGPL_v3-blue.svg)](./LICENSE)
-[![Go](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go&logoColor=white)](https://go.dev)
-[![Docker](https://img.shields.io/badge/Docker-ready-2496ED?logo=docker&logoColor=white)](./docker-compose.yml)
-[![Latest release](https://img.shields.io/github/v/release/nasnet-community/nasnet-panel-linux?sort=semver)](https://github.com/nasnet-community/nasnet-panel-linux/releases)
-[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](./docs/development.md)
+![داشبورد NasNet Panel](docs/assets/panel-dashboard.png)
 
-[🇬🇧 English](./README.md) · **🇮🇷 فارسی**
+## 🚀 نصب
 
-[شروع سریع](#-شروع-سریع) · [امکانات](#-امکانات) · [معماری](#-معماری) · [مستندات](#-مستندات)
+نصب با یک دستور انجام می شود. نصب کننده هیچ سؤالی نمی پرسد و پیش از هر تغییری، آدرس پنل و رمز عبور را نشانتان می دهد.
+
+📡 **روتر**، روی دستگاهی در شبکه خودتان (Ubuntu 24.04):
+
+<div dir="ltr">
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-panel-linux/main/nasnet-tool.sh) install
+```
 
 </div>
 
----
+☁️ **سرور VPN**، روی یک VPS (Debian یا Ubuntu):
 
-![داشبورد پنل NasNet](docs/assets/panel-dashboard.png)
+<div dir="ltr">
 
-<details>
-<summary><b>اسکرین‌شات‌های بیشتر</b> — اشتراک‌ها، اینباندها، سرور، هشدارها، پنل کاربر</summary>
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-panel-linux/main/nasnet-tool.sh) install --vpn-server
+```
 
-| | |
-|---|---|
-| **اشتراک‌ها** — وضعیت، سهمیه و انقضا در یک نگاه<br>![اشتراک‌ها](docs/assets/panel-subscriptions.png) | **اینباندها** — پروتکل‌ها، ترنسپورت‌ها و ترافیک هر اینباند<br>![اینباندها](docs/assets/panel-inbounds.png) |
-| **سرور** — مصرف زندهٔ CPU/RAM/دیسک، ترافیک و پروسهٔ Xray<br>![سرور](docs/assets/panel-server.png) | **هشدارها** — قواعد و رویدادهای فایرشده/حل‌شده<br>![هشدارها](docs/assets/panel-alerts.png) |
-| **تاریخچهٔ دسترسی** — جست‌وجوی دامنه‌ها به تفکیک اشتراک<br>![تاریخچهٔ دسترسی](docs/assets/panel-access-history.png) | **پنل کاربر** — صفحهٔ سلف‌سرویس در `/sub/{key}`<br>![پنل کاربر](docs/assets/panel-subscriber.png) |
+</div>
 
-</details>
+> 💡 دستور را با کاربر root یا کاربری که دسترسی sudo دارد اجرا کنید و `sudo` را جلوی آن ننویسید.
 
-<div dir="rtl" align="right">
-
-## این چیست؟
-
-**پنل NasNet** (باینری `nasnet-panel`) یک پلتفرم مدیریت پروکسی تک‌سروری است. یک باینری تمام وضعیت را نگه می‌دارد — کاربران، اشتراک‌ها و پیکربندی سرور — و یک پردازهٔ محلی **Xray-core** را که به‌عنوان پردازهٔ فرزندِ تحت‌نظارت روی همان میزبان اجرا می‌شود، مدیریت می‌کند. لینک‌های اشتراک جهانی می‌سازد، یک پنل وب مدیریت و یک پنل سلف‌سرویس برای مشترک ارائه می‌دهد و می‌تواند یک بات تلگرام اختیاری را بگرداند.
-
-این پروژه برای اپراتورهایی ساخته شده که یک سرور پروکسی اجرا می‌کنند و یک جای واحد می‌خواهند تا:
-
-- اینباوند، اوت‌باوند و مسیریابی را بدون ویرایش دستی پیکربندی Xray تنظیم کنند،
-- اشتراک‌های محدود به زمان و ترافیک صادر کنند،
-- به کاربران نهایی از طریق پنل مشترک یا تلگرام یک تجربهٔ سلف‌سرویس بدهند،
-- و ترافیک، سلامت و منابع سیستم را زیر نظر داشته باشند.
-
-همه‌چیز در یک **باینری واحد** با پنل وب مدیریت و پنل مشترکِ جاسازی‌شده عرضه می‌شود — به‌علاوهٔ PostgreSQL و Xray-core بسته‌بندی‌شدهٔ اختیاری برای نصب آفلاین.
+قدم های بعدی در [شروع به کار](docs/getting-started.fa.md) آمده است. برای نصب با دامنه، با Docker یا به شکل آفلاین، [راهنمای نصب](docs/installation.md) را ببینید.
 
 ## ✨ امکانات
 
-**مدیریت پروکسی (Xray-core محلی)**
-- 🔌 **پروتکل‌ها** — VMess، VLESS، Trojan، Shadowsocks با ترانسپورت‌های TLS / **REALITY** / XTLS، به‌علاوهٔ پیرهای مدیریت‌شدهٔ **WireGuard**.
-- 🧭 **مسیریابی و توزیع بار** — اینباوند، اوت‌باوند، قوانین مسیریابی و قوانین توزیع بار، با تطبیق مبتنی بر جغرافیا (geoip/geosite).
-- 🩺 **Xray-core تحت‌نظارت** — Xray به‌عنوان پردازهٔ فرزندِ مدیریت‌شده با نگهبانِ راه‌اندازی مجدد خودکار و مدیریت نسخه در پنل (دانلود / تعویض / به‌روزرسانی) اجرا می‌شود.
-- 🖥️ **عملیات سرور** — ترمینال وب زنده، مدیریت SSH، لاگ‌های دسترسی، حسابداری ترافیک، مدیریت فایل‌های جغرافیایی، آمار سیستم میزبان و یک قابلیت پاک‌سازی کامل (nuke/wipe) با محافظ.
+### 📡 در نقش روتر
 
-**اشتراک‌ها و کاربران**
-- 🔗 **اشتراک‌های جهانی** — یک لینک اشتراک base64 واحد که کلاینت (v2rayNG، v2rayN، Clash، sing-box، Shadowrocket) را تشخیص می‌دهد و پیکربندی و متادیتای درست را سرو می‌کند.
-- ⏱️ **حساب‌های محدود به زمان و ترافیک** — اشتراک‌های به‌ازای هر کاربر با انقضا و سقف مصرف داده.
-- 📲 **پنل مشترک** — یک صفحهٔ سلف‌سرویس در `/sub/{key}`: آمار مصرف زنده، کدهای QR، ایمپورت تک‌ضربه‌ای به اپ‌های کلاینت، دستگاه‌های WireGuard و گفت‌وگوی اختیاری با مدیر.
+- 🌐 به چند خط اینترنت وصل می شود، هر چند ثانیه سلامت هر خط را می سنجد و اگر یکی قطع شود، ترافیک را به خط دیگر می برد.
+- 🔒 ترافیک داخلی را مستقیم از خط داخلی می فرستد و بقیه را از طریق یک VPN مبتنی بر WireGuard. اگر VPN قطع باشد، این ترافیک منتظر می ماند و هرگز بدون VPN بیرون نمی رود.
+- 🏠 شبکه محلی را اداره می کند: آدرس دهی (DHCP)، DNS و فهرست دستگاه های متصل.
+- 📶 می تواند وای فای پخش کند (اکسس پوینت)، یا به وای فای دیگری وصل شود و از آن به عنوان خط اینترنت استفاده کند.
+- 🔀 پورت ها را به دستگاه های داخل شبکه فوروارد می کند.
+- ⏪ هر تغییر شبکه را که ظرف 90 ثانیه تأیید نکنید، خودش برمی گرداند تا یک اشتباه دسترسی شما را قطع نکند.
 
-**رابط‌ها**
-- 🖥️ **پنل وب مدیریت** — یک React SPA جاسازی‌شده در باینری (داشبورد، سرور، کاربران، اشتراک‌ها، تنظیمات، ترمینال زنده، نمودارها).
-- 🤖 **بات تلگرام** — عملیات مدیریتی به‌علاوهٔ اطلاعات حساب و اشتراک برای کاربران.
+برای شروع، [معرفی روتر](docs/router/overview.md) را بخوانید.
 
-**عملیات**
-- 📊 **متریک و هشدار** — متریک‌های درجه‌یک Prometheus و یک موتور هشدار مبتنی بر قانونِ داخلی.
-- 📨 **اعلان‌ها** — کانال‌های تلگرام، Discord و وب‌هوک عمومی.
-- 🪵 **لاگ ممیزی و چت پشتیبانی** — هر اقدام مدیریتی ثبت می‌شود؛ کاربران و مدیران می‌توانند درون‌برنامه‌ای چت کنند (اختیاری، به‌طور پیش‌فرض خاموش).
-- 💾 **پشتیبان‌گیری و بازیابی** برای هر دو PostgreSQL و SQLite.
-- 🔒 **TLS خودکار** از طریق ACME (Let's Encrypt)، یا استفاده از گواهی خودتان.
+### ☁️ در نقش سرور VPN
 
-## 🏗️ معماری
+- 🚪 هسته Xray را با اینباندهای VLESS، VMess، Trojan، Shadowsocks، Hysteria2 و WireGuard، روی TLS یا REALITY اجرا می کند و برای ساختن آن ها قالب آماده دارد.
+- 👥 اشتراک با سقف حجم و تاریخ انقضا می سازد. هر مشتری یک لینک می گیرد و مصرف خودش را در یک صفحه جدا می بیند.
+- 🖥️ چند سرور را از یک پنل اداره می کند. هر سرور تازه (نود) با یک دستور اضافه می شود.
+- 🧭 ترافیک را با قوانین مسیریابی و بالانسرها هدایت می کند. از لینک های اشتراک دیگر هم می تواند خروجی بسازد: کانفیگ ها را طبق برنامه تست می کند و سالم ها را نگه می دارد.
+- 🚇 در کنار Xray، تونل SSH و پروکسی تلگرام (MTProto) هم راه می اندازد.
+- 🤖 یک بات تلگرام اختیاری برای مشتری ها و مدیرها دارد.
 
-```mermaid
-flowchart LR
-    Admin([Admin]) -->|Web Panel SPA| Panel
-    User([Users]) -->|Telegram Bot / Subscriber Panel| Panel
+برای شروع، صفحه های [اینباندها](docs/vpn-server/inbounds.md) و [اشتراک ها](docs/vpn-server/subscriptions.md) را بخوانید.
 
-    subgraph Server["Single Server"]
-        Panel["nasnet-panel<br/>(HTTP API · scheduler · embedded web + subscriber panel)"]
-        DB[("PostgreSQL<br/>or SQLite")]
-        Xray["Xray-core<br/>(child process)"]
-        Panel --- DB
-        Panel -->|manages + pushes config| Xray
-    end
+### 🧰 در هر دو نقش
 
-    Sub([Subscribers]) -.->|VPN clients| Xray
-```
+- 🔄 خودش را به روز می کند و اگر نسخه جدید سالم بالا نیاید، به نسخه قبلی برمی گردد.
+- 💾 از پایگاه داده نسخه پشتیبان می گیرد. اگر بخواهید، این کار را طبق برنامه انجام می دهد و فایل رمزگذاری شده را به تلگرام می فرستد.
+- 🔔 هشدارها را به تلگرام، دیسکورد یا یک وب هوک می فرستد.
+- 📊 ثبت می کند کدام مدیر چه کاری کرده است (audit log) و در صورت نیاز، برای Prometheus متریک می دهد.
 
-- **`nasnet-panel`** — کل برنامه در یک باینری: HTTP API، پنل وب + پنل مشترکِ جاسازی‌شده، بات تلگرام، زمان‌بندِ پس‌زمینه و تنها منبع حقیقت (Postgres یا SQLite). پردازهٔ محلی Xray-core را نظارت می‌کند و پیکربندی تولیدشده را درون‌پردازه‌ای به آن می‌فرستد.
-- **Xray-core** — هستهٔ پروکسی، که به‌عنوان پردازهٔ فرزندِ تحت‌نظارت روی همان میزبان اجرا می‌شود.
-- **`nasnet-tool.sh`** — یک TUI نصب/عملیات تعاملی (نصب، پیکربندی مجدد، به‌روزرسانی، پشتیبان‌گیری) برای استقرارهای Docker یا systemd.
-
-پایگاه کد از یک معماری لایه‌ای و تمیز پیروی می‌کند (`domain` → `usecase` → `repository` → `delivery`) به‌ازای هر ویژگی. مراجعه کنید به [docs/architecture.md](./docs/architecture.md).
-
-## 🚀 شروع سریع
-
-> 🧭 **تازه‌کارید؟** راهنمای ساده و گام‌به‌گام [شروع به کار](./docs/getting-started.fa.md) ([English](./docs/getting-started.md)) را دنبال کنید — کل نصب را قدم‌به‌قدم پیش می‌برد.
-
-> نیازمند یک سرور Linux با **Docker** + **Docker Compose**. پورت پیش‌فرض پنل **`9761`** است.
-
-```bash
-# ۱. کلون
-git clone https://github.com/nasnet-community/nasnet-panel-linux.git
-cd nasnet-panel-linux
-
-# ۲. ساخت پیکربندی
-cp .env.example .env
-
-# ۳. تنظیم موارد ضروری در .env:
-#    - ADMIN_USERNAME / ADMIN_PASSWORD_HASH  (هش را بسازید، پایین را ببینید)
-#    - JWT_SECRET_KEY                         (openssl rand -hex 32)
-#    - APP_BASE_URL                           (https://your-domain یا http://your-ip:9761)
-#
-#    ساخت هش رمز عبور:
-#    htpasswd -nbBC 10 "" "your-password" | tr -d ':\n' | sed 's/$2y/$2a/'
-
-# ۴. راه‌اندازی (PostgreSQL + app + Prometheus)
-docker compose up -d
-
-# ۵. باز کردن پنل
-#    http://your-ip:9761
-```
-
-به‌جای PostgreSQL، SQLite را ترجیح می‌دهید؟ در `.env` مقدار `DB_DRIVER=sqlite` را تنظیم کنید و با فایل override راه‌اندازی کنید:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.sqlite.yml up -d
-```
-
-**سایر مسیرهای نصب** — نصب‌کنندهٔ راهنما (`nasnet-tool.sh`)، systemd، باینری‌های آمادهٔ ریلیز و بستهٔ آفلاین (شامل PostgreSQL + Xray) همگی در **[docs/installation.md](./docs/installation.md)** پوشش داده شده‌اند.
-
-## 🧩 رابط‌ها
-
-| رابط | برای چه کسی | توضیحات |
-|------|-------------|---------|
-| **پنل وب** | مدیران | SPA جاسازی‌شده که در `APP_BASE_URL` سرو می‌شود. مدیریت کامل + نمودارهای زنده و ترمینال سرور. |
-| **پنل مشترک** | کاربران | صفحهٔ سلف‌سرویس در `/sub/{key}` — مصرف، کدهای QR، ایمپورت کلاینت، دستگاه‌های WireGuard، چت پشتیبانی اختیاری. |
-| **بات تلگرام** | مدیران و کاربران | اختیاری. `TELEGRAM_ENABLED=true` + یک توکن از `@BotFather` تنظیم کنید. Polling یا webhook. |
-| **لینک اشتراک** | هر کلاینت VPN | `/sub/{key}` — فید base64 جهانی با تشخیص خودکار کلاینت. |
-
-## ⚙️ پیکربندی
-
-تمام پیکربندی مبتنی بر متغیر محیطی است (از `.env` بارگذاری می‌شود). مهم‌ترین کلیدها عبارت‌اند از اعتبارنامهٔ مدیر، `JWT_SECRET_KEY`، `APP_BASE_URL` و درایور پایگاه داده. مرجع کامل و حاشیه‌نویسی‌شده در **[docs/configuration.md](./docs/configuration.md)** و در [`.env.example`](./.env.example) قرار دارد.
+> 💡 بعد از نصب، دستور `nasnet` را روی همان دستگاه اجرا کنید. به روزرسانی، پشتیبان گیری، دیدن لاگ ها و تغییر رمز عبور از منوی آن انجام می شود.
 
 ## 📚 مستندات
 
-| راهنما | داخلش چیست |
-|--------|------------|
-| [شروع به کار](./docs/getting-started.fa.md) | **از اینجا شروع کنید** — نصب سادهٔ گام‌به‌گام برای کاربران تازه‌کار |
-| [نصب](./docs/installation.md) | Docker، systemd، ویزارد `nasnet-tool`، باینری‌های ریلیز، بستهٔ آفلاین، ساخت از سورس |
-| [پیکربندی](./docs/configuration.md) | هر متغیر `.env`، مقادیر پیش‌فرض و کارکردش |
-| [معماری](./docs/architecture.md) | طراحی تک‌باینری، لایه‌بندی، گذرگاه رویداد، پایگاه داده |
-| [سرور و Xray](./docs/nodes-and-agents.md) | مدیریت سرور محلی، پردازهٔ Xray-core و به‌روزرسانی نسخه |
-| [پروتکل‌ها و مسیریابی](./docs/protocols-and-routing.md) | اینباوند، اوت‌باوند، REALITY، WireGuard، قوانین مسیریابی و توزیع بار |
-| [اشتراک‌ها و کلاینت‌ها](./docs/subscriptions-and-clients.md) | لینک‌های اشتراک، فرمت‌ها، اپ‌های کلاینت پشتیبانی‌شده |
-| [بات تلگرام](./docs/telegram.md) | راه‌اندازی بات، webhook در برابر polling |
-| [پنل مدیریت](./docs/admin-panel.md) | یک تور از پنل وب |
-| [TLS، ACME و دامنه‌ها](./docs/tls-acme-and-domains.md) | گواهی‌های خودکار و دستی، پروکسی‌های معکوس |
-| [نظارت و هشدار](./docs/monitoring-and-alerting.md) | متریک‌های Prometheus، قوانین هشدار، اعلان‌ها |
-| [پشتیبان‌گیری و بازیابی](./docs/backup-and-restore.md) | پشتیبان‌گیری و بازیابی پایگاه داده |
-| [توسعه](./docs/development.md) | چیدمان پروژه، ساخت، فرانت‌اندها، protobuf، تست‌ها |
-| [عیب‌یابی و پرسش‌های متداول](./docs/troubleshooting-and-faq.md) | مشکلات رایج و پاسخ‌ها |
+جز «شروع به کار»، بقیه صفحه ها فعلاً فقط به انگلیسی هستند.
 
-## 🛠️ پشتهٔ فناوری
+- 🚀 [شروع به کار](docs/getting-started.fa.md) ([English](docs/getting-started.md))
+- 📡 [روتر](docs/router/overview.md)
+- ☁️ [سرور VPN](docs/vpn-server/inbounds.md)
+- 🛠️ [به روزرسانی](docs/operate/updates.md)، [پشتیبان گیری](docs/operate/backup.md)، [HTTPS پنل](docs/operate/tls.md) و [مانیتورینگ](docs/operate/monitoring.md)
+- 🩺 [عیب یابی](docs/operate/troubleshooting.md)
+- ⚙️ [مرجع تنظیمات](docs/reference/configuration.md)
 
-**بک‌اند** Go 1.26 · [Gin](https://github.com/gin-gonic/gin) · [GORM](https://gorm.io) (PostgreSQL / SQLite) · [Cobra](https://github.com/spf13/cobra) · [Xray-core](https://github.com/XTLS/Xray-core) · [Prometheus client](https://github.com/prometheus/client_golang) · [telebot](https://github.com/tucnak/telebot)
-**فرانت‌اند** React 19 · Vite · TypeScript · Tailwind · Radix UI
-**زیرساخت** Docker / Docker Compose · systemd · ACME (Let's Encrypt)
+فهرست کامل صفحه ها در [docs/](docs/README.md) است.
 
-## 🤝 مشارکت
+## 🧑‍💻 توسعه
 
-از مشارکت استقبال می‌شود. با [راهنمای توسعه](./docs/development.md) برای چیدمان پروژه، دستورالعمل‌های ساخت و نحوهٔ اجرای مجموعهٔ تست شروع کنید. لطفاً پیش از ارسال PR برای تغییرات قابل‌توجه، یک issue برای بحث باز کنید.
+بخش اصلی برنامه با Go و پنل وب با React نوشته شده و نصب کننده آن یک اسکریپت bash است. برای ساختن و اجرای پروژه از روی سورس، [راهنمای توسعه](docs/development.md) و برای آشنایی با ساختار کد، [معماری](docs/reference/architecture.md) را ببینید.
 
 ## 📄 مجوز
 
-تحت **GNU Affero General Public License v3.0** منتشر شده است. [LICENSE](./LICENSE) را ببینید.
-
-به‌طور خلاصه: می‌توانید این نرم‌افزار را استفاده، تغییر و بازتوزیع کنید، اما اگر نسخهٔ تغییریافته را به‌عنوان یک سرویس شبکه‌ای اجرا کنید، باید سورس خود را در اختیار کاربرانش قرار دهید.
+این پروژه با مجوز [AGPL-3.0](./LICENSE) منتشر شده است.
 
 </div>
