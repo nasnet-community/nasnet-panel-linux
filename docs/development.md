@@ -1,103 +1,96 @@
-# Development
+# 🧑‍💻 Development
 
-This guide is for contributors and anyone building from source.
+How to build and run NasNet Panel from source.
 
-## Prerequisites
+## What you need
 
-- **Go** 1.26+
-- **Node** 22+ and **pnpm** (the Docker build pins `pnpm@9.15.4`)
-- **protoc** + `protoc-gen-go` + `protoc-gen-go-grpc` (only needed if you regenerate gRPC code)
-- **make**
+| Tool | Version |
+|------|---------|
+| Go | 1.27.4 |
+| Node.js | 24.20 or newer (not 25) |
+| pnpm | 12.3.4 |
 
-## Project layout
-
-```
-.
-├── main.go              # entry point; wires the embedded SPA, calls cmd.Execute()
-├── embed.go             # go:embed of web-panel/dist (admin + subscriber SPA)
-├── cmd/                 # CLI commands
-│   ├── root.go          #   `nasnet-panel serve` — starts the HTTP API + Telegram bot
-│   ├── bootstrap.go     #   dependency injection (initRepositories / initUsecases)
-│   ├── hash.go          #   `hash-password` subcommand (bcrypt)
-│   ├── add_xray_user/   #   standalone helper to add an Xray user via the local API
-│   └── nasnet-tool/     #   the nasnet-tool installer binary (TUI; logic in internal/tool)
-├── config/              # env-based configuration + validation
-├── internal/            # feature modules (clean architecture)
-│   └── <feature>/
-│       ├── domain/      #   entities + interfaces
-│       ├── usecase/     #   business logic
-│       ├── repository/  #   GORM data access
-│       └── delivery/    #   http/ and telegram/ handlers
-│   ├── agent/           # local Xray supervision (process, server, ssh, stats, tc, traffic, …)
-│   └── tool/            # logic behind the nasnet-tool installer TUI
-├── pkg/                 # reusable libraries (jwt, acme, events, scheduler, metrics, xray, …)
-├── transport/           # http server + telegram bot routing
-├── proto/               # protobuf definitions
-├── prometheus/          # Prometheus config template
-├── scripts/             # install/build helper scripts
-└── web-panel/           # admin SPA (React + Vite + TS)
-```
-
-Each feature module follows the same `domain → usecase → repository → delivery` layering described in [Architecture](./architecture.md).
-
-## Building
-
-The admin panel SPA is embedded into the Go binary via `go:embed`, so **`web-panel/dist` must exist before `go build`.** The `Makefile` builds the frontend in the right order:
+## Build
 
 ```bash
-make web        # cd web-panel && pnpm install && pnpm build
-make geofiles   # download the geoip/geosite data for embedding
-make build      # web + geofiles, then `go build -o main .`
-
-./main serve
+git clone https://github.com/nasnet-community/nasnet-panel-linux.git
+cd nasnet-panel-linux
+make build
 ```
 
-Version metadata is injected via `-ldflags` (`Version`, `Commit`, `BuildTime`); `make` derives these from git automatically.
+`make build` builds the web panel, downloads the geo files and compiles `./main`.
 
-### Regenerating protobuf
+The Go code embeds the built web panel and two geo files, so `go build`, `go vet` and `go test` fail until they exist. `make web` and `make geofiles` create them. For Go-only work, empty stand-ins are enough:
 
 ```bash
-make proto      # runs protoc for proto/node_agent.proto → pkg/agent/pb
+mkdir -p web-panel/dist && : > web-panel/dist/index.html
+: > pkg/geofiles/embedded/geoip.dat && : > pkg/geofiles/embedded/geosite.dat
 ```
 
-See [`proto/README.md`](../proto/README.md) for the toolchain setup.
+| Target | Does |
+|--------|------|
+| `make web` | Installs and builds the web panel |
+| `make geofiles` | Downloads the geo files, if missing |
+| `make build` | Both, then builds the panel as `./main` |
+| `make build-agent` | Builds `nasnet-agent` for amd64 and arm64 into `bin/agent/` |
+| `make proto` | Regenerates the gRPC code from `proto/` |
 
-## Running locally
+## Run it locally
 
-1. `cp .env.example .env` and fill in the essentials (see [Configuration](./configuration.md)).
-2. Use SQLite for a quick start: `DB_DRIVER=sqlite`, `DB_PATH=./data/nasnet_panel.db`.
-3. Build the frontend once (`make web`), then `go run . serve` (or `./main serve`).
+1. Create `.env` in the repository root:
 
-For frontend work, run the Vite dev server inside `web-panel/` (`pnpm dev`) and point it at your running panel.
+   ```bash
+   DB_DRIVER=sqlite
+   JWT_SECRET_KEY=<output of: openssl rand -hex 32>
+   ADMIN_PASSWORD_HASH='<output of: go run . hash-password yourpassword>'
+   ```
 
-## Tests
+2. Start the backend. It listens on port 9761:
+
+   ```bash
+   go run . serve
+   ```
+
+3. Start the web panel with live reload. It serves on port 3000 and passes API calls to the backend:
+
+   ```bash
+   cd web-panel
+   pnpm install
+   pnpm dev
+   ```
+
+> ⚠️ Run this way, the panel is a VPN server. The router role needs Ubuntu 24.04, root and `NASNET_ROUTER_MODE=1`, so test it on a spare machine or a VM, never on the machine you are working from.
+
+## Tests and checks
 
 ```bash
-go test ./...                 # backend unit tests (extensive)
-cd web-panel && pnpm test     # frontend tests (vitest)
+go vet ./...
+go test -race ./internal/... ./pkg/... ./transport/... ./cmd/... ./config/...
+
+cd web-panel
+pnpm typecheck && pnpm lint && pnpm test
 ```
 
-The backend test suite is thorough — there are `*_test.go` files throughout `internal/` and `pkg/`, including race tests (`go test -race ./...`). Run the full suite before opening a PR.
+The installer has its own tests, which run nothing on your system:
 
-## CI & releases
+```bash
+bash scripts/test-installer.sh
+```
 
-- **CI** runs on pushes/PRs (`.github/workflows/ci.yml`) — build and tests.
-- **Releases** are cut by pushing a tag matching `v*` (`.github/workflows/release.yml`). The release job builds the frontends, compiles `nasnet-panel` and `nasnet-tool` for `linux/amd64` and `linux/arm64`, and assembles **offline bundles** that include a standalone PostgreSQL and the Xray-core binary.
+CI runs all of these on every pull request.
 
-## Conventions
+## The gRPC definitions
 
-- Keep transport concerns in `delivery/` and business logic in `usecase/`; `domain/` must not import frameworks.
-- Talk to the database only through repositories.
-- Emit domain events from usecases rather than calling other subsystems directly where possible — subscribers (metrics, alerts, notifications) pick them up.
-- Money is stored as **integer cents**; use the `pkg/money` helpers.
-- New persistent models must be registered for auto-migration in `cmd/root.go`.
+`proto/node_agent.proto` is the API the agent serves, and `proto/agent_hub.proto` is the one the panel serves for nodes that dial in. After changing either, run `make proto` and commit the generated code in `pkg/agent/pb` and `pkg/hub/pb`.
 
-## Adding a feature module
+## Where things are
 
-1. Create `internal/<feature>/domain` with the entity and interfaces.
-2. Implement `repository` against GORM.
-3. Implement `usecase` with the business rules.
-4. Add `delivery/http` (and/or `delivery/telegram`) handlers.
-5. Construct it in `cmd/bootstrap.go` and register routes in `transport/`.
-6. Register any new model for auto-migration in `cmd/root.go`.
-7. Add tests at each layer.
+See [Architecture](./reference/architecture.md#the-code) for the layout of the code.
+
+## Releases
+
+Releases are built by CI from a version tag. See [releases](./releases/README.md).
+
+## License
+
+AGPL-3.0. See [LICENSE](../LICENSE).

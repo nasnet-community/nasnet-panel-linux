@@ -1,46 +1,51 @@
-# NasNet Panel (nasnet-panel) — Documentation
+# 📚 Documentation
 
-Welcome to the documentation for **NasNet Panel**, the self-hosted control panel (binary name `nasnet-panel`) for running and managing Xray VPN subscriptions on a single server.
+NasNet Panel runs a Linux machine as a **router** or as a **VPN server**. Pick the part that matches your install.
 
-If you are new here, read the pages in this order:
+## 🚀 Start here
 
-1. **[Architecture](./architecture.md)** — understand the single-binary design before you deploy.
-2. **[Installation](./installation.md)** — get the panel running with Docker, systemd, or a prebuilt binary.
-3. **[Configuration](./configuration.md)** — set the environment variables that matter.
-4. **[Server & Xray](./nodes-and-agents.md)** — how the panel supervises the local Xray-core process.
-5. **[Subscriptions & Clients](./subscriptions-and-clients.md)** — start handing out access.
+- 🚀 [Getting started](./getting-started.md) ([فارسی](./getting-started.fa.md)): install, first login
+- 📦 [Installation](./installation.md): every option, Docker, offline, uninstall
 
-## All guides
+## 📡 Router
 
-### Get running
-- [Installation](./installation.md) — Docker, systemd, the `nasnet-tool` wizard, release binaries, offline bundle, build from source
-- [Configuration](./configuration.md) — every `.env` variable, its default, and what it does
-- [TLS, ACME & Domains](./tls-acme-and-domains.md) — automatic and manual certificates, running behind a reverse proxy
+- 📡 [Overview](./router/overview.md): the idea, port roles, first setup, keep or revert
+- 🌐 [WAN ports and health](./router/wan.md): internet lines, health checks, failover
+- 🏠 [Local network](./router/lan.md): LAN ports, DHCP, DNS, connected devices
+- 📶 [Wi-Fi](./router/wifi.md): access point, or Wi-Fi as an uplink
+- 🔒 [VPN](./router/vpn.md): WireGuard VPNs and how traffic uses them
+- 🔀 [Port forwards](./router/port-forwards.md): reach a device from outside
 
-### Operate the server
-- [Architecture](./architecture.md) — single-binary design, layering, event bus, database
-- [Server & Xray](./nodes-and-agents.md) — supervising the local Xray-core process, version updates, server operations
-- [Updates](./updates.md) — updating the panel from Settings, schedules, rollback, servers without GitHub
-- [Protocols & Routing](./protocols-and-routing.md) — inbounds, outbounds, REALITY, WireGuard, routing & balancing rules
+## ☁️ VPN server
 
-### Serve subscribers
-- [Subscriptions & Clients](./subscriptions-and-clients.md) — subscription links, formats, supported client apps
-- [Telegram Bot](./telegram.md) — bot setup, webhook vs polling
-- [Admin Panel](./admin-panel.md) — a tour of the web panel
+- 🚪 [Inbounds](./vpn-server/inbounds.md): how users connect
+- 🏷️ [Hosts and domains](./vpn-server/hosts-and-domains.md): the addresses in links, and certificates
+- 🧭 [Outbounds and routing](./vpn-server/routing.md): where traffic leaves, rules, balancers, DNS
+- 👥 [Users and subscriptions](./vpn-server/subscriptions.md): hand out access
+- 🖥️ [Nodes](./vpn-server/nodes.md): add more servers
+- 🚇 [Tunnels](./vpn-server/tunnels.md): SSH, MTProto and reverse tunnels
+- 🤖 [Telegram bot](./vpn-server/telegram.md)
 
-### Keep it healthy
-- [Monitoring & Alerting](./monitoring-and-alerting.md) — Prometheus metrics, alert rules, notifications
-- [Backup & Restore](./backup-and-restore.md) — database backups and restore
-- [Troubleshooting & FAQ](./troubleshooting-and-faq.md) — common problems and answers
+## 🛠️ Operate
 
-### Build & contribute
-- [Development](./development.md) — project layout, building, frontends, protobuf, tests
+- ⌨️ [The nasnet command](./operate/cli.md)
+- 🔄 [Updates](./operate/updates.md)
+- 💾 [Backup and restore](./operate/backup.md)
+- 🔐 [Panel HTTPS](./operate/tls.md)
+- 📊 [Monitoring](./operate/monitoring.md): alerts, access history, audit log, metrics
+- 🩺 [Troubleshooting](./operate/troubleshooting.md)
 
-## Components at a glance
+## 📖 Reference
 
-| Component | Binary | Role |
-|-----------|--------|------|
-| Panel | `nasnet-panel` | The whole app: HTTP API, embedded web + subscriber panel, Telegram bot, scheduler, database, and supervision of the local Xray-core process |
-| Tool | `nasnet-tool.sh` | Interactive installer & operations TUI |
+- ⚙️ [Configuration](./reference/configuration.md): `.env`, settings, ports
+- 🏗️ [Architecture](./reference/architecture.md)
+- 🧑‍💻 [Development](./development.md): build and run from source
+- 🚢 [Releasing](./releases/README.md)
 
-> **Assets.** Screenshots referenced in these docs live under [`./assets/`](./assets/). Replacing one is a drop-in — keep the filename and the docs pick it up.
+## How to read the signs
+
+| Sign | Means |
+|------|-------|
+| ⚠️ | Can cost you data, access or uptime. Read before you act. |
+| 💡 | A tip that saves time or avoids a common snag |
+| 🟢 🟡 🔴 ⚪ | Working, needs attention or waiting, failing, off |

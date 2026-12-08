@@ -1,129 +1,75 @@
-# Getting Started — Install NasNet Panel
+# 🚀 Getting started
 
-**🇬🇧 English** · [🇮🇷 فارسی](./getting-started.fa.md)
+**English** · [فارسی](./getting-started.fa.md)
 
-A simple, step-by-step guide to get NasNet Panel running on your server. When you finish, you'll open the panel in your browser and log in as admin.
+One command installs NasNet Panel. It asks no questions, and at the end it shows you the panel's address and password.
 
-Pick **one** of the two paths below. If you're not sure, use **Option A**.
+First decide what the machine will be:
 
----
+| | 📡 Router | ☁️ VPN server |
+|---|--------|------------|
+| What it does | Routes your home or office network: local network, Wi-Fi, several internet lines, and a VPN for everything that is not domestic | Runs Xray on a server and hands out subscriptions to users |
+| Where it runs | A box on your own network | A VPS or dedicated server |
+| System | Ubuntu 24.04 | Debian or Ubuntu |
 
-## Before you start
+Both need a 64-bit machine (amd64 or arm64), systemd, and root or sudo access.
 
-You need:
+## Install a router
 
-- ✅ A **64-bit Linux server** (`amd64` or `arm64`) — for example a fresh Ubuntu/Debian VPS.
-- ✅ **Root or `sudo` access** on that server (log in over SSH).
-- ✅ Either a **domain name** pointed at the server (recommended — enables automatic HTTPS) **or** just the server's **IP address** (works over plain HTTP).
-- ✅ One free port for the panel — default **`9761`** (open it in your firewall / provider panel).
-
-That's it. The installer takes care of Docker, the database, and all secrets for you.
-
----
-
-## Option A — Guided installer (easiest) ⭐
-
-One command does everything and asks nothing: it generates all secrets and your admin password, writes the config, and starts the panel.
+> ⚠️ A router install takes over the machine's networking. Read [what changes on the machine](./router/overview.md#what-changes-on-the-machine) first if the box does anything else for you.
 
 ```bash
-# On your router (the default)
 bash <(curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-panel-linux/main/nasnet-tool.sh) install
+```
 
-# On a VPS
+## Install a VPN server
+
+```bash
 bash <(curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-panel-linux/main/nasnet-tool.sh) install --vpn-server
 ```
 
-Run it as root, or as a user with sudo. Don't put `sudo` in front; the script asks for it when it needs it.
-
-Before it changes anything, one screen shows your **panel address** and **password**. Press Enter to install. When it finishes it prints them again; open the address, log in as `admin`, and you're done. ✅
-
-Want a domain with a real certificate? Add `--domain panel.example.com --email you@example.com` (DNS must already point at the server). See [Installation](./installation.md#guided-installer) for every option.
-
-> Later, run `nasnet` anytime to **update**, **back up / restore**, **reconfigure**, or **uninstall** — all from the same menu.
-
----
-
-## Option B — Docker Compose (manual)
-
-Choose this if you already have **Docker** + the **Docker Compose** plugin and prefer to edit the config yourself.
+To serve the panel on your own domain with a Let's Encrypt certificate, add the domain and an email address. The domain must already point at the server, and port 80 must be reachable from the internet:
 
 ```bash
-# 1. Download the project
-git clone https://github.com/nasnet-community/nasnet-panel-linux.git
-cd nasnet-panel-linux
-
-# 2. Create your config file
-cp .env.example .env
+bash <(curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-panel-linux/main/nasnet-tool.sh) install --domain panel.example.com --email you@example.com
 ```
 
-**3. Generate two secrets.** Run these and copy each result:
+## Running the command
 
-```bash
-# JWT secret (goes into JWT_SECRET_KEY)
-openssl rand -hex 32
+- Run it as root, or as a user with sudo. **Don't put `sudo` in front.** The script asks for sudo when it needs it.
+- Before anything changes, one screen shows the **panel address** and the **password**. Choose **Install** to go on.
+- When it finishes it prints them again. They are also saved in `/usr/local/nasnet-panel/admin-credentials.env`.
 
-# Admin password hash (goes into ADMIN_PASSWORD_HASH)
-htpasswd -nbBC 10 "" "your-password" | tr -d ':\n' | sed 's/$2y/$2a/'
-```
+The username is `admin`. The address looks like this:
 
-**4. Edit `.env`** and set at least these five values:
+| Role | Address |
+|------|---------|
+| Router | `https://<router address>:9761/<random path>` |
+| VPN server | `https://<server address>:<random port>/<random path>` |
 
-| Key | Set it to |
-|-----|-----------|
-| `ADMIN_USERNAME` | The login name you want |
-| `ADMIN_PASSWORD_HASH` | The hash from step 3 |
-| `JWT_SECRET_KEY` | The random string from step 3 |
-| `APP_BASE_URL` | `https://your-domain` **or** `http://your-ip:9761` |
-| `DB_PASSWORD` | Any strong password for the database |
+> 💡 On a VPN server, also open that port in your provider's firewall. The installer opens it only in `ufw` or `firewalld` on the server itself.
 
-**5. Start it:**
-
-```bash
-docker compose up -d
-docker compose logs -f app     # watch startup; Ctrl+C to stop watching
-```
-
-When the log shows the app is ready, open your `APP_BASE_URL` and log in. ✅
-
-<details>
-<summary><b>Prefer SQLite (no separate database)?</b></summary>
-
-For a small setup you can skip PostgreSQL. In `.env` set:
-
-```dotenv
-DB_DRIVER=sqlite
-DB_PATH=/app/data/nasnet_panel.db
-```
-
-Then start with the SQLite override file:
-
-```bash
-docker compose -f docker-compose.yml -f docker-compose.sqlite.yml up -d
-```
-</details>
-
----
+If you installed a router on a cloud server by mistake, the installer stops and tells you to add `--vpn-server`.
 
 ## First login
 
-1. Open your panel URL (from the installer, or your `APP_BASE_URL`).
-2. Sign in with your **admin username** and **password**.
-3. You're in! Next, set up your proxy and hand out subscriptions:
-   - [Server & Xray](./nodes-and-agents.md) — turn on the proxy core and add inbounds.
-   - [Subscriptions & Clients](./subscriptions-and-clients.md) — create users and share links.
+Without a domain, the panel uses a certificate it made itself, so your browser warns on the first visit. The installer prints the certificate's SHA-256 fingerprint. Compare it with the one your browser shows, then continue.
 
----
+Then:
 
-## Keeping it running
+- 📡 **Router**: open **Router** and follow [First setup](./router/overview.md#first-setup).
+- ☁️ **VPN server**: add an [inbound](./vpn-server/inbounds.md), then create a [subscription](./vpn-server/subscriptions.md).
 
-- **Update:** `nasnet` → **Update**, or (Docker) `git pull && docker compose up -d --build`.
-- **Back up first** — schema migrations run automatically on update. See [Backup & Restore](./backup-and-restore.md).
-- **Uninstall:** `nasnet` → **Uninstall**, or (Docker) `docker compose down` (`-v` also deletes data — destructive).
+## Afterwards
 
----
+Run `nasnet` on the machine for a menu: update, back up and restore, reset the admin password, view logs, uninstall. See [The nasnet command](./operate/cli.md).
 
-## Something went wrong?
+```bash
+nasnet config    # shows the panel address again
+```
 
-- Check the logs: `docker compose logs -f app` (or `nasnet` → view logs).
-- See [Troubleshooting & FAQ](./troubleshooting-and-faq.md).
-- Need a different setup (bare binary, systemd, offline server, build from source)? The full [Installation reference](./installation.md) covers every method.
+## If it fails
+
+- The installer keeps your settings. Run the same command again to retry.
+- Logs: `journalctl -u nasnet-panel -f`
+- More in [Troubleshooting](./operate/troubleshooting.md). Other ways to install (Docker, offline, from source) are in [Installation](./installation.md).
