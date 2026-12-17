@@ -292,10 +292,10 @@ func everyAgent(t *testing.T, scenario func(t *testing.T, n *liveNode, a Agent))
 	}
 }
 
-// The agent's ListUsers sends the email and the level. Reconcile's note about
-// UUIDs rests on this: if it ever sends the UUID too, that note, and the
-// comparison Reconcile skips today, want another look.
-func TestRealAgentListsEmailsAndNoUUIDs(t *testing.T) {
+// The agent's ListUsers sends the email, the level and the UUID Xray holds,
+// which is how Reconcile sees a client that Xray took back from its config file
+// with an id the hub has since replaced.
+func TestRealAgentListsEmailsAndUUIDs(t *testing.T) {
 	everyAgent(t, func(t *testing.T, n *liveNode, a Agent) {
 		users, err := a.ListUsers(context.Background(), nodecfg.EntryTag)
 		if err != nil {
@@ -305,8 +305,9 @@ func TestRealAgentListsEmailsAndNoUUIDs(t *testing.T) {
 			t.Fatalf("the entry lists %v, want %v", got, want)
 		}
 		for _, u := range users {
-			if u.Uuid != "" || u.Flow != "" || u.Protocol != "" || u.Encryption != "" {
-				t.Errorf("%s: ListUsers sends %+v; the agent was thought to send the email and level only", u.Email, u)
+			held, ok := n.credential(t, u.Email)
+			if !ok || u.Uuid == "" || !strings.EqualFold(u.Uuid, held.uuid) {
+				t.Errorf("%s: ListUsers says UUID %q, Xray holds %q", u.Email, u.Uuid, held.uuid)
 			}
 		}
 	})

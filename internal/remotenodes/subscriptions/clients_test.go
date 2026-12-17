@@ -70,7 +70,7 @@ type fakeNode struct {
 	// the clients, in the order they came
 	emails []string
 	uuids  map[string]string
-	// showUUID makes ListUsers send the UUID too, which the real agent doesn't.
+	// showUUID makes ListUsers send the UUID too, as newer agents do.
 	showUUID bool
 
 	adds    []addCall
@@ -531,7 +531,7 @@ func TestReconcileReplacesAClientWhoseUUIDChanged(t *testing.T) {
 	}
 }
 
-// The real agent lists the email and the level, no UUID. A changed UUID can't
+// An older agent lists the email and the level, no UUID. A changed UUID can't
 // be seen then and is not guessed at.
 func TestReconcileDoesNotGuessWhenTheAgentSendsNoUUID(t *testing.T) {
 	n := newNode(sub1, uuidA)
@@ -542,6 +542,41 @@ func TestReconcileDoesNotGuessWhenTheAgentSendsNoUUID(t *testing.T) {
 	}
 	if len(d.Added)+len(d.Removed)+len(d.Replaced) != 0 || len(n.adds)+len(n.removes) != 0 {
 		t.Fatalf("diff = %+v, adds %v, removes %v", d, n.adds, n.removes)
+	}
+}
+
+// A node that may have loaded its config file holds the ids of its last push,
+// and an agent that sends no UUID can't show a stale one. Recheck puts every
+// client back with the wanted id, and adds what is missing as usual.
+func TestRecheckPutsBackEveryClientWhenTheAgentSendsNoUUID(t *testing.T) {
+	n := newNode(sub1, uuidA)
+	n.showUUID = false
+	d, err := Recheck(context.Background(), n, []Client{{sub1, uuidB}, {sub2, uuidC}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(d.Refreshed, []string{sub1}) || !slices.Equal(d.Added, []string{sub2}) || len(d.Replaced)+len(d.Removed) != 0 {
+		t.Fatalf("diff = %+v", d)
+	}
+	if n.uuids[sub1] != uuidB || n.uuids[sub2] != uuidC {
+		t.Fatalf("uuids on the node: %v", n.uuids)
+	}
+}
+
+// An agent that sends UUIDs shows what is right, so Recheck touches only what
+// is wrong, like Reconcile.
+func TestRecheckTrustsAnAgentThatSendsUUIDs(t *testing.T) {
+	n := newNode(sub1, uuidA, sub2, uuidB)
+	n.showUUID = true
+	d, err := Recheck(context.Background(), n, []Client{{sub1, uuidA}, {sub2, uuidC}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(d.Replaced, []string{sub2}) || len(d.Refreshed)+len(d.Added)+len(d.Removed) != 0 {
+		t.Fatalf("diff = %+v", d)
+	}
+	if slices.Contains(n.removes, sub1) || slices.Contains(emailsOf(n.adds), sub1) {
+		t.Fatalf("%s was touched although the agent showed it right", sub1)
 	}
 }
 

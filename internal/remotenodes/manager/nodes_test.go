@@ -219,21 +219,43 @@ func TestClientsAreReconciledAfterEveryConnection(t *testing.T) {
 			t.Errorf("the log has no diff for node 1:\n%s", r.log)
 		}
 
+		changes := func(calls []string) (out []string) {
+			for _, c := range calls {
+				if strings.HasPrefix(c, "AddUser") || strings.HasPrefix(c, "RemoveUser") {
+					out = append(out, c)
+				}
+			}
+			return out
+		}
 		// node 1 goes away for good measure, and comes back with the clients it
-		// has: the new connection is reconciled and finds nothing to do
+		// has. Its Xray may have started again from its file meanwhile, and this
+		// agent doesn't say what id a client has, so ali is put back with the
+		// state's id and nothing else is touched
 		ag1.setDown(true)
 		r.advance(30 * time.Second)
 		ag1.setDown(false)
 		before := ag1.callCount()
 		r.advance(60 * time.Second)
-		after := ag1.callsFrom(before)
 		if ag1.count("ListUsers") != 2 {
 			t.Errorf("clients looked at %d times, want 2", ag1.count("ListUsers"))
 		}
-		for _, c := range after {
-			if strings.HasPrefix(c, "AddUser") || strings.HasPrefix(c, "RemoveUser") {
-				t.Errorf("a node that was right was changed: %v", after)
-			}
+		if got := changes(ag1.callsFrom(before)); !slices.Equal(got, []string{"RemoveUser sub-1@remote-nodes", "AddUser sub-1@remote-nodes"}) {
+			t.Errorf("after a reconnection node 1 was told %v, want ali put back and nothing else", got)
+		}
+		if ag1.users["sub-1@remote-nodes"] != clientIDOf(ali.ID, n1.ID) {
+			t.Errorf("node 1 holds client id %q after a reconnection", ag1.users["sub-1@remote-nodes"])
+		}
+
+		// an agent that says what id each client has shows a right node as right,
+		// and the new connection finds nothing to do
+		ag1.set(func(a *fakeAgent) { a.saysIDs = true })
+		ag1.setDown(true)
+		r.advance(30 * time.Second)
+		ag1.setDown(false)
+		before = ag1.callCount()
+		r.advance(60 * time.Second)
+		if got := changes(ag1.callsFrom(before)); len(got) != 0 {
+			t.Errorf("a node that was right was changed: %v", got)
 		}
 
 		// then Xray comes back from a restart without the client it was given

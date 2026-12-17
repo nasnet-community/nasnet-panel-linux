@@ -152,6 +152,7 @@ func publicKeyOf(t *testing.T, private string) string {
 // bridge's.
 type node struct {
 	xray       *core.Instance
+	xrayIn     nodecfg.Input  // what its config file is built from
 	cfg        *config.Config // the agent's, to start it again
 	agentPort  int
 	entryPort  int
@@ -168,7 +169,7 @@ func startNode(t *testing.T, ca *pki.CA, id uint, now time.Time) *node {
 	ports := freePorts(t, 2)
 	n := &node{entryPort: ports[0], publicKey: publicKeyOf(t, realityKey), bridgeUUID: uuidBridge}
 
-	raw, err := nodecfg.Build(nodecfg.Input{
+	n.xrayIn = nodecfg.Input{
 		EntryPort: ports[0], APIPort: ports[1],
 		RealityDest: "www.example.com:443",
 		ServerNames: []string{"www.example.com"},
@@ -177,30 +178,9 @@ func startNode(t *testing.T, ca *pki.CA, id uint, now time.Time) *node {
 		Bridge:      nodecfg.Bridge{UUID: uuidBridge, Email: nodecfg.BridgeEmail(int(id)), ReverseTag: nodecfg.BridgeReverseTag(int(id))},
 		// a short list keeps the test quick
 		DomesticCIDRs: []string{"5.22.0.0/17"},
-	})
-	must(t, err)
-	// keep the test off the network's interfaces
-	var cfg map[string]any
-	must(t, json.Unmarshal(raw, &cfg))
-	cfg["inbounds"].([]any)[1].(map[string]any)["listen"] = "127.0.0.1"
-	raw, err = json.Marshal(cfg)
-	must(t, err)
-
-	var parsed conf.Config
-	if err := json.Unmarshal(raw, &parsed); err != nil {
-		t.Fatalf("Xray can't read the config: %v", err)
 	}
-	built, err := parsed.Build()
-	if err != nil {
-		t.Fatalf("Xray refuses the config: %v", err)
-	}
-	if n.xray, err = core.New(built); err != nil {
-		t.Fatalf("Xray can't build the config: %v", err)
-	}
+	raw := n.startXray(t)
 	t.Cleanup(func() { n.xray.Close() })
-	if err := n.xray.Start(); err != nil {
-		t.Fatalf("Xray won't start the config: %v", err)
-	}
 	dir := t.TempDir()
 	write := func(name string, b []byte) string {
 		p := filepath.Join(dir, name)
@@ -254,6 +234,46 @@ func startNode(t *testing.T, ca *pki.CA, id uint, now time.Time) *node {
 		}
 	}
 	return n
+}
+
+// startXray starts the node's Xray from the config xrayIn makes, and returns
+// that config.
+func (n *node) startXray(t *testing.T) []byte {
+	t.Helper()
+	raw, err := nodecfg.Build(n.xrayIn)
+	must(t, err)
+	// keep the test off the network's interfaces
+	var cfg map[string]any
+	must(t, json.Unmarshal(raw, &cfg))
+	cfg["inbounds"].([]any)[1].(map[string]any)["listen"] = "127.0.0.1"
+	raw, err = json.Marshal(cfg)
+	must(t, err)
+
+	var parsed conf.Config
+	if err := json.Unmarshal(raw, &parsed); err != nil {
+		t.Fatalf("Xray can't read the config: %v", err)
+	}
+	built, err := parsed.Build()
+	if err != nil {
+		t.Fatalf("Xray refuses the config: %v", err)
+	}
+	if n.xray, err = core.New(built); err != nil {
+		t.Fatalf("Xray can't build the config: %v", err)
+	}
+	if err := n.xray.Start(); err != nil {
+		t.Fatalf("Xray won't start the config: %v", err)
+	}
+	return raw
+}
+
+// restartXray starts the node's Xray again from a config file that holds
+// clients, as a node's does after a reboot: what was added to the old one
+// through its API is gone, and the file's clients are back.
+func (n *node) restartXray(t *testing.T, clients ...nodecfg.Client) {
+	t.Helper()
+	must(t, n.xray.Close())
+	n.xrayIn.Clients = clients
+	n.startXray(t)
 }
 
 // restartAgent starts the agent again where it was, as a node's does after a
