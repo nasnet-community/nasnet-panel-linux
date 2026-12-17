@@ -123,16 +123,16 @@ export function NodeStatusTab({ node }: { node: Node }) {
       <Card className="p-4">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
           <h2 className="font-semibold">{t('traffic.title')}</h2>
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted">
+          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-0.5 w-3 rounded bg-info" /> {t('traffic.down')} <b className="tabular text-foreground">{usage.live ? fmt.rate(usage.rateDown) : '–'}</b>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-0.5 w-3 rounded bg-muted" /> {t('traffic.up')} <b className="tabular text-foreground">{usage.live ? fmt.rate(usage.rateUp) : '–'}</b>
+              <span className="h-0.5 w-3 rounded bg-muted-foreground" /> {t('traffic.up')} <b className="tabular text-foreground">{usage.live ? fmt.rate(usage.rateUp) : '–'}</b>
             </span>
           </div>
         </div>
-        {traffic.data ? <TrafficChart traffic={traffic.data} now={now} /> : <p className="mt-3 text-[13px] text-muted">{traffic.error ? t('chart.failed') : t('chart.loading')}</p>}
+        {traffic.data ? <TrafficChart traffic={traffic.data} now={now} /> : <p className="mt-3 text-sm text-muted-foreground">{traffic.error ? t('chart.failed') : t('chart.loading')}</p>}
       </Card>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
@@ -202,12 +202,12 @@ export function NodeStatusTab({ node }: { node: Node }) {
         {events.length > 0 ? (
           <ul className="mt-2 divide-y divide-border">
             {events.map((e, i) => (
-              <li key={i} className="flex flex-col py-2 text-[13px] sm:flex-row sm:gap-4">
-                <span className="hidden w-32 shrink-0 text-xs text-faint sm:block" title={e.at}>
+              <li key={i} className="flex flex-col py-2 text-sm sm:flex-row sm:gap-4">
+                <span className="hidden w-32 shrink-0 text-xs text-muted-foreground sm:block" title={e.at}>
                   {fmt.relative(e.at, now)}
                 </span>
                 <span className="font-medium">{eventLabel(t, e.kind)}</span>
-                <span className="min-w-0 break-words text-xs text-muted sm:text-[13px]">
+                <span className="min-w-0 break-words text-xs text-muted-foreground sm:text-sm">
                   <span className="sm:hidden">
                     {fmt.relative(e.at, now)}
                     {e.detail && ' · '}
@@ -218,7 +218,7 @@ export function NodeStatusTab({ node }: { node: Node }) {
             ))}
           </ul>
         ) : (
-          <p className="mt-2 text-[13px] text-muted">{t('events.none')}</p>
+          <p className="mt-2 text-sm text-muted-foreground">{t('events.none')}</p>
         )}
       </Card>
     </div>

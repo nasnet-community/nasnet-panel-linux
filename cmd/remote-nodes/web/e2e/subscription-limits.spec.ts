@@ -80,11 +80,11 @@ test('the days left warn in the last week, and an end date that passed says Ende
   await openSubscriptions(page)
   const table = isTable(page)
   const soon = row(page, 'Ali')
-  await expect(soon.getByText(table ? '3 days' : '3 days left', { exact: true })).toHaveClass(/text-warn-text/)
+  await expect(soon.getByText(table ? '3 days' : '3 days left', { exact: true })).toHaveClass(/text-warning-text/)
   // an end date alone has no bar
   await expect(soon.getByRole('progressbar')).toHaveCount(0)
   if (table) await expect(soon.getByText('No limit', { exact: true })).toBeVisible()
-  await expect(row(page, 'Mina').getByText(table ? '60 days' : '60 days left', { exact: true })).not.toHaveClass(/text-warn-text|text-bad-text/)
+  await expect(row(page, 'Mina').getByText(table ? '60 days' : '60 days left', { exact: true })).not.toHaveClass(/text-warning-text|text-destructive-text/)
 
   // a day that has passed: the hub refuses to set one, so the list is told of one that ran out
   await page.route('**/api/subscriptions', async (route) => {
@@ -92,7 +92,7 @@ test('the days left warn in the last week, and an end date that passed says Ende
     await route.fulfill({ json: subs.map((x) => (x.id === 2 ? { ...x, expiresAt: at(-2), stopped: 'expired' } : x)) })
   })
   await page.reload()
-  await expect(row(page, 'Ali').getByText(table ? 'Ended' : /^Ended \d{1,2} \w{3} 20\d\d$/)).toHaveClass(/text-bad-text/)
+  await expect(row(page, 'Ali').getByText(table ? 'Ended' : /^Ended \d{1,2} \w{3} 20\d\d$/)).toHaveClass(/text-destructive-text/)
 })
 
 test('each row has an Edit button that opens the dialog with what is set', async ({ page }) => {

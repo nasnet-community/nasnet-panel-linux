@@ -48,10 +48,10 @@ export function LeavesThroughCard({ outboundId, where, onSave }: { outboundId: n
         </Button>
       </div>
       {current && state && (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm">
           <Badge tone={state.tone}>{state.label}</Badge>
           {/* the kind is in the choice already */}
-          <span className="font-mono text-xs text-muted" dir="ltr">
+          <span className="font-mono text-xs text-muted-foreground" dir="ltr">
             {serverText(current.host, current.port)}
           </span>
         </div>
@@ -59,7 +59,7 @@ export function LeavesThroughCard({ outboundId, where, onSave }: { outboundId: n
       {current && state?.key === 'down' && <Notice tone="danger">{t('via.down', { name: current.name })}</Notice>}
       {current && state?.key === 'fallback' && <Notice tone="warn">{t('via.fallback', { name: current.name })}</Notice>}
       {outs && outs.length === 0 && (
-        <p className="text-xs text-faint">
+        <p className="text-xs text-muted-foreground">
           {t('via.none')}{' '}
           <RouteLink to={{ page: 'root', tab: 'outbounds' }} className="font-medium text-foreground underline underline-offset-2">
             {t('via.openOutbounds')}

@@ -166,7 +166,7 @@ function JobDialog({ job, target, onClose }: { job: Job; target: string; onClose
         {/* no login is held here: the install was sent from a dialog that is closed by now */}
         <FixPanel job={job} sent={null} />
       </div>
-      {running && <p className="mt-4 border-t border-border pt-3 text-[13px] text-muted">{t('job.keepsGoing')}</p>}
+      {running && <p className="mt-4 border-t border-border pt-3 text-sm text-muted-foreground">{t('job.keepsGoing')}</p>}
     </Dialog>
   )
 }
@@ -210,9 +210,9 @@ export function JobTray() {
         aria-expanded={show}
         aria-controls="job-tray"
         onClick={() => setShow(!show)}
-        className="inline-flex h-11 max-w-[320px] items-center gap-2 rounded-full border border-border bg-card2 px-3 text-[12.5px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent sm:h-8"
+        className="inline-flex h-11 max-w-[320px] items-center gap-2 rounded-full border border-border bg-surface-alt px-3 text-[12.5px] focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:h-8"
       >
-        {running.length ? <Spinner className="text-info" /> : <History className="h-4 w-4 text-muted" />}
+        {running.length ? <Spinner className="text-info" /> : <History className="h-4 w-4 text-muted-foreground" />}
         <span className="hidden truncate sm:inline">{caption}</span>
         {running.length > 0 && <span className="tabular sm:hidden">{fmt.num(running.length)}</span>}
       </button>
@@ -230,14 +230,14 @@ export function JobTray() {
               const pct = stepPercent(step?.detail) ?? (m ? ((n - 1) / m) * 100 : 0)
               const name = target(j)
               return (
-                <div key={j.id} className="flex flex-col gap-2 rounded-md border border-border bg-card2 p-3">
+                <div key={j.id} className="flex flex-col gap-2 rounded-md border border-border bg-surface-alt p-3">
                   <div className="flex items-start gap-3">
                     <Spinner className="mt-0.5 text-info" />
                     <div className="min-w-0 flex-1">
                       <div dir="auto" className="font-medium">
                         {j.kind === 'install' ? jobTitle(t, j, name) : jobTitle(t, j)}
                       </div>
-                      <div className="text-xs text-muted">
+                      <div className="text-xs text-muted-foreground">
                         {[j.kind === 'install' ? '' : name, m ? t('job.step', { n, m }) : '', fmt.clock((now - Date.parse(j.startedAt)) / 1000)]
                           .filter(Boolean)
                           .join(' · ')}
@@ -249,7 +249,7 @@ export function JobTray() {
                   </div>
                   <Bar pct={pct} />
                   {step && (
-                    <div dir="auto" className="truncate text-xs text-muted">
+                    <div dir="auto" className="truncate text-xs text-muted-foreground">
                       {stepLabel(t, step, xray)}
                       {step.detail ? ` · ${step.detail}` : ''}
                     </div>
@@ -260,7 +260,7 @@ export function JobTray() {
           </div>
           {recent.length > 0 && (
             <>
-              <div className="px-1 pb-1 pt-3 text-xs font-medium uppercase tracking-wide text-faint">{t('tray.recent')}</div>
+              <div className="px-1 pb-1 pt-3 text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('tray.recent')}</div>
               <ul className="divide-y divide-border">
                 {recent.map((j) => {
                   const ok = j.state === 'ok'
@@ -269,12 +269,12 @@ export function JobTray() {
                   const error = j.error === JOB_LOST ? t('job.lost') : (codeText(t, j.code) ?? j.error)
                   return (
                     <li key={j.id} className="flex items-start gap-3 px-1 py-2.5">
-                      {ok ? <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-ok-text" /> : <CircleX className="mt-0.5 h-4 w-4 shrink-0 text-bad-text" />}
+                      {ok ? <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-success-text" /> : <CircleX className="mt-0.5 h-4 w-4 shrink-0 text-destructive-text" />}
                       <div className="min-w-0 flex-1">
-                        <div dir="auto" className="text-[13px]">
+                        <div dir="auto" className="text-sm">
                           {jobTitle(t, j, target(j))}
                         </div>
-                        <div className={cx('text-xs text-muted', !ok && 'line-clamp-2')}>
+                        <div className={cx('text-xs text-muted-foreground', !ok && 'line-clamp-2')}>
                           {ok && j.finishedAt
                             ? t('tray.took', { ago, time: fmt.clock((Date.parse(j.finishedAt) - Date.parse(j.startedAt)) / 1000) })
                             : !ok && error

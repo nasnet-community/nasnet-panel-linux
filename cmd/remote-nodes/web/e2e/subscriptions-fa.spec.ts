@@ -169,7 +169,7 @@ test('edit, delete and replace-link questions in Persian', async ({ page }) => {
   await pick(page, 'Sarah', 'Delete subscription', 'fa')
   const del = page.getByRole('alertdialog', { name: 'حذف Sarah؟' })
   await expect(del).toContainText('اشتراک از همه‌جا حذف می‌شود و لینک‌هایش از کار می‌افتند.')
-  await expect(del.getByRole('button', { name: 'حذف اشتراک' })).toHaveClass(/bg-bad/)
+  await expect(del.getByRole('button', { name: 'حذف اشتراک' })).toHaveClass(/bg-destructive/)
   // Cancel goes back to the Edit dialog
   await del.getByRole('button', { name: 'لغو' }).click()
   await expect(dialog(page, 'ویرایش Sarah')).toBeVisible()

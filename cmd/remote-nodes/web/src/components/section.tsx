@@ -7,23 +7,23 @@ export function Section({ title, children, foot, after }: { title: string; child
     <Card className="p-4">
       <h2 className="font-semibold">{title}</h2>
       <dl className="mt-2 divide-y divide-border">{children}</dl>
-      {foot && <p className="mt-2 text-xs text-faint">{foot}</p>}
+      {foot && <p className="mt-2 text-xs text-muted-foreground">{foot}</p>}
       {after}
     </Card>
   )
 }
 
-const TEXT: Partial<Record<Tone, string>> = { danger: 'font-medium text-bad-text', warn: 'font-medium text-warn-text' }
+const TEXT: Partial<Record<Tone, string>> = { danger: 'font-medium text-destructive-text', warn: 'font-medium text-warning-text' }
 
 /** A row; a number that is off gets its tone and a hint that says what it means. */
 export function Item({ label, children, tone, hint }: { label: string; children: ReactNode; tone?: Tone; hint?: string | false }) {
   return (
-    <div className="py-2 text-[13px]">
+    <div className="py-2 text-sm">
       <div className="flex items-baseline justify-between gap-3">
-        <dt className="text-muted">{label}</dt>
+        <dt className="text-muted-foreground">{label}</dt>
         <dd className={cx('tabular min-w-0 break-words text-end', tone && TEXT[tone])}>{children}</dd>
       </div>
-      {hint && <p className="mt-0.5 text-xs text-faint">{hint}</p>}
+      {hint && <p className="mt-0.5 text-xs text-muted-foreground">{hint}</p>}
     </div>
   )
 }
@@ -34,7 +34,7 @@ export function Head({ title, hint, children }: { title: string; hint: string; c
     <div className="flex flex-wrap items-start justify-between gap-3">
       <div className="min-w-0">
         <h2 className="font-semibold">{title}</h2>
-        <p className="text-[13px] text-muted">{hint}</p>
+        <p className="text-sm text-muted-foreground">{hint}</p>
       </div>
       {children}
     </div>

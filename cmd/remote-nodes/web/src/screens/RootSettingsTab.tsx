@@ -55,9 +55,9 @@ function RoutesCard({ routes }: { routes: Entry['routes'] }) {
   return (
     <Card className="flex flex-col gap-3 p-4">
       <Head title={t('rs.routes')} hint={t('rs.routes.hint')} />
-      <table className="hidden w-full text-start text-[13px] sm:table">
+      <table className="hidden w-full text-start text-sm sm:table">
         <caption className="sr-only">{t('rs.routes.caption')}</caption>
-        <thead className="border-b border-border text-xs text-muted">
+        <thead className="border-b border-border text-xs text-muted-foreground">
           <tr>
             <th scope="col" className="py-2.5 pe-3 text-start font-medium">
               {t('rs.col.address')}
@@ -89,14 +89,14 @@ function RoutesCard({ routes }: { routes: Entry['routes'] }) {
       {/* a phone has no room for four columns: each address becomes two lines */}
       <ul className="divide-y divide-border sm:hidden" aria-label={t('rs.routes.caption')}>
         {routes.map((r) => (
-          <li key={r.address} className="py-2.5 text-[13px]">
+          <li key={r.address} className="py-2.5 text-sm">
             <div className="flex items-center justify-between gap-3">
               <span dir="ltr" className="font-mono">
                 {r.address}
               </span>
               {status(r)}
             </div>
-            <div className="mt-0.5 text-xs text-muted">
+            <div className="mt-0.5 text-xs text-muted-foreground">
               {used(r)} · {via(r)}
             </div>
           </li>
@@ -113,8 +113,8 @@ function AboutSection({ config }: { config: AppConfig }) {
       title={t('about.title')}
       after={
         <div className="mt-2 flex flex-col gap-2">
-          <p className="text-[13px] text-muted">{t('about.update')}</p>
-          <div className="flex gap-5 text-[13px] font-medium">
+          <p className="text-sm text-muted-foreground">{t('about.update')}</p>
+          <div className="flex gap-5 text-sm font-medium">
             <a href={sourceUrl(config.commit)} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 underline">
               {t('about.source')}
               <ExternalLink className="h-3.5 w-3.5 rtl:-scale-x-100" />

@@ -37,7 +37,7 @@ export function JobSteps({ job }: { job: Job | null }) {
                   type="button"
                   aria-expanded={open}
                   onClick={() => setOpen(!open)}
-                  className="flex min-h-[44px] items-center gap-3 text-start text-faint focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent sm:min-h-0"
+                  className="flex min-h-[44px] items-center gap-3 text-start text-muted-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:min-h-0"
                 >
                   <Circle className="h-4 w-4 shrink-0 text-border-strong" />
                   <span>{t('job.notStarted', { n: waiting.length })}</span>
@@ -56,7 +56,7 @@ export function JobSteps({ job }: { job: Job | null }) {
           return <StepRow key={i} step={step} t={t} xray={xray} stepText={text.stepText} />
         })}
         {job.state === 'running' && job.steps.length === 0 && (
-          <li className="flex gap-3 text-muted">
+          <li className="flex gap-3 text-muted-foreground">
             <Circle className="h-4 w-4" /> {t('job.starting')}…
           </li>
         )}
@@ -64,7 +64,7 @@ export function JobSteps({ job }: { job: Job | null }) {
       {failed && reasonHere && text.reason && <ErrorBox>{text.reason}</ErrorBox>}
       {failed && text.detail && (
         // the hub's own words, English or technical, for what the sentence above doesn't say
-        <p dir="auto" className="whitespace-pre-wrap break-words text-xs text-muted">
+        <p dir="auto" className="whitespace-pre-wrap break-words text-xs text-muted-foreground">
           {text.detail}
         </p>
       )}
@@ -84,18 +84,18 @@ function StepRow({ step, t, xray, stepText }: { step: JobStep; t: T; xray?: stri
     <li className="flex gap-3">
       <span className="mt-0.5">
         {step.state === 'running' && <Spinner className="text-info" />}
-        {step.state === 'ok' && <CircleCheck className="h-4 w-4 text-ok-text" />}
-        {step.state === 'failed' && <CircleX className="h-4 w-4 text-bad-text" />}
+        {step.state === 'ok' && <CircleCheck className="h-4 w-4 text-success-text" />}
+        {step.state === 'failed' && <CircleX className="h-4 w-4 text-destructive-text" />}
         {step.state === 'pending' && <Circle className="h-4 w-4 text-border-strong" />}
       </span>
       <div className="min-w-0 flex-1">
-        <div className={cx(step.state === 'running' && 'font-semibold', step.state === 'pending' && 'text-faint')}>
+        <div className={cx(step.state === 'running' && 'font-semibold', step.state === 'pending' && 'text-muted-foreground')}>
           {stepLabel(t, step, xray)}
           <span className="sr-only">{t('job.sr', { state: t(`job.state.${step.state}`) })}</span>
         </div>
         {showDetail && (
           // what the hub reports is English or technical, so it reads left to right
-          <div dir="auto" className={cx('whitespace-pre-wrap break-words text-xs', step.state === 'failed' ? 'text-bad-text' : 'text-muted')}>
+          <div dir="auto" className={cx('whitespace-pre-wrap break-words text-xs', step.state === 'failed' ? 'text-destructive-text' : 'text-muted-foreground')}>
             {step.detail}
           </div>
         )}

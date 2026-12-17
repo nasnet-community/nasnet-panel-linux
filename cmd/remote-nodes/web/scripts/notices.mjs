@@ -24,7 +24,8 @@ import { fileURLToPath } from 'node:url'
 const webRoot = resolve(dirname(fileURLToPath(import.meta.url)), '..')
 
 // What the page may carry. Anything else, or an id that can't be read, needs a decision first.
-export const ALLOWED_LICENSES = ['MIT', 'ISC', 'OFL-1.1', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause']
+// 0BSD (tslib, under the design system's dialogs) asks for no notice at all; it is listed anyway.
+export const ALLOWED_LICENSES = ['MIT', 'ISC', 'OFL-1.1', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD']
 
 // A licence file shorter than this is a pointer ("see the website"), not the text.
 const MIN_NOTICE = 100

@@ -93,7 +93,7 @@ test.describe('the Status tab of a node that works', () => {
     await expect(row(agent, 'Memory')).toContainText(/^Memory–$/)
     // no news of the settings is not news that they are waiting
     await expect(row(agent, 'Settings')).toContainText(/^Settings–$/)
-    await expect(row(agent, 'Settings').locator('dd')).not.toHaveClass(/text-warn-text/)
+    await expect(row(agent, 'Settings').locator('dd')).not.toHaveClass(/text-warning-text/)
     await expect(row(panel(page, 'Tunnel to this router'), 'Round trip')).toContainText(/^Round trip–$/)
     // the node's header has no "up 0s" either, though it still has the agent's version
     await expect(page.getByText('up 0s', { exact: true })).toHaveCount(0)
@@ -182,17 +182,17 @@ test.describe('the Status tab of a node in trouble', () => {
     await openNode(page, 1, 'status')
     await title(page, 'Working, with 1 warning')
     await expect(row(panel(page, 'Agent'), 'Settings')).toContainText('xray -test failed: port in use')
-    await expect(row(panel(page, 'Agent'), 'Settings').locator('dd')).toHaveClass(/text-warn-text/)
+    await expect(row(panel(page, 'Agent'), 'Settings').locator('dd')).toHaveClass(/text-warning-text/)
 
     await setNode(request, { id: 1, certDays: 9 })
     await page.reload()
     await title(page, 'Working, with 2 warnings')
     const days = row(panel(page, 'Certificate'), 'Valid for').locator('dd')
     await expect(days).toHaveText('9 days')
-    await expect(days).toHaveClass(/text-warn-text/)
+    await expect(days).toHaveClass(/text-warning-text/)
     await setNode(request, { id: 1, certDays: 2 })
     await page.reload()
-    await expect(row(panel(page, 'Certificate'), 'Valid for').locator('dd')).toHaveClass(/text-bad-text/)
+    await expect(row(panel(page, 'Certificate'), 'Valid for').locator('dd')).toHaveClass(/text-destructive-text/)
   })
 
   test('with entry off it is a node that works, waiting for the router', async ({ page, request }) => {

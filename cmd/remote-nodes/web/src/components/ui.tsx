@@ -27,16 +27,16 @@ type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
 
 // Mirrors nasnet-panel's Button.module.scss variants.
 const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-accent text-accent-fg border-accent hover:bg-accent-strong',
-  secondary: 'bg-card2 text-foreground border-border hover:bg-surface hover:border-border-strong',
-  ghost: 'bg-transparent text-foreground border-transparent hover:bg-card2',
-  danger: 'bg-bad text-white border-bad hover:brightness-95',
+  primary: 'bg-primary text-primary-foreground border-primary hover:bg-primary-hover',
+  secondary: 'bg-surface-alt text-foreground border-border hover:bg-surface hover:border-border-strong',
+  ghost: 'bg-transparent text-foreground border-transparent hover:bg-surface-alt',
+  danger: 'bg-destructive text-white border-destructive hover:brightness-95',
 }
 
 // phones get 44 px targets; desktops keep the panel's compact sizes
 const SIZES = {
   md: 'h-11 px-4 sm:h-9',
-  sm: 'h-11 px-3 text-[13px] sm:h-8',
+  sm: 'h-11 px-3 text-sm sm:h-8',
   icon: 'h-11 w-11 sm:h-8 sm:w-8',
   xs: 'h-8 px-2 text-xs sm:h-6',
 }
@@ -51,7 +51,7 @@ export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
 export const btn = (variant: Variant = 'secondary', size: keyof typeof SIZES = 'md', className?: string) =>
   cx(
     'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md border font-medium transition',
-    'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+    'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
     'disabled:cursor-not-allowed disabled:opacity-50',
     SIZES[size],
     VARIANTS[variant],
@@ -67,7 +67,7 @@ export function Button({ variant, size, busy = false, className, children, disab
   )
 }
 
-export const FIELD = 'w-full rounded-md border border-border-strong bg-surface text-foreground placeholder:text-faint focus:outline focus:outline-2 focus:outline-accent disabled:opacity-60'
+export const FIELD = 'w-full rounded-md border border-border-strong bg-surface text-foreground placeholder:text-muted-foreground focus:outline focus:outline-2 focus:outline-primary disabled:opacity-60'
 
 export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
   return <input className={cx(FIELD, 'h-11 px-3 sm:h-9', className)} {...rest} />
@@ -106,12 +106,12 @@ export function Field({
   const note = error || hint
   return (
     <div className={cx('flex flex-col gap-1.5', className)}>
-      <label htmlFor={id} className="text-[13px] font-medium text-muted">
+      <label htmlFor={id} className="text-sm font-medium text-muted-foreground">
         {label}
       </label>
       {children({ id, 'aria-describedby': note ? `${id}-n` : undefined, 'aria-invalid': error ? true : undefined })}
       {note && (
-        <p id={`${id}-n`} className={cx('text-xs', error ? 'text-bad-text' : 'text-faint')}>
+        <p id={`${id}-n`} className={cx('text-xs', error ? 'text-destructive-text' : 'text-muted-foreground')}>
           {note}
         </p>
       )}
@@ -126,13 +126,13 @@ export function Card({ className, children }: { className?: string; children: Re
 export type Tone = 'online' | 'warn' | 'danger' | 'idle' | 'active' | 'muted'
 
 const TONES: Record<Tone, [string, string]> = {
-  online: ['bg-ok-tint text-ok-text', 'bg-ok'],
-  warn: ['bg-warn-tint text-warn-text', 'bg-warn'],
-  danger: ['bg-bad-tint text-bad-text', 'bg-bad'],
-  idle: ['bg-track text-muted', 'bg-faint'],
+  online: ['bg-success-soft text-success-text', 'bg-success'],
+  warn: ['bg-warning-soft text-warning-text', 'bg-warning'],
+  danger: ['bg-destructive-soft text-destructive-text', 'bg-destructive'],
+  idle: ['bg-neutral-soft text-muted-foreground', 'bg-muted-foreground'],
   // a user who may connect but has no connection now
-  active: ['bg-track text-foreground', 'bg-ok opacity-50'],
-  muted: ['bg-track text-muted', 'bg-faint'],
+  active: ['bg-neutral-soft text-foreground', 'bg-success opacity-50'],
+  muted: ['bg-neutral-soft text-muted-foreground', 'bg-muted-foreground'],
 }
 
 export function Badge({ tone, icon, children, className }: { tone: Tone; /** stands in for the dot */ icon?: ReactNode; children: ReactNode; className?: string }) {
@@ -184,13 +184,13 @@ export function Switch({
       <span
         className={cx(
           'relative h-6 w-10 rounded-full transition sm:h-5 sm:w-9',
-          'group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-accent',
-          checked ? 'bg-ok' : 'bg-border-strong',
+          'group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-primary',
+          checked ? 'bg-success' : 'bg-border-strong',
         )}
       >
         <span
           className={cx(
-            'absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all sm:h-4 sm:w-4',
+            'absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all sm:h-4 sm:w-4',
             checked ? 'start-[18px]' : 'start-0.5',
           )}
         />
@@ -201,13 +201,13 @@ export function Switch({
 
 export function Spinner({ className }: { className?: string }) {
   // a colour passed in replaces the default; both on one element would leave the stylesheet's order to decide
-  return <Loader className={cx('h-4 w-4 animate-spin', className ?? 'text-muted')} />
+  return <Loader className={cx('h-4 w-4 animate-spin', className ?? 'text-muted-foreground')} />
 }
 
 /** A thin bar filled to `pct`. */
 export function Bar({ pct, className, fill = 'bg-info' }: { pct: number; className?: string; fill?: string }) {
   return (
-    <span className={cx('relative block h-1.5 overflow-hidden rounded-full bg-track', className)}>
+    <span className={cx('relative block h-1.5 overflow-hidden rounded-full bg-neutral-soft', className)}>
       <span className={cx('absolute inset-y-0 start-0 rounded-full', fill)} style={{ width: `${Math.max(2, Math.min(100, pct))}%` }} />
     </span>
   )
@@ -310,7 +310,7 @@ export function Dialog({
             <h2 id={titleId} className="text-lg font-semibold leading-snug sm:text-base">
               {title}
             </h2>
-            {description && <p className="mt-1 text-[13px] text-muted">{description}</p>}
+            {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
           </div>
           <Button variant="ghost" size="icon" onClick={onClose} aria-label={closeLabel ?? t('common.close')} data-close className="-me-2 -mt-1">
             <X className="h-4 w-4" />
@@ -375,7 +375,7 @@ export function Confirm({
         </>
       }
     >
-      <div className="flex flex-col gap-3 text-[13px] text-muted">
+      <div className="flex flex-col gap-3 text-sm text-muted-foreground">
         {children}
         {error && <ErrorBox>{error}</ErrorBox>}
       </div>
@@ -386,8 +386,8 @@ export function Confirm({
 /** The number a confirmation turns on, big, with what it means. */
 export function Impact({ n, children }: { n: number; children: ReactNode }) {
   return (
-    <div className={cx('flex items-center gap-3 rounded-md p-3 text-[13px] text-foreground', n ? 'bg-warn-tint' : 'bg-card2')}>
-      <span className={cx('tabular text-2xl font-semibold', n ? 'text-warn-text' : 'text-muted')}>{n}</span>
+    <div className={cx('flex items-center gap-3 rounded-md p-3 text-sm text-foreground', n ? 'bg-warning-soft' : 'bg-surface-alt')}>
+      <span className={cx('tabular text-2xl font-semibold', n ? 'text-warning-text' : 'text-muted-foreground')}>{n}</span>
       <span>{children}</span>
     </div>
   )
@@ -543,17 +543,17 @@ export function Menu({
                     item.onSelect()
                   }}
                   className={cx(
-                    'flex min-h-[40px] w-full items-start gap-2.5 rounded-[6px] px-2.5 py-2 text-start text-[13px] focus:bg-track focus:outline-none',
-                    item.disabled ? 'cursor-not-allowed text-faint' : 'hover:bg-track',
-                    !item.disabled && (item.danger ? 'text-bad-text' : 'text-foreground'),
+                    'flex min-h-[40px] w-full items-start gap-2.5 rounded-[6px] px-2.5 py-2 text-start text-sm focus:bg-neutral-soft focus:outline-none',
+                    item.disabled ? 'cursor-not-allowed text-muted-foreground' : 'hover:bg-neutral-soft',
+                    !item.disabled && (item.danger ? 'text-destructive-text' : 'text-foreground'),
                   )}
                 >
-                  <span className="mt-0.5 shrink-0 text-muted [&>svg]:h-4 [&>svg]:w-4">
+                  <span className="mt-0.5 shrink-0 text-muted-foreground [&>svg]:h-4 [&>svg]:w-4">
                     {radio ? item.checked ? <Check /> : <span className="block h-4 w-4" /> : item.icon}
                   </span>
                   <span className="flex min-w-0 flex-col">
                     {item.label}
-                    {item.hint && <span className="text-xs text-faint">{item.hint}</span>}
+                    {item.hint && <span className="text-xs text-muted-foreground">{item.hint}</span>}
                   </span>
                 </button>
               </div>
@@ -566,7 +566,7 @@ export function Menu({
 }
 
 /** A trigger's caption with the arrow that says it opens a list. */
-export const Caret = () => <ChevronDown className="h-3.5 w-3.5 text-muted" />
+export const Caret = () => <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
 
 // --- toasts ------------------------------------------------------------------
 
@@ -604,11 +604,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             data-toast
             role={toast.tone === 'error' ? 'alert' : 'status'}
             className={cx(
-              'pointer-events-auto flex items-start gap-3 rounded-md border bg-surface px-4 py-3 text-[13px] shadow-lg',
-              toast.tone === 'error' ? 'border-bad text-foreground' : 'border-border-strong text-foreground',
+              'pointer-events-auto flex items-start gap-3 rounded-md border bg-surface px-4 py-3 text-sm shadow-lg',
+              toast.tone === 'error' ? 'border-destructive text-foreground' : 'border-border-strong text-foreground',
             )}
           >
-            {toast.tone === 'error' && <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-bad-text" />}
+            {toast.tone === 'error' && <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-destructive-text" />}
             <span className="min-w-0 flex-1 break-words">{toast.text}</span>
             {toast.action && (
               <button
@@ -623,7 +623,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               </button>
             )}
             {toast.tone === 'error' && (
-              <button type="button" aria-label={t('common.dismiss')} onClick={() => drop(toast.id)} className="-m-1 shrink-0 rounded p-1 text-muted hover:text-foreground">
+              <button type="button" aria-label={t('common.dismiss')} onClick={() => drop(toast.id)} className="-m-1 shrink-0 rounded p-1 text-muted-foreground hover:text-foreground">
                 <X className="h-4 w-4" />
               </button>
             )}
@@ -680,7 +680,7 @@ export function CopyButton({
         setTimeout(() => setCopied(false), 1500)
       }}
     >
-      {copied ? <Check className="h-4 w-4 text-ok-text" /> : <Copy className="h-4 w-4" />}
+      {copied ? <Check className="h-4 w-4 text-success-text" /> : <Copy className="h-4 w-4" />}
       {copied ? t('common.copied') : (label ?? t('common.copy'))}
       <span className="sr-only" aria-live="polite">
         {copied ? t('common.copied') : ''}
@@ -709,15 +709,15 @@ export function QrCode({ text, label, size = 200 }: { text: string; /** what the
 }
 
 const NOTICE = {
-  info: 'border-border-strong bg-card2 [&>svg]:text-muted',
-  warn: 'border-warn bg-warn-tint [&>svg]:text-warn-text',
-  danger: 'border-bad bg-bad-tint [&>svg]:text-bad-text',
+  info: 'border-border-strong bg-surface-alt [&>svg]:text-muted-foreground',
+  warn: 'border-warning bg-warning-soft [&>svg]:text-warning-text',
+  danger: 'border-destructive bg-destructive-soft [&>svg]:text-destructive-text',
 }
 
 export function Notice({ tone = 'info', children, className }: { tone?: keyof typeof NOTICE; children: ReactNode; className?: string }) {
   const Icon = tone === 'info' ? Info : TriangleAlert
   return (
-    <div className={cx('flex gap-3 rounded-md border p-3 text-[13px]', NOTICE[tone], className)}>
+    <div className={cx('flex gap-3 rounded-md border p-3 text-sm', NOTICE[tone], className)}>
       <Icon className="mt-0.5 h-4 w-4 shrink-0" />
       <div className="min-w-0 break-words">{children}</div>
     </div>
@@ -727,7 +727,7 @@ export function Notice({ tone = 'info', children, className }: { tone?: keyof ty
 export function ErrorBox({ children }: { children: ReactNode }) {
   return (
     // the text often comes from the server in English, so each box reads in its own direction
-    <div role="alert" dir="auto" className="whitespace-pre-wrap break-words rounded-md border border-bad bg-bad-tint px-3 py-2 text-[13px] text-bad-text">
+    <div role="alert" dir="auto" className="whitespace-pre-wrap break-words rounded-md border border-destructive bg-destructive-soft px-3 py-2 text-sm text-destructive-text">
       {children}
     </div>
   )
@@ -743,9 +743,9 @@ export function Chip({ on, count, children, onClick }: { on: boolean; count?: nu
       aria-pressed={on}
       onClick={onClick}
       className={cx(
-        'inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-[13px] transition sm:h-[30px] sm:px-3',
-        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-        on ? 'border-accent bg-accent text-accent-fg' : 'border-border bg-card text-foreground hover:border-border-strong',
+        'inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm transition sm:h-[30px] sm:px-3',
+        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+        on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground hover:border-border-strong',
       )}
     >
       {children}
@@ -769,7 +769,7 @@ export function Segmented<T extends string | number>({
   className?: string
 }) {
   return (
-    <div role="group" aria-label={label} className={cx('flex rounded-md border border-border bg-card2 p-0.5', className)}>
+    <div role="group" aria-label={label} className={cx('flex rounded-md border border-border bg-surface-alt p-0.5', className)}>
       {options.map(([v, text]) => (
         <button
           key={String(v)}
@@ -777,9 +777,9 @@ export function Segmented<T extends string | number>({
           aria-pressed={v === value}
           onClick={() => onChange(v)}
           className={cx(
-            'h-10 flex-1 whitespace-nowrap rounded-[6px] px-3 text-[13px] font-medium transition sm:h-7',
-            'focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent',
-            v === value ? 'bg-accent text-accent-fg' : 'text-muted hover:text-foreground',
+            'h-10 flex-1 whitespace-nowrap rounded-[6px] px-3 text-sm font-medium transition sm:h-7',
+            'focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
+            v === value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
           )}
         >
           {text}
@@ -812,13 +812,13 @@ export function Disclosure({
         aria-expanded={open}
         aria-controls={id}
         onClick={() => setOpen(!open)}
-        className="flex min-h-[44px] w-full items-center justify-between gap-3 text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent sm:min-h-0"
+        className="flex min-h-[44px] w-full items-center justify-between gap-3 text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:min-h-0"
       >
         <span className="flex flex-col">
           <span className="font-semibold">{title}</span>
-          {hint && <span className="text-[13px] text-muted">{hint}</span>}
+          {hint && <span className="text-sm text-muted-foreground">{hint}</span>}
         </span>
-        <ChevronDown className={cx('h-4 w-4 shrink-0 text-muted transition', open && 'rotate-180')} />
+        <ChevronDown className={cx('h-4 w-4 shrink-0 text-muted-foreground transition', open && 'rotate-180')} />
       </button>
       {open && (
         <div id={id} className="mt-3">
@@ -884,10 +884,10 @@ export function Tabs<T extends string>({
           tabIndex={t === value ? 0 : -1}
           onClick={() => onChange(t)}
           className={cx(
-            '-mb-px h-11 shrink-0 border-b-2 text-[13px] font-medium sm:h-auto sm:py-2',
+            '-mb-px h-11 shrink-0 border-b-2 text-sm font-medium sm:h-auto sm:py-2',
             tight ? 'px-1 min-[400px]:px-3' : 'px-3',
-            'focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent',
-            t === value ? 'border-accent text-foreground' : 'border-transparent text-muted hover:text-foreground',
+            'focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
+            t === value ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
           )}
         >
           {text}

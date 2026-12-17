@@ -66,7 +66,7 @@ export function UnfinishedList({ nodes, onAct }: { nodes: Node[]; onAct: (modal:
         <h2 id="unfinished-title" className="text-sm font-semibold">
           {t('nodes.unfinished.title')}
         </h2>
-        <p className="text-[13px] text-muted">{t('nodes.unfinished.hint')}</p>
+        <p className="text-sm text-muted-foreground">{t('nodes.unfinished.hint')}</p>
       </div>
       <Card>
         <ul className="divide-y divide-border">
@@ -74,12 +74,12 @@ export function UnfinishedList({ nodes, onAct }: { nodes: Node[]; onAct: (modal:
             const at = n.unfinished?.at ?? n.createdAt
             return (
               <li key={n.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
-                <TriangleAlert className="h-4 w-4 shrink-0 text-bad-text" />
+                <TriangleAlert className="h-4 w-4 shrink-0 text-destructive-text" />
                 <div className="min-w-0 flex-1">
                   <RouteLink to={{ page: 'node', id: n.id }} dir="auto" className="block truncate font-medium hover:underline">
                     {n.name}
                   </RouteLink>
-                  <div className="flex flex-wrap gap-x-2 text-xs text-muted">
+                  <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
                     <span dir="ltr" className="font-mono">
                       {n.host}
                     </span>
@@ -107,7 +107,7 @@ export function UnfinishedList({ nodes, onAct }: { nodes: Node[]; onAct: (modal:
 function Back() {
   const { t } = useLang()
   return (
-    <RouteLink to={{ page: 'root', tab: 'nodes' }} className="inline-flex w-fit items-center gap-1.5 text-[13px] text-muted hover:text-foreground">
+    <RouteLink to={{ page: 'root', tab: 'nodes' }} className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
       <ChevronLeft className="h-4 w-4 rtl:-scale-x-100" />
       {t('node.all')}
     </RouteLink>
@@ -117,7 +117,7 @@ function Back() {
 function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="flex flex-col gap-1.5">
-      <h2 className="text-xs font-medium uppercase tracking-wide text-faint">{title}</h2>
+      <h2 className="text-xs font-medium uppercase tracking-wide text-muted-foreground">{title}</h2>
       {children}
     </div>
   )
@@ -138,14 +138,14 @@ export function UnfinishedView({ node, onAct }: { node: Node; onAct: (modal: Unf
           </h1>
           <Badge tone="danger">{t('node.notFinished')}</Badge>
         </div>
-        <span dir="ltr" className="w-fit font-mono text-xs text-muted">
+        <span dir="ltr" className="w-fit font-mono text-xs text-muted-foreground">
           {node.host}
         </span>
-        <p className="mt-2 text-[13px] text-muted">{t('unfinished.desc')}</p>
+        <p className="mt-2 text-sm text-muted-foreground">{t('unfinished.desc')}</p>
       </Card>
       <Card className="flex flex-col gap-4 p-4">
         <Section title={t('unfinished.error')}>
-          <div className="text-[13px] font-medium">{stoppedAt(t, node, xray)}</div>
+          <div className="text-sm font-medium">{stoppedAt(t, node, xray)}</div>
           {u?.error && <ErrorBox>{u.error}</ErrorBox>}
         </Section>
         {u?.cleanup && (
@@ -153,7 +153,7 @@ export function UnfinishedView({ node, onAct }: { node: Node; onAct: (modal: Unf
             <ErrorBox>{u.cleanup}</ErrorBox>
           </Section>
         )}
-        <p className="border-t border-border pt-3 text-[13px] text-muted">{t('unfinished.whatNow')}</p>
+        <p className="border-t border-border pt-3 text-sm text-muted-foreground">{t('unfinished.whatNow')}</p>
         <div role="group" aria-label={t('node.actions')} className="flex flex-wrap gap-2">
           <Button variant="primary" onClick={() => onAct({ kind: 'cleanup', node })}>
             {t('unfinished.cleanup')}
@@ -181,7 +181,7 @@ export function InstallGone({ job, target }: { job: Job; target: string }) {
           <h1 dir="auto" className="text-lg font-semibold">
             {header.title}
           </h1>
-          <p className="text-[13px] text-muted">{refused ? header.line : t('job.gone')}</p>
+          <p className="text-sm text-muted-foreground">{refused ? header.line : t('job.gone')}</p>
         </div>
         <JobSteps job={job} />
         {/* the dialog that sent the install is gone, and its login with it */}

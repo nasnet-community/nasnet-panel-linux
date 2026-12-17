@@ -22,7 +22,7 @@ test('shows a subscription on a node as a QR code and a link, and copies the lin
   await expect(placeTabs(d)).toHaveText(['Node 1', 'Node 2 unreachable'])
   await expect(d.getByRole('tab', { name: 'Node 1', exact: true })).toHaveAttribute('aria-selected', 'true')
   await expect(d.getByRole('tab', { name: 'Node 2 unreachable' })).toHaveAttribute('aria-selected', 'false')
-  await expect(d.getByRole('tab', { name: 'Node 2 unreachable' }).locator('[aria-hidden]')).toHaveClass(/bg-bad/)
+  await expect(d.getByRole('tab', { name: 'Node 2 unreachable' }).locator('[aria-hidden]')).toHaveClass(/bg-destructive/)
   await expect(d.getByRole('tab', { name: 'Node 1', exact: true }).locator('[aria-hidden]')).toHaveCount(0)
 
   const link = d.locator('[data-link]')
@@ -146,7 +146,7 @@ test.describe('replacing a link', () => {
     await expect(c).toContainText("The old link stops working. You'll share the new link with them.")
     // on two nodes, it says which one this is about
     await expect(c).toContainText('This only changes the link for Node 1.')
-    await expect(c.getByRole('button', { name: 'Replace link' })).not.toHaveClass(/bg-bad/)
+    await expect(c.getByRole('button', { name: 'Replace link' })).not.toHaveClass(/bg-destructive/)
 
     await c.getByRole('button', { name: 'Cancel' }).click()
     await expect(c).toHaveCount(0)

@@ -130,7 +130,7 @@ function QuotaFields({
               value={form.gb}
               onChange={(e) => onChange({ ...form, gb: e.target.value })}
             />
-            <span className="text-[13px] text-muted">{t('subs.quota.trafficUnit')}</span>
+            <span className="text-sm text-muted-foreground">{t('subs.quota.trafficUnit')}</span>
           </div>
         )}
       </Field>
@@ -157,8 +157,8 @@ function QuotaFields({
 }
 
 const CHIP = cx(
-  'inline-flex min-h-11 items-center rounded-full border border-border px-3 text-xs font-medium text-muted transition sm:min-h-7 sm:px-2.5',
-  'hover:bg-track hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent',
+  'inline-flex min-h-11 items-center rounded-full border border-border px-3 text-xs font-medium text-muted-foreground transition sm:min-h-7 sm:px-2.5',
+  'hover:bg-neutral-soft hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
 )
 
 // Mounted only while open, so each time starts from empty fields.
@@ -241,9 +241,9 @@ function AddSubscription({
         ) : (
           nodes && (
             <fieldset className="flex flex-col">
-              <legend className="mb-1 text-[13px] font-medium text-muted">{t(router ? 'subs.add.places' : 'subs.add.nodes')}</legend>
+              <legend className="mb-1 text-sm font-medium text-muted-foreground">{t(router ? 'subs.add.places' : 'subs.add.nodes')}</legend>
               {nodes.map((n) => (
-                <label key={n.id} className={cx('flex min-h-11 items-center gap-2.5 text-[13px] sm:min-h-8', n.installing && 'cursor-not-allowed text-muted')}>
+                <label key={n.id} className={cx('flex min-h-11 items-center gap-2.5 text-sm sm:min-h-8', n.installing && 'cursor-not-allowed text-muted-foreground')}>
                   <input
                     type="checkbox"
                     className="h-4 w-4 shrink-0"
@@ -253,13 +253,13 @@ function AddSubscription({
                   />
                   <span>
                     <span dir="auto">{n.name}</span>
-                    {n.id === 'router' && !n.unreachable && <span className="text-xs text-faint"> {t('subs.add.noServer')}</span>}
-                    {n.unreachable && <span className="text-xs text-faint"> {t(n.id === 'router' ? 'subs.notWorking' : 'subs.unreachable')}</span>}
-                    {n.installing && <span className="text-xs text-faint"> {t('subs.add.installing')}</span>}
+                    {n.id === 'router' && !n.unreachable && <span className="text-xs text-muted-foreground"> {t('subs.add.noServer')}</span>}
+                    {n.unreachable && <span className="text-xs text-muted-foreground"> {t(n.id === 'router' ? 'subs.notWorking' : 'subs.unreachable')}</span>}
+                    {n.installing && <span className="text-xs text-muted-foreground"> {t('subs.add.installing')}</span>}
                   </span>
                 </label>
               ))}
-              <p className="mt-1 text-xs text-faint">{t(router ? 'subs.add.placesHint' : 'subs.add.nodesHint')}</p>
+              <p className="mt-1 text-xs text-muted-foreground">{t(router ? 'subs.add.placesHint' : 'subs.add.nodesHint')}</p>
             </fieldset>
           )
         )}
@@ -296,7 +296,7 @@ const Edited = ({ lead = false }: { lead?: boolean }) => (
 
 /** Inside a field, after what it holds now: what it held before this edit. */
 const Was = ({ id, children, className }: { id: string; children: ReactNode; className?: string }) => (
-  <span id={id} className={cx('tabular min-w-0 truncate ps-1 text-xs text-faint', className)}>
+  <span id={id} className={cx('tabular min-w-0 truncate ps-1 text-xs text-muted-foreground', className)}>
     {children}
   </span>
 )
@@ -308,7 +308,7 @@ const UndoButton = ({ label, onClick }: { label: string; onClick: () => void }) 
     aria-label={label}
     title={label}
     onClick={onClick}
-    className="me-0.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[6px] text-muted hover:bg-track hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent sm:h-[26px] sm:w-[26px]"
+    className="me-0.5 inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[6px] text-muted-foreground hover:bg-neutral-soft hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:h-[26px] sm:w-[26px]"
   >
     <Undo2 className="h-3.5 w-3.5" />
   </button>
@@ -324,8 +324,8 @@ const NoneButton = ({ on, label, onClick }: { on: boolean; label: string; onClic
     onClick={onClick}
     className={cx(
       'inline-flex h-[46px] w-[46px] shrink-0 items-center justify-center rounded-full border transition sm:h-9 sm:w-9',
-      'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
-      on ? 'border-accent bg-accent text-accent-fg' : 'border-border text-muted hover:bg-track hover:text-foreground',
+      'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
+      on ? 'border-primary bg-primary text-primary-foreground' : 'border-border text-muted-foreground hover:bg-neutral-soft hover:text-foreground',
     )}
   >
     <InfinityIcon className="h-[18px] w-[18px]" />
@@ -334,18 +334,18 @@ const NoneButton = ({ on, label, onClick }: { on: boolean; label: string; onClic
 
 // a label beside its field from sm up, over it on a phone; the chips under a field start where it starts
 const ROW = 'flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-2.5'
-const ROW_LABEL = 'flex items-center text-[13px] font-medium text-muted sm:min-h-9 sm:w-[72px] sm:shrink-0'
+const ROW_LABEL = 'flex items-center text-sm font-medium text-muted-foreground sm:min-h-9 sm:w-[72px] sm:shrink-0'
 // flex-1 is added where a field sits in a row: in a column it would set the height and undo h-[46px].
 // On a phone the border sits outside the 44 px the input or the day button inside gets to fill.
 const BOX = 'field-box flex h-[46px] min-w-0 items-center rounded-md border bg-surface text-foreground sm:h-9'
-const INPUT = 'h-full min-w-0 flex-1 rounded-md bg-transparent pe-1 ps-3 outline-none placeholder:text-faint'
+const INPUT = 'h-full min-w-0 flex-1 rounded-md bg-transparent pe-1 ps-3 outline-none placeholder:text-muted-foreground'
 const CHIPS = 'flex gap-2 sm:ms-[82px]'
 const TERM = cx(
-  'inline-flex min-h-11 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-full border border-border px-1.5 text-[13px] font-medium text-muted transition sm:min-h-8',
-  'hover:bg-track hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
+  'inline-flex min-h-11 min-w-0 flex-1 items-center justify-center whitespace-nowrap rounded-full border border-border px-1.5 text-sm font-medium text-muted-foreground transition sm:min-h-8',
+  'hover:bg-neutral-soft hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
 )
-const FILL = { ok: 'bg-ok', warn: 'bg-warn', bad: 'bg-bad' }
-const USED = { ok: 'text-foreground', warn: 'text-warn-text', bad: 'text-bad-text' }
+const FILL = { ok: 'bg-success', warn: 'bg-warning', bad: 'bg-destructive' }
+const USED = { ok: 'text-foreground', warn: 'text-warning-text', bad: 'text-destructive-text' }
 const GIGABYTES = [10, 20, 50, 100]
 const TERMS = [{ days: 7 }, { days: 30 }, { days: 90 }, { years: 1 }] as const
 
@@ -398,14 +398,14 @@ function EditSubscription({ sub, onClose, onChanged }: { sub: Editable; onClose:
   const dayWas = base.expiresAt ? fmt.date(base.expiresAt) : none('subs.quota.noEnd')
 
   const trafficHint =
-    outlook.traffic === 'badLimit' ? { text: t('subs.quota.errTraffic'), tone: 'text-bad-text' }
-    : outlook.traffic === 'stillStopped' ? { text: t('subs.edit.stillStopped'), tone: 'text-warn-text' }
-    : outlook.traffic === 'worksAgain' ? { text: t('subs.edit.worksAgain', { name: trimmed || base.name }), tone: 'text-ok-text' }
-    : outlook.traffic === 'stopsOnSave' ? { text: t('subs.edit.stopsOnSave', { used: fmt.bytes(used) }), tone: 'text-warn-text' }
+    outlook.traffic === 'badLimit' ? { text: t('subs.quota.errTraffic'), tone: 'text-destructive-text' }
+    : outlook.traffic === 'stillStopped' ? { text: t('subs.edit.stillStopped'), tone: 'text-warning-text' }
+    : outlook.traffic === 'worksAgain' ? { text: t('subs.edit.worksAgain', { name: trimmed || base.name }), tone: 'text-success-text' }
+    : outlook.traffic === 'stopsOnSave' ? { text: t('subs.edit.stopsOnSave', { used: fmt.bytes(used) }), tone: 'text-warning-text' }
     : null
   const timeHint =
-    outlook.time === 'badDate' ? { text: t('subs.quota.errDate'), tone: 'text-bad-text' }
-    : outlook.time === 'worksAgain' ? { text: t('subs.edit.worksAgain', { name: trimmed || base.name }), tone: 'text-ok-text' }
+    outlook.time === 'badDate' ? { text: t('subs.quota.errDate'), tone: 'text-destructive-text' }
+    : outlook.time === 'worksAgain' ? { text: t('subs.edit.worksAgain', { name: trimmed || base.name }), tone: 'text-success-text' }
     : null
 
   const left = endAt === null ? null : daysFromToday(endAt, now)
@@ -414,7 +414,7 @@ function EditSubscription({ sub, onClose, onChanged }: { sub: Editable; onClose:
     : ended ? t('subs.edit.ended', { ago: fmt.relativeDays(left!) })
     : left! <= 0 ? t('subs.days.today')
     : t('subs.days.leftLong', { n: left! })
-  const timeTone = endAt === null ? 'text-muted' : ended ? 'text-bad-text' : left! <= 7 ? 'text-warn-text' : 'text-foreground'
+  const timeTone = endAt === null ? 'text-muted-foreground' : ended ? 'text-destructive-text' : left! <= 7 ? 'text-warning-text' : 'text-foreground'
   // the terms count on from a day that hasn't passed, else from today
   const future = day !== '' && (endOfDay(day) ?? '') > new Date(now).toISOString()
 
@@ -475,7 +475,7 @@ function EditSubscription({ sub, onClose, onChanged }: { sub: Editable; onClose:
   }
 
   const deleteButton = (className: string) => (
-    <Button variant="ghost" className={cx('text-bad-text', className)} onClick={() => setAskDelete(true)}>
+    <Button variant="ghost" className={cx('text-destructive-text', className)} onClick={() => setAskDelete(true)}>
       <Trash2 className="h-4 w-4" /> {t('subs.edit.delete')}
     </Button>
   )
@@ -487,8 +487,8 @@ function EditSubscription({ sub, onClose, onChanged }: { sub: Editable; onClose:
         title={t('subs.edit.title', { name: sub.name })}
         description={
           stopped && (
-            <span className="inline-flex items-center gap-1.5 text-warn-text">
-              <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-warn" />
+            <span className="inline-flex items-center gap-1.5 text-warning-text">
+              <span aria-hidden className="h-1.5 w-1.5 shrink-0 rounded-full bg-warning" />
               {stopped}
             </span>
           )
@@ -515,11 +515,11 @@ function EditSubscription({ sub, onClose, onChanged }: { sub: Editable; onClose:
           }}
         >
           <div className="flex flex-col gap-1.5">
-            <label htmlFor={`${id}-name`} className="flex items-center text-[13px] font-medium text-muted">
+            <label htmlFor={`${id}-name`} className="flex items-center text-sm font-medium text-muted-foreground">
               {t('subs.name')}
               {nameChanged && <Edited />}
             </label>
-            <div className={cx(BOX, errors.nameError ? 'border-bad' : 'border-border-strong')}>
+            <div className={cx(BOX, errors.nameError ? 'border-destructive' : 'border-border-strong')}>
               <input
                 id={`${id}-name`}
                 dir="auto"
@@ -534,7 +534,7 @@ function EditSubscription({ sub, onClose, onChanged }: { sub: Editable; onClose:
               {nameChanged && <UndoButton label={t('subs.edit.undo', { value: base.name })} onClick={() => setName(base.name)} />}
             </div>
             {errors.nameError && (
-              <p id={`${id}-name-error`} className="text-xs text-bad-text">
+              <p id={`${id}-name-error`} className="text-xs text-destructive-text">
                 {errors.nameError}
               </p>
             )}
@@ -566,7 +566,7 @@ function EditSubscription({ sub, onClose, onChanged }: { sub: Editable; onClose:
                 aria-valuemax={100}
                 aria-valuenow={usedPercent(used, limit)}
                 aria-describedby={`${id}-used`}
-                className="relative h-2 overflow-hidden rounded-full bg-track"
+                className="relative h-2 overflow-hidden rounded-full bg-neutral-soft"
               >
                 {/* while a reset waits, the usage it takes away shows striped */}
                 {reset && (
@@ -586,7 +586,7 @@ function EditSubscription({ sub, onClose, onChanged }: { sub: Editable; onClose:
                 />
               </div>
             )}
-            <p id={`${id}-used`} className="tabular -mt-0.5 flex min-w-0 items-center gap-2 text-[13px] text-muted">
+            <p id={`${id}-used`} className="tabular -mt-0.5 flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
               {reset && <Edited lead />}
               <span className="whitespace-nowrap">
                 {limit !== null
@@ -604,7 +604,7 @@ function EditSubscription({ sub, onClose, onChanged }: { sub: Editable; onClose:
                 {limitChanged && <Edited />}
               </label>
               <div className="flex min-w-0 flex-1 items-center gap-2">
-                <div className={cx(BOX, 'flex-1', outlook.traffic === 'badLimit' ? 'border-bad' : 'border-border-strong')}>
+                <div className={cx(BOX, 'flex-1', outlook.traffic === 'badLimit' ? 'border-destructive' : 'border-border-strong')}>
                   <input
                     id={`${id}-limit`}
                     inputMode="decimal"
@@ -617,7 +617,7 @@ function EditSubscription({ sub, onClose, onChanged }: { sub: Editable; onClose:
                     aria-describedby={cx(limitChanged && `${id}-limit-was`, trafficHint && `${id}-traffic-hint`) || undefined}
                     className={INPUT}
                   />
-                  <span className="shrink-0 pe-2 ps-1 text-[13px] text-muted">{t('subs.quota.trafficUnit')}</span>
+                  <span className="shrink-0 pe-2 ps-1 text-sm text-muted-foreground">{t('subs.quota.trafficUnit')}</span>
                   {limitChanged && <Was id={`${id}-limit-was`}>{t('subs.edit.was', { value: limitWas })}</Was>}
                   {limitChanged && <UndoButton label={t('subs.edit.undo', { value: limitWas })} onClick={() => setGb(limitText(base.trafficLimit))} />}
                 </div>
@@ -657,7 +657,7 @@ function EditSubscription({ sub, onClose, onChanged }: { sub: Editable; onClose:
                 {dayChanged && <Edited />}
               </span>
               <div className="flex min-w-0 flex-1 items-center gap-2">
-                <div ref={dayBox} className={cx(BOX, 'flex-1', outlook.time === 'badDate' ? 'border-bad' : calendar ? 'border-muted' : 'border-border-strong')}>
+                <div ref={dayBox} className={cx(BOX, 'flex-1', outlook.time === 'badDate' ? 'border-destructive' : calendar ? 'border-muted-foreground' : 'border-border-strong')}>
                   <button
                     ref={dayButton}
                     id={`${id}-day`}
@@ -669,9 +669,9 @@ function EditSubscription({ sub, onClose, onChanged }: { sub: Editable; onClose:
                     aria-labelledby={`${id}-day-label ${id}-day-value`}
                     aria-describedby={cx(dayChanged && `${id}-day-was`, timeHint && `${id}-time-hint`) || undefined}
                     onClick={() => setCalendar(!calendar)}
-                    className="tabular flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pe-2.5 ps-3 text-start outline-none hover:bg-track"
+                    className="tabular flex h-full min-w-0 flex-1 items-center gap-2 rounded-md pe-2.5 ps-3 text-start outline-none hover:bg-neutral-soft"
                   >
-                    <span id={`${id}-day-value`} className={cx('shrink-0 whitespace-nowrap', day === '' ? 'text-faint' : ended && 'text-bad-text')}>
+                    <span id={`${id}-day-value`} className={cx('shrink-0 whitespace-nowrap', day === '' ? 'text-muted-foreground' : ended && 'text-destructive-text')}>
                       {day === '' ? t('subs.quota.noEnd') : fmt.date(endAt ?? endOfDay(day) ?? day)}
                     </span>
                     {dayChanged ? (
@@ -679,7 +679,7 @@ function EditSubscription({ sub, onClose, onChanged }: { sub: Editable; onClose:
                         {t('subs.edit.was', { value: dayWas })}
                       </Was>
                     ) : (
-                      <CalendarDays className="ms-auto h-4 w-4 shrink-0 text-muted" />
+                      <CalendarDays className="ms-auto h-4 w-4 shrink-0 text-muted-foreground" />
                     )}
                   </button>
                   {dayChanged && <UndoButton label={t('subs.edit.undo', { value: dayWas })} onClick={() => setDay(baseDay)} />}

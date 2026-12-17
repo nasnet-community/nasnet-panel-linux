@@ -1,4 +1,5 @@
 /// <reference types="vitest/config" />
+import tailwindcss from '@tailwindcss/vite'
 import { defineConfig } from 'vite'
 import { viteSingleFile } from 'vite-plugin-singlefile'
 import { mockApi } from './mock-api'
@@ -9,7 +10,7 @@ import { mockApi } from './mock-api'
 export default defineConfig({
   base: './',
   // MOCK=1 (npm run dev:mock) serves the API from sample data, MOCK=fresh from a first run
-  plugins: [viteSingleFile(), ...(process.env.MOCK ? [mockApi()] : [])],
+  plugins: [tailwindcss(), viteSingleFile(), ...(process.env.MOCK ? [mockApi()] : [])],
   resolve: {
     alias: [
       { find: /^react-dom\/client$/, replacement: 'preact/compat/client' },

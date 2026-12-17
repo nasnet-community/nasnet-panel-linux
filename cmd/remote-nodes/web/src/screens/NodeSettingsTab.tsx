@@ -14,9 +14,9 @@ export function CopyField({ label, value, copyLabel }: { label: string; value: s
   const [copied, setCopied] = useState(false)
   return (
     <div className="flex flex-col gap-1.5">
-      <span className="text-[13px] font-medium text-muted">{label}</span>
+      <span className="text-sm font-medium text-muted-foreground">{label}</span>
       <div className="flex items-center gap-2">
-        <code dir="ltr" className="min-w-0 flex-1 break-all rounded-md border border-border bg-card2 px-3 py-2 font-mono text-xs">
+        <code dir="ltr" className="min-w-0 flex-1 break-all rounded-md border border-border bg-surface-alt px-3 py-2 font-mono text-xs">
           {value}
         </code>
         <Button
@@ -28,7 +28,7 @@ export function CopyField({ label, value, copyLabel }: { label: string; value: s
             setTimeout(() => setCopied(false), 1500)
           }}
         >
-          {copied ? <Check className="h-4 w-4 text-ok-text" /> : <Copy className="h-4 w-4" />}
+          {copied ? <Check className="h-4 w-4 text-success-text" /> : <Copy className="h-4 w-4" />}
         </Button>
         <span className="sr-only" aria-live="polite">
           {copied ? t('common.copied') : ''}
@@ -51,11 +51,11 @@ export function ServerName({ node, locked, onSave }: { node: Pick<Node, 'sni' | 
   const ready = !locked && !problem && wanted !== now && (same || !!wanted)
   return (
     <div className="flex flex-col gap-3 border-t border-border pt-3">
-      <label className="flex min-h-[44px] items-start gap-2 text-[13px] sm:min-h-0">
+      <label className="flex min-h-[44px] items-start gap-2 text-sm sm:min-h-0">
         <input type="checkbox" className="mt-1 h-4 w-4" checked={same} disabled={locked} onChange={(e) => setSame(e.target.checked)} />
         <span>
           {t('sni.sameLabel')}
-          <span dir="ltr" className="block text-start text-xs text-faint">
+          <span dir="ltr" className="block text-start text-xs text-muted-foreground">
             {target}
           </span>
         </span>
@@ -110,7 +110,7 @@ export function NodeSettingsTab({ node, onChangePort, onChangeTarget, onFindTarg
 
   return (
     <div className="flex flex-col gap-4">
-      {down && <p className="text-xs text-faint">{t('settings.locked')}</p>}
+      {down && <p className="text-xs text-muted-foreground">{t('settings.locked')}</p>}
 
       <Card className="flex flex-col gap-2 p-4">
         <Head title={t('set.connection')} hint={t('set.connection.hint')}>
@@ -118,7 +118,7 @@ export function NodeSettingsTab({ node, onChangePort, onChangeTarget, onFindTarg
             <Pencil className="h-3.5 w-3.5" /> {t('set.port.change')}
           </Button>
         </Head>
-        <div className="flex flex-wrap items-center gap-2 text-[13px]">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
           {t('set.port')}{' '}
           <b dir="ltr" className="font-mono">
             {node.entryPort}
@@ -140,16 +140,16 @@ export function NodeSettingsTab({ node, onChangePort, onChangeTarget, onFindTarg
             </Button>
           </div>
         </Head>
-        <div className="flex flex-wrap items-center gap-2 text-[13px]">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
           <b dir="ltr">{targetText(node)}</b>
           {check && <Badge tone={check.ok ? 'online' : 'danger'}>{check.ok ? t('hs.working') : t('hs.failing')}</Badge>}
-          {check && <span className="text-xs text-faint">{t('hs.checkedAgo', { ago: fmt.relative(check.checkedAt) })}</span>}
+          {check && <span className="text-xs text-muted-foreground">{t('hs.checkedAgo', { ago: fmt.relative(check.checkedAt) })}</span>}
         </div>
-        {node.targetSource && <p className="text-xs text-faint">{t(`set.target.source.${node.targetSource}`)}</p>}
-        {node.targetSource === 'legacy' && <p className="text-xs text-warn-text">{t('set.target.legacy')}</p>}
-        {node.targetUnkept && <p className="text-xs text-warn-text">{t('set.target.unkept')}</p>}
+        {node.targetSource && <p className="text-xs text-muted-foreground">{t(`set.target.source.${node.targetSource}`)}</p>}
+        {node.targetSource === 'legacy' && <p className="text-xs text-warning-text">{t('set.target.legacy')}</p>}
+        {node.targetUnkept && <p className="text-xs text-warning-text">{t('set.target.unkept')}</p>}
         {(node.keptNames?.length ?? 0) > 0 && (
-          <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span>{t('set.kept', { names: (node.keptNames ?? []).join(', ') })}</span>
             <Button size="sm" disabled={down} title={why} onClick={onForgetNames}>
               {t('set.kept.forget')}
@@ -168,7 +168,7 @@ export function NodeSettingsTab({ node, onChangePort, onChangeTarget, onFindTarg
           <CopyField label={t('set.pubkey')} value={node.publicKey} copyLabel={t('set.copyPub')} />
           <CopyField label={t('set.shortid')} value={node.shortId} copyLabel={t('set.copyShort')} />
         </div>
-        <p className="text-xs text-faint">{t('set.keys.note')}</p>
+        <p className="text-xs text-muted-foreground">{t('set.keys.note')}</p>
       </Card>
 
       <Card className="flex flex-col gap-2 p-4">
@@ -177,10 +177,10 @@ export function NodeSettingsTab({ node, onChangePort, onChangeTarget, onFindTarg
             <RefreshCw className="h-3.5 w-3.5" /> {t('set.cert.renew')}
           </Button>
         </Head>
-        <div className="flex flex-wrap items-center gap-2 text-[13px]">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
           <span>
             {t('status.validUntil')} <b>{fmt.date(node.cert.notAfter)}</b>
-            <span className="text-muted"> · {t('set.cert.renews', { n: renewLeadDays(node.cert) })}</span>
+            <span className="text-muted-foreground"> · {t('set.cert.renews', { n: renewLeadDays(node.cert) })}</span>
           </span>
         </div>
       </Card>

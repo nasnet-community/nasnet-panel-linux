@@ -28,7 +28,7 @@ test.describe('the header card and the list of notes', () => {
     for (const name of ['Renew certificate', 'Rotate keys', 'Rename', 'Remove node…']) await expect(menuItem(page, name)).not.toHaveAttribute('aria-disabled', 'true')
     await expect(menuItem(page, 'Rotate keys')).toContainText('Every link for this node changes')
     // removing is set apart and in the danger colour
-    await expect(menuItem(page, 'Remove node…')).toHaveClass(/text-bad-text/)
+    await expect(menuItem(page, 'Remove node…')).toHaveClass(/text-destructive-text/)
     await page.keyboard.press('Escape')
     await expect(page.getByRole('menu')).toHaveCount(0)
   })

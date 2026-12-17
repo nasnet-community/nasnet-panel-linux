@@ -156,8 +156,8 @@ export function SubscriptionsScreen({ config, onChanged }: { config: AppConfig |
           <Card className="hidden overflow-hidden md:block">
             {/* relative, so the hidden text of a cell scrolls with the table instead of widening the page */}
             <div className="relative overflow-x-auto">
-              <table aria-label={t('tabs.subscriptions')} className="w-full text-[13px]">
-                <thead className="border-b border-border text-xs text-muted">
+              <table aria-label={t('tabs.subscriptions')} className="w-full text-sm">
+                <thead className="border-b border-border text-xs text-muted-foreground">
                   <tr>
                     <th scope="col" rowSpan={2} className="py-2.5 pe-3 ps-4 text-start align-bottom font-medium">
                       {t('subs.col.subscription')}
@@ -203,9 +203,9 @@ export function SubscriptionsScreen({ config, onChanged }: { config: AppConfig |
                       ))}
                       <td className="tabular whitespace-nowrap px-3 py-3">
                         <div>
-                          {traffic.today} <span className="text-xs text-faint">{t('time.today')}</span>
+                          {traffic.today} <span className="text-xs text-muted-foreground">{t('time.today')}</span>
                         </div>
-                        <div className="text-xs text-faint">{traffic.month}</div>
+                        <div className="text-xs text-muted-foreground">{traffic.month}</div>
                       </td>
                       <td className="px-3 py-3">
                         <LimitsCell s={s} />
@@ -237,10 +237,10 @@ export function SubscriptionsScreen({ config, onChanged }: { config: AppConfig |
                   // two to a row, so a card stays short with the router and three nodes
                   <ul className="grid grid-cols-2 gap-x-4 rounded-md border border-border px-3">
                     {ready.map((n) => (
-                      <li key={n.id} className="flex min-h-11 items-center justify-between gap-2 py-1 text-[13px]">
+                      <li key={n.id} className="flex min-h-11 items-center justify-between gap-2 py-1 text-sm">
                         <span className="flex min-w-0 flex-col">
                           <NodeHead node={n} brief />
-                          {waits(s, n) && <span className="text-[11px] leading-tight text-faint">{t('subs.whenBack')}</span>}
+                          {waits(s, n) && <span className="text-[11px] leading-tight text-muted-foreground">{t('subs.whenBack')}</span>}
                         </span>
                         {toggle(s, n, false)}
                       </li>
@@ -249,14 +249,14 @@ export function SubscriptionsScreen({ config, onChanged }: { config: AppConfig |
                 )}
                 <QuotaSummary s={s} />
                 <div className="flex items-end gap-2">
-                  <div className="tabular min-w-0 flex-1 text-xs text-muted">{traffic.line}</div>
+                  <div className="tabular min-w-0 flex-1 text-xs text-muted-foreground">{traffic.line}</div>
                   <RowButtons name={s.name} shareable={shareable} actions={actions} className="-my-1" />
                 </div>
               </li>
             ))}
           </ul>
 
-          <p className="text-xs text-faint">
+          <p className="text-xs text-muted-foreground">
             {t('subs.legend')}
             {installing.length > 0 && ` ${t('subs.installing', { n: installing.length, nodes: nameList(lang, installing) })}`}
           </p>

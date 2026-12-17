@@ -159,8 +159,8 @@ export function PlaceSubscriptions({ place: node }: { place: ListPlace }) {
           <Card className="hidden overflow-hidden md:block">
             {/* relative, so the hidden text of a cell scrolls with the table instead of widening the page */}
             <div className="relative overflow-x-auto">
-              <table aria-label={t('tabs.subscriptions')} className="w-full text-[13px]">
-                <thead className="border-b border-border text-xs text-muted">
+              <table aria-label={t('tabs.subscriptions')} className="w-full text-sm">
+                <thead className="border-b border-border text-xs text-muted-foreground">
                   <tr>
                     <th scope="col" className="py-2.5 pe-3 ps-4 text-start font-medium">
                       {t('subs.col.subscription')}
@@ -184,7 +184,7 @@ export function PlaceSubscriptions({ place: node }: { place: ListPlace }) {
                 </thead>
                 <tbody>
                   {view.map(({ s, status, traffic, actions, switch: toggle }) => (
-                    <tr key={s.id} className={cx('border-b border-border last:border-0', !s.enabled && 'text-muted')}>
+                    <tr key={s.id} className={cx('border-b border-border last:border-0', !s.enabled && 'text-muted-foreground')}>
                       <th scope="row" className="py-3 pe-3 ps-4 text-start font-medium">
                         <Name className="max-w-[260px]">{s.name}</Name>
                         <StatusLine status={status} className="mt-0.5" />
@@ -192,9 +192,9 @@ export function PlaceSubscriptions({ place: node }: { place: ListPlace }) {
                       <td className="px-3 py-3 align-top">{toggle}</td>
                       <td className="tabular whitespace-nowrap px-3 py-3">
                         <div>
-                          {traffic.today} <span className="text-xs text-faint">{t('time.today')}</span>
+                          {traffic.today} <span className="text-xs text-muted-foreground">{t('time.today')}</span>
                         </div>
-                        <div className="text-xs text-faint">{traffic.month}</div>
+                        <div className="text-xs text-muted-foreground">{traffic.month}</div>
                       </td>
                       <td className="px-3 py-3">
                         <LimitsCell s={s} />
@@ -216,7 +216,7 @@ export function PlaceSubscriptions({ place: node }: { place: ListPlace }) {
           {/* cards on phones */}
           <ul aria-label={t('tabs.subscriptions')} className="flex flex-col gap-3 md:hidden">
             {view.map(({ s, status, traffic, actions, switch: toggle }) => (
-              <li key={s.id} className={cx('flex flex-col gap-2.5 rounded-lg border border-border bg-card p-4', !s.enabled && 'text-muted')}>
+              <li key={s.id} className={cx('flex flex-col gap-2.5 rounded-lg border border-border bg-card p-4', !s.enabled && 'text-muted-foreground')}>
                 <div className="flex items-start gap-3">
                   <div className="min-w-0 flex-1">
                     <div className="font-medium">
@@ -228,14 +228,14 @@ export function PlaceSubscriptions({ place: node }: { place: ListPlace }) {
                 </div>
                 <QuotaSummary s={s} />
                 <div className="flex items-end gap-2">
-                  <div className="tabular min-w-0 flex-1 text-xs text-muted">{traffic.line}</div>
+                  <div className="tabular min-w-0 flex-1 text-xs text-muted-foreground">{traffic.line}</div>
                   <RowButtons name={s.name} shareable={s.enabled} actions={actions} className="-my-1" />
                 </div>
               </li>
             ))}
           </ul>
 
-          <p className="text-xs text-faint">{t('subs.showing', { n: rows.length, total: rows.length })}</p>
+          <p className="text-xs text-muted-foreground">{t('subs.showing', { n: rows.length, total: rows.length })}</p>
         </>
       )}
 

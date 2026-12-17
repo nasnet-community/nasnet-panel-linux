@@ -19,7 +19,7 @@ export function TrafficChart({ traffic, now }: { traffic: Traffic; now: number }
   return (
     <div role="img" aria-label={label} className="relative mt-3 pl-16 rtl:pl-[7.5rem]">
       {/* the unit is written out, which Persian makes long, so its axis gets more room */}
-      <div className="absolute inset-y-0 left-0 flex w-14 flex-col justify-between whitespace-nowrap pb-6 text-right text-[11px] leading-tight text-faint rtl:w-28">
+      <div className="absolute inset-y-0 left-0 flex w-14 flex-col justify-between whitespace-nowrap pb-6 text-right text-[11px] leading-tight text-muted-foreground rtl:w-28">
         <span className="-mt-1.5">{axisRate(fmt, p.top)}</span>
         <span>{axisRate(fmt, p.top / 2)}</span>
         <span className="-mb-1.5">{fmt.num(0)}</span>
@@ -33,13 +33,13 @@ export function TrafficChart({ traffic, now }: { traffic: Traffic; now: number }
             <>
               <path d={p.area} fill="var(--info)" opacity={0.15} />
               <path d={p.down} fill="none" stroke="var(--info)" strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-              <path d={p.up} fill="none" stroke="var(--muted)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+              <path d={p.up} fill="none" stroke="var(--muted-foreground)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
             </>
           )}
         </svg>
-        {!p.drawn && <span className="absolute inset-0 flex items-center justify-center px-4 text-center text-[13px] text-muted">{t('chart.empty')}</span>}
+        {!p.drawn && <span className="absolute inset-0 flex items-center justify-center px-4 text-center text-sm text-muted-foreground">{t('chart.empty')}</span>}
       </div>
-      <div className="relative mt-1.5 h-4 text-[11px] text-faint">
+      <div className="relative mt-1.5 h-4 text-[11px] text-muted-foreground">
         <span className="absolute left-0">{t('chart.minAgo', { n: 15 })}</span>
         {/* a phone has no room for the middle two, least of all in Persian, and the ends say what the chart covers */}
         <span className="absolute left-1/3 hidden -translate-x-1/2 whitespace-nowrap sm:inline">{t('chart.min', { n: 10 })}</span>

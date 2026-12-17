@@ -9,12 +9,12 @@ import { daysLeftOf, limitsOf, quotaTone, statusText, type Editable, type Place,
 export function Tile({ label, value, unit, sub }: { label: string; value: ReactNode; unit?: string; sub: string }) {
   return (
     <Card className="min-w-0 px-4 py-3">
-      <div className="truncate text-xs text-muted">{label}</div>
+      <div className="truncate text-xs text-muted-foreground">{label}</div>
       <div className="tabular mt-0.5 truncate">
         <span className="text-xl font-semibold">{value}</span>
-        {unit && <span className="text-[13px] text-muted"> {unit}</span>}
+        {unit && <span className="text-sm text-muted-foreground"> {unit}</span>}
       </div>
-      <div className="h-4 truncate text-xs text-faint">{sub}</div>
+      <div className="h-4 truncate text-xs text-muted-foreground">{sub}</div>
     </Card>
   )
 }
@@ -35,25 +35,25 @@ export function useLoadedAt(data: unknown): number | null {
 export function Updated({ at }: { at: number | null }) {
   const { t, fmt } = useLang()
   const now = useNow(1000)
-  return <span className="text-xs text-faint">{at ? t('subs.updated', { ago: fmt.secondsAgo(new Date(at).toISOString(), now) }) : null}</span>
+  return <span className="text-xs text-muted-foreground">{at ? t('subs.updated', { ago: fmt.secondsAgo(new Date(at).toISOString(), now) }) : null}</span>
 }
 
 // the dot before a status: green while connected, hollow while switched on with nobody connected,
 // amber when the hub stopped it, faint when it is off or nothing is known
 const DOT: Record<StatusKey, string> = {
-  online: 'bg-ok',
+  online: 'bg-success',
   active: 'border border-border-strong',
   off: 'bg-border-strong',
   unknown: 'bg-border-strong',
-  limit: 'bg-warn',
-  expired: 'bg-warn',
+  limit: 'bg-warning',
+  expired: 'bg-warning',
 }
 
 /** Where a subscription stands, in one line under its name: a dot, the word, and what there is to add. */
 export function StatusLine({ status, className }: { status: Status; className?: string }) {
   const stopped = status.key === 'limit' || status.key === 'expired'
   return (
-    <span data-status={status.key} className={cx('flex items-center gap-1.5 text-xs font-normal', stopped ? 'text-warn-text' : status.key === 'online' ? 'text-ok-text' : 'text-muted', className)}>
+    <span data-status={status.key} className={cx('flex items-center gap-1.5 text-xs font-normal', stopped ? 'text-warning-text' : status.key === 'online' ? 'text-success-text' : 'text-muted-foreground', className)}>
       <span aria-hidden="true" className={cx('h-1.5 w-1.5 shrink-0 rounded-full', DOT[status.key])} />
       <span className="min-w-0">{statusText(status)}</span>
     </span>
@@ -70,10 +70,10 @@ export function PlaceSwitch({ children, online, later }: { children: ReactNode; 
     <span className="inline-flex flex-col gap-0.5">
       <span className="inline-flex items-center gap-1.5">
         {children}
-        <span aria-hidden="true" className={cx('h-1.5 w-1.5 shrink-0 rounded-full', online ? 'bg-ok' : 'bg-transparent')} />
+        <span aria-hidden="true" className={cx('h-1.5 w-1.5 shrink-0 rounded-full', online ? 'bg-success' : 'bg-transparent')} />
         {online && <span className="sr-only">{t('subs.connectedHere')}</span>}
       </span>
-      {later && <span className="whitespace-nowrap text-[11px] leading-tight text-faint">{t('subs.whenBack')}</span>}
+      {later && <span className="whitespace-nowrap text-[11px] leading-tight text-muted-foreground">{t('subs.whenBack')}</span>}
     </span>
   )
 }
@@ -101,8 +101,8 @@ export function NodeHead({ node, brief = false }: { node: Place; brief?: boolean
       <span dir="auto" className={brief ? 'truncate' : undefined}>
         {node.name}
       </span>
-      {(!brief || node.unreachable) && <span aria-hidden="true" className={cx('h-1.5 w-1.5 shrink-0 rounded-full', node.unreachable ? 'bg-bad' : 'bg-ok')} />}
-      {node.unreachable && <span className={brief ? 'sr-only' : 'text-xs font-medium text-bad-text'}>{word}</span>}
+      {(!brief || node.unreachable) && <span aria-hidden="true" className={cx('h-1.5 w-1.5 shrink-0 rounded-full', node.unreachable ? 'bg-destructive' : 'bg-success')} />}
+      {node.unreachable && <span className={brief ? 'sr-only' : 'text-xs font-medium text-destructive-text'}>{word}</span>}
     </span>
   )
 }
@@ -154,7 +154,7 @@ export function AddButton({ count, max, onAdd, showCount = true }: { count: numb
   const full = max > 0 && count >= max
   return (
     <div className="group ms-auto flex flex-wrap items-center justify-end gap-3">
-      {showCount && max > 0 && <span className="text-xs text-faint">{t('subs.count', { n: count, max })}</span>}
+      {showCount && max > 0 && <span className="text-xs text-muted-foreground">{t('subs.count', { n: count, max })}</span>}
       {full && (
         <Badge tone="idle" icon={<Info className="h-3.5 w-3.5" />}>
           {t('subs.limitReached')}
@@ -165,7 +165,7 @@ export function AddButton({ count, max, onAdd, showCount = true }: { count: numb
         aria-disabled={full || undefined}
         aria-describedby={full ? 'sub-cap-tip' : undefined}
         onClick={() => !full && onAdd()}
-        className={btn('primary', 'md', 'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-accent')}
+        className={btn('primary', 'md', 'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-primary')}
       >
         <Plus className="h-4 w-4" /> {t('subs.add')}
       </button>
@@ -173,7 +173,7 @@ export function AddButton({ count, max, onAdd, showCount = true }: { count: numb
         <div
           id="sub-cap-tip"
           role="tooltip"
-          className="absolute inset-x-0 top-full z-30 mt-1.5 hidden rounded-md border border-border-strong bg-surface px-3 py-2.5 text-[13px] leading-normal shadow-lg group-focus-within:block group-hover:block sm:inset-x-auto sm:end-0 sm:w-[300px]"
+          className="absolute inset-x-0 top-full z-30 mt-1.5 hidden rounded-md border border-border-strong bg-surface px-3 py-2.5 text-sm leading-normal shadow-lg group-focus-within:block group-hover:block sm:inset-x-auto sm:end-0 sm:w-[300px]"
         >
           <b>{t('subs.limit.title', { max })}</b> {t('subs.limit.why')}
         </div>
@@ -187,10 +187,10 @@ export function EmptyState({ noNodes, onAdd }: { noNodes: boolean; onAdd: () => 
   const { t } = useLang()
   return (
     <Card className="flex flex-col items-center gap-2 px-6 py-10 text-center">
-      <Users className="h-6 w-6 text-muted" />
+      <Users className="h-6 w-6 text-muted-foreground" />
       <h2 className="text-base font-semibold">{t('subs.empty.title')}</h2>
-      <p className="max-w-md text-[13px] text-muted">{t('subs.empty.text')}</p>
-      {noNodes && <p className="max-w-md text-[13px] text-muted">{t('subs.empty.noNodes')}</p>}
+      <p className="max-w-md text-sm text-muted-foreground">{t('subs.empty.text')}</p>
+      {noNodes && <p className="max-w-md text-sm text-muted-foreground">{t('subs.empty.noNodes')}</p>}
       <Button variant="primary" className="mt-1" onClick={onAdd}>
         <Plus className="h-4 w-4" /> {t('subs.addFirst')}
       </Button>
@@ -198,12 +198,12 @@ export function EmptyState({ noNodes, onAdd }: { noNodes: boolean; onAdd: () => 
   )
 }
 
-const BAR: Record<ReturnType<typeof quotaTone>, string> = { ok: 'bg-ok', warn: 'bg-warn', bad: 'bg-bad' }
+const BAR: Record<ReturnType<typeof quotaTone>, string> = { ok: 'bg-success', warn: 'bg-warning', bad: 'bg-destructive' }
 
 /** A thin bar for how much of a limit is used. */
 function Meter({ pct, label }: { pct: number; label: string }) {
   return (
-    <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-1.5 w-full overflow-hidden rounded-full bg-track">
+    <div role="progressbar" aria-label={label} aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} className="h-1.5 w-full overflow-hidden rounded-full bg-neutral-soft">
       <div className={cx('h-full rounded-full', BAR[quotaTone(pct)])} style={{ width: `${pct}%` }} />
     </div>
   )
@@ -211,16 +211,16 @@ function Meter({ pct, label }: { pct: number; label: string }) {
 
 type Quota = Pick<Editable, 'trafficLimit' | 'trafficUsed' | 'expiresAt' | 'stopped'>
 
-const WHEN: Record<'muted' | 'warn' | 'bad', string> = { muted: 'text-faint', warn: 'text-warn-text', bad: 'text-bad-text' }
+const WHEN: Record<'muted' | 'warn' | 'bad', string> = { muted: 'text-muted-foreground', warn: 'text-warning-text', bad: 'text-destructive-text' }
 
 /** The Traffic limit column: how much of the limit is used, with its bar. */
 export function LimitsCell({ s }: { s: Quota }) {
   const { t, fmt } = useLang()
   const l = limitsOf(s, t, fmt)
-  if (l.pct === null) return <span className="text-xs text-faint">{l.head}</span>
+  if (l.pct === null) return <span className="text-xs text-muted-foreground">{l.head}</span>
   return (
     <div className="flex min-w-[8rem] max-w-[15rem] flex-col gap-1.5">
-      <span className="tabular whitespace-nowrap text-[13px]">{l.head}</span>
+      <span className="tabular whitespace-nowrap text-sm">{l.head}</span>
       <Meter pct={l.pct} label={t('subs.quota.traffic')} />
     </div>
   )
@@ -231,11 +231,11 @@ export function DaysCell({ s }: { s: Quota }) {
   const { t, fmt } = useLang()
   const now = useNow(60000)
   const d = daysLeftOf(s.expiresAt, t, fmt, now)
-  if (!d.date) return <span className="text-xs text-faint">{d.head}</span>
+  if (!d.date) return <span className="text-xs text-muted-foreground">{d.head}</span>
   return (
     <div className="flex flex-col gap-0.5 whitespace-nowrap">
-      <span className={cx('tabular text-[13px]', d.tone !== 'muted' && WHEN[d.tone])}>{d.head}</span>
-      <span className="tabular text-xs text-faint">{d.date}</span>
+      <span className={cx('tabular text-sm', d.tone !== 'muted' && WHEN[d.tone])}>{d.head}</span>
+      <span className="tabular text-xs text-muted-foreground">{d.date}</span>
     </div>
   )
 }
@@ -253,7 +253,7 @@ export function QuotaSummary({ s }: { s: Quota }) {
   return (
     <div className="flex flex-col gap-1 rounded-md border border-border px-3 py-2">
       <div className="flex flex-wrap items-baseline justify-between gap-x-2">
-        <span className="tabular text-[13px]">{l.head}</span>
+        <span className="tabular text-sm">{l.head}</span>
         {d.long && <span className={cx('tabular text-xs', WHEN[d.tone])}>{d.long}</span>}
       </div>
       {l.pct !== null && <Meter pct={l.pct} label={t('subs.quota.traffic')} />}

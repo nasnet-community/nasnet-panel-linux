@@ -110,7 +110,7 @@ export function LoginFields({
         {(p) => <Input {...p} dir="ltr" className="font-mono" required value={form.sshUser} onChange={set('sshUser')} spellCheck={false} autoCapitalize="off" />}
       </Field>
       <div className={cx('flex flex-col gap-1.5', host ? 'col-span-3' : 'col-span-6')}>
-        <span id={methodId} className="text-[13px] font-medium text-muted">
+        <span id={methodId} className="text-sm font-medium text-muted-foreground">
           {t('login.with')}
         </span>
         <div
@@ -128,9 +128,9 @@ export function LoginFields({
               tabIndex={form.method === m ? 0 : -1}
               onClick={() => onChange({ ...form, method: m })}
               className={cx(
-                'flex-1 whitespace-nowrap rounded-[6px] px-1 text-[12.5px] font-medium transition sm:px-2 sm:text-[13px]',
-                'focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent',
-                form.method === m ? 'bg-card2 text-foreground shadow-sm' : 'text-muted hover:text-foreground',
+                'flex-1 whitespace-nowrap rounded-[6px] px-1 text-[12.5px] font-medium transition sm:px-2 sm:text-sm',
+                'focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
+                form.method === m ? 'bg-surface-alt text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
               )}
             >
               {t(label)}
@@ -188,17 +188,17 @@ export function HostKeyCheck({
   const { t } = useLang()
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex gap-3 rounded-md border border-warn bg-warn-tint p-3">
-        <TriangleAlert className="h-5 w-5 shrink-0 text-warn-text" />
-        <p className="text-[13px]">
+      <div className="flex gap-3 rounded-md border border-warning bg-warning-soft p-3">
+        <TriangleAlert className="h-5 w-5 shrink-0 text-warning-text" />
+        <p className="text-sm">
           <b dir="ltr">{host}</b> {t('hostkey.changed')}
         </p>
       </div>
-      <div dir="ltr" className="flex items-center gap-2 break-all rounded-md bg-card2 p-3 font-mono text-xs">
-        <KeyRound className="h-4 w-4 shrink-0 text-muted" />
+      <div dir="ltr" className="flex items-center gap-2 break-all rounded-md bg-surface-alt p-3 font-mono text-xs">
+        <KeyRound className="h-4 w-4 shrink-0 text-muted-foreground" />
         {probe.fingerprint}
       </div>
-      <label className="flex min-h-[44px] items-center gap-2 text-[13px] sm:min-h-0">
+      <label className="flex min-h-[44px] items-center gap-2 text-sm sm:min-h-0">
         <input type="checkbox" className="h-4 w-4" checked={acked} onChange={(e) => onAck(e.target.checked)} />
         {t('hostkey.ack')}
       </label>

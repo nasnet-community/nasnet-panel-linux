@@ -84,7 +84,7 @@ const FONT = {
 
 describe('the policy', () => {
   it('allows these licences and no others', () => {
-    expect(ALLOWED_LICENSES).toEqual(['MIT', 'ISC', 'OFL-1.1', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause'])
+    expect(ALLOWED_LICENSES).toEqual(['MIT', 'ISC', 'OFL-1.1', 'Apache-2.0', 'BSD-2-Clause', 'BSD-3-Clause', '0BSD'])
   })
 
   it('reads an SPDX expression: OR needs one allowed id, AND needs all of them', () => {
@@ -772,10 +772,10 @@ describe('the page as it is', () => {
   })
 
   it("still has Preflight in the page's CSS, which is why those two are listed", () => {
+    // Tailwind 4 writes Preflight for a plain @import 'tailwindcss'; importing its parts one by one can leave it out
     const sheet = readFileSync(join(web, 'src', 'index.css'), 'utf8')
-    const config = readFileSync(join(web, 'tailwind.config.ts'), 'utf8')
-    expect(sheet, "src/index.css has no @tailwind base: if Preflight is gone from the CSS, take the CSS notices out of notices.mjs").toMatch(/^@tailwind base;?\s*$/m)
-    expect(config, 'tailwind.config.ts switches Preflight off: take the CSS notices out of notices.mjs').not.toMatch(/preflight\s*:\s*false/)
+    expect(sheet, "src/index.css doesn't import all of Tailwind: if Preflight is gone from the CSS, take the CSS notices out of notices.mjs").toMatch(/^@import ['"]tailwindcss['"];?\s*$/m)
+    expect(sheet, 'src/index.css imports Tailwind in parts: if Preflight is gone from the CSS, take the CSS notices out of notices.mjs').not.toMatch(/tailwindcss\/(?:theme|utilities|preflight)/)
   })
 
   it('has the MIT text word for word as the MIT licences in node_modules have it', () => {

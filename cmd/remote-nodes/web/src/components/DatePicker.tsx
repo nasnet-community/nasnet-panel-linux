@@ -48,8 +48,8 @@ export function DatePicker({
         onClick={() => setOpen(!open)}
         className={cx(FIELD, 'flex h-11 items-center justify-between gap-2 px-3 text-start sm:h-9')}
       >
-        <span className={cx('truncate', !shown && 'text-faint')}>{shown ? fmt.date(shown) : placeholder}</span>
-        <CalendarDays className="h-4 w-4 shrink-0 text-muted" />
+        <span className={cx('truncate', !shown && 'text-muted-foreground')}>{shown ? fmt.date(shown) : placeholder}</span>
+        <CalendarDays className="h-4 w-4 shrink-0 text-muted-foreground" />
       </button>
       {open && (
         <CalendarPopover
@@ -239,7 +239,7 @@ export function CalendarPopover({
     : n === -1 ? t('date.yesterday')
     : n < 0 ? t('date.daysAgo', { n: -n })
     : t('date.inDays', { n })
-  const tone = n === null ? 'text-muted' : n < 0 ? 'text-bad-text' : n <= 7 ? 'text-warn-text' : 'text-muted'
+  const tone = n === null ? 'text-muted-foreground' : n < 0 ? 'text-destructive-text' : n <= 7 ? 'text-warning-text' : 'text-muted-foreground'
   const Prev = rtl ? ChevronRight : ChevronLeft
   const Next = rtl ? ChevronLeft : ChevronRight
 
@@ -250,7 +250,7 @@ export function CalendarPopover({
       aria-label={t('date.choose')}
       onKeyDown={onKey}
       style={{ position: 'fixed', top: place?.top ?? 0, left: place?.left ?? 0, width: place?.width ?? 304, visibility: place ? undefined : 'hidden' }}
-      className="z-50 flex flex-col gap-1 rounded-lg border border-border-strong bg-card2 px-2 pb-2.5 pt-2 text-foreground shadow-lg sm:px-3 sm:pb-3 sm:pt-2.5"
+      className="z-50 flex flex-col gap-1 rounded-lg border border-border-strong bg-surface-alt px-2 pb-2.5 pt-2 text-foreground shadow-lg sm:px-3 sm:pb-3 sm:pt-2.5"
     >
       <div className="flex items-center justify-between gap-2 ps-1">
         <span aria-live="polite" className="text-sm font-semibold">
@@ -280,7 +280,7 @@ export function CalendarPopover({
         <thead>
           <tr>
             {cal.weekdays().map((d) => (
-              <th key={d.long} scope="col" abbr={d.long} className="h-6 text-center text-[11px] font-medium text-faint">
+              <th key={d.long} scope="col" abbr={d.long} className="h-6 text-center text-[11px] font-medium text-muted-foreground">
                 {d.short}
               </th>
             ))}
@@ -303,7 +303,7 @@ export function CalendarPopover({
                     className={cx(
                       'relative h-[46px] p-0 text-center sm:h-[38px]',
                       inRun && "before:absolute before:inset-y-1 before:content-['']",
-                      inRun && (run <= 7 ? 'before:bg-warn-tint' : 'before:bg-track'),
+                      inRun && (run <= 7 ? 'before:bg-warning-soft' : 'before:bg-neutral-soft'),
                       inRun && (day === now ? 'before:start-1/2' : 'before:start-0'),
                       inRun && (day === end ? 'before:end-1/2' : 'before:end-0'),
                       inRun && day !== now && (j === 0 || day === monthFirst) && 'before:rounded-s-[10px]',
@@ -321,14 +321,14 @@ export function CalendarPopover({
                       onKeyDown={onDayKey}
                       onMouseEnter={() => !blocked(day) && setHover(day)}
                       className={cx(
-                        'tabular relative z-[1] inline-flex h-10 w-full max-w-11 items-center justify-center rounded-md border text-sm sm:h-[30px] sm:max-w-9 sm:text-[13px]',
-                        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-accent',
-                        isSet && blocked(day) ? 'border-bad text-bad-text'
-                        : isSet ? 'border-accent bg-accent font-semibold text-accent-fg'
-                        : blocked(day) ? 'cursor-not-allowed border-transparent text-faint opacity-50'
-                        : isTarget ? 'border-muted hover:bg-track'
-                        : wasSaved ? 'border-dashed border-faint hover:bg-track'
-                        : 'border-transparent hover:bg-track',
+                        'tabular relative z-[1] inline-flex h-10 w-full max-w-11 items-center justify-center rounded-md border text-sm sm:h-[30px] sm:max-w-9 sm:text-sm',
+                        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-1 focus-visible:outline-primary',
+                        isSet && blocked(day) ? 'border-destructive text-destructive-text'
+                        : isSet ? 'border-primary bg-primary font-semibold text-primary-foreground'
+                        : blocked(day) ? 'cursor-not-allowed border-transparent text-muted-foreground opacity-50'
+                        : isTarget ? 'border-muted-foreground hover:bg-neutral-soft'
+                        : wasSaved ? 'border-dashed border-muted-foreground hover:bg-neutral-soft'
+                        : 'border-transparent hover:bg-neutral-soft',
                         // today: a dot under its number
                         day === now && "font-semibold after:absolute after:bottom-1 after:left-1/2 after:h-1 after:w-1 after:-translate-x-1/2 after:rounded-full after:bg-current after:content-['']",
                       )}
@@ -342,7 +342,7 @@ export function CalendarPopover({
           ))}
         </tbody>
       </table>
-      <div aria-live="polite" className="mt-1 flex items-baseline justify-between gap-3 border-t border-border px-1 pt-2 text-[13px]">
+      <div aria-live="polite" className="mt-1 flex items-baseline justify-between gap-3 border-t border-border px-1 pt-2 text-sm">
         <span className="tabular truncate font-semibold">{end ? fmt.date(endOfDay(end) ?? end) : ''}</span>
         <span className={cx('tabular shrink-0', tone)}>{note}</span>
       </div>
@@ -351,7 +351,7 @@ export function CalendarPopover({
 }
 
 const NAV = cx(
-  'inline-flex h-11 w-11 items-center justify-center rounded-md text-muted sm:h-8 sm:w-8',
-  'hover:bg-track hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent',
+  'inline-flex h-11 w-11 items-center justify-center rounded-md text-muted-foreground sm:h-8 sm:w-8',
+  'hover:bg-neutral-soft hover:text-foreground focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
   'disabled:cursor-not-allowed disabled:opacity-35 disabled:hover:bg-transparent',
 )

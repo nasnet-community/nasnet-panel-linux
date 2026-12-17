@@ -37,8 +37,8 @@ function useConfirmed() {
 export function Impact({ n, children }: { n: number; children: ReactNode }) {
   const { fmt } = useLang()
   return (
-    <div className={cx('flex items-center gap-3 rounded-md p-3 text-[13px] text-foreground', n ? 'bg-warn-tint' : 'bg-card2')}>
-      <span className={cx('tabular text-2xl font-semibold', n ? 'text-warn-text' : 'text-muted')}>{fmt.num(n)}</span>
+    <div className={cx('flex items-center gap-3 rounded-md p-3 text-sm text-foreground', n ? 'bg-warning-soft' : 'bg-surface-alt')}>
+      <span className={cx('tabular text-2xl font-semibold', n ? 'text-warning-text' : 'text-muted-foreground')}>{fmt.num(n)}</span>
       <span>{children}</span>
     </div>
   )
@@ -262,17 +262,17 @@ export function HandshakeDialog({ node, start, onClose }: { node: Node; start: S
           )}
         </Field>
         {result && (
-          <div role="status" className="flex flex-col gap-2 text-[13px]">
+          <div role="status" className="flex flex-col gap-2 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={result.ok ? 'online' : 'danger'}>{result.ok ? t('hs.working') : t('hs.failing')}</Badge>
               {result.ok && (
-                <span className="text-xs text-faint">
+                <span className="text-xs text-muted-foreground">
                   {t('hs.facts', { tls: ['TLS 1.3', 'X25519'].join(' · '), size: fmt.bytes(result.handshakeBytes) })}
                 </span>
               )}
             </div>
             {!result.ok && result.error && <ErrorBox>{result.error}</ErrorBox>}
-            {wanted === node.handshakeTarget && <p className="text-xs text-faint">{t('hs.same')}</p>}
+            {wanted === node.handshakeTarget && <p className="text-xs text-muted-foreground">{t('hs.same')}</p>}
           </div>
         )}
         <LinksNotice />
@@ -451,7 +451,7 @@ export function RemoveDialog({
             void start('remove')
           }}
         >
-          <p className="col-span-6 text-[13px] text-muted">{t(cleanup ? 'cleanup.note' : 'remove.note')}</p>
+          <p className="col-span-6 text-sm text-muted-foreground">{t(cleanup ? 'cleanup.note' : 'remove.note')}</p>
           {!cleanup && (
             <div className="col-span-6">
               <Notice>{t('remove.needsLogin')}</Notice>
@@ -459,7 +459,7 @@ export function RemoveDialog({
           )}
           <LoginFields form={login} onChange={setLogin} />
           {!cleanup && (
-            <div className="col-span-6 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-[13px] text-muted">
+            <div className="col-span-6 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-sm text-muted-foreground">
               <span>{t('remove.noLogin')}</span>
               <Button size="sm" busy={busy === 'force'} disabled={!!busy} onClick={() => start('force')}>
                 {t('remove.forget')}

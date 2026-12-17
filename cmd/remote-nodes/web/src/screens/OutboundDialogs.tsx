@@ -51,7 +51,7 @@ function PasteField({
         )}
       </Field>
       {isWebAddress(text) && (
-        <label className="flex min-h-[44px] items-center gap-2 text-[13px] sm:min-h-0">
+        <label className="flex min-h-[44px] items-center gap-2 text-sm sm:min-h-0">
           <input type="checkbox" className="h-4 w-4" checked={httpProxy} onChange={(e) => onHttpProxy(e.target.checked)} />
           {t('ob.form.httpProxy')}
         </label>
@@ -77,22 +77,22 @@ export function ReadSummary({ settings: s, notices = [], title, children }: { se
   const { t } = useLang()
   const security = s.security === 'none' ? t('ob.form.none') : `${s.security === 'tls' ? 'TLS' : 'REALITY'} · ${s.serverName}`
   return (
-    <div data-read className="flex flex-col gap-2 rounded-md border border-border bg-card2 p-3 text-[13px]">
-      <div className="text-xs font-medium text-muted">{title ?? t('ob.form.read')}</div>
+    <div data-read className="flex flex-col gap-2 rounded-md border border-border bg-surface-alt p-3 text-sm">
+      <div className="text-xs font-medium text-muted-foreground">{title ?? t('ob.form.read')}</div>
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1">
-        <dt className="text-muted">{t('ob.form.kind')}</dt>
+        <dt className="text-muted-foreground">{t('ob.form.kind')}</dt>
         <Ltr>{kindText(s)}</Ltr>
-        <dt className="text-muted">{t('ob.col.server')}</dt>
+        <dt className="text-muted-foreground">{t('ob.col.server')}</dt>
         <Ltr>
           <span className="font-mono text-xs">{serverText(s.host, s.port)}</span>
         </Ltr>
-        <dt className="text-muted">{t('ob.form.transport')}</dt>
+        <dt className="text-muted-foreground">{t('ob.form.transport')}</dt>
         <Ltr>{transportText(s)}</Ltr>
-        <dt className="text-muted">{t('ob.form.security')}</dt>
+        <dt className="text-muted-foreground">{t('ob.form.security')}</dt>
         <Ltr>{security}</Ltr>
       </dl>
       {notices.map((n) => (
-        <p key={n} className="flex items-start gap-2 text-xs text-warn-text">
+        <p key={n} className="flex items-start gap-2 text-xs text-warning-text">
           <Info className="mt-px h-3.5 w-3.5 shrink-0" />
           {n}
         </p>
@@ -110,16 +110,16 @@ export function TestAnswer({ result }: { result: TestResult }) {
   const { t } = useLang()
   if (result.ok) {
     return (
-      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ok-text">
-        <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-ok" />
+      <span className="inline-flex items-center gap-1.5 text-xs font-medium text-success-text">
+        <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-success" />
         {t('ob.test.ok', { delay: t('unit.ms', { n: result.delayMs ?? 0 }) })}
       </span>
     )
   }
   return (
-    <span className="flex flex-col gap-0.5 text-xs text-bad-text">
+    <span className="flex flex-col gap-0.5 text-xs text-destructive-text">
       <span className="inline-flex items-center gap-1.5 font-medium">
-        <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-bad" />
+        <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-destructive" />
         {t('ob.test.failed')}
       </span>
       {result.error && (
@@ -167,7 +167,7 @@ function TestRow({ busy, disabled, onTest, result, error }: { busy: boolean; dis
       <div role="status" className="min-w-0 flex-1 self-center">
         {result && <TestAnswer result={result} />}
         {error && (
-          <span dir="auto" className="break-words text-xs text-bad-text">
+          <span dir="auto" className="break-words text-xs text-destructive-text">
             {error}
           </span>
         )}
@@ -181,9 +181,9 @@ function FallbackSwitch({ checked, onChange }: { checked: boolean; onChange: (on
   const { t } = useLang()
   return (
     <div className="flex items-start justify-between gap-4">
-      <div className="min-w-0 text-[13px]">
+      <div className="min-w-0 text-sm">
         <div className="font-medium">{t('ob.form.fallback')}</div>
-        <p className="text-xs text-faint">{t('ob.form.fallbackHint')}</p>
+        <p className="text-xs text-muted-foreground">{t('ob.form.fallbackHint')}</p>
       </div>
       <Switch checked={checked} onChange={onChange} label={t('ob.form.fallback')} />
     </div>
@@ -309,11 +309,11 @@ function NowSummary({ o }: { o: Outbound }) {
         <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 border-t border-border pt-2">
           {o.username && (
             <>
-              <dt className="text-muted">{t('login.username')}</dt>
+              <dt className="text-muted-foreground">{t('login.username')}</dt>
               <Ltr>{o.username}</Ltr>
             </>
           )}
-          <dt className="text-muted">{o.secretHint ? t('ob.form.secretId') : t('ob.form.secretPassword')}</dt>
+          <dt className="text-muted-foreground">{o.secretHint ? t('ob.form.secretId') : t('ob.form.secretPassword')}</dt>
           <Ltr>
             <span className="font-mono text-xs">{o.secretHint || '••••••••'}</span>
           </Ltr>
@@ -451,7 +451,7 @@ export function RemoveOutboundDialog({
   if (users.length > 0 || refusal) {
     return (
       <Dialog alert onClose={onClose} title={t('ob.inUse.title', { name: o.name })} footer={<Button onClick={onClose}>{t('common.close')}</Button>}>
-        <p className="text-[13px] text-muted" dir={users.length ? undefined : 'auto'}>
+        <p className="text-sm text-muted-foreground" dir={users.length ? undefined : 'auto'}>
           {users.length ? t('ob.inUse.text', { users: usersText, n: users.length }) : refusal}
         </p>
       </Dialog>
@@ -489,7 +489,7 @@ export function RemoveOutboundDialog({
         </>
       }
     >
-      <div className="flex flex-col gap-3 text-[13px] text-muted">
+      <div className="flex flex-col gap-3 text-sm text-muted-foreground">
         <p>{t('ob.remove.text')}</p>
         {error && <ErrorBox>{error}</ErrorBox>}
       </div>

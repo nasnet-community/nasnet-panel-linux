@@ -47,9 +47,9 @@ test("a working node's tab shows how many subscriptions are on it, who is online
   await expect(row(page, 'Dana').getByText('connected here')).toHaveCount(0)
 
   // one that is off here is muted, and has no link to share: Edit is its only button
-  await expect(row(page, 'Kian')).toHaveClass(/text-muted/)
+  await expect(row(page, 'Kian')).toHaveClass(/text-muted-foreground/)
   await expect(row(page, 'Kian').getByRole('button')).toHaveCount(1)
-  await expect(row(page, 'Sara')).not.toHaveClass(/text-muted/)
+  await expect(row(page, 'Sara')).not.toHaveClass(/text-muted-foreground/)
   await expect(row(page, 'Sara').getByRole('button', { name: 'Share', exact: true })).toBeVisible()
 })
 
@@ -83,7 +83,7 @@ test('a switch turns a subscription off for this node only, with an Undo; the ti
   await expect(tile(page, 'On this node')).toContainText('5 of 7')
   await expect(tile(page, 'On this node')).toContainText('2 are off')
   await expect(row(page, 'Sara').locator('[data-status]')).toHaveText('Off')
-  await expect(row(page, 'Sara')).toHaveClass(/text-muted/)
+  await expect(row(page, 'Sara')).toHaveClass(/text-muted-foreground/)
   await expect(row(page, 'Sara').getByRole('button', { name: 'Share', exact: true })).toHaveCount(0)
   await expect(tile(page, 'Online now')).toContainText('2')
 

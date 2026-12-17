@@ -12,5 +12,5 @@
     "noEmit": true,
     "types": ["node"]
   },
-  "include": ["vite.config.ts", "tailwind.config.ts", "playwright.config.ts", "mock-api.ts", "e2e"]
+  "include": ["vite.config.ts", "playwright.config.ts", "mock-api.ts", "e2e"]
 }
