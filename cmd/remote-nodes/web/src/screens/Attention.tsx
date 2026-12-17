@@ -8,9 +8,9 @@ export type Act = { label: string; primary?: boolean; run?: () => void; href?: s
 export type AttentionItem = { tone: 'danger' | 'warn' | 'info'; title: string; detail: ReactNode; acts?: Act[] }
 
 const ICON = {
-  danger: 'bg-bad-tint text-bad-text',
-  warn: 'bg-warn-tint text-warn-text',
-  info: 'bg-track text-muted',
+  danger: 'bg-destructive-soft text-destructive-text',
+  warn: 'bg-warning-soft text-warning-text',
+  info: 'bg-neutral-soft text-muted-foreground',
 }
 
 /** One list above the tabs instead of stacked banners. */
@@ -27,7 +27,7 @@ export function AttentionList({ list }: { list: AttentionItem[] }) {
             </span>
             <div className="min-w-0">
               <div className="font-semibold">{it.title}</div>
-              <div className="text-[13px] text-muted">{it.detail}</div>
+              <div className="text-sm text-muted-foreground">{it.detail}</div>
             </div>
           </div>
           {it.acts && it.acts.length > 0 && (

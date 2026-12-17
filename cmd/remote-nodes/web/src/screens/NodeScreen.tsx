@@ -46,7 +46,7 @@ function UpdateButton({ children, disabled, title, onClick }: { children: ReactN
       disabled={disabled}
       title={title}
       onClick={onClick}
-      className="relative inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full border border-border-strong px-2 text-[11.5px] font-medium text-foreground before:absolute before:-inset-x-1 before:-inset-y-2.5 before:content-[''] hover:bg-card2 disabled:cursor-not-allowed disabled:opacity-60 sm:h-5 sm:before:hidden"
+      className="relative inline-flex h-6 items-center gap-1 whitespace-nowrap rounded-full border border-border-strong px-2 text-[11.5px] font-medium text-foreground before:absolute before:-inset-x-1 before:-inset-y-2.5 before:content-[''] hover:bg-surface-alt disabled:cursor-not-allowed disabled:opacity-60 sm:h-5 sm:before:hidden"
     >
       <Download className="h-3 w-3" />
       {children}
@@ -58,7 +58,7 @@ function UpdateButton({ children, disabled, title, onClick }: { children: ReactN
 function Waiting({ node }: { node: Node }) {
   const { t } = useLang()
   return (
-    <Card className="px-6 py-10 text-center text-[13px] text-muted">{node.installing ? t('node.waitInstall') : t('node.waitNone')}</Card>
+    <Card className="px-6 py-10 text-center text-sm text-muted-foreground">{node.installing ? t('node.waitInstall') : t('node.waitNone')}</Card>
   )
 }
 
@@ -142,7 +142,7 @@ export function NodeScreen({ id, tab }: { id: string; tab: NodeTab }) {
   ]
 
   const back = (
-    <RouteLink to={{ page: 'root', tab: 'nodes' }} className="inline-flex w-fit items-center gap-1.5 text-[13px] text-muted hover:text-foreground">
+    <RouteLink to={{ page: 'root', tab: 'nodes' }} className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
       <ChevronLeft className="h-4 w-4 rtl:-scale-x-100" />
       {t('node.all')}
     </RouteLink>
@@ -250,7 +250,7 @@ export function NodeScreen({ id, tab }: { id: string; tab: NodeTab }) {
             </h1>
             <Badge tone={h.tone}>{h.label}</Badge>
           </div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+          <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <span dir="ltr" className="font-mono">
               {node.host}
             </span>

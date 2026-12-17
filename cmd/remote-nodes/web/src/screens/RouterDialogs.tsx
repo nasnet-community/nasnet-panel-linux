@@ -126,7 +126,7 @@ export function RouterPortDialog({ local, onClose, onChanged }: Props) {
           )}
         </Field>
         {!local.canChoosePort && <Notice>{t('router.port.old')}</Notice>}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-[13px] text-muted">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-sm text-muted-foreground">
           <span className="min-w-[180px] flex-1">{t('router.port.note')}</span>
           <Button size="sm" busy={busy === 'random'} disabled={!!busy} onClick={() => void ask(localApi.newPort, 'random', t('router.toast.port'))}>
             {t('router.port.random')}
@@ -235,7 +235,7 @@ export function OwnNameDialog({ local, onClose, onChanged }: Props) {
           )}
         </Field>
         {local.ownHost && (
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-[13px] text-muted">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-sm text-muted-foreground">
             <span className="min-w-[180px] flex-1">{local.cloudName ? t('router.name.cloud', { name: local.cloudName }) : t('router.name.noCloud')}</span>
             <Button size="sm" busy={busy === 'clear'} disabled={!!busy} onClick={() => void save('', 'clear')}>
               {t('router.name.useCloud')}
@@ -323,16 +323,16 @@ export function RouterTargetDialog({ local, onClose, onChanged }: Props) {
           )}
         </Field>
         {result && (
-          <div role="status" className="flex flex-col gap-2 text-[13px]">
+          <div role="status" className="flex flex-col gap-2 text-sm">
             <div className="flex flex-wrap items-center gap-2">
               <Badge tone={result.ok ? 'online' : 'danger'}>{result.ok ? t('hs.working') : t('hs.failing')}</Badge>
-              {result.ok && <span className="text-xs text-faint">{t('router.hs.facts', { tls: ['TLS 1.3', 'X25519'].join(' · '), size: fmt.bytes(result.handshakeBytes) })}</span>}
+              {result.ok && <span className="text-xs text-muted-foreground">{t('router.hs.facts', { tls: ['TLS 1.3', 'X25519'].join(' · '), size: fmt.bytes(result.handshakeBytes) })}</span>}
             </div>
             {!result.ok && result.error && <ErrorBox>{result.error}</ErrorBox>}
-            {wanted === local.handshakeTarget && <p className="text-xs text-faint">{t('hs.same')}</p>}
+            {wanted === local.handshakeTarget && <p className="text-xs text-muted-foreground">{t('hs.same')}</p>}
           </div>
         )}
-        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-[13px] text-muted">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-sm text-muted-foreground">
           <span className="min-w-[180px] flex-1">{t('router.hs.chooseNote')}</span>
           <Button size="sm" busy={busy === 'choose'} disabled={!!busy} onClick={() => void save('', 'choose')}>
             {t('router.hs.choose')}

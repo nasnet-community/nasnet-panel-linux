@@ -50,8 +50,8 @@ test('the tab shows the sample data: the tiles, the toolbar, and every subscript
     const heads = page.getByRole('columnheader')
     await expect(heads).toHaveText(['Subscription', 'Switched on for', 'Traffic', 'Traffic limit', 'Days left', 'Actions', 'Node 1', /^Node 2\s*unreachable$/])
     // a dot for how each node is doing
-    await expect(heads.nth(6).locator('[aria-hidden]')).toHaveClass(/bg-ok/)
-    await expect(heads.nth(7).locator('[aria-hidden]')).toHaveClass(/bg-bad/)
+    await expect(heads.nth(6).locator('[aria-hidden]')).toHaveClass(/bg-success/)
+    await expect(heads.nth(7).locator('[aria-hidden]')).toHaveClass(/bg-destructive/)
   }
   // where a switch is on for the node that is down, it says when it takes effect
   await expect(row(page, 'Sara')).toContainText('when it is back')
@@ -369,7 +369,7 @@ test('deletes a subscription after asking, and the count drops', async ({ page }
   const d = page.getByRole('alertdialog', { name: 'Delete Sara?' })
   await expect(d).toContainText('The subscription is removed everywhere, and its links stop working.')
   // the button that does it is the danger one
-  await expect(d.getByRole('button', { name: 'Delete subscription' })).toHaveClass(/bg-bad/)
+  await expect(d.getByRole('button', { name: 'Delete subscription' })).toHaveClass(/bg-destructive/)
 
   // Cancel keeps it, and goes back to the Edit dialog the question came from
   await d.getByRole('button', { name: 'Cancel' }).click()

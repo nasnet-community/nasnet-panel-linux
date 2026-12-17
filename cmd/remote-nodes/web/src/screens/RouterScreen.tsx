@@ -22,15 +22,15 @@ export function RouterIntro({ onTurnOn, steps = false }: { onTurnOn: () => void;
   const { t } = useLang()
   return (
     <div className="flex flex-col gap-3">
-      <p className="max-w-2xl text-[13px] text-muted">{t('router.intro')}</p>
+      <p className="max-w-2xl text-sm text-muted-foreground">{t('router.intro')}</p>
       {steps && (
-        <ol className="grid gap-3 text-[13px] sm:grid-cols-3">
+        <ol className="grid gap-3 text-sm sm:grid-cols-3">
           {([1, 2, 3] as const).map((n) => (
             <li key={n} className="flex gap-2.5">
-              <span className="tabular flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-track text-xs font-semibold">{n}</span>
+              <span className="tabular flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-neutral-soft text-xs font-semibold">{n}</span>
               <span>
                 <b className="block font-medium">{t(`router.step${n}.title` as MsgKey)}</b>
-                <span className="text-muted">{t(`router.step${n}.text` as MsgKey)}</span>
+                <span className="text-muted-foreground">{t(`router.step${n}.text` as MsgKey)}</span>
               </span>
             </li>
           ))}
@@ -66,7 +66,7 @@ export function RouterScreen({ tab }: { tab: NodeTab }) {
   const close = () => setModal(null)
 
   const back = (
-    <RouteLink to={{ page: 'root', tab: 'nodes' }} className="inline-flex w-fit items-center gap-1.5 text-[13px] text-muted hover:text-foreground">
+    <RouteLink to={{ page: 'root', tab: 'nodes' }} className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
       <ChevronLeft className="h-4 w-4 rtl:-scale-x-100" />
       {t('node.all')}
     </RouteLink>
@@ -115,7 +115,7 @@ export function RouterScreen({ tab }: { tab: NodeTab }) {
             <Badge tone={h.tone}>{h.label}</Badge>
           </div>
           {local.enabled && (
-            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+            <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
               {local.host && (
                 <span dir="ltr" className="break-all font-mono">
                   {local.host}

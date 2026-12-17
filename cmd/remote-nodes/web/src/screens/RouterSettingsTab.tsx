@@ -34,17 +34,17 @@ export function RouterSettingsTab({ local, onChangeName, onNewPort, onChangeTarg
             <Pencil className="h-3.5 w-3.5" /> {t('router.set.address.change')}
           </Button>
         </Head>
-        <div className="flex flex-wrap items-center gap-2 text-[13px]">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
           {local.host ? (
             <b dir="ltr" className="break-all font-mono">
               {local.host}
             </b>
           ) : (
-            <span className="text-warn-text">{t('router.set.address.none')}</span>
+            <span className="text-warning-text">{t('router.set.address.none')}</span>
           )}
-          {source && <span className="text-xs text-faint">{source}</span>}
+          {source && <span className="text-xs text-muted-foreground">{source}</span>}
         </div>
-        <p className="text-xs text-faint">{t('router.set.address.note')}</p>
+        <p className="text-xs text-muted-foreground">{t('router.set.address.note')}</p>
       </Card>
 
       <Card className="flex flex-col gap-2 p-4">
@@ -53,22 +53,22 @@ export function RouterSettingsTab({ local, onChangeName, onNewPort, onChangeTarg
             <Pencil className="h-3.5 w-3.5" /> {t('router.set.port.new')}
           </Button>
         </Head>
-        <div className="flex flex-wrap items-center gap-2 text-[13px]">
+        <div className="flex flex-wrap items-center gap-2 text-sm">
           {t('set.port')}{' '}
           {local.port !== null ? (
             <b dir="ltr" className="font-mono">
               {local.port}
             </b>
           ) : (
-            <span className="text-muted">{t('router.set.port.none')}</span>
+            <span className="text-muted-foreground">{t('router.set.port.none')}</span>
           )}
         </div>
         {local.portRefused !== null && local.portRefused !== undefined && (
-          <p role="status" className="text-xs text-warn-text">
+          <p role="status" className="text-xs text-warning-text">
             {t('router.set.port.refused', { port: String(local.portRefused) })}
           </p>
         )}
-        <p className="text-xs text-faint">{t('router.set.port.note')}</p>
+        <p className="text-xs text-muted-foreground">{t('router.set.port.note')}</p>
       </Card>
 
       <LeavesThroughCard outboundId={local.outboundId ?? 0} where="router" onSave={onRoute} />
@@ -79,14 +79,14 @@ export function RouterSettingsTab({ local, onChangeName, onNewPort, onChangeTarg
             <Pencil className="h-3.5 w-3.5" /> {t('set.target.change')}
           </Button>
         </Head>
-        <div className="flex flex-wrap items-center gap-2 text-[13px]">
-          {local.handshakeTarget ? <b dir="ltr">{local.handshakeTarget}</b> : <span className="text-muted">{t('router.set.target.none')}</span>}
+        <div className="flex flex-wrap items-center gap-2 text-sm">
+          {local.handshakeTarget ? <b dir="ltr">{local.handshakeTarget}</b> : <span className="text-muted-foreground">{t('router.set.target.none')}</span>}
         </div>
-        {local.handshakeTarget && local.targetSource && <p className="text-xs text-faint">{t(`set.target.source.${local.targetSource}`)}</p>}
-        {local.targetSource === 'legacy' && <p className="text-xs text-warn-text">{t('router.target.legacy')}</p>}
-        {local.targetUnkept && <p className="text-xs text-warn-text">{t('router.target.unkept')}</p>}
+        {local.handshakeTarget && local.targetSource && <p className="text-xs text-muted-foreground">{t(`set.target.source.${local.targetSource}`)}</p>}
+        {local.targetSource === 'legacy' && <p className="text-xs text-warning-text">{t('router.target.legacy')}</p>}
+        {local.targetUnkept && <p className="text-xs text-warning-text">{t('router.target.unkept')}</p>}
         {(local.keptNames?.length ?? 0) > 0 && (
-          <div className="flex flex-wrap items-center gap-2 text-xs text-muted">
+          <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span>{t('set.kept', { names: (local.keptNames ?? []).join(', ') })}</span>
             <Button size="sm" onClick={onForgetNames}>
               {t('set.kept.forget')}
@@ -105,7 +105,7 @@ export function RouterSettingsTab({ local, onChangeName, onNewPort, onChangeTarg
           <CopyField label={t('set.pubkey')} value={local.publicKey} copyLabel={t('set.copyPub')} />
           <CopyField label={t('set.shortid')} value={local.shortId} copyLabel={t('set.copyShort')} />
         </div>
-        <p className="text-xs text-faint">{t('router.set.keys.note')}</p>
+        <p className="text-xs text-muted-foreground">{t('router.set.keys.note')}</p>
       </Card>
 
       {/* a server name is the target's own until there is a target */}
@@ -124,7 +124,7 @@ export function RouterSettingsTab({ local, onChangeName, onNewPort, onChangeTarg
             {t('router.set.off.action')}
           </Button>
         </Head>
-        <p className="text-xs text-faint">{t('router.off.note')}</p>
+        <p className="text-xs text-muted-foreground">{t('router.off.note')}</p>
       </Card>
     </div>
   )

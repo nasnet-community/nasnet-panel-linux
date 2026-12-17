@@ -21,7 +21,7 @@ function AddButton({ count, max, onAdd }: { count: number; max: number; onAdd: (
   const full = max > 0 && count >= max
   return (
     <div className="group ms-auto flex flex-wrap items-center justify-end gap-3">
-      {max > 0 && <span className="text-xs text-faint">{t('ob.count', { n: count, max })}</span>}
+      {max > 0 && <span className="text-xs text-muted-foreground">{t('ob.count', { n: count, max })}</span>}
       {full && (
         <Badge tone="idle" icon={<Info className="h-3.5 w-3.5" />}>
           {t('nodes.limitReached')}
@@ -32,7 +32,7 @@ function AddButton({ count, max, onAdd }: { count: number; max: number; onAdd: (
         aria-disabled={full || undefined}
         aria-describedby={full ? 'ob-cap-tip' : undefined}
         onClick={() => !full && onAdd()}
-        className={btn('primary', 'md', 'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-accent')}
+        className={btn('primary', 'md', 'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-primary')}
       >
         <Plus className="h-4 w-4" /> {t('ob.add')}
       </button>
@@ -40,7 +40,7 @@ function AddButton({ count, max, onAdd }: { count: number; max: number; onAdd: (
         <div
           id="ob-cap-tip"
           role="tooltip"
-          className="absolute inset-x-0 top-full z-30 mt-1.5 hidden rounded-md border border-border-strong bg-surface px-3 py-2.5 text-[13px] leading-normal shadow-lg group-focus-within:block group-hover:block sm:inset-x-auto sm:end-0 sm:w-[300px]"
+          className="absolute inset-x-0 top-full z-30 mt-1.5 hidden rounded-md border border-border-strong bg-surface px-3 py-2.5 text-sm leading-normal shadow-lg group-focus-within:block group-hover:block sm:inset-x-auto sm:end-0 sm:w-[300px]"
         >
           <b>{t('ob.limit.title', { max })}</b> {t('ob.limit.why')}
         </div>
@@ -56,9 +56,9 @@ function StateCell({ o, full = false }: { o: Outbound; full?: boolean }) {
   return (
     <div data-state={s.key} className="flex min-w-0 flex-col gap-1">
       <Badge tone={s.tone}>{s.label}</Badge>
-      {full && s.key === 'fallback' && <span className="text-xs text-muted">{t('ob.state.fallbackNote')}</span>}
+      {full && s.key === 'fallback' && <span className="text-xs text-muted-foreground">{t('ob.state.fallbackNote')}</span>}
       {s.detail && (
-        <span dir="auto" title={s.detail} className={cx('line-clamp-2 break-words text-xs', s.key === 'down' ? 'text-bad-text' : 'text-warn-text', !full && 'max-w-[16rem]')}>
+        <span dir="auto" title={s.detail} className={cx('line-clamp-2 break-words text-xs', s.key === 'down' ? 'text-destructive-text' : 'text-warning-text', !full && 'max-w-[16rem]')}>
           {s.detail}
         </span>
       )}
@@ -68,7 +68,7 @@ function StateCell({ o, full = false }: { o: Outbound; full?: boolean }) {
 
 /** The kind under a name: protocol, transport, security, in Latin whichever the page's language. */
 const KindLine = ({ o }: { o: Outbound }) => (
-  <span className="block text-xs font-normal text-muted">
+  <span className="block text-xs font-normal text-muted-foreground">
     <span dir="ltr">{kindText(o)}</span>
   </span>
 )
@@ -83,7 +83,7 @@ const Server = ({ o }: { o: Outbound }) => (
 function TestLine({ test }: { test: RowTest | undefined }) {
   return (
     <div role="status" className="min-w-0">
-      {test && !test.busy && ('result' in test ? <TestAnswer result={test.result} /> : <span dir="auto" className="break-words text-xs text-bad-text">{test.error}</span>)}
+      {test && !test.busy && ('result' in test ? <TestAnswer result={test.result} /> : <span dir="auto" className="break-words text-xs text-destructive-text">{test.error}</span>)}
     </div>
   )
 }
@@ -175,7 +175,7 @@ function CheckCard({ check, onSaved }: { check: OutboundCheck; onSaved: (c: Outb
           )}
         </div>
       </form>
-      <p className="text-xs text-faint">{t('ob.check.every', { n: check.seconds })}</p>
+      <p className="text-xs text-muted-foreground">{t('ob.check.every', { n: check.seconds })}</p>
       {error && <ErrorBox>{error}</ErrorBox>}
     </Card>
   )
@@ -228,7 +228,7 @@ export function OutboundsScreen() {
   return (
     <div className="flex flex-col gap-4">
       <div className="relative flex flex-wrap items-center justify-between gap-3">
-        <p className="text-[13px] text-muted">{t('ob.intro')}</p>
+        <p className="text-sm text-muted-foreground">{t('ob.intro')}</p>
         <AddButton count={count} max={max} onAdd={add} />
       </div>
 
@@ -237,9 +237,9 @@ export function OutboundsScreen() {
 
       {data && rows.length === 0 && (
         <Card className="flex flex-col items-center gap-2 px-6 py-10 text-center">
-          <Waypoints className="h-6 w-6 text-muted" />
+          <Waypoints className="h-6 w-6 text-muted-foreground" />
           <h2 className="text-base font-semibold">{t('ob.empty.title')}</h2>
-          <p className="max-w-md text-[13px] text-muted">{t('ob.empty.text')}</p>
+          <p className="max-w-md text-sm text-muted-foreground">{t('ob.empty.text')}</p>
           <Button variant="primary" className="mt-1" onClick={add}>
             <Plus className="h-4 w-4" /> {t('ob.addFirst')}
           </Button>
@@ -252,8 +252,8 @@ export function OutboundsScreen() {
           <Card className="hidden overflow-hidden lg:block">
             {/* relative, so the hidden text of a cell scrolls with the table instead of widening the page */}
             <div className="relative overflow-x-auto">
-              <table aria-label={t('tabs.outbounds')} className="w-full text-[13px]">
-                <thead className="border-b border-border text-xs text-muted">
+              <table aria-label={t('tabs.outbounds')} className="w-full text-sm">
+                <thead className="border-b border-border text-xs text-muted-foreground">
                   <tr>
                     <th scope="col" className="py-2.5 pe-3 ps-4 text-start font-medium">
                       {t('ob.col.outbound')}
@@ -291,9 +291,9 @@ export function OutboundsScreen() {
                       </td>
                       <td className="tabular whitespace-nowrap px-3 py-3">
                         <div>{trafficText(fmt, o)}</div>
-                        {trafficOf(o) > 0 && <div className="text-xs text-faint">{upDown(t, fmt, o.state.bytesUp, o.state.bytesDown)}</div>}
+                        {trafficOf(o) > 0 && <div className="text-xs text-muted-foreground">{upDown(t, fmt, o.state.bytesUp, o.state.bytesDown)}</div>}
                       </td>
-                      <td className={cx('max-w-[200px] px-3 py-3', users(o).length ? '' : 'text-faint')}>
+                      <td className={cx('max-w-[200px] px-3 py-3', users(o).length ? '' : 'text-muted-foreground')}>
                         <span dir="auto">{usersText(t, lang, users(o))}</span>
                       </td>
                       <td className="px-3 py-2.5">{actions(o)}</td>
@@ -317,15 +317,15 @@ export function OutboundsScreen() {
                   </div>
                 </div>
                 <StateCell o={o} full />
-                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-[13px]">
-                  <dt className="text-muted">{t('ob.col.server')}</dt>
+                <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
+                  <dt className="text-muted-foreground">{t('ob.col.server')}</dt>
                   <dd className="min-w-0">
                     <Server o={o} />
                   </dd>
-                  <dt className="text-muted">{t('ob.col.traffic')}</dt>
+                  <dt className="text-muted-foreground">{t('ob.col.traffic')}</dt>
                   <dd className="tabular">{trafficText(fmt, o)}</dd>
-                  <dt className="text-muted">{t('ob.col.usedBy')}</dt>
-                  <dd dir="auto" className={cx('min-w-0 break-words', users(o).length ? '' : 'text-faint')}>
+                  <dt className="text-muted-foreground">{t('ob.col.usedBy')}</dt>
+                  <dd dir="auto" className={cx('min-w-0 break-words', users(o).length ? '' : 'text-muted-foreground')}>
                     {usersText(t, lang, users(o))}
                   </dd>
                 </dl>
@@ -337,7 +337,7 @@ export function OutboundsScreen() {
             ))}
           </ul>
 
-          <p className="text-xs text-faint">{t('ob.legend')}</p>
+          <p className="text-xs text-muted-foreground">{t('ob.legend')}</p>
         </>
       )}
 

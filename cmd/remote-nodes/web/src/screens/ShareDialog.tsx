@@ -28,7 +28,7 @@ export interface ShareTarget {
 function PlaceTabs({ places, value, onChange }: { places: SharePlace[]; value: PlaceId; onChange: (id: PlaceId) => void }) {
   const { t } = useLang()
   return (
-    <div role="tablist" aria-label={t('subs.share.place')} className="flex w-full rounded-md border border-border bg-card2 p-0.5">
+    <div role="tablist" aria-label={t('subs.share.place')} className="flex w-full rounded-md border border-border bg-surface-alt p-0.5">
       {places.map((n) => (
         <button
           key={n.id}
@@ -37,9 +37,9 @@ function PlaceTabs({ places, value, onChange }: { places: SharePlace[]; value: P
           aria-selected={n.id === value}
           onClick={() => onChange(n.id)}
           className={cx(
-            'flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[6px] px-3 text-[13px] font-medium transition sm:h-7',
-            'focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent',
-            n.id === value ? 'bg-accent text-accent-fg' : 'text-muted hover:text-foreground',
+            'flex h-10 min-w-0 flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-[6px] px-3 text-sm font-medium transition sm:h-7',
+            'focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
+            n.id === value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
           )}
         >
           <span dir="auto" className="truncate">
@@ -47,7 +47,7 @@ function PlaceTabs({ places, value, onChange }: { places: SharePlace[]; value: P
           </span>
           {n.unreachable && (
             <>
-              <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-bad" />
+              <span aria-hidden="true" className="h-1.5 w-1.5 shrink-0 rounded-full bg-destructive" />
               <span className="sr-only"> {t(n.id === 'router' ? 'subs.notWorking' : 'subs.unreachable')}</span>
             </>
           )}
@@ -138,13 +138,13 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
             <QrCode text={text} size={220} label={t('subs.share.qr', { name: target.name, node: place.name })} />
           ) : (
             !error && (
-              <div className="flex h-[220px] w-[220px] items-center justify-center rounded-md bg-card2">
+              <div className="flex h-[220px] w-[220px] items-center justify-center rounded-md bg-surface-alt">
                 <Spinner />
               </div>
             )
           )}
           {link && (
-            <div className="flex w-full items-start gap-2 rounded-md border border-border bg-card2 p-2 ps-3">
+            <div className="flex w-full items-start gap-2 rounded-md border border-border bg-surface-alt p-2 ps-3">
               {/* a link reads left to right in any language, or its punctuation lands in the wrong places */}
               <div dir="ltr" className={cx('min-w-0 flex-1 py-1 text-start font-mono text-xs', whole ? 'break-all' : 'truncate')} data-link>
                 {text}
@@ -166,20 +166,20 @@ export function ShareDialog({ target, onClose }: { target: ShareTarget; onClose:
               {busy !== 'image' && <Download className="h-4 w-4" />} {t('subs.share.saveImage')}
             </Button>
           </div>
-          <p className="text-center text-xs text-faint">
+          <p className="text-center text-xs text-muted-foreground">
             {place.id === 'router' && `${t('subs.share.noteRouter')} `}
             {t('subs.share.note')}
           </p>
           {many && (
             <div className="flex w-full flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-              <span className="min-w-[180px] flex-1 text-xs text-faint">{t('subs.share.allNote')}</span>
+              <span className="min-w-[180px] flex-1 text-xs text-muted-foreground">{t('subs.share.allNote')}</span>
               <Button size="sm" busy={busy === 'all'} disabled={!!busy} onClick={copyAll}>
                 {t('subs.share.copyAll', { n: target.places.length })}
               </Button>
             </div>
           )}
           <div className="flex w-full flex-wrap items-center justify-between gap-2 border-t border-border pt-3">
-            <span className="min-w-[180px] flex-1 text-xs text-faint">{t('subs.share.replaceNote')}</span>
+            <span className="min-w-[180px] flex-1 text-xs text-muted-foreground">{t('subs.share.replaceNote')}</span>
             <Button size="sm" disabled={!link} onClick={() => setReplacing(true)}>
               <RefreshCw className="h-4 w-4" /> {t('subs.share.replace')}
             </Button>

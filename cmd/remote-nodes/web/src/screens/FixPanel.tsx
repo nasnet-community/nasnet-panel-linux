@@ -70,7 +70,7 @@ function Body({ fix, sent, busy = false, onFix, onOpenNode }: FixProps & { fix: 
     case 'stop':
       return (
         <div className="flex flex-col gap-3">
-          <p className="text-[13px]">{t('fix.stop.text')}</p>
+          <p className="text-sm">{t('fix.stop.text')}</p>
           {go && (
             <Button variant="primary" busy={busy} onClick={() => go((r) => r)}>
               {t('fix.continue')}
@@ -113,11 +113,11 @@ function XrayFound({ info }: { info: ErrorInfo }) {
       ? t('fix.xray.unknown')
       : t(info.sameBuild ? 'fix.xray.same' : 'fix.xray.other', { version })
   return (
-    <div className="flex flex-col gap-1.5 text-[13px]">
+    <div className="flex flex-col gap-1.5 text-sm">
       {found.length > 0 && (
         <>
           <span className="font-medium">{t('fix.xray.found')}</span>
-          <ul className="list-disc ps-5 text-muted">
+          <ul className="list-disc ps-5 text-muted-foreground">
             {found.map((f) => (
               <li key={f}>{t(`fix.found.${f}`)}</li>
             ))}
@@ -139,7 +139,7 @@ function AnotherServer({ busy, onGo }: { busy: boolean; onGo: (host: string) => 
   }
   return (
     <form onSubmit={submit} className="flex flex-col gap-2 border-t border-border pt-3" autoComplete="off">
-      <h3 className="text-[13px] font-semibold">{t('fix.other.title')}</h3>
+      <h3 className="text-sm font-semibold">{t('fix.other.title')}</h3>
       <div className="flex items-end gap-2">
         <Field label={t('add.host')} className="min-w-0 flex-1">
           {(p) => (
@@ -191,7 +191,7 @@ function AnotherTarget({
   return (
     <div className="flex flex-col gap-4">
       <form onSubmit={submit} className="flex flex-col gap-2" autoComplete="off">
-        <h3 className="text-[13px] font-semibold">{t('fix.target.other')}</h3>
+        <h3 className="text-sm font-semibold">{t('fix.target.other')}</h3>
         <Field
           label={t('add.target')}
           error={invalid ? t('hs.invalid', { example: 'www.example.com:443' }) : same ? t('fix.target.same') : null}
@@ -218,7 +218,7 @@ function AnotherTarget({
       </form>
       {sent.target && (
         <div className="flex flex-col items-start gap-2 border-t border-border pt-3">
-          <p className="text-[13px] text-muted">{t('fix.target.choose.text')}</p>
+          <p className="text-sm text-muted-foreground">{t('fix.target.choose.text')}</p>
           <Button busy={busy} onClick={() => onGo(withoutTarget)}>
             {t('fix.target.choose')}
           </Button>
@@ -291,9 +291,9 @@ function LoginAgain({ sent, busy, onGo }: { sent: Sent; busy: boolean; onGo: (lo
       tabIndex={method === m ? 0 : -1}
       onClick={() => setMethod(m)}
       className={cx(
-        'flex-1 whitespace-nowrap rounded-[6px] px-1 text-[12.5px] font-medium transition sm:px-2 sm:text-[13px]',
-        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-accent',
-        method === m ? 'bg-card2 text-foreground shadow-sm' : 'text-muted hover:text-foreground',
+        'flex-1 whitespace-nowrap rounded-[6px] px-1 text-[12.5px] font-medium transition sm:px-2 sm:text-sm',
+        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
+        method === m ? 'bg-surface-alt text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
       )}
     >
       {t(m === 'password' ? 'login.password' : 'login.privateKey')}
@@ -301,7 +301,7 @@ function LoginAgain({ sent, busy, onGo }: { sent: Sent; busy: boolean; onGo: (lo
   )
   return (
     <form onSubmit={submit} className="flex flex-col gap-3" autoComplete="off">
-      <h3 className="text-[13px] font-semibold">{t('fix.login.title')}</h3>
+      <h3 className="text-sm font-semibold">{t('fix.login.title')}</h3>
       <div className="grid grid-cols-6 gap-3">
         <Field label={t('login.sshPort')} className="col-span-2">
           {(p) => <Input {...p} dir="ltr" className="font-mono" type="number" min={1} max={65535} value={port} onChange={(e) => setPort(e.currentTarget.value)} />}
@@ -310,7 +310,7 @@ function LoginAgain({ sent, busy, onGo }: { sent: Sent; busy: boolean; onGo: (lo
           {(p) => <Input {...p} dir="ltr" className="font-mono" value={user} onChange={(e) => setUser(e.currentTarget.value)} spellCheck={false} autoCapitalize="off" />}
         </Field>
         <div className="col-span-6 flex flex-col gap-1.5">
-          <span className="text-[13px] font-medium text-muted">{t('login.with')}</span>
+          <span className="text-sm font-medium text-muted-foreground">{t('login.with')}</span>
           <div role="radiogroup" aria-label={t('login.with')} className="flex h-11 rounded-md border border-border-strong p-0.5 sm:h-9">
             {pick('password')}
             {pick('key')}
@@ -347,9 +347,9 @@ function HostKey({ fix, busy, onGo }: { fix: Extract<Fix, { kind: 'hostkey' }>; 
   const [acked, setAcked] = useState(false)
   const key = (label: string, value: string): ReactNode => (
     <div className="flex flex-col gap-1">
-      <span className="text-xs font-medium text-muted">{label}</span>
-      <div dir="ltr" className="flex items-center gap-2 break-all rounded-md bg-card2 p-3 font-mono text-xs">
-        <KeyRound className="h-4 w-4 shrink-0 text-muted" />
+      <span className="text-xs font-medium text-muted-foreground">{label}</span>
+      <div dir="ltr" className="flex items-center gap-2 break-all rounded-md bg-surface-alt p-3 font-mono text-xs">
+        <KeyRound className="h-4 w-4 shrink-0 text-muted-foreground" />
         {value}
       </div>
     </div>
@@ -360,7 +360,7 @@ function HostKey({ fix, busy, onGo }: { fix: Extract<Fix, { kind: 'hostkey' }>; 
       {key(t('fix.hostkey.shows'), fix.shown)}
       {onGo && (
         <>
-          <label className="flex min-h-[44px] items-center gap-2 text-[13px] sm:min-h-0">
+          <label className="flex min-h-[44px] items-center gap-2 text-sm sm:min-h-0">
             <input type="checkbox" className="h-4 w-4" checked={acked} onChange={(e) => setAcked(e.currentTarget.checked)} />
             {t('hostkey.ack')}
           </label>

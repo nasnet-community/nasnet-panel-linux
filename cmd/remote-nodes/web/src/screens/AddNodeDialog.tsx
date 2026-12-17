@@ -336,7 +336,7 @@ function AddNode({ nodes, initial, onClose, onStarted, onInstalled, onOpenNode }
               </Field>
             }
             afterHost={
-              <p id="domestic-hint" className="col-span-6 -mt-1 text-xs text-faint">
+              <p id="domestic-hint" className="col-span-6 -mt-1 text-xs text-muted-foreground">
                 {t('job.domesticHint')}
               </p>
             }
@@ -371,7 +371,7 @@ function AddNode({ nodes, initial, onClose, onStarted, onInstalled, onOpenNode }
               <ErrorBox>{error}</ErrorBox>
             </div>
           )}
-          <p className="col-span-6 flex items-start gap-2 text-xs text-faint">
+          <p className="col-span-6 flex items-start gap-2 text-xs text-muted-foreground">
             <KeyRound className="mt-0.5 h-3.5 w-3.5 shrink-0" />
             {t('add.keyNote')}
           </p>
@@ -388,8 +388,8 @@ function AddNode({ nodes, initial, onClose, onStarted, onInstalled, onOpenNode }
       {stage === 'installing' && (
         <div className="flex flex-col gap-4">
           <JobSteps job={job} />
-          {job?.state === 'ok' && <p className="text-[13px] text-muted">{entryOn === false ? t('add.doneNoEntry') : t('add.doneNote')}</p>}
-          {!finished && <p className="border-t border-border pt-3 text-[13px] text-muted">{t('job.keepsGoingInstall')}</p>}
+          {job?.state === 'ok' && <p className="text-sm text-muted-foreground">{entryOn === false ? t('add.doneNoEntry') : t('add.doneNote')}</p>}
+          {!finished && <p className="border-t border-border pt-3 text-sm text-muted-foreground">{t('job.keepsGoingInstall')}</p>}
           {failed && (
             <FixPanel job={job} sent={sent} busy={busy} onFix={(change, probe) => void resend(change, probe)} onOpenNode={(id) => onOpenNode(id)} />
           )}

@@ -35,7 +35,7 @@ export function RouterCard({ local, entry, alone, onTurnOn }: { local: Local; en
           <div className="min-w-0">
             <div className="truncate font-semibold">{t('router.name')}</div>
             {/* the port is what tells two links apart, so the name gives way and the port stays whole */}
-            <div dir="ltr" className="flex font-mono text-xs text-muted rtl:justify-end">
+            <div dir="ltr" className="flex font-mono text-xs text-muted-foreground rtl:justify-end">
               <span className="truncate">{local.host || '–'}</span>
               {local.host && local.port !== null && <span className="shrink-0">:{local.port}</span>}
             </div>
@@ -43,7 +43,7 @@ export function RouterCard({ local, entry, alone, onTurnOn }: { local: Local; en
           <Badge tone={h.tone}>{h.label}</Badge>
         </div>
         {local.state !== 'starting' && (
-          <div className="tabular flex flex-wrap items-baseline gap-x-6 gap-y-1 text-[13px] text-muted">
+          <div className="tabular flex flex-wrap items-baseline gap-x-6 gap-y-1 text-sm text-muted-foreground">
             {u.live && local.subscriptionCount > 0 ? (
               <span>
                 {num(fmt.num(u.online))} {t('node.onlineOf', { total: local.subscriptionCount })}
@@ -59,14 +59,14 @@ export function RouterCard({ local, entry, alone, onTurnOn }: { local: Local; en
           </div>
         )}
         {h.reason && (
-          <div className={cx('flex items-start gap-2 text-[13px]', h.tone === 'danger' ? 'text-bad-text' : h.tone === 'idle' ? 'text-muted' : 'text-warn-text')}>
+          <div className={cx('flex items-start gap-2 text-sm', h.tone === 'danger' ? 'text-destructive-text' : h.tone === 'idle' ? 'text-muted-foreground' : 'text-warning-text')}>
             {h.tone !== 'idle' && <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0" />}
             {h.reason}
           </div>
         )}
-        <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted">
+        <div className="mt-auto flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
           <span>{local.xrayVersion ? t('router.card.foot', { version: local.xrayVersion }) : t('router.card.footNoVersion')}</span>
-          <ChevronRight className="ms-auto h-4 w-4 text-faint transition-colors group-hover:text-foreground rtl:-scale-x-100" />
+          <ChevronRight className="ms-auto h-4 w-4 text-muted-foreground transition-colors group-hover:text-foreground rtl:-scale-x-100" />
         </div>
       </Card>
     </RouteLink>

@@ -16,18 +16,20 @@
     "e2e:real": "playwright test -c playwright.real.config.ts"
   },
   "dependencies": {
-    "lucide-react": "^0.577.0",
+    "@nasnet-community/ui": "^0.2.0",
+    "lucide-react": "^1.94.0",
     "preact": "^11.0.1",
-    "qrcode-generator": "^1.4.4"
+    "qrcode-generator": "^1.4.4",
+    "sonner": "^2.0.8"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0",
+    "@tailwindcss/vite": "^4.3.5",
     "@types/node": "^22.20.4",
     "@types/react": "^18.3.12",
     "@types/react-dom": "^18.3.1",
-    "autoprefixer": "^10.4.20",
     "postcss": "^8.4.49",
-    "tailwindcss": "^3.4.14",
+    "tailwindcss": "^4.3.5",
     "typescript": "^5.6.3",
     "vite": "^5.4.11",
     "vite-plugin-singlefile": "^2.0.3",

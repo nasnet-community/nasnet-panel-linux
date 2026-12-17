@@ -36,7 +36,7 @@ function LanguageButton() {
   const other = lang === 'en' ? 'fa' : 'en'
   const { name, short } = LANGS[other]
   return (
-    <Button variant="ghost" size="icon" lang={other} aria-label={name} title={name} className={other === 'fa' ? 'text-[13px] font-semibold' : 'text-xs font-semibold'} onClick={() => setLang(other)}>
+    <Button variant="ghost" size="icon" lang={other} aria-label={name} title={name} className={other === 'fa' ? 'text-sm font-semibold' : 'text-xs font-semibold'} onClick={() => setLang(other)}>
       {short}
     </Button>
   )
@@ -60,11 +60,11 @@ export function App() {
             <RemoteNodesLogo size={30} />
             <span dir="ltr">V2ray/Xray</span>
           </RouteLink>
-          <span className="hidden truncate text-xs text-faint md:inline">{t('app.subtitle')}</span>
+          <span className="hidden truncate text-xs text-muted-foreground md:inline">{t('app.subtitle')}</span>
           <div className="ms-auto flex items-center gap-1 sm:gap-2">
             <JobTray />
             {config.data && (
-              <span dir="ltr" className="hidden text-xs text-faint sm:inline">
+              <span dir="ltr" className="hidden text-xs text-muted-foreground sm:inline">
                 v{config.data.version}
               </span>
             )}

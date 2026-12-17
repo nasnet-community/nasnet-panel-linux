@@ -63,8 +63,8 @@ function ImportDialog({ nodeCount, onClose, onDone }: { nodeCount: number; onClo
           </>
         }
       >
-        <p className="flex items-start gap-3 text-[13px] text-muted">
-          <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-ok-text" />
+        <p className="flex items-start gap-3 text-sm text-muted-foreground">
+          <CircleCheck className="mt-0.5 h-4 w-4 shrink-0 text-success-text" />
           {t('backup.importedNote')}
         </p>
       </Dialog>
@@ -103,7 +103,7 @@ function ImportDialog({ nodeCount, onClose, onDone }: { nodeCount: number; onClo
               type="file"
               disabled={blocked}
               onChange={(e) => setFile(e.currentTarget.files?.[0] ?? null)}
-              className="w-full text-[13px] text-muted file:me-3 file:h-9 file:cursor-pointer file:rounded-md file:border file:border-border file:bg-card2 file:px-3 file:text-[13px] file:font-medium file:text-foreground"
+              className="w-full text-sm text-muted-foreground file:me-3 file:h-9 file:cursor-pointer file:rounded-md file:border file:border-border file:bg-surface-alt file:px-3 file:text-sm file:font-medium file:text-foreground"
             />
           )}
         </Field>
@@ -152,7 +152,7 @@ export function BackupCard({ config, onChanged }: { config: AppConfig; onChanged
     <Card className="flex flex-col gap-3 p-4">
       <Head title={t('backup.title')} hint={t('backup.hint')} />
       {last ? (
-        <p className="text-[13px] text-muted">{t('backup.last', { ago: fmt.relative(last) })}</p>
+        <p className="text-sm text-muted-foreground">{t('backup.last', { ago: fmt.relative(last) })}</p>
       ) : (
         <Notice tone="warn">
           <b>{t('backup.none')}</b> {t('backup.noneNote')}
@@ -174,7 +174,7 @@ export function BackupCard({ config, onChanged }: { config: AppConfig; onChanged
             {!busy && <Download className="h-4 w-4" />} {t('backup.export')}
           </Button>
           <div className="flex items-center gap-3">
-            <span className="text-[13px] text-muted">{t('backup.importNote')}</span>
+            <span className="text-sm text-muted-foreground">{t('backup.importNote')}</span>
             <Button size="sm" onClick={() => setImporting(true)}>
               <Upload className="h-3.5 w-3.5" /> {t('backup.import')}
             </Button>

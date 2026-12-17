@@ -81,7 +81,7 @@ for (const [name, entry, want] of CASES) {
     else await expect(attention(page)).toHaveCount(0)
     if (want.note) {
       // a warning, not just text
-      await expect(page.getByText(want.note)).toHaveClass(/text-warn-text/)
+      await expect(page.getByText(want.note)).toHaveClass(/text-warning-text/)
     }
     // the nodes are listed all the same
     await expect(card(page, 'Node 1')).toBeVisible()

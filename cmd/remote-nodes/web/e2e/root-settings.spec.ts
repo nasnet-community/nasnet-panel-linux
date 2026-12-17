@@ -88,7 +88,7 @@ test.describe('the router\'s entry facts and routes', () => {
       async (page) => {
         const r = row(panel(page, 'Entry'), 'RouterOS')
         await expect(r).toContainText('7.9')
-        await expect(r.locator('dd')).toHaveClass(/text-bad-text/)
+        await expect(r.locator('dd')).toHaveClass(/text-destructive-text/)
         await expect(r).toContainText('Needs 7.20 or newer.')
       },
     ],
@@ -98,7 +98,7 @@ test.describe('the router\'s entry facts and routes', () => {
       async (page) => {
         const r = row(panel(page, 'Entry'), 'Checked')
         await expect(r).toContainText('20 min ago')
-        await expect(r.locator('dd')).toHaveClass(/text-warn-text/)
+        await expect(r.locator('dd')).toHaveClass(/text-warning-text/)
         await expect(r).toContainText("The router hasn't reported for a while, so this may be out of date.")
       },
     ],
