@@ -45,6 +45,8 @@ on:
 
 permissions:
   contents: read
+  # @nasnet-community/ui is on GitHub Packages, which wants a token even to read
+  packages: read
 
 concurrency:
   group: remote-nodes-${{ github.ref }}
@@ -70,8 +72,13 @@ jobs:
           node-version: "22.23.5"
           cache: npm
           cache-dependency-path: cmd/remote-nodes/web/package-lock.json
+          # writes an .npmrc that reads NODE_AUTH_TOKEN, for @nasnet-community/ui
+          registry-url: https://npm.pkg.github.com
+          scope: '@nasnet-community'
 
       - run: npm ci --no-audit --no-fund
+        env:
+          NODE_AUTH_TOKEN: ${{ github.token }}
 
       - name: Typecheck
         run: npm run typecheck
@@ -249,6 +256,9 @@ jobs:
           platforms: ${{ matrix.platform }}
           provenance: false
           sbom: false
+          # the web stage reads @nasnet-community/ui from GitHub Packages with it
+          secrets: |
+            npm_token=${{ secrets.GITHUB_TOKEN }}
           outputs: type=local,dest=./out
           cache-from: type=gha,scope=remote-nodes-${{ matrix.arch }}
           cache-to: type=gha,scope=remote-nodes-${{ matrix.arch }},mode=max
@@ -412,6 +422,8 @@ jobs:
           push: true
           provenance: false
           sbom: false
+          secrets: |
+            npm_token=${{ secrets.GITHUB_TOKEN }}
           build-args: |
             VERSION=${{ steps.meta.outputs.version }}
             COMMIT=${{ github.sha }}

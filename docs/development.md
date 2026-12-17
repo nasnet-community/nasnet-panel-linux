@@ -79,6 +79,17 @@ bash scripts/test-installer.sh
 
 CI runs all of these on every pull request.
 
+## The Remote Nodes plugin's page
+
+The page in `cmd/remote-nodes/web` uses `@nasnet-community/ui`, which is on GitHub Packages. Reading it needs a GitHub token with the `read:packages` scope, even though the package is public. Log in once before `npm install`:
+
+```bash
+npm login --scope=@nasnet-community --registry=https://npm.pkg.github.com
+# Username: your GitHub user, Password: the token
+```
+
+To build `Dockerfile.remote-nodes`, pass the same token as a build secret: `NODE_AUTH_TOKEN=<token> docker build --secret id=npm_token,env=NODE_AUTH_TOKEN -f Dockerfile.remote-nodes .` See [its README](../cmd/remote-nodes/web/README.md) for more.
+
 ## The gRPC definitions
 
 `proto/node_agent.proto` is the API the agent serves, and `proto/agent_hub.proto` is the one the panel serves for nodes that dial in. After changing either, run `make proto` and commit the generated code in `pkg/agent/pb` and `pkg/hub/pb`.

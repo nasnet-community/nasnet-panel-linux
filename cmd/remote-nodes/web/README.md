@@ -1,7 +1,29 @@
 # Remote Nodes web page
 
-The page of the Remote Nodes plugin. It is a Vite + Preact (through React's API) + Tailwind 3 +
+The page of the Remote Nodes plugin. It is a Vite + Preact (through React's API) + Tailwind 4 +
 TypeScript project that builds into one `dist/index.html`, which the Go hub embeds.
+
+It is drawn with [`@nasnet-community/ui`](https://github.com/nasnet-community/nasnet-ui), the design system
+NasNet Panel uses: `src/index.css` imports its theme, and `src/components/ui.tsx` hands the screens' buttons,
+dialogs, menus, toasts and fields to its components. Its Radix components run on Preact through
+`preact/compat`, which `vite.config.ts` aliases `react` to; React itself would add about 50 KB, packed, to a
+page that ships inside a small image. One difference to know: a Radix Tooltip whose open state it keeps
+itself closes as soon as it opens under Preact, so give a Tooltip `open` and `onOpenChange`.
+
+## Before the first install
+
+`@nasnet-community/ui` is published on GitHub Packages, which wants a token even to read a public package.
+`.npmrc` here points the `@nasnet-community` scope at it. Create a GitHub personal access token (classic)
+with the `read:packages` scope and log in once:
+
+```bash
+npm login --scope=@nasnet-community --registry=https://npm.pkg.github.com
+# Username: your GitHub user, Password: the token
+```
+
+With the GitHub CLI, `gh auth refresh -h github.com -s read:packages` and then
+`npm config set //npm.pkg.github.com/:_authToken "$(gh auth token)"` do the same. CI passes its own
+`GITHUB_TOKEN` (the workflow has `packages: read`).
 
 The API it talks to is served under `BASE_PATH` + `/api/`. The page calls relative `api/...` URLs
 and sends `X-RemoteNodes-UI: 1` with every request except the job event stream, which is an
@@ -79,7 +101,9 @@ in `src/lib/jobs.ts` or no words in `src/i18n`.
 ## In the image
 
 `Dockerfile.remote-nodes`, at the repository root, builds the page here with `npm ci`, `npm run build`
-and `npm run pack`, copies `dist/index.html.br` to `internal/remotenodes/ui/index.html.br`, and builds
+and `npm run pack`. Its `npm ci` needs the same token, as a build secret that never lands in a layer:
+`NODE_AUTH_TOKEN=<token> docker build --secret id=npm_token,env=NODE_AUTH_TOKEN -f Dockerfile.remote-nodes .`
+The image build copies `dist/index.html.br` to `internal/remotenodes/ui/index.html.br`, and builds
 the hub with it. Without that file the hub embeds a placeholder page. `pack` also writes
 `dist/NOTICES.txt`, which the image keeps as `/licenses/web-notices.txt` next to the Go side's `NOTICES`.
 The hub serves the files of that directory as one plain text at `GET /licenses` (under `BASE_PATH` too, with
@@ -108,8 +132,10 @@ MIT, ISC and the OFL want their notice to travel with copies, so what the page c
 `dist/NOTICES.txt`: for each library its name, version, SPDX licence, homepage or repository and the text
 of its licence file; what its CSS carries from Tailwind; and for Vazirmatn the notice in `src/fonts/OFL.txt`
 with its copyright line. The libraries are the `dependencies` of `package.json` and what those depend on in
-turn, read from `node_modules`. Peer dependencies are not followed: the page aliases `react` to Preact, so
-the `react` that npm installs for lucide-react's peer dependency is not in the bundle. The file has no
+turn, read from `node_modules`. Peer dependencies are not followed: the page aliases `react` and `react-dom`
+to Preact, so the React that npm installs for the peer dependencies of `@nasnet-community/ui` and
+lucide-react is not in the bundle. The list is a little longer than the bundle: `@nasnet-community/ui`'s
+dependencies are listed whole, though the page bundles only the parts it imports. The file has no
 dates and is sorted, so the same install gives the same bytes.
 
 A library that ships no licence file (qrcode-generator) gets the comment at the top of its main source file,
@@ -122,11 +148,11 @@ and Preflight is derived from modern-normalize. Both are listed, labelled "inclu
 the licence texts `node_modules` has: Tailwind's own `LICENSE`, and for modern-normalize, which isn't
 installed on its own, the licence file Tailwind ships next to Preflight (`tailwindcss/src/css/LICENSE`) or,
 if a Tailwind has none, Tailwind's own licence, and the notice says which it is. No copyright line is
-written by the script: each one comes from a file. If the page's CSS stops having Preflight (no
-`@tailwind base`, or `preflight: false`), a test says to take those two out of `scripts/notices.mjs`.
+written by the script: each one comes from a file. If the page's CSS stops having Preflight (no plain
+`@import 'tailwindcss'` in `src/index.css`), a test says to take those two out of `scripts/notices.mjs`.
 
 `npm run notices` stops when a package has no usable notice or a licence outside `ALLOWED_LICENSES` in
-`scripts/notices.mjs` (MIT, ISC, OFL-1.1, Apache-2.0, BSD-2-Clause, BSD-3-Clause), and `npm test` makes the
+`scripts/notices.mjs` (MIT, ISC, OFL-1.1, Apache-2.0, BSD-2-Clause, BSD-3-Clause, 0BSD), and `npm test` makes the
 same checks, for what the CSS carries too. `npm test` also fails when the page imports a package that isn't
 in `dependencies`, which would be bundled with no notice. A new dependency needs its licence agreed and
 added to that list first.
