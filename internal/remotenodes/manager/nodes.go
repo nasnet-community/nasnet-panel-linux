@@ -304,14 +304,16 @@ func (m *Manager) connect(ctx context.Context, n model.Node) (Client, error) {
 // line with the state. A node that has been out of reach may have come back
 // from a restart with the clients it had in its config file, and a restart is
 // when a drift is likely. They are looked at again every ReconcileEvery as well,
-// for a drift that nothing announced.
+// for a drift that nothing announced. On a new connection and after a restart
+// the node may have loaded its config file, whose ids can be older than the
+// state's, so then every client is put back unless the agent says its id.
 //
 // A node marked by a change of the router's address (see domestic.go) has its
 // Xray restarted after its first good poll, once per connection and per
 // change, and its clients are put back at once like after any restart.
 func (m *Manager) serve(ctx context.Context, l *nodeLive, c Client, backoff *time.Duration) {
 	t := &tap{Client: c}
-	pending := true
+	pending, recheck := true, true // a new connection may follow a restart the loop never saw
 	var versionAt, reconciledAt time.Time
 	tried := 0 // the change of the router's address this connection has restarted Xray for, or tried to
 	for {
@@ -332,6 +334,7 @@ func (m *Manager) serve(ctx context.Context, l *nodeLive, c Client, backoff *tim
 				restarted = m.resetXray(ctx, l, c) || restarted
 			}
 			pending = pending || restarted
+			recheck = recheck || restarted
 			now := m.now()
 			due := now.Sub(reconciledAt) >= m.cfg.ReconcileEvery
 			if pending || now.Sub(versionAt) >= versionEvery {
@@ -341,8 +344,8 @@ func (m *Manager) serve(ctx context.Context, l *nodeLive, c Client, backoff *tim
 			m.saveVersions(l)
 			if pending || due {
 				// a pass that only the clock asked for says so only if it found something
-				m.reconcile(ctx, l, c, !pending)
-				pending, reconciledAt = false, now
+				m.reconcile(ctx, l, c, !pending, recheck)
+				pending, recheck, reconciledAt = false, false, now
 			}
 		}
 		if m.wait(ctx, l, m.cfg.PollEvery) != waitedOut {

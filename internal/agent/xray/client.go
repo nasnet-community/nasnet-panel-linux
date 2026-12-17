@@ -207,6 +207,9 @@ func (c *LocalClient) RemoveOutbound(ctx context.Context, tag string) error {
 type User struct {
 	Email string
 	Level uint32
+	// UUID is the id of a VLESS or VMess client, empty for other protocols. A
+	// hub needs it to see a client that Xray took back from its config file.
+	UUID string
 }
 
 // GetInboundUsers retrieves users from an inbound handler
@@ -232,10 +235,29 @@ func (c *LocalClient) GetInboundUsers(ctx context.Context, inboundTag string) ([
 		users = append(users, &User{
 			Email: u.Email,
 			Level: u.Level,
+			UUID:  accountID(u.Account),
 		})
 	}
 
 	return users, nil
+}
+
+// accountID is the id in a VLESS or VMess account, or "" for any other.
+func accountID(account *serial.TypedMessage) string {
+	if account == nil {
+		return ""
+	}
+	inst, err := account.GetInstance()
+	if err != nil {
+		return ""
+	}
+	switch a := inst.(type) {
+	case *vless.Account:
+		return a.Id
+	case *vmess.Account:
+		return a.Id
+	}
+	return ""
 }
 
 // UserStats holds user traffic statistics

@@ -257,8 +257,9 @@ func firstOf(a, b string) string {
 // reconcile brings the clients on the node's entry into line with the
 // subscriptions that are switched on there. A failure is logged and left to the
 // next connection; it never stops the loop. A quiet pass, one nothing but the
-// clock asked for, is logged at info only when it changed something.
-func (m *Manager) reconcile(ctx context.Context, l *nodeLive, c Client, quiet bool) {
+// clock asked for, is logged at info only when it changed something. recheck is
+// for a node that may have just loaded its config file (see subscriptions.Recheck).
+func (m *Manager) reconcile(ctx context.Context, l *nodeLive, c Client, quiet, recheck bool) {
 	// a switch made while this works from what it read would be undone by it
 	unlock, err := m.lockNodes(ctx, l.id)
 	if err != nil {
@@ -280,16 +281,20 @@ func (m *Manager) reconcile(ctx context.Context, l *nodeLive, c Client, quiet bo
 	})
 	rctx, cancel := context.WithTimeout(ctx, reconcileTimeout)
 	defer cancel()
-	diff, err := subscriptions.Reconcile(rctx, c, want)
+	pass := subscriptions.Reconcile
+	if recheck {
+		pass = subscriptions.Recheck
+	}
+	diff, err := pass(rctx, c, want)
 	if ctx.Err() != nil {
 		return
 	}
 	level := slog.LevelInfo
-	if quiet && err == nil && len(diff.Added)+len(diff.Removed)+len(diff.Replaced) == 0 {
+	if quiet && err == nil && len(diff.Added)+len(diff.Removed)+len(diff.Replaced)+len(diff.Refreshed) == 0 {
 		level = slog.LevelDebug
 	}
 	m.log.Log(ctx, level, "reconciled a node's clients", "node", l.id, "wanted", len(want),
-		"added", diff.Added, "removed", diff.Removed, "replaced", diff.Replaced, "foreign", diff.Foreign)
+		"added", diff.Added, "removed", diff.Removed, "replaced", diff.Replaced, "refreshed", diff.Refreshed, "foreign", diff.Foreign)
 	if err != nil {
 		m.log.Warn("a node's clients could not all be reconciled; the next connection tries again", "node", l.id, "err", err)
 	}
