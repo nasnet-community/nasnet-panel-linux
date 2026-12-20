@@ -1,8 +1,9 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react"
-import { Link, useSearchParams } from "react-router"
-import { Info, Network, TriangleAlert, Waypoints } from "lucide-react"
+import { useCallback, useMemo, useRef, useState, type ReactNode } from "react"
+import { useSearchParams } from "react-router"
+import { useTranslation } from "react-i18next"
+import { Info, Network, TriangleAlert } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
@@ -27,12 +28,10 @@ import {
     useNetworkInterfaces,
     useNetworkState,
     usePlanNetworkChange,
-    usePortForwards,
     useRadios,
 } from "@/lib/queries/use-network"
 import { isDomesticSlot, missingRoleHint, uncoveredWarnings } from "@/lib/network-labels"
 import { queryKeys } from "@/lib/queries/keys"
-import { cn } from "@/lib/utils"
 import { useQueryClient } from "@tanstack/react-query"
 import type { AssignRoleRequest, NetworkInterfaceView } from "@/lib/types/network"
 
@@ -60,25 +59,6 @@ const NETWORK_EVENTS = new Set([
     "portmap.denied",
 ])
 
-function useFreshness(updatedAt: number | undefined) {
-    const [label, setLabel] = useState("")
-    useEffect(() => {
-        if (!updatedAt) {
-            setLabel("")
-            return
-        }
-        const tick = () => {
-            const s = Math.floor((Date.now() - updatedAt) / 1000)
-            if (s < 5) setLabel("just now")
-            else if (s < 60) setLabel(`${s}s ago`)
-            else setLabel(`${Math.floor(s / 60)}m ago`)
-        }
-        tick()
-        const id = setInterval(tick, 5000)
-        return () => clearInterval(id)
-    }, [updatedAt])
-    return label
-}
 
 /** A live figure or state dot next to a tab label, so closed tabs still tell. */
 function TabMeta({ children }: { children: ReactNode }) {
@@ -107,6 +87,7 @@ const ROUTER_TABS = ["ports", "lan", "wifi", "vpn", "forwards"] as const
 type RouterTab = typeof ROUTER_TABS[number]
 
 export default function NetworkPage() {
+    const { t } = useTranslation("router")
     const qc = useQueryClient()
     // The tab lives in the URL so ⌘K entries and shared links land on it.
     const [searchParams, setSearchParams] = useSearchParams()
@@ -123,7 +104,6 @@ export default function NetworkPage() {
     const apply = useApplyNetworkChange()
     // Fetched here so the tab labels can carry live meta; the tabs share the cache.
     const lan = useLAN()
-    const forwards = usePortForwards()
     const radios = useRadios()
 
     const [wanTarget, setWANTarget] = useState<WANEditorTarget | null>(null)
@@ -153,15 +133,14 @@ export default function NetworkPage() {
         return addr ? `${window.location.protocol}//${addr}:${window.location.port}` : ""
     }, [state.data])
 
-    const freshness = useFreshness(state.dataUpdatedAt)
 
     // Router mode off 404s every route, so an error means "hide the section".
     if (state.isError && !state.data && !wanTarget) {
         return (
             <EmptyState
                 icon={Network}
-                title={state.error instanceof ApiError && state.error.status === 404 ? "Router mode is not enabled" : "Cannot reach the router"}
-                description={state.error instanceof ApiError && state.error.status === 404 ? "This box is running as a VPN panel only. Router mode is enabled by nasnet-tool at install time." : "Check your connection and reload. If a network change is pending, reconnect through the LAN or management address to check its result."}
+                title={state.error instanceof ApiError && state.error.status === 404 ? t("page.modeOffTitle") : t("page.unreachableTitle")}
+                description={state.error instanceof ApiError && state.error.status === 404 ? t("page.modeOffDescription") : t("page.unreachableDescription")}
             />
         )
     }
@@ -193,28 +172,8 @@ export default function NetworkPage() {
     const roleHint = missingRoleHint(rows)
 
     return (
-        <div className="mx-auto max-w-6xl space-y-6">
-            <div className="flex flex-wrap items-start justify-between gap-4">
-                <div className="max-w-2xl">
-                    <h1 className="text-3xl font-semibold">Router</h1>
-                    <p className="text-text-secondary text-base">
-                        Changes preview first and revert if you lose access.
-                    </p>
-                </div>
-                <div className="flex items-center gap-3">
-                    {freshness && (
-                        <span className="text-text-tertiary text-sm tabular-nums">
-                            updated {freshness}
-                        </span>
-                    )}
-                    <Button variant="outline" size="sm" asChild>
-                        <Link to="/router/flow">
-                            <Waypoints className="mr-1.5 h-3.5 w-3.5" />
-                            Traffic flow
-                        </Link>
-                    </Button>
-                </div>
-            </div>
+        <div className="w-full space-y-6">
+            <h1 className="sr-only">{t("page.title")}</h1>
 
             {armed && state.data && !wanTarget && (
                 <ArmedChangeBar
@@ -228,10 +187,9 @@ export default function NetworkPage() {
             {setupPending && (
                 <Alert variant="info">
                     <Info className="h-4 w-4" />
-                    <AlertTitle>Finish setup</AlertTitle>
+                    <AlertTitle>{t("page.finishSetupTitle")}</AlertTitle>
                     <AlertDescription className="text-text-secondary">
-                        nasnet is not managing this network yet. Assign a domestic uplink and a LAN
-                        port to hand routing over.
+                        {t("page.finishSetupDescription")}
                     </AlertDescription>
                 </Alert>
             )}
@@ -242,8 +200,8 @@ export default function NetworkPage() {
                     <TriangleAlert className="h-4 w-4" />
                     <AlertDescription>
                         {uplinkCount === 0
-                            ? "No uplink assigned — traffic has nowhere to go. Assign the port your ISP plugs into."
-                            : "One uplink assigned — no failover and no split routing. Add a secondary uplink to get both."}
+                            ? t("page.noUplink")
+                            : t("page.oneUplink")}
                     </AlertDescription>
                 </Alert>
             )}
@@ -261,60 +219,46 @@ export default function NetworkPage() {
             <Tabs value={tab} onValueChange={setTab} className="space-y-6">
                 <TabsList variant="line">
                     <TabsTrigger value="ports">
-                        Ports
-                        {/* Same filter as the table, so the count matches what opens. */}
-                        <TabMeta>{rows.filter((r) => r.assignable).length}</TabMeta>
+                        {t("page.tabs.ports")}
                     </TabsTrigger>
                     <TabsTrigger value="lan">
-                        Local network
+                        {t("page.tabs.lan")}
                         {lan.data && !lan.data.enabled && (
                             <TabMeta>
-                                <span className="text-status-warning">off</span>
+                                <span className="text-status-warning">{t("page.off")}</span>
                             </TabMeta>
                         )}
                     </TabsTrigger>
                     <TabsTrigger value="wifi">
-                        Wi-Fi
+                        {t("page.tabs.wifi")}
                         {(radios.data?.length ?? 0) > 0 &&
                             !radios.data!.some((r) => r.config?.enabled) && (
                                 <TabMeta>
-                                    <span className="text-status-warning">off</span>
+                                    <span className="text-status-warning">{t("page.off")}</span>
                                 </TabMeta>
                             )}
                     </TabsTrigger>
                     <TabsTrigger value="vpn">
-                        VPN
-                        {state.data?.vpn.active && (
-                            <span
-                                aria-hidden
-                                className={cn(
-                                    "size-1.5 rounded-full",
-                                    state.data.vpn.connected
-                                        ? "bg-status-success"
-                                        : "bg-status-danger",
-                                )}
-                            />
-                        )}
+                        {t("page.tabs.vpn")}
                     </TabsTrigger>
                     <TabsTrigger value="forwards">
-                        Port forwards
-                        {(forwards.data?.length ?? 0) > 0 && (
-                            <TabMeta>{forwards.data!.length}</TabMeta>
-                        )}
+                        {t("page.tabs.forwards")}
                     </TabsTrigger>
                 </TabsList>
 
-                {/* The tab is already called Ports, and every uplink describes
-                    itself on its own health card, so the table stands alone. */}
-                <TabsContent value="ports" className="mt-0 space-y-3">
-                    <InterfaceTable
-                        interfaces={rows}
-                        onAssign={onAssign}
-                        onConfigure={configureWAN}
-                        disabled={apply.isPending || armed}
-                        uplinks={state.data?.uplinks}
-                    />
-                    {roleHint && <p className="text-text-tertiary text-sm">{roleHint}</p>}
+                <TabsContent value="ports" className="mt-0">
+                    <Card>
+                        <CardContent className="space-y-3">
+                            <InterfaceTable
+                                interfaces={rows}
+                                onAssign={onAssign}
+                                onConfigure={configureWAN}
+                                disabled={apply.isPending || armed}
+                                uplinks={state.data?.uplinks}
+                            />
+                            {roleHint && <p className="text-muted-foreground text-sm">{roleHint}</p>}
+                        </CardContent>
+                    </Card>
                 </TabsContent>
 
                 <TabsContent value="lan" className="mt-0">

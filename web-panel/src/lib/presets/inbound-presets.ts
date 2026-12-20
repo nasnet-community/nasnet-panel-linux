@@ -1,6 +1,7 @@
 import type { Inbound } from "@/lib/types"
 import { Shield, Globe, Zap, Lock, Eye, Wifi, Server, Radio, Waypoints, Network } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
+import i18n from "@/i18n"
 
 export interface InboundPreset {
     id: string
@@ -32,8 +33,8 @@ const REALITY_DEFAULTS = {
 export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "vless-xhttp",
-        name: "VLESS + XHTTP · behind Nginx/CDN",
-        description: "Xray listens on localhost; Nginx, Caddy or a CDN terminates TLS in front (Xray-examples VLESS-TLS-SplitHTTP-CaddyNginx, VLESS-XHTTP3-Nginx)",
+        get name() { return i18n.t("lib:presets.inbound.vless-xhttp.name") },
+        get description() { return i18n.t("lib:presets.inbound.vless-xhttp.description") },
         tokens: ["xhttp", "none", "127.0.0.1"],
         icon: Globe,
         defaults: {
@@ -49,7 +50,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "vless-xhttp-tls",
         name: "VLESS + XHTTP + TLS",
-        description: "Multiplexed transport with TLS terminated by Xray",
+        get description() { return i18n.t("lib:presets.inbound.vless-xhttp-tls.description") },
         tokens: ["xhttp", "tls"],
         icon: Zap,
         defaults: {
@@ -65,7 +66,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "vless-xhttp-reality",
         name: "VLESS + XHTTP + Reality",
-        description: "Best anti-detection: Reality fingerprinting over XHTTP (Xray-examples VLESS-XHTTP-Reality)",
+        get description() { return i18n.t("lib:presets.inbound.vless-xhttp-reality.description") },
         tokens: ["xhttp", "reality", "vision"],
         icon: Shield,
         defaults: {
@@ -83,7 +84,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "vmess-ws-tls",
         name: "VMess + WS + TLS",
-        description: "Classic VMess over WebSocket with TLS (Xray-examples VMess-Websocket-TLS)",
+        get description() { return i18n.t("lib:presets.inbound.vmess-ws-tls.description") },
         tokens: ["ws", "tls"],
         icon: Lock,
         defaults: {
@@ -99,7 +100,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "trojan-ws-tls",
         name: "Trojan + WS + TLS",
-        description: "Trojan over WebSocket with TLS",
+        get description() { return i18n.t("lib:presets.inbound.trojan-ws-tls.description") },
         tokens: ["ws", "tls"],
         icon: Eye,
         defaults: {
@@ -115,7 +116,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "shadowsocks",
         name: "Shadowsocks 2022",
-        description: "Shadowsocks 2022 with BLAKE3 AES-128-GCM (Xray-examples Shadowsocks-2022)",
+        get description() { return i18n.t("lib:presets.inbound.shadowsocks.description") },
         tokens: ["tcp", "2022-aes-128"],
         icon: Wifi,
         defaults: {
@@ -131,7 +132,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "wireguard",
         name: "WireGuard",
-        description: "Kernel-style WireGuard tunnel terminated by Xray",
+        get description() { return i18n.t("lib:presets.inbound.wireguard.description") },
         tokens: ["udp", ":51820"],
         icon: Server,
         defaults: {
@@ -147,7 +148,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "hysteria2",
         name: "Hysteria2",
-        description: "QUIC-based protocol with built-in TLS (Xray-examples Hysteria2)",
+        get description() { return i18n.t("lib:presets.inbound.hysteria2.description") },
         tokens: ["quic", "tls"],
         icon: Zap,
         defaults: {
@@ -166,7 +167,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "vless-tcp-reality-vision",
         name: "VLESS + TCP + Reality + Vision",
-        description: "The standard Xray setup: raw TCP, Reality, XTLS Vision flow (Xray-examples VLESS-TCP-XTLS-Vision-REALITY)",
+        get description() { return i18n.t("lib:presets.inbound.vless-tcp-reality-vision.description") },
         tokens: ["tcp", "reality", "vision"],
         icon: Shield,
         defaults: {
@@ -183,7 +184,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "vless-tcp-tls-vision",
         name: "VLESS + TCP + TLS + Vision",
-        description: "Raw TCP with your own certificate and XTLS Vision flow (Xray-examples VLESS-TCP-XTLS-Vision)",
+        get description() { return i18n.t("lib:presets.inbound.vless-tcp-tls-vision.description") },
         tokens: ["tcp", "tls", "vision"],
         icon: Shield,
         defaults: {
@@ -200,7 +201,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "vless-tcp-tls",
         name: "VLESS + TCP + TLS",
-        description: "Raw TCP with TLS, no flow (Xray-examples VLESS-TCP-TLS)",
+        get description() { return i18n.t("lib:presets.inbound.vless-tcp-tls.description") },
         tokens: ["tcp", "tls"],
         icon: Lock,
         defaults: {
@@ -215,7 +216,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "vless-tcp-tls-fallbacks",
         name: "VLESS + TCP + TLS + Fallbacks",
-        description: "Vision on 443 with fallbacks to a local web server on 80 and h2 on 8080 (Xray-examples All-in-One-fallbacks-Nginx)",
+        get description() { return i18n.t("lib:presets.inbound.vless-tcp-tls-fallbacks.description") },
         tokens: ["tcp", "tls", "vision", "fallbacks"],
         icon: Waypoints,
         defaults: {
@@ -238,7 +239,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "vless-tcp",
         name: "VLESS + TCP",
-        description: "Plain VLESS over TCP. Only for a trusted network, a tunnel, or behind a TLS-terminating proxy (Xray-examples VLESS-TCP)",
+        get description() { return i18n.t("lib:presets.inbound.vless-tcp.description") },
         tokens: ["tcp", "none"],
         icon: Network,
         defaults: {
@@ -253,7 +254,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "vless-ws-tls",
         name: "VLESS + WS + TLS",
-        description: "WebSocket with TLS; CDN-friendly (Xray-examples VLESS-WSS-Nginx)",
+        get description() { return i18n.t("lib:presets.inbound.vless-ws-tls.description") },
         tokens: ["ws", "tls"],
         icon: Globe,
         defaults: {
@@ -269,7 +270,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "vless-grpc-tls",
         name: "VLESS + gRPC + TLS",
-        description: "gRPC transport with TLS (Xray-examples VLESS-GRPC)",
+        get description() { return i18n.t("lib:presets.inbound.vless-grpc-tls.description") },
         tokens: ["grpc", "tls"],
         icon: Radio,
         defaults: {
@@ -285,7 +286,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "vless-grpc-reality",
         name: "VLESS + gRPC + Reality",
-        description: "gRPC transport with Reality (Xray-examples VLESS-gRPC-REALITY)",
+        get description() { return i18n.t("lib:presets.inbound.vless-grpc-reality.description") },
         tokens: ["grpc", "reality"],
         icon: Shield,
         defaults: {
@@ -302,7 +303,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "vless-xhttp-tls-h3",
         name: "VLESS + XHTTP + TLS · H3",
-        description: "XHTTP over HTTP/3 (QUIC) with TLS (Xray-examples VLESS-TLS-SplitHTTP-H3)",
+        get description() { return i18n.t("lib:presets.inbound.vless-xhttp-tls-h3.description") },
         tokens: ["xhttp", "tls", "h3"],
         icon: Zap,
         defaults: {
@@ -319,7 +320,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "vless-httpupgrade-tls",
         name: "VLESS + HTTPUpgrade + TLS",
-        description: "Lighter WebSocket alternative; CDN-friendly (xtls.github.io transports/httpupgrade)",
+        get description() { return i18n.t("lib:presets.inbound.vless-httpupgrade-tls.description") },
         tokens: ["httpupgrade", "tls"],
         icon: Globe,
         defaults: {
@@ -335,7 +336,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "vless-mkcp",
         name: "VLESS + mKCP",
-        description: "UDP-based mKCP transport; no TLS (Xray-examples VLESS-mKCPSeed)",
+        get description() { return i18n.t("lib:presets.inbound.vless-mkcp.description") },
         tokens: ["kcp", "none"],
         icon: Radio,
         defaults: {
@@ -350,7 +351,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "vmess-tcp-tls",
         name: "VMess + TCP + TLS",
-        description: "VMess over raw TCP with TLS (Xray-examples VMess-TCP-TLS)",
+        get description() { return i18n.t("lib:presets.inbound.vmess-tcp-tls.description") },
         tokens: ["tcp", "tls"],
         icon: Lock,
         defaults: {
@@ -365,7 +366,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "vmess-tcp",
         name: "VMess + TCP",
-        description: "Plain VMess over TCP; VMess has its own encryption (Xray-examples VMess-TCP)",
+        get description() { return i18n.t("lib:presets.inbound.vmess-tcp.description") },
         tokens: ["tcp", "none"],
         icon: Network,
         defaults: {
@@ -379,8 +380,8 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     },
     {
         id: "vmess-ws",
-        name: "VMess + WS · behind CDN",
-        description: "Plain WebSocket on localhost; a reverse proxy or CDN terminates TLS (Xray-examples VMess-Websocket)",
+        get name() { return i18n.t("lib:presets.inbound.vmess-ws.name") },
+        get description() { return i18n.t("lib:presets.inbound.vmess-ws.description") },
         tokens: ["ws", "none", "127.0.0.1"],
         icon: Globe,
         defaults: {
@@ -396,7 +397,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "vmess-mkcp",
         name: "VMess + mKCP",
-        description: "VMess over UDP-based mKCP (Xray-examples VMess-mKCPSeed)",
+        get description() { return i18n.t("lib:presets.inbound.vmess-mkcp.description") },
         tokens: ["kcp", "none"],
         icon: Radio,
         defaults: {
@@ -411,7 +412,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "trojan-tcp-tls",
         name: "Trojan + TCP + TLS",
-        description: "Trojan over raw TCP with TLS (Xray-examples Trojan-TCP-TLS)",
+        get description() { return i18n.t("lib:presets.inbound.trojan-tcp-tls.description") },
         tokens: ["tcp", "tls"],
         icon: Eye,
         defaults: {
@@ -426,7 +427,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "trojan-grpc-tls",
         name: "Trojan + gRPC + TLS",
-        description: "Trojan over gRPC with TLS (Xray-examples Trojan-gRPC-Caddy2/Nginx)",
+        get description() { return i18n.t("lib:presets.inbound.trojan-grpc-tls.description") },
         tokens: ["grpc", "tls"],
         icon: Radio,
         defaults: {
@@ -442,7 +443,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "shadowsocks-aead",
         name: "Shadowsocks AEAD",
-        description: "Classic Shadowsocks with AES-256-GCM (Xray-examples Shadowsocks-AEAD)",
+        get description() { return i18n.t("lib:presets.inbound.shadowsocks-aead.description") },
         tokens: ["tcp", "aes-256-gcm"],
         icon: Wifi,
         defaults: {
@@ -458,7 +459,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
     {
         id: "socks5-tls",
         name: "SOCKS5 + TLS",
-        description: "Password-authenticated SOCKS5 wrapped in TLS (Xray-examples Socks5-TLS)",
+        get description() { return i18n.t("lib:presets.inbound.socks5-tls.description") },
         tokens: ["tcp", "tls", "auth"],
         icon: Lock,
         defaults: {

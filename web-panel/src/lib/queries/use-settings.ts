@@ -3,6 +3,8 @@ import { settingsApi } from "@/lib/api/settings"
 import { queryKeys } from "./keys"
 import type { Setting } from "@/lib/domain/setting"
 import { toast } from "@/lib/toast"
+import i18n from "@/i18n"
+import { intlLocale, isFarsi } from "@/i18n/format"
 
 // ==================== Queries ====================
 
@@ -52,14 +54,14 @@ export function useUpdateSettings() {
             return await settingsApi.updateMany(settings)
         },
         onSuccess: () => {
-            toast.success("Settings saved", {
-                description: "System settings have been updated successfully.",
+            toast.success(i18n.t("lib:toast.settings.settingsSaved"), {
+                description: i18n.t("lib:toast.settings.savedDesc"),
             })
             queryClient.invalidateQueries({ queryKey: queryKeys.settings })
         },
         onError: () => {
-            toast.error("Error saving settings", {
-                description: "Failed to save changes. Please try again.",
+            toast.error(i18n.t("lib:toast.settings.errorSavingSettings"), {
+                description: i18n.t("lib:toast.settings.saveFailedDesc"),
             })
         },
     })
@@ -80,13 +82,13 @@ export function useExportSettings() {
             a.download = `settings-export-${new Date().toISOString().split("T")[0]}.json`
             a.click()
             URL.revokeObjectURL(url)
-            toast.success("Settings exported", {
-                description: "Settings have been downloaded as a JSON file.",
+            toast.success(i18n.t("lib:toast.settings.settingsExported"), {
+                description: i18n.t("lib:toast.settings.exportedDesc"),
             })
         },
         onError: () => {
-            toast.error("Export failed", {
-                description: "Failed to export settings. Please try again.",
+            toast.error(i18n.t("lib:toast.settings.exportFailed"), {
+                description: i18n.t("lib:toast.settings.exportFailedDesc"),
             })
         },
     })
@@ -99,11 +101,11 @@ export function useImportSettings() {
         mutationFn: (settings: Pick<Setting, "key" | "value">[]) => settingsApi.importAll(settings),
         onSuccess: (data) => {
             const n = data.applied.length
-            toast.success(n === 1 ? "1 setting imported" : `${n} settings imported`)
+            toast.success(i18n.t("lib:toast.settings.imported", { count: n }))
             queryClient.invalidateQueries({ queryKey: queryKeys.settings })
         },
         onError: (error: Error) => {
-            toast.error("Import failed", { description: error.message })
+            toast.error(i18n.t("lib:toast.settings.importFailed"), { description: error.message })
         },
     })
 }
@@ -119,13 +121,13 @@ export function useChangePassword() {
             return await settingsApi.changePassword(data)
         },
         onSuccess: () => {
-            toast.success("Password changed", {
-                description: "Your admin password has been updated successfully.",
+            toast.success(i18n.t("lib:toast.settings.passwordChanged"), {
+                description: i18n.t("lib:toast.settings.passwordChangedDesc"),
             })
         },
         onError: (error: Error) => {
-            toast.error("Password change failed", {
-                description: error.message || "Please check your current password and try again.",
+            toast.error(i18n.t("lib:toast.settings.passwordChangeFailed"), {
+                description: error.message || i18n.t("lib:toast.settings.passwordChangeFailedDesc"),
             })
         },
     })
@@ -155,10 +157,10 @@ export function useRegenerateCertificate() {
     return useMutation({
         mutationFn: async () => await settingsApi.regenerateCertificate(),
         onSuccess: () => {
-            toast.success("New certificate", { description: "Browsers ask again the next time they connect." })
+            toast.success(i18n.t("lib:toast.settings.newCertificate"), { description: i18n.t("lib:toast.settings.newCertificateDesc") })
             queryClient.invalidateQueries({ queryKey: queryKeys.settingsStatus() })
         },
-        onError: (err: Error) => toast.error("Couldn't create a new certificate", { description: err.message }),
+        onError: (err: Error) => toast.error(i18n.t("lib:toast.settings.newCertificateFailed"), { description: err.message }),
     })
 }
 
@@ -170,19 +172,19 @@ export function useRunRetentionCleanup() {
             const taskCount = result.task_count
             const total = result.total_rows
             if (total === 0) {
-                toast.success("Nothing to clean", {
-                    description: "All retention tables are already within their window.",
+                toast.success(i18n.t("lib:toast.settings.nothingToClean"), {
+                    description: i18n.t("lib:toast.settings.nothingToCleanDesc"),
                 })
             } else {
-                toast.success(`Deleted ${total.toLocaleString()} rows`, {
-                    description: `Cleaned up across ${taskCount} table${taskCount === 1 ? "" : "s"}.`,
+                toast.success(i18n.t("lib:toast.settings.deletedRows", { rows: total.toLocaleString(isFarsi() ? intlLocale() : undefined) }), {
+                    description: i18n.t("lib:toast.settings.cleanedTables", { count: taskCount }),
                 })
             }
             queryClient.invalidateQueries({ queryKey: queryKeys.retentionStats() })
         },
         onError: () => {
-            toast.error("Cleanup failed", {
-                description: "Retention sweep did not complete. Check server logs.",
+            toast.error(i18n.t("lib:toast.settings.cleanupFailed"), {
+                description: i18n.t("lib:toast.settings.cleanupFailedDesc"),
             })
         },
     })

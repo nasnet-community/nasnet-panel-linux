@@ -1,4 +1,6 @@
 import { useState, useEffect } from "react"
+import { useTranslation } from "react-i18next"
+import i18n from "@/i18n"
 import {
     Dialog,
     DialogContent,
@@ -35,21 +37,21 @@ import { HiOutlineDownload, HiOutlineInformationCircle, HiOutlineSave, HiOutline
 const INHERIT = "inherit"
 
 const REMARK_VARIABLES = [
-    { var: "{flag}", desc: "Country flag emoji" },
-    { var: "{country}", desc: "Country code" },
-    { var: "{country_code}", desc: "ISO country code" },
-    { var: "{node}", desc: "Node name" },
-    { var: "{port}", desc: "Port number" },
-    { var: "{protocol}", desc: "Protocol (vmess, vless)" },
-    { var: "{network}", desc: "Network (ws, grpc)" },
-    { var: "{security}", desc: "Security (tls, reality)" },
-    { var: "{data_used}", desc: "Data used" },
-    { var: "{data_left}", desc: "Data remaining (or ∞)" },
-    { var: "{days_left}", desc: "Days remaining (or ∞)" },
-    { var: "{time_left}", desc: "Time left with unit (30d or ∞)" },
-    { var: "{data_limit}", desc: "Total data limit" },
-    { var: "{usage_percent}", desc: "Usage percentage" },
-    { var: "{status_emoji}", desc: "Status indicator (🟢/⏸️/🔴)" },
+    { var: "{flag}", desc: "flag" },
+    { var: "{country}", desc: "country" },
+    { var: "{country_code}", desc: "countryCode" },
+    { var: "{node}", desc: "node" },
+    { var: "{port}", desc: "port" },
+    { var: "{protocol}", desc: "protocol" },
+    { var: "{network}", desc: "network" },
+    { var: "{security}", desc: "security" },
+    { var: "{data_used}", desc: "dataUsed" },
+    { var: "{data_left}", desc: "dataLeft" },
+    { var: "{days_left}", desc: "daysLeft" },
+    { var: "{time_left}", desc: "timeLeft" },
+    { var: "{data_limit}", desc: "dataLimit" },
+    { var: "{usage_percent}", desc: "usagePercent" },
+    { var: "{status_emoji}", desc: "statusEmoji" },
 ]
 
 /** Collapse transport aliases to the names the link generator switches on. */
@@ -63,8 +65,8 @@ function normalizeNetwork(network?: string): string {
 
 /** "Inherit (value)" so admins see what the inbound already sends. */
 function inheritPlaceholder(current?: string | number | null): string {
-    if (current === undefined || current === null || current === "") return "Inherit"
-    return `Inherit (${current})`
+    if (current === undefined || current === null || current === "") return i18n.t("nodes:hostFields.inherit")
+    return i18n.t("nodes:hostSettings.inheritValue", { value: current })
 }
 
 const stripInherit = (v: string) => (v === INHERIT ? "" : v)
@@ -92,6 +94,7 @@ export function HostSettingsDialog({
     showInboundSelector = false,
     onSuccess,
 }: HostSettingsDialogProps) {
+    const { t } = useTranslation("nodes")
     const isEdit = !!host
     const [loading, setLoading] = useState(false)
     const queryClient = useQueryClient()
@@ -262,16 +265,16 @@ export function HostSettingsDialog({
     const showHeaderType = anyNetwork || network === "tcp"
 
     const tabDefs = [
-        { id: "general", label: "General" },
-        { id: "connection", label: "Connection" },
-        ...(showTransportTab ? [{ id: "transport", label: "Transport" }] : []),
-        ...(showProtocolTab ? [{ id: "protocol", label: "Protocol" }] : []),
-        ...(showAdvancedTab ? [{ id: "advanced", label: "Advanced" }] : []),
+        { id: "general", label: t("hostSettings.tabs.general") },
+        { id: "connection", label: t("hostSettings.tabs.connection") },
+        ...(showTransportTab ? [{ id: "transport", label: t("hostSettings.tabs.transport") }] : []),
+        ...(showProtocolTab ? [{ id: "protocol", label: t("hostSettings.tabs.protocol") }] : []),
+        ...(showAdvancedTab ? [{ id: "advanced", label: t("hostSettings.tabs.advanced") }] : []),
     ]
 
     // Keep the active tab valid when protocol/host-type changes hide it.
     useEffect(() => {
-        if (!tabDefs.some((t) => t.id === tab)) setTab("general")
+        if (!tabDefs.some((d) => d.id === tab)) setTab("general")
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [protocol, network])
 
@@ -312,12 +315,12 @@ export function HostSettingsDialog({
         if (inb.port_range) {
             setPortRange(inb.port_range)
         }
-        toast.success("Fields populated from inbound")
+        toast.success(t("hostSettings.filled"))
     }
 
     function handleLoadTemplate(templateId: string) {
         if (templateId === "_none") return
-        const tmpl = templates.find((t) => t.id === parseInt(templateId))
+        const tmpl = templates.find((x) => x.id === parseInt(templateId))
         if (!tmpl) return
         if (tmpl.remark) setRemark(tmpl.remark)
         if (tmpl.address) setAddress(tmpl.address)
@@ -346,7 +349,7 @@ export function HostSettingsDialog({
             setFragInterval(tmpl.fragment_settings.interval || "")
         }
         if (tmpl.priority != null) setPriority(String(tmpl.priority))
-        toast.success(`Loaded template "${tmpl.name}"`)
+        toast.success(t("hostSettings.templateLoaded", { name: tmpl.name }))
     }
 
     function handleAddTag() {
@@ -358,7 +361,7 @@ export function HostSettingsDialog({
     }
 
     function handleRemoveTag(tag: string) {
-        setTags(tags.filter((t) => t !== tag))
+        setTags(tags.filter((x) => x !== tag))
     }
 
     /** Fragment is stored as one JSON blob — all-empty means "no fragment". */
@@ -396,7 +399,7 @@ export function HostSettingsDialog({
 
     async function handleSaveAsTemplate() {
         if (!templateName.trim()) {
-            toast.error("Template name is required")
+            toast.error(t("hostSettings.templateNameRequired"))
             return
         }
         try {
@@ -407,8 +410,8 @@ export function HostSettingsDialog({
                 ...overridePayload(),
                 priority: parseInt(priority) || 0,
             })
-            if (!res.success) throw new Error(res.error || "Failed to save template")
-            toast.success("Template saved")
+            if (!res.success) throw new Error(res.error || t("hostSettings.templateSaveFailed"))
+            toast.success(t("hostSettings.templateSaved"))
             queryClient.invalidateQueries({ queryKey: queryKeys.hostTemplates })
             setShowSaveTemplate(false)
             setTemplateName("")
@@ -420,7 +423,7 @@ export function HostSettingsDialog({
 
     async function handleSave() {
         if (showInboundSelector && !isEdit && !effectiveInboundId) {
-            toast.error("Please select a node and inbound")
+            toast.error(t("hostSettings.selectNodeInbound"))
             return
         }
 
@@ -436,16 +439,16 @@ export function HostSettingsDialog({
 
             if (isEdit && host) {
                 const result = await updateHost(host.id, data)
-                if (!result.success) throw new Error(result.error || "Failed to update host")
-                toast.success("Host updated")
+                if (!result.success) throw new Error(result.error || t("hostSettings.updateFailed"))
+                toast.success(t("hostSettings.updated"))
             } else if (showInboundSelector) {
                 const result = await createHost({ ...data, inbound_id: effectiveInboundId })
-                if (!result.success) throw new Error(result.error || "Failed to create host")
-                toast.success("Host created")
+                if (!result.success) throw new Error(result.error || t("hostSettings.createFailed"))
+                toast.success(t("hostSettings.created"))
             } else {
                 const result = await addInboundHost(propInboundId!, data)
-                if (!result.success) throw new Error(result.error || "Failed to create host")
-                toast.success("Host created")
+                if (!result.success) throw new Error(result.error || t("hostSettings.createFailed"))
+                toast.success(t("hostSettings.created"))
             }
 
             queryClient.invalidateQueries({ queryKey: queryKeys.hosts })
@@ -453,14 +456,14 @@ export function HostSettingsDialog({
             onOpenChange(false)
             onSuccess?.()
         } catch (err: any) {
-            toast.error(err.message || "Failed to save host")
+            toast.error(err.message || t("hostSettings.saveFailed"))
         } finally {
             setLoading(false)
         }
     }
 
     // Tag suggestions: existing tags not already selected
-    const tagSuggestions = existingTags.filter((t) => !tags.includes(t))
+    const tagSuggestions = existingTags.filter((x) => !tags.includes(x))
 
     const note = (text: string) => (
         <p className="rounded-md border border-dashed bg-muted/30 px-3 py-2 text-[12px] text-muted-foreground">{text}</p>
@@ -470,15 +473,14 @@ export function HostSettingsDialog({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-[600px] max-h-[88vh] overflow-y-auto">
                 <DialogHeader>
-                    <DialogTitle>{isEdit ? "Edit Host" : "Add Host"}</DialogTitle>
+                    <DialogTitle>{isEdit ? t("hostSettings.editTitle") : t("hosts.addHost")}</DialogTitle>
                     <DialogDescription>
-                        Presentation-layer override. Each host produces its own config link; empty fields inherit from
-                        the inbound.
+                        {t("hostSettings.description")}
                     </DialogDescription>
                     {targetInbound && (
                         <div className="flex flex-wrap items-center gap-1.5 pt-1">
                             <Badge variant="secondary" className="h-5 px-1.5 text-[11px] uppercase">
-                                {protocol || "unknown"}
+                                {protocol || t("hostSettings.unknown")}
                             </Badge>
                             {network && (
                                 <Badge variant="outline" className="h-5 px-1.5 text-[11px] uppercase">
@@ -486,10 +488,10 @@ export function HostSettingsDialog({
                                 </Badge>
                             )}
                             <Badge variant="outline" className="h-5 px-1.5 text-[11px] uppercase">
-                                {effSecurity || "none"}
+                                {effSecurity || t("hostSettings.none")}
                             </Badge>
                             <span className="text-[11px] text-muted-foreground">
-                                {targetInbound.tag} — only fields this inbound uses are shown
+                                {t("hostSettings.onlyUsed", { tag: targetInbound.tag })}
                             </span>
                         </div>
                     )}
@@ -498,9 +500,9 @@ export function HostSettingsDialog({
                 <Tabs value={tab} onValueChange={setTab} className="w-full">
                     {tabDefs.length > 1 && (
                         <TabsList className="w-full">
-                            {tabDefs.map((t) => (
-                                <TabsTrigger key={t.id} value={t.id} className="flex-1 text-xs">
-                                    {t.label}
+                            {tabDefs.map((d) => (
+                                <TabsTrigger key={d.id} value={d.id} className="flex-1 text-xs">
+                                    {d.label}
                                 </TabsTrigger>
                             ))}
                         </TabsList>
@@ -512,11 +514,11 @@ export function HostSettingsDialog({
                         {showInboundSelector && (
                             <div className="space-y-3 p-3 rounded-lg border border-dashed bg-muted/30">
                                 <Label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                                    Target Inbound
+                                    {t("hostSettings.targetInbound")}
                                 </Label>
                                 <div className="grid grid-cols-2 gap-3">
                                     <div className="space-y-1.5">
-                                        <Label className="text-xs">Node</Label>
+                                        <Label className="text-xs">{t("table.node")}</Label>
                                         <Select
                                             value={selectedNodeId}
                                             onValueChange={(v) => {
@@ -526,7 +528,7 @@ export function HostSettingsDialog({
                                             disabled={isEdit}
                                         >
                                             <SelectTrigger className="h-9 text-sm">
-                                                <SelectValue placeholder="Select node..." />
+                                                <SelectValue placeholder={t("hostSettings.selectNode")} />
                                             </SelectTrigger>
                                             <SelectContent>
                                                 {nodes?.map((n) => (
@@ -538,14 +540,14 @@ export function HostSettingsDialog({
                                         </Select>
                                     </div>
                                     <div className="space-y-1.5">
-                                        <Label className="text-xs">Inbound</Label>
+                                        <Label className="text-xs">{t("hostSettings.inbound")}</Label>
                                         <Select
                                             value={selectedInboundId}
                                             onValueChange={setSelectedInboundId}
                                             disabled={!selectedNodeId || isEdit}
                                         >
                                             <SelectTrigger className="h-9 text-sm">
-                                                <SelectValue placeholder="Select inbound..." />
+                                                <SelectValue placeholder={t("hostSettings.selectInbound")} />
                                             </SelectTrigger>
                                             <SelectContent>
                                                 {inbounds?.map((ib) => (
@@ -565,7 +567,7 @@ export function HostSettingsDialog({
                                         onClick={handleFillFromInbound}
                                     >
                                         <HiOutlineDownload className="h-3.5 w-3.5" />
-                                        Fill from Inbound
+                                        {t("hostSettings.fillFromInbound")}
                                     </Button>
                                 )}
                             </div>
@@ -574,17 +576,17 @@ export function HostSettingsDialog({
                         {/* Load from Template */}
                         {templates.length > 0 && (
                             <div className="space-y-1.5">
-                                <Label className="text-xs">Load from Template</Label>
+                                <Label className="text-xs">{t("hostSettings.loadTemplate")}</Label>
                                 <Select onValueChange={handleLoadTemplate}>
                                     <SelectTrigger className="h-9 text-sm">
-                                        <SelectValue placeholder="Select a template..." />
+                                        <SelectValue placeholder={t("hostSettings.selectTemplate")} />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="_none">None</SelectItem>
-                                        {templates.map((t) => (
-                                            <SelectItem key={t.id} value={String(t.id)}>
-                                                {t.name}
-                                                {t.description ? ` - ${t.description}` : ""}
+                                        <SelectItem value="_none">{t("hostSettings.noneOption")}</SelectItem>
+                                        {templates.map((tpl) => (
+                                            <SelectItem key={tpl.id} value={String(tpl.id)}>
+                                                {tpl.name}
+                                                {tpl.description ? ` - ${tpl.description}` : ""}
                                             </SelectItem>
                                         ))}
                                     </SelectContent>
@@ -594,7 +596,7 @@ export function HostSettingsDialog({
 
                         {/* Remark Template */}
                         <div className="space-y-2">
-                            <Label>Remark Template</Label>
+                            <Label>{t("hostSettings.remarkTemplate")}</Label>
                             <Input
                                 value={remark}
                                 onChange={(e) => setRemark(e.target.value)}
@@ -606,7 +608,7 @@ export function HostSettingsDialog({
                                         key={v.var}
                                         type="button"
                                         className="text-[11px] px-1.5 py-0.5 rounded bg-muted text-muted-foreground hover:bg-primary/10 hover:text-primary transition-colors"
-                                        title={v.desc}
+                                        title={t(`hostSettings.vars.${v.desc}`)}
                                         onClick={() => setRemark((prev) => prev + v.var)}
                                     >
                                         {v.var}
@@ -617,7 +619,7 @@ export function HostSettingsDialog({
 
                         {/* Tags */}
                         <div className="space-y-2">
-                            <Label className="text-xs">Tags</Label>
+                            <Label className="text-xs">{t("hostSettings.tags")}</Label>
                             <div className="flex items-center gap-2">
                                 <Input
                                     value={tagInput}
@@ -628,13 +630,13 @@ export function HostSettingsDialog({
                                             handleAddTag()
                                         }
                                     }}
-                                    placeholder="Add tag..."
+                                    placeholder={t("hostSettings.addTagPlaceholder")}
                                     className="h-8 text-sm flex-1"
                                     list="tag-suggestions"
                                 />
                                 <datalist id="tag-suggestions">
-                                    {tagSuggestions.map((t) => (
-                                        <option key={t} value={t} />
+                                    {tagSuggestions.map((x) => (
+                                        <option key={x} value={x} />
                                     ))}
                                 </datalist>
                                 <Button
@@ -644,7 +646,7 @@ export function HostSettingsDialog({
                                     onClick={handleAddTag}
                                     disabled={!tagInput.trim()}
                                 >
-                                    Add
+                                    {t("hostSettings.add")}
                                 </Button>
                             </div>
                             {tags.length > 0 && (
@@ -654,6 +656,7 @@ export function HostSettingsDialog({
                                             {tag}
                                             <button
                                                 onClick={() => handleRemoveTag(tag)}
+                                                aria-label={t("hostSettings.removeTag", { tag })}
                                                 className="text-muted-foreground hover:text-foreground"
                                             >
                                                 <HiOutlineX className="h-3 w-3" />
@@ -667,7 +670,7 @@ export function HostSettingsDialog({
                         {/* Priority & Disabled */}
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1.5">
-                                <Label className="text-xs">Priority</Label>
+                                <Label className="text-xs">{t("hostFields.priority")}</Label>
                                 <Input
                                     type="number"
                                     value={priority}
@@ -675,10 +678,10 @@ export function HostSettingsDialog({
                                     placeholder="0"
                                     className="h-9 text-sm"
                                 />
-                                <p className="text-[11px] text-muted-foreground">Lower = higher priority</p>
+                                <p className="text-[11px] text-muted-foreground">{t("hostSettings.priorityHint")}</p>
                             </div>
                             <div className="flex items-center justify-between pt-6">
-                                <Label className="text-xs">Disabled</Label>
+                                <Label className="text-xs">{t("filters.status.disabled")}</Label>
                                 <Switch checked={isDisabled} onCheckedChange={setIsDisabled} />
                             </div>
                         </div>
@@ -688,17 +691,17 @@ export function HostSettingsDialog({
                     <TabsContent value="connection" className="space-y-4 py-2">
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1.5">
-                                <Label className="text-xs">Address</Label>
+                                <Label className="text-xs">{t("hostFields.address")}</Label>
                                 <Input
                                     value={address}
                                     onChange={(e) => setAddress(e.target.value)}
                                     placeholder={inheritPlaceholder(targetInbound?.address)}
                                     className="h-9 text-sm"
                                 />
-                                <p className="text-[11px] text-muted-foreground">CDN hostname or IP clients dial</p>
+                                <p className="text-[11px] text-muted-foreground">{t("hostSettings.addressHint")}</p>
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-xs">Port</Label>
+                                <Label className="text-xs">{t("hostFields.port")}</Label>
                                 <Input
                                     type="number"
                                     value={port}
@@ -711,18 +714,18 @@ export function HostSettingsDialog({
 
                         {isWireGuard ? (
                             note(
-                                "WireGuard: Address and Port become the peer's Endpoint, and Remark labels this host in the customer's server picker. Keys, DNS and MTU come from the inbound."
+                                t("hostSettings.wireguardNote")
                             )
                         ) : (
                             <>
                                 <div className="space-y-1.5">
-                                    <Label className="text-xs">Security</Label>
+                                    <Label className="text-xs">{t("hostFields.security")}</Label>
                                     <Select value={security} onValueChange={setSecurity}>
                                         <SelectTrigger className="h-9 text-sm">
                                             <SelectValue placeholder={inheritPlaceholder(targetInbound?.security)} />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value={INHERIT}>Inherit</SelectItem>
+                                            <SelectItem value={INHERIT}>{t("hostFields.inherit")}</SelectItem>
                                             {SECURITY_TYPES.map((s) => (
                                                 <SelectItem key={s.value} value={s.value}>
                                                     {s.label}
@@ -732,7 +735,7 @@ export function HostSettingsDialog({
                                     </Select>
                                 </div>
 
-                                {!hasSecurity && note("This inbound runs plain TCP — TLS/Reality fields are ignored by clients.")}
+                                {!hasSecurity && note(t("hostSettings.plainTcpNote"))}
 
                                 {hasSecurity && (
                                     <>
@@ -751,13 +754,13 @@ export function HostSettingsDialog({
                                                 />
                                             </div>
                                             <div className="space-y-1.5">
-                                                <Label className="text-xs">Fingerprint</Label>
+                                                <Label className="text-xs">{t("hostFields.fingerprint")}</Label>
                                                 <Select value={fingerprint} onValueChange={setFingerprint}>
                                                     <SelectTrigger className="h-9 text-sm">
-                                                        <SelectValue placeholder="Inherit" />
+                                                        <SelectValue placeholder={t("hostFields.inherit")} />
                                                     </SelectTrigger>
                                                     <SelectContent>
-                                                        <SelectItem value={INHERIT}>Inherit</SelectItem>
+                                                        <SelectItem value={INHERIT}>{t("hostFields.inherit")}</SelectItem>
                                                         {TLS_FINGERPRINTS.map((fp) => (
                                                             <SelectItem key={fp.value} value={fp.value}>
                                                                 {fp.label}
@@ -774,7 +777,7 @@ export function HostSettingsDialog({
                                                     Reality
                                                 </Label>
                                                 <div className="space-y-1.5">
-                                                    <Label className="text-xs">Public Key (pbk)</Label>
+                                                    <Label className="text-xs">{t("hostSettings.publicKey")}</Label>
                                                     <Input
                                                         value={realityPbk}
                                                         onChange={(e) => setRealityPbk(e.target.value)}
@@ -786,7 +789,7 @@ export function HostSettingsDialog({
                                                 </div>
                                                 <div className="grid grid-cols-2 gap-3">
                                                     <div className="space-y-1.5">
-                                                        <Label className="text-xs">Short ID (sid)</Label>
+                                                        <Label className="text-xs">{t("hostSettings.shortId")}</Label>
                                                         <Input
                                                             value={realitySid}
                                                             onChange={(e) => setRealitySid(e.target.value)}
@@ -809,8 +812,7 @@ export function HostSettingsDialog({
                                                     </div>
                                                 </div>
                                                 <p className="text-[11px] text-muted-foreground">
-                                                    Override only when this host fronts a different Reality server than the
-                                                    inbound advertises.
+                                                    {t("hostSettings.realityHint")}
                                                 </p>
                                             </div>
                                         ) : (
@@ -827,7 +829,7 @@ export function HostSettingsDialog({
                                                     />
                                                 </div>
                                                 <div className="flex items-center justify-between pt-6">
-                                                    <Label className="text-xs">Allow Insecure</Label>
+                                                    <Label className="text-xs">{t("hostSettings.allowInsecure")}</Label>
                                                     <Switch checked={allowInsecure} onCheckedChange={setAllowInsecure} />
                                                 </div>
                                             </div>
@@ -841,12 +843,12 @@ export function HostSettingsDialog({
                     {/* ---------------- Transport ---------------- */}
                     <TabsContent value="transport" className="space-y-4 py-2">
                         {!anyNetwork && !showHostPath && !showServiceName && !showMode && !showHeaderType &&
-                            note(`The ${network} transport carries no host-overridable fields.`)}
+                            note(t("hostSettings.noTransportFields", { network }))}
 
                         {showHostPath && (
                             <div className="grid grid-cols-2 gap-3">
                                 <div className="space-y-1.5">
-                                    <Label className="text-xs">Host header</Label>
+                                    <Label className="text-xs">{t("hostSettings.hostHeader")}</Label>
                                     <Input
                                         value={hostField}
                                         onChange={(e) => setHostField(e.target.value)}
@@ -855,7 +857,7 @@ export function HostSettingsDialog({
                                     />
                                 </div>
                                 <div className="space-y-1.5">
-                                    <Label className="text-xs">Path</Label>
+                                    <Label className="text-xs">{t("hostFields.path")}</Label>
                                     <Input
                                         value={path}
                                         onChange={(e) => setPath(e.target.value)}
@@ -876,7 +878,7 @@ export function HostSettingsDialog({
                                     className="h-9 text-sm"
                                 />
                                 <p className="text-[11px] text-muted-foreground">
-                                    Left empty, Path is mirrored into serviceName.
+                                    {t("hostSettings.serviceNameHint")}
                                 </p>
                             </div>
                         )}
@@ -885,7 +887,7 @@ export function HostSettingsDialog({
                             <div className="grid grid-cols-2 gap-3">
                                 {showMode && (
                                     <div className="space-y-1.5">
-                                        <Label className="text-xs">XHTTP mode</Label>
+                                        <Label className="text-xs">{t("hostSettings.xhttpMode")}</Label>
                                         <Select value={mode} onValueChange={setMode}>
                                             <SelectTrigger className="h-9 text-sm">
                                                 <SelectValue
@@ -893,7 +895,7 @@ export function HostSettingsDialog({
                                                 />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                <SelectItem value={INHERIT}>Inherit</SelectItem>
+                                                <SelectItem value={INHERIT}>{t("hostFields.inherit")}</SelectItem>
                                                 {XHTTP_MODES.map((m) => (
                                                     <SelectItem key={m.value} value={m.value}>
                                                         {m.label}
@@ -905,7 +907,7 @@ export function HostSettingsDialog({
                                 )}
                                 {showHeaderType && (
                                     <div className="space-y-1.5">
-                                        <Label className="text-xs">TCP header type</Label>
+                                        <Label className="text-xs">{t("hostSettings.tcpHeaderType")}</Label>
                                         <Select value={headerType} onValueChange={setHeaderType}>
                                             <SelectTrigger className="h-9 text-sm">
                                                 <SelectValue
@@ -915,7 +917,7 @@ export function HostSettingsDialog({
                                                 />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                <SelectItem value={INHERIT}>Inherit</SelectItem>
+                                                <SelectItem value={INHERIT}>{t("hostFields.inherit")}</SelectItem>
                                                 {TCP_HEADER_TYPES.map((h) => (
                                                     <SelectItem key={h.value} value={h.value}>
                                                         {h.label}
@@ -934,7 +936,7 @@ export function HostSettingsDialog({
                         {(isVless || !knownProtocol) && (
                             <div className="grid grid-cols-2 gap-3">
                                 <div className="space-y-1.5">
-                                    <Label className="text-xs">VLESS flow</Label>
+                                    <Label className="text-xs">{t("hostSettings.vlessFlow")}</Label>
                                     <Select value={flow} onValueChange={setFlow}>
                                         <SelectTrigger className="h-9 text-sm">
                                             <SelectValue
@@ -942,7 +944,7 @@ export function HostSettingsDialog({
                                             />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value={INHERIT}>Inherit</SelectItem>
+                                            <SelectItem value={INHERIT}>{t("hostFields.inherit")}</SelectItem>
                                             {VLESS_FLOWS.map((f) => (
                                                 <SelectItem key={f.value} value={f.value}>
                                                     {f.label}
@@ -951,11 +953,11 @@ export function HostSettingsDialog({
                                         </SelectContent>
                                     </Select>
                                     <p className="text-[11px] text-muted-foreground">
-                                        Vision needs raw TCP + TLS/Reality — clear it for CDN hosts.
+                                        {t("hostSettings.flowHint")}
                                     </p>
                                 </div>
                                 <div className="space-y-1.5">
-                                    <Label className="text-xs">VLESS encryption</Label>
+                                    <Label className="text-xs">{t("hostSettings.vlessEncryption")}</Label>
                                     <Input
                                         value={encryption}
                                         onChange={(e) => setEncryption(e.target.value)}
@@ -963,7 +965,7 @@ export function HostSettingsDialog({
                                         className="h-9 text-sm font-mono"
                                     />
                                     <p className="text-[11px] text-muted-foreground">
-                                        Post-quantum (mlkem768…) client string; "none" for classic VLESS.
+                                        {t("hostSettings.encryptionHint")}
                                     </p>
                                 </div>
                             </div>
@@ -971,7 +973,7 @@ export function HostSettingsDialog({
 
                         {(isVmess || !knownProtocol) && (
                             <div className="space-y-1.5">
-                                <Label className="text-xs">VMess security (scy)</Label>
+                                <Label className="text-xs">{t("hostSettings.vmessSecurity")}</Label>
                                 <Select value={vmessSecurity} onValueChange={setVmessSecurity}>
                                     <SelectTrigger className="h-9 text-sm">
                                         <SelectValue
@@ -979,7 +981,7 @@ export function HostSettingsDialog({
                                         />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value={INHERIT}>Inherit</SelectItem>
+                                        <SelectItem value={INHERIT}>{t("hostFields.inherit")}</SelectItem>
                                         {VMESS_SECURITIES.map((s) => (
                                             <SelectItem key={s.value} value={s.value}>
                                                 {s.label}
@@ -996,42 +998,42 @@ export function HostSettingsDialog({
                                     Hysteria2
                                 </Label>
                                 <div className="space-y-1.5">
-                                    <Label className="text-xs">Obfs password (salamander)</Label>
+                                    <Label className="text-xs">{t("hostSettings.obfsPassword")}</Label>
                                     <Input
                                         value={obfsPassword}
                                         onChange={(e) => setObfsPassword(e.target.value)}
-                                        placeholder="Inherit from inbound finalmask"
+                                        placeholder={t("hostSettings.obfsPlaceholder")}
                                         className="h-9 text-sm font-mono"
                                     />
                                     <p className="text-[11px] text-muted-foreground">
-                                        Must match the server's mask password, or the QUIC packets never decode.
+                                        {t("hostSettings.obfsHint")}
                                     </p>
                                 </div>
                                 <div className="space-y-1.5">
-                                    <Label className="text-xs">Port hopping (mport)</Label>
+                                    <Label className="text-xs">{t("hostSettings.portHopping")}</Label>
                                     <Input
                                         value={portRange}
                                         onChange={(e) => setPortRange(e.target.value)}
                                         placeholder={inheritPlaceholder(targetInbound?.port_range)}
                                         className="h-9 text-sm"
                                     />
-                                    <p className="text-[11px] text-muted-foreground">e.g. 20000-25000 — the listener must bind that range.</p>
+                                    <p className="text-[11px] text-muted-foreground">{t("hostSettings.portHoppingHint")}</p>
                                 </div>
                             </div>
                         )}
 
-                        {isWireGuard && note("WireGuard has no link-level protocol overrides — see the Connection tab.")}
+                        {isWireGuard && note(t("hostSettings.wireguardProtocolNote"))}
                     </TabsContent>
 
                     {/* ---------------- Advanced ---------------- */}
                     <TabsContent value="advanced" className="space-y-4 py-2">
                         <div className="space-y-3 rounded-lg border border-dashed p-3">
                             <Label className="text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                                Fragment (anti-censorship)
+                                {t("hostSettings.fragment")}
                             </Label>
                             <div className="grid grid-cols-3 gap-2">
                                 <div className="space-y-1.5">
-                                    <Label className="text-xs">Packets</Label>
+                                    <Label className="text-xs">{t("hostSettings.packets")}</Label>
                                     <Input
                                         value={fragPackets}
                                         onChange={(e) => setFragPackets(e.target.value)}
@@ -1040,7 +1042,7 @@ export function HostSettingsDialog({
                                     />
                                 </div>
                                 <div className="space-y-1.5">
-                                    <Label className="text-xs">Length</Label>
+                                    <Label className="text-xs">{t("hostSettings.length")}</Label>
                                     <Input
                                         value={fragLength}
                                         onChange={(e) => setFragLength(e.target.value)}
@@ -1049,7 +1051,7 @@ export function HostSettingsDialog({
                                     />
                                 </div>
                                 <div className="space-y-1.5">
-                                    <Label className="text-xs">Interval</Label>
+                                    <Label className="text-xs">{t("hostSettings.interval")}</Label>
                                     <Input
                                         value={fragInterval}
                                         onChange={(e) => setFragInterval(e.target.value)}
@@ -1059,14 +1061,14 @@ export function HostSettingsDialog({
                                 </div>
                             </div>
                             <p className="text-[11px] text-muted-foreground">
-                                Emitted as fragment=packets,length,interval. Clients that don't support it ignore the value.
+                                {t("hostSettings.fragmentHint")}
                             </p>
                         </div>
 
                         {!showInboundSelector && targetInbound && (
                             <Button variant="outline" size="sm" className="h-8 text-xs gap-1.5" onClick={handleFillFromInbound}>
                                 <HiOutlineDownload className="h-3.5 w-3.5" />
-                                Fill from Inbound
+                                {t("hostSettings.fillFromInbound")}
                             </Button>
                         )}
                     </TabsContent>
@@ -1075,25 +1077,25 @@ export function HostSettingsDialog({
                 {/* Save as Template inline */}
                 {showSaveTemplate && (
                     <div className="space-y-2 p-3 rounded-lg border border-dashed bg-muted/30">
-                        <Label className="text-xs font-medium">Save as Template</Label>
+                        <Label className="text-xs font-medium">{t("hostSettings.saveAsTemplate")}</Label>
                         <Input
                             value={templateName}
                             onChange={(e) => setTemplateName(e.target.value)}
-                            placeholder="Template name *"
+                            placeholder={t("hostSettings.templateName")}
                             className="h-8 text-sm"
                         />
                         <Input
                             value={templateDesc}
                             onChange={(e) => setTemplateDesc(e.target.value)}
-                            placeholder="Description (optional)"
+                            placeholder={t("hostSettings.descriptionOptional")}
                             className="h-8 text-sm"
                         />
                         <div className="flex items-center gap-2">
                             <Button size="sm" className="h-7 text-xs" onClick={handleSaveAsTemplate} disabled={!templateName.trim()}>
-                                Save
+                                {t("hostSettings.save")}
                             </Button>
                             <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={() => setShowSaveTemplate(false)}>
-                                Cancel
+                                {t("page.cancel")}
                             </Button>
                         </div>
                     </div>
@@ -1104,18 +1106,18 @@ export function HostSettingsDialog({
                         <Button
                             variant="ghost"
                             size="sm"
-                            className="gap-1 mr-auto text-xs"
+                            className="gap-1 me-auto text-xs"
                             onClick={() => setShowSaveTemplate(true)}
                         >
                             <HiOutlineSave className="h-3.5 w-3.5" />
-                            Save as Template
+                            {t("hostSettings.saveAsTemplate")}
                         </Button>
                     )}
                     <Button variant="outline" onClick={() => onOpenChange(false)}>
-                        Cancel
+                        {t("page.cancel")}
                     </Button>
                     <Button onClick={handleSave} disabled={loading}>
-                        {loading ? "Saving..." : isEdit ? "Update" : "Create"}
+                        {loading ? t("hostSettings.saving") : isEdit ? t("hostSettings.update") : t("hostSettings.create")}
                     </Button>
                 </DialogFooter>
             </DialogContent>

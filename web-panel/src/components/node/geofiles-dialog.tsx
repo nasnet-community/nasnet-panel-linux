@@ -14,6 +14,7 @@ import { toast } from "@/lib/toast"
 import { updateGeoFiles } from "@/lib/api/nodes"
 import { Globe, Loader2 } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useTranslation } from "react-i18next"
 
 interface GeofilesDialogProps {
     nodeId: number
@@ -50,7 +51,7 @@ const regions = [
         id: "custom",
         label: "Custom",
         flag: "",
-        description: "Provide your own URLs",
+        description: "",
     },
 ] as const
 
@@ -62,6 +63,7 @@ export function GeofilesDialog({
     open: controlledOpen,
     onOpenChange: controlledOnOpenChange,
 }: GeofilesDialogProps) {
+    const { t } = useTranslation("node")
     const [internalOpen, setInternalOpen] = useState(false)
     const isControlled = controlledOpen !== undefined
     const open = isControlled ? controlledOpen : internalOpen
@@ -77,7 +79,7 @@ export function GeofilesDialog({
 
         if (selectedRegion === "custom") {
             if (!customGeoIPURL || !customGeoSiteURL) {
-                toast.error("Both GeoIP and GeoSite URLs are required for custom region")
+                toast.error(t("geofiles.bothRequired"))
                 return
             }
         }
@@ -92,14 +94,14 @@ export function GeofilesDialog({
                 }),
             })
             if (res.success) {
-                toast.success(res.data?.message || "Geofiles updated successfully")
+                toast.success(res.data?.message || t("geofiles.updated"))
                 setOpen(false)
                 onRefresh?.()
             } else {
-                toast.error(res.error || "Failed to update geofiles")
+                toast.error(res.error || t("geofiles.failed"))
             }
         } catch {
-            toast.error("An unexpected error occurred")
+            toast.error(t("geofiles.unexpected"))
         } finally {
             setUpdating(false)
         }
@@ -108,9 +110,9 @@ export function GeofilesDialog({
     const dialogContent = (
         <DialogContent className="max-w-md">
             <DialogHeader>
-                <DialogTitle>Update Geofiles</DialogTitle>
+                <DialogTitle>{t("geofiles.title")}</DialogTitle>
                 <DialogDescription>
-                    Update geoip.dat and geosite.dat on the node for geographic routing rules
+                    {t("geofiles.description")}
                 </DialogDescription>
             </DialogHeader>
 
@@ -120,7 +122,7 @@ export function GeofilesDialog({
                         key={region.id}
                         onClick={() => setSelectedRegion(region.id)}
                         className={cn(
-                            "w-full flex items-center gap-3 px-4 py-3 rounded-lg border text-left transition-all",
+                            "w-full flex items-center gap-3 px-4 py-3 rounded-lg border text-start transition-all",
                             selectedRegion === region.id
                                 ? "border-primary bg-primary/5 ring-1 ring-primary/20"
                                 : "border-border/50 hover:border-border hover:bg-muted/30"
@@ -130,9 +132,9 @@ export function GeofilesDialog({
                             {region.flag || <Globe className="w-5 h-5 text-muted-foreground inline" />}
                         </span>
                         <div className="min-w-0">
-                            <div className="font-medium text-sm">{region.label}</div>
-                            <div className="text-[12px] text-muted-foreground truncate">
-                                {region.description}
+                            <div className="font-medium text-sm">{t(`geofiles.regions.${region.id}`)}</div>
+                            <div className="text-[12px] text-muted-foreground truncate" dir={region.description ? "ltr" : undefined}>
+                                {region.description || t("geofiles.customDescription")}
                             </div>
                         </div>
                     </button>
@@ -171,13 +173,13 @@ export function GeofilesDialog({
             >
                 {updating ? (
                     <>
-                        <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                        Updating Geofiles...
+                        <Loader2 className="w-4 h-4 me-2 animate-spin" />
+                        {t("geofiles.updating")}
                     </>
                 ) : (
                     <>
-                        <Globe className="w-4 h-4 mr-2" />
-                        Update Geofiles
+                        <Globe className="w-4 h-4 me-2" />
+                        {t("geofiles.title")}
                     </>
                 )}
             </Button>
@@ -201,7 +203,7 @@ export function GeofilesDialog({
                     <button
                         disabled={!isOnline}
                         className="text-muted-foreground/50 group-hover:text-indigo-500 transition-colors disabled:opacity-30 disabled:cursor-not-allowed"
-                        title={isOnline ? "Update Geofiles" : "Node is offline"}
+                        title={isOnline ? t("geofiles.title") : t("xrayVersion.nodeOffline")}
                     >
                         <Globe className="w-4 h-4" />
                     </button>

@@ -1,4 +1,5 @@
 import React, { useRef, useCallback, useEffect } from "react"
+import { useTranslation } from "react-i18next"
 import { motion, useMotionValue, useTransform, animate } from "framer-motion"
 import { Switch } from "@/components/ui/switch"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -48,6 +49,7 @@ export const SwipeableSubscriptionRow = React.memo(function SwipeableSubscriptio
     onPauseResume,
     onDelete,
 }: SwipeableSubscriptionRowProps) {
+    const { t } = useTranslation("subscriptions")
     const x = useMotionValue(0)
     const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
     const touchStart = useRef<{ x: number; y: number } | null>(null)
@@ -168,7 +170,7 @@ export const SwipeableSubscriptionRow = React.memo(function SwipeableSubscriptio
                     onClick={() => handleAction(() => onCopyLink(sub))}
                 >
                     <HiOutlineClipboardCopy className="w-5 h-5" />
-                    <span className="text-[11px] font-medium">Copy</span>
+                    <span className="text-[11px] font-medium">{t("swipe.copy")}</span>
                 </button>
                 <button
                     className={cn(
@@ -186,7 +188,7 @@ export const SwipeableSubscriptionRow = React.memo(function SwipeableSubscriptio
                         <HiOutlinePause className="w-5 h-5" />
                     )}
                     <span className="text-[11px] font-medium">
-                        {sub.status === "paused" ? "Resume" : "Pause"}
+                        {sub.status === "paused" ? t("actions.resume") : t("actions.pause")}
                     </span>
                 </button>
                 <button
@@ -194,7 +196,7 @@ export const SwipeableSubscriptionRow = React.memo(function SwipeableSubscriptio
                     onClick={() => handleAction(() => onDelete(sub))}
                 >
                     <Trash2 className="w-5 h-5" />
-                    <span className="text-[11px] font-medium">Delete</span>
+                    <span className="text-[11px] font-medium">{t("actions.delete")}</span>
                 </button>
             </motion.div>
 
@@ -240,8 +242,8 @@ export const SwipeableSubscriptionRow = React.memo(function SwipeableSubscriptio
                     <div className="flex-1 min-w-0">
                         <span className="text-sm font-medium truncate block">
                             {subscriptionLabel(sub) || (sub.user_id === null || sub.user_id === 0
-                                ? "Manual"
-                                : `User #${sub.user_id}`)}
+                                ? t("filters.manual")
+                                : t("table.userFallback", { id: sub.user_id }))}
                         </span>
                     </div>
 
@@ -254,10 +256,10 @@ export const SwipeableSubscriptionRow = React.memo(function SwipeableSubscriptio
                             </span>
                         )}
                         {isPaused ? (
-                            <span className="text-[12px] text-amber-500">Paused</span>
+                            <span className="text-[12px] text-amber-500">{t("swipe.paused")}</span>
                         ) : isTerminated ? (
                             <span className={cn("text-[12px]", sub.status === "expired" ? "text-red-400" : "text-muted-foreground")}>
-                                {sub.status === "expired" ? "Expired" : "Cancelled"}
+                                {sub.status === "expired" ? t("swipe.expired") : t("swipe.cancelled")}
                             </span>
                         ) : (() => {
                             const info = getExpiryInfo(expiryDate)
@@ -268,8 +270,8 @@ export const SwipeableSubscriptionRow = React.memo(function SwipeableSubscriptio
                                     info.variant === "warning" ? "text-amber-400" :
                                     "text-muted-foreground"
                                 )}>
-                                    {info.text === "∞" ? "No expiry" :
-                                     info.text === "Expired" ? "Expired" :
+                                    {info.text === "∞" ? t("swipe.noExpiry") :
+                                     info.text === "Expired" ? t("swipe.expired") :
                                      info.text}
                                 </span>
                             )
@@ -278,7 +280,7 @@ export const SwipeableSubscriptionRow = React.memo(function SwipeableSubscriptio
                 </div>
 
                 {/* Line 2: Usage bar + percentage */}
-                <div className="mt-1 ml-[52px]">
+                <div className="mt-1 ms-[52px]">
                     <div className="h-1 bg-muted rounded-full overflow-hidden">
                         <div
                             className={cn(
@@ -300,8 +302,8 @@ export const SwipeableSubscriptionRow = React.memo(function SwipeableSubscriptio
                                     getUsageTextColor(usagePercent)
                         )}>
                             {isUnlimited
-                                ? `${formatCompact(sub.data_used)} used`
-                                : `${Math.round(usagePercent)}% used`}
+                                ? t("usage.amountUsed", { amount: formatCompact(sub.data_used) })
+                                : t("usage.percentUsed", { percent: Math.round(usagePercent) })}
                         </span>
                         <span className="text-[11px] text-muted-foreground">
                             {isTerminated ? (

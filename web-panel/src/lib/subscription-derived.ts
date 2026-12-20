@@ -1,5 +1,6 @@
 import { useMemo } from "react"
 import type { Subscription } from "@/lib/types"
+import i18n from "@/i18n"
 
 export interface SubscriptionDerived {
     effectiveDataLimit: number          // bytes; 0 = unlimited
@@ -23,7 +24,7 @@ function getDaysRemaining(endDate?: string): number {
 }
 
 function formatBytes(bytes: number): string {
-    if (bytes <= 0) return "Unlimited"
+    if (bytes <= 0) return i18n.t("lib:utils.unlimited")
     const units = ["B", "KB", "MB", "GB", "TB"]
     const i = Math.min(units.length - 1, Math.floor(Math.log(bytes) / Math.log(1024)))
     return `${(bytes / Math.pow(1024, i)).toFixed(i >= 3 ? 1 : 0)} ${units[i]}`
@@ -54,8 +55,8 @@ export function deriveSubscription(sub: Subscription | null | undefined): Subscr
         daysRemaining: isUnlimitedExpiry ? 0 : getDaysRemaining(effectiveEndDate),
         usagePercent,
         isActive: sub.status === "active",
-        limitDisplay: isUnlimitedData ? "Unlimited" : formatBytes(effectiveDataLimit),
-        bandwidthDisplay: effectiveBandwidth > 0 ? `${effectiveBandwidth} Mbps` : "Unlimited",
+        limitDisplay: isUnlimitedData ? i18n.t("lib:utils.unlimited") : formatBytes(effectiveDataLimit),
+        bandwidthDisplay: effectiveBandwidth > 0 ? `${effectiveBandwidth} Mbps` : i18n.t("lib:utils.unlimited"),
     }
 }
 

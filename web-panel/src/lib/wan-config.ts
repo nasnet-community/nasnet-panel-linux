@@ -1,4 +1,5 @@
 import type { NetworkInterfaceView, UplinkSlot, WANConfig } from "@/lib/types/network"
+import i18n from "@/i18n"
 
 export function defaultWAN(slot: UplinkSlot): WANConfig {
     return {
@@ -57,53 +58,53 @@ export function validateWAN(config: WANConfig): Record<string, string> {
         const mask = (0xffffffff << (32 - bits)) >>> 0
         const network = ip === null ? 0 : (ip & mask) >>> 0
         const broadcast = (network | ~mask) >>> 0
-        if (ip === null) errors.address = "Enter a unicast IPv4 address."
+        if (ip === null) errors.address = i18n.t("lib:wan.error.unicastAddress")
         else if (validPrefix && bits < 31 && (ip === network || ip === broadcast))
-            errors.address = "Use a host address, not the network or broadcast address."
-        if (!validPrefix) errors.prefix = "Use a prefix length from 1 to 32."
+            errors.address = i18n.t("lib:wan.error.hostAddress")
+        if (!validPrefix) errors.prefix = i18n.t("lib:wan.error.prefix")
         const gw = ipv4(config.static_gateway.trim())
-        if (gw === null) errors.gateway = "Enter a unicast IPv4 gateway."
-        else if (gw === ip) errors.gateway = "The gateway must differ from the WAN address."
+        if (gw === null) errors.gateway = i18n.t("lib:wan.error.unicastGateway")
+        else if (gw === ip) errors.gateway = i18n.t("lib:wan.error.gatewayDiffers")
         else if (ip !== null && validPrefix) {
             const within = (gw & mask) >>> 0 === network
             if (within && bits < 31 && (gw === network || gw === broadcast))
-                errors.gateway = "The gateway cannot be the network or broadcast address."
+                errors.gateway = i18n.t("lib:wan.error.gatewayNetwork")
             else if (!within && !config.gateway_on_link)
-                errors.gateway =
-                    "Enable Gateway outside this subnet in Advanced addressing if your ISP requires it."
+                errors.gateway = i18n.t("lib:wan.error.gatewayOnLink")
         }
     }
     if (config.dns_mode === "custom") {
         if (ipv4(config.dns_servers[0]?.trim() ?? "") === null)
-            errors.dns1 = "Enter a unicast IPv4 DNS server."
+            errors.dns1 = i18n.t("lib:wan.error.unicastDns")
         if (config.dns_servers[1]?.trim() && ipv4(config.dns_servers[1].trim()) === null)
-            errors.dns2 = "Enter a unicast IPv4 DNS server."
+            errors.dns2 = i18n.t("lib:wan.error.unicastDns")
         if (
             config.dns_servers[0]?.trim() &&
             config.dns_servers[0].trim() === config.dns_servers[1]?.trim()
         )
-            errors.dns2 = "Choose a different DNS server."
+            errors.dns2 = i18n.t("lib:wan.error.differentDns")
     }
     return errors
 }
 
 export function describeWAN(config: WANConfig): Record<string, string> {
+    const t = (key: string) => i18n.t(`lib:wan.describe.${key}`)
     return {
-        Connection:
+        [t("connection")]:
             config.method === "static"
-                ? "Static IPv4"
+                ? t("static")
                 : config.method === "rawip"
-                  ? "Cellular"
-                  : "Automatic (DHCP)",
-        Address: config.method === "static" ? config.static_address : "Assigned automatically",
-        Gateway: config.method === "static" ? config.static_gateway : "Assigned automatically",
-        "Gateway outside subnet": config.gateway_on_link ? "Enabled · directly reachable" : "Off",
-        DNS:
+                  ? t("cellular")
+                  : t("dhcp"),
+        [t("address")]: config.method === "static" ? config.static_address : t("automatic"),
+        [t("gateway")]: config.method === "static" ? config.static_gateway : t("automatic"),
+        [t("gatewayOutside")]: config.gateway_on_link ? t("onLinkEnabled") : t("off"),
+        [t("dns")]:
             config.dns_mode === "vpn"
-                ? "Managed through VPN"
+                ? t("dnsVpn")
                 : config.dns_mode === "custom"
                   ? config.dns_servers.join(", ")
-                  : "Router defaults",
+                  : t("dnsDefault"),
     }
 }
 

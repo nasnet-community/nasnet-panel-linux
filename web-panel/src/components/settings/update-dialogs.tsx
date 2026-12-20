@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useQueryClient } from "@tanstack/react-query"
 import { CheckCircle2, Circle, CloudDownload, DatabaseBackup, FileUp, Loader2, RotateCcw, ShieldCheck, TriangleAlert, XCircle } from "lucide-react"
+import { Trans, useTranslation } from "react-i18next"
+import i18n from "@/i18n"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
@@ -12,7 +14,7 @@ import { mb, plainNotes, routeLabel, took } from "@/lib/updates-state"
 import { toast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
 
-const DOWNTIME = "The panel, the bot, subscription pages and this router's Xray are down for about a minute. Remote nodes keep serving users, and reverse nodes reconnect on their own."
+const T = (key: string, opts?: Record<string, unknown>): string => i18n.t(`settings:updateDialogs.${key}`, opts ?? {}) as string
 
 /** datetime-local's value for a moment, in the browser's time. */
 function localInput(d: Date) {
@@ -29,14 +31,15 @@ function nextFourAM() {
 
 /** Now, or a time the browser picks in its own zone. */
 function When({ later, setLater, at, setAt }: { later: boolean; setLater: (v: boolean) => void; at: string; setAt: (v: string) => void }) {
+    const { t } = useTranslation("settings")
     return (
         <div className="space-y-2">
             <div className="flex items-center gap-3">
-                <span className="text-sm text-muted-foreground">When</span>
-                <span role="radiogroup" aria-label="When" className="inline-flex gap-0.5 rounded-lg border border-border/50 bg-muted/50 p-[3px]">
-                    {([[false, "Now"], [true, "At a time"]] as const).map(([v, label]) => (
+                <span className="text-sm text-muted-foreground">{t("updateDialogs.when")}</span>
+                <span role="radiogroup" aria-label={t("updateDialogs.when")} className="inline-flex gap-0.5 rounded-lg border border-border/50 bg-muted/50 p-[3px]">
+                    {([[false, t("updateDialogs.now")], [true, t("updateDialogs.atTime")]] as const).map(([v, label]) => (
                         <button
-                            key={label} type="button" role="radio" aria-checked={later === v} onClick={() => setLater(v)}
+                            key={String(v)} type="button" role="radio" aria-checked={later === v} onClick={() => setLater(v)}
                             className={cn("h-7 rounded-md px-3 text-[13px] font-medium transition-colors",
                                 later === v ? "border border-border/80 bg-background text-foreground shadow-sm" : "border border-transparent text-muted-foreground hover:text-foreground")}
                         >{label}</button>
@@ -45,9 +48,9 @@ function When({ later, setLater, at, setAt }: { later: boolean; setLater: (v: bo
             </div>
             {later && (
                 <div className="space-y-1">
-                    <label htmlFor="update-at" className="text-sm text-muted-foreground">Date and time</label>
+                    <label htmlFor="update-at" className="text-sm text-muted-foreground">{t("updateDialogs.dateTime")}</label>
                     <Input id="update-at" type="datetime-local" value={at} onChange={e => setAt(e.target.value)} className="h-9" />
-                    <p className="text-xs text-muted-foreground">Your browser's time. If the panel is down then, it skips the update and tells you.</p>
+                    <p className="text-xs text-muted-foreground">{t("updateDialogs.browserTime")}</p>
                 </div>
             )}
         </div>
@@ -83,6 +86,7 @@ export interface UpdateDialogProps {
 
 /** Update… on an offered release: now or at a time. */
 export function UpdateDialog({ open, onOpenChange, status, offer, onStarted }: UpdateDialogProps) {
+    const { t } = useTranslation("settings")
     const when = useWhen()
     const apply = useApplyUpdate()
     const from = status.current
@@ -97,24 +101,24 @@ export function UpdateDialog({ open, onOpenChange, status, offer, onStarted }: U
         <Dialog open={open} onOpenChange={o => { if (!apply.isPending) onOpenChange(o) }}>
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>Update to {offer.version}</DialogTitle>
-                    <DialogDescription>From {from}, on the {status.channel} channel.</DialogDescription>
+                    <DialogTitle>{t("updateDialogs.updateTo", { version: offer.version })}</DialogTitle>
+                    <DialogDescription>{t("updateDialogs.from", { from, channel: t(`updateDialogs.channels.${status.channel}`, { defaultValue: status.channel }) })}</DialogDescription>
                 </DialogHeader>
                 {offer.prerelease && (
-                    <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">A prerelease from the beta channel. It's for testing and may change before it ships.</p>
+                    <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">{t("updateDialogs.prerelease")}</p>
                 )}
                 <div className="space-y-2">
-                    <Line icon={CloudDownload}>{when.later ? `Downloads ${mb(offer.size)} at that time` : `Downloads ${mb(offer.size)} from ${route}`}</Line>
-                    <Line icon={ShieldCheck}>Checks the signature and every file before anything installs</Line>
-                    <Line icon={DatabaseBackup}>Backs up the database first</Line>
-                    <Line icon={RotateCcw}>Puts {from} back if {offer.version} isn't healthy within 2 minutes</Line>
+                    <Line icon={CloudDownload}>{when.later ? t("updateDialogs.downloadsLater", { size: mb(offer.size) }) : t("updateDialogs.downloadsFrom", { size: mb(offer.size), route })}</Line>
+                    <Line icon={ShieldCheck}>{t("updateDialogs.checks")}</Line>
+                    <Line icon={DatabaseBackup}>{t("updateDialogs.backsUp")}</Line>
+                    <Line icon={RotateCcw}>{t("updateDialogs.putsBack", { from, version: offer.version, count: 2 })}</Line>
                 </div>
-                <p className="text-xs text-muted-foreground">{DOWNTIME}</p>
+                <p className="text-xs text-muted-foreground">{t("updateDialogs.downtime")}</p>
                 <When {...when} />
                 <DialogFooter>
-                    <Button variant="outline" onClick={() => onOpenChange(false)} disabled={apply.isPending}>Cancel</Button>
+                    <Button variant="outline" onClick={() => onOpenChange(false)} disabled={apply.isPending}>{t("updateDialogs.cancel")}</Button>
                     <Button onClick={run} disabled={apply.isPending || when.badTime}>
-                        {apply.isPending && <Loader2 className="size-4 animate-spin" />}{when.later ? "Schedule" : "Update now"}
+                        {apply.isPending && <Loader2 className="size-4 animate-spin" />}{when.later ? t("updateDialogs.schedule") : t("updateDialogs.updateNow")}
                     </Button>
                 </DialogFooter>
             </DialogContent>
@@ -125,13 +129,13 @@ export function UpdateDialog({ open, onOpenChange, status, offer, onStarted }: U
 /** Why the server refused a file, as a title and what to do. */
 function refusal(message: string, arch: string): { title: string; text: string } {
     const m = message.replace(/^update: /, "")
-    if (/signature|signed|key this panel trusts/i.test(m)) return { title: "This isn't a signed NasNet release", text: "Its signature doesn't match any key this panel trusts." }
+    if (/signature|signed|key this panel trusts/i.test(m)) return { title: T("refusal.unsigned"), text: T("refusal.unsignedText") }
     const other = /bundle is for (\w+)/i.exec(m)
-    if (other) return { title: `This bundle is for ${other[1]}`, text: `This server is ${arch}. Upload nasnet-panel-offline-linux-${arch}.tar.gz.` }
+    if (other) return { title: T("refusal.otherArch", { arch: other[1] }), text: T("refusal.otherArchText", { arch }) }
     const older = /^(v\S+) isn't newer than (v\S+)/i.exec(m)
-    if (older) return { title: `${older[1]} is older than this panel`, text: `You run ${older[2]}, and updates never go backwards.` }
-    if (/over 300 MB/i.test(m)) return { title: "The file is too big", text: "An update file is at most 300 MB. Pick the offline bundle for this server." }
-    return { title: "This file can't be installed", text: m }
+    if (older) return { title: T("refusal.older", { version: older[1] }), text: T("refusal.olderText", { current: older[2] }) }
+    if (/over 300 MB/i.test(m)) return { title: T("refusal.tooBig"), text: T("refusal.tooBigText") }
+    return { title: T("refusal.other"), text: m }
 }
 
 export interface UploadDialogProps {
@@ -149,6 +153,7 @@ export function UploadDialog({ open, onOpenChange, status, arch, onStarted }: Up
     const [busy, setBusy] = useState(false)
     const [up, setUp] = useState<UpdateUpload | null>(null)
     const [error, setError] = useState<{ title: string; text: string } | null>(null)
+    const { t } = useTranslation("settings")
     const picker = useRef<HTMLInputElement>(null)
     const ac = useRef<AbortController | null>(null)
     const when = useWhen()
@@ -185,8 +190,8 @@ export function UploadDialog({ open, onOpenChange, status, arch, onStarted }: Up
         <Dialog open={open} onOpenChange={o => { if (!o && !apply.isPending) close() }}>
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>Upload an update file</DialogTitle>
-                    <DialogDescription>The offline bundle for this server's architecture: {arch}.</DialogDescription>
+                    <DialogTitle>{t("updateDialogs.uploadTitle")}</DialogTitle>
+                    <DialogDescription>{t("updateDialogs.uploadText", { arch })}</DialogDescription>
                 </DialogHeader>
                 <input
                     ref={picker} type="file" accept=".tar.gz,.tgz,application/gzip" className="hidden"
@@ -198,8 +203,8 @@ export function UploadDialog({ open, onOpenChange, status, arch, onStarted }: Up
                         className="flex w-full flex-col items-center gap-2 rounded-lg border border-dashed border-border px-4 py-6 text-center text-sm transition-colors hover:bg-muted/40"
                     >
                         <FileUp className="size-5 text-muted-foreground" aria-hidden />
-                        <span className="font-medium">Choose nasnet-panel-offline-linux-{arch}.tar.gz</span>
-                        <span className="text-xs text-muted-foreground">Up to 300 MB. Download it from the release page on a computer that can reach GitHub. Nothing installs until it passes the signature check.</span>
+                        <span className="font-medium"><Trans t={t} i18nKey="updateDialogs.chooseFile" values={{ file: `nasnet-panel-offline-linux-${arch}.tar.gz` }} components={{ file: <span dir="ltr" /> }} /></span>
+                        <span className="text-xs text-muted-foreground">{t("updateDialogs.chooseHint")}</span>
                     </button>
                 )}
                 {file && (
@@ -211,13 +216,13 @@ export function UploadDialog({ open, onOpenChange, status, arch, onStarted }: Up
                         {busy && (
                             <>
                                 <Progress value={file.size ? (sent / file.size) * 100 : 0} className="h-1.5" />
-                                <p className="text-xs text-muted-foreground">{sent < file.size ? `Uploading · ${mb(sent)} of ${mb(file.size)}` : "Checking the signature…"}</p>
+                                <p className="text-xs text-muted-foreground">{sent < file.size ? t("updateDialogs.uploading", { sent: mb(sent), total: mb(file.size) }) : t("updateDialogs.checkingSignature")}</p>
                             </>
                         )}
                         {up && (
                             <div className="space-y-1 text-sm">
-                                <p className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-500"><CheckCircle2 className="size-4" aria-hidden />Signed release, for {up.arch}</p>
-                                <p>Update {status.current} → <span className="font-mono">{up.version}</span>{up.prerelease ? " · beta" : ""}</p>
+                                <p className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-500"><CheckCircle2 className="size-4" aria-hidden />{t("updateDialogs.signedFor", { arch: up.arch })}</p>
+                                <p>{t("updateDialogs.update")} <span dir="ltr">{status.current} → <span className="font-mono">{up.version}</span></span>{up.prerelease ? ` · ${t("updateDialogs.beta")}` : ""}</p>
                                 {up.notes && <p className="line-clamp-3 text-xs text-muted-foreground">{plainNotes(up.notes).join(" ")}</p>}
                             </div>
                         )}
@@ -227,21 +232,21 @@ export function UploadDialog({ open, onOpenChange, status, arch, onStarted }: Up
                     <div role="alert" className="space-y-1 rounded-md border border-red-500/30 bg-red-500/10 px-3 py-2 text-sm">
                         <p className="font-medium text-red-600 dark:text-red-400">{error.title}</p>
                         <p className="text-red-600/90 dark:text-red-400/90">{error.text}</p>
-                        <p className="text-xs text-muted-foreground">Nothing was installed, and the file was deleted from the server.</p>
+                        <p className="text-xs text-muted-foreground">{t("updateDialogs.nothingInstalled")}</p>
                     </div>
                 )}
                 {up && (
                     <>
-                        <p className="text-xs text-muted-foreground">{DOWNTIME}</p>
+                        <p className="text-xs text-muted-foreground">{t("updateDialogs.downtime")}</p>
                         <When {...when} />
                     </>
                 )}
                 <DialogFooter>
-                    <Button variant="outline" onClick={close} disabled={apply.isPending}>{error ? "Close" : "Cancel"}</Button>
-                    {error && <Button onClick={choose}>Choose another file</Button>}
+                    <Button variant="outline" onClick={close} disabled={apply.isPending}>{error ? t("updateDialogs.close") : t("updateDialogs.cancel")}</Button>
+                    {error && <Button onClick={choose}>{t("updateDialogs.chooseAnother")}</Button>}
                     {up && (
                         <Button onClick={run} disabled={apply.isPending || when.badTime}>
-                            {apply.isPending && <Loader2 className="size-4 animate-spin" />}{when.later ? "Schedule" : "Update now"}
+                            {apply.isPending && <Loader2 className="size-4 animate-spin" />}{when.later ? t("updateDialogs.schedule") : t("updateDialogs.updateNow")}
                         </Button>
                     )}
                 </DialogFooter>
@@ -251,11 +256,12 @@ export function UploadDialog({ open, onOpenChange, status, arch, onStarted }: Up
 }
 
 function StepIcon({ status }: { status: UpdateStep["status"] }) {
+    const { t } = useTranslation("settings")
     switch (status) {
-        case "running": return <Loader2 className="size-4 animate-spin text-blue-500" aria-label="Running" />
-        case "done": return <CheckCircle2 className="size-4 text-emerald-500" aria-label="Done" />
-        case "failed": return <XCircle className="size-4 text-red-500" aria-label="Failed" />
-        default: return <Circle className="size-4 text-muted-foreground/40" aria-label="Waiting" />
+        case "running": return <Loader2 className="size-4 animate-spin text-blue-500" aria-label={t("updateDialogs.step.running")} />
+        case "done": return <CheckCircle2 className="size-4 text-emerald-500" aria-label={t("updateDialogs.step.done")} />
+        case "failed": return <XCircle className="size-4 text-red-500" aria-label={t("updateDialogs.step.failed")} />
+        default: return <Circle className="size-4 text-muted-foreground/40" aria-label={t("updateDialogs.step.waiting")} />
     }
 }
 
@@ -263,13 +269,13 @@ function StepIcon({ status }: { status: UpdateStep["status"] }) {
 function finishToast(j: UpdateJob) {
     const secs = j.finished_at ? took({ started_at: j.started_at, finished_at: j.finished_at }) : ""
     if (j.kind === "rollback") {
-        if (j.result === "ok") toast.success(`Rolled back to ${j.to}`, { description: "The database wasn't touched." })
-        else toast.error("The rollback didn't finish", { description: j.error })
+        if (j.result === "ok") toast.success(T("toast.rolledBack", { version: j.to }), { description: T("toast.rolledBackText") })
+        else toast.error(T("toast.rollbackFailed"), { description: j.error })
         return
     }
-    if (j.result === "ok") toast.success(`Updated to ${j.to}`, { description: `Took ${secs}. Roll back stays open for 7 days.` })
-    else if (j.result === "rolled_back") toast.error(`Update failed, back on ${j.from}`, { description: j.error })
-    else toast.error("The update didn't run", { description: j.error })
+    if (j.result === "ok") toast.success(T("toast.updated", { version: j.to }), { description: T("toast.updatedText", { took: secs, count: 7 }) })
+    else if (j.result === "rolled_back") toast.error(T("toast.failedBack", { version: j.from }), { description: j.error })
+    else toast.error(T("toast.didntRun"), { description: j.error })
 }
 
 export interface UpdateProgressDialogProps {
@@ -283,6 +289,7 @@ export interface UpdateProgressDialogProps {
  * cuts the stream, the job file through whichever version answers.
  */
 export function UpdateProgressDialog({ open, onOpenChange, jobId }: UpdateProgressDialogProps) {
+    const { t } = useTranslation("settings")
     const qc = useQueryClient()
     const [job, setJob] = useState<UpdateJob | null>(null)
     const [away, setAway] = useState(0) // seconds the panel hasn't answered for
@@ -316,7 +323,7 @@ export function UpdateProgressDialog({ open, onOpenChange, jobId }: UpdateProgre
                 try {
                     const st = await updatesApi.status()
                     setAway(0)
-                    if (st.job?.id !== jobId) { setError("The job is gone. Check Settings → Updates."); return }
+                    if (st.job?.id !== jobId) { setError(T("jobGone")); return }
                     setJob(st.job)
                     if (st.job.phase === "done") { finish(st.job); return }
                 } catch {
@@ -328,7 +335,7 @@ export function UpdateProgressDialog({ open, onOpenChange, jobId }: UpdateProgre
     }, [open, jobId, qc])
 
     const running = !!job && job.phase !== "done" && !error
-    const title = job?.kind === "rollback" ? `Roll back to ${job.to}` : job ? `Update to ${job.to}` : "Update"
+    const title = job?.kind === "rollback" ? t("updateDialogs.rollBackTo", { version: job.to }) : job ? t("updateDialogs.updateTo", { version: job.to }) : t("updateDialogs.update")
     const steps = (job?.steps ?? []).filter(s => s.status !== "skipped")
     const restarting = job?.steps.find(s => s.id === "restart")?.status === "running" || (running && away > 0)
     const updated = job?.phase === "done" && job.result === "ok" && job.kind === "update"
@@ -343,9 +350,9 @@ export function UpdateProgressDialog({ open, onOpenChange, jobId }: UpdateProgre
             >
                 <DialogHeader>
                     <DialogTitle>{title}</DialogTitle>
-                    <DialogDescription>It keeps going if you close this tab.</DialogDescription>
+                    <DialogDescription>{t("updateDialogs.keepsGoing")}</DialogDescription>
                 </DialogHeader>
-                <ol className="space-y-2" aria-label="Progress">
+                <ol className="space-y-2" aria-label={t("updateDialogs.progress")}>
                     {steps.map(s => (
                         <li key={s.id} className="flex items-start gap-2 text-sm">
                             <span className="mt-0.5"><StepIcon status={s.status} /></span>
@@ -355,18 +362,18 @@ export function UpdateProgressDialog({ open, onOpenChange, jobId }: UpdateProgre
                                     <span className="mt-0.5 block break-words text-xs text-muted-foreground">{s.detail}</span>
                                 )}
                                 {s.id === "restart" && restarting && away > 0 && (
-                                    <span className="mt-0.5 block text-xs text-muted-foreground">{away < 180 ? "Waiting for the panel to come back…" : `Still waiting · ${Math.round(away / 60)} min`}</span>
+                                    <span className="mt-0.5 block text-xs text-muted-foreground">{away < 180 ? t("updateDialogs.waitingBack") : t("updateDialogs.stillWaiting", { count: Math.round(away / 60) })}</span>
                                 )}
                             </span>
                         </li>
                     ))}
                     {!job && !error && (
-                        <li className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Starting…</li>
+                        <li className="flex items-center gap-2 text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />{t("updateDialogs.starting")}</li>
                     )}
                 </ol>
                 {away >= 180 && running && (
                     <p role="alert" className="flex items-start gap-2 rounded-md border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-sm text-amber-700 dark:text-amber-400">
-                        <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />The panel hasn't come back. Check the server. This page keeps trying.
+                        <TriangleAlert className="mt-0.5 size-4 shrink-0" aria-hidden />{t("updateDialogs.notBack")}
                     </p>
                 )}
                 {message && (
@@ -375,10 +382,10 @@ export function UpdateProgressDialog({ open, onOpenChange, jobId }: UpdateProgre
                 <DialogFooter>
                     {updated ? (
                         // the page still runs the old version's code
-                        <Button onClick={() => window.location.reload()}>Reload the page</Button>
+                        <Button onClick={() => window.location.reload()}>{t("updateDialogs.reload")}</Button>
                     ) : (
                         <Button variant="outline" disabled={running && away < 180} onClick={() => onOpenChange(false)}>
-                            {running ? "Working…" : "Close"}
+                            {running ? t("updateDialogs.working") : t("updateDialogs.close")}
                         </Button>
                     )}
                 </DialogFooter>

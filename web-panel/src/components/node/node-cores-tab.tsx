@@ -22,14 +22,16 @@ import { CreateCoreDialog } from "@/components/cores/create-core-dialog"
 import { NodeProtocolsDialog } from "@/components/cores/node-protocols-dialog"
 import { countDisabledProtocols } from "@/components/node/node-protocols-panel"
 import { TunnelDependencies } from "@/components/node/node-setup-tab"
+import { useTranslation } from "react-i18next"
 
 const PROTOCOL_TABS: { value: CoreProtocolFilter; label: string }[] = [
-    { value: "all", label: "All" },
+    { value: "all", label: "all" },
     { value: "ssh", label: "SSH" },
     { value: "mtproto", label: "MTProto" },
 ]
 
 export function NodeCoresTab({ nodeId, node }: { nodeId: number; node: Node }) {
+    const { t } = useTranslation("node")
     const { data: inbounds = [], isLoading } = useCoreInbounds(nodeId)
     // Shares the cache entry with the panel inside the dialog — this only powers
     // the trigger badge so a disabled protocol stays visible without opening it.
@@ -82,42 +84,42 @@ export function NodeCoresTab({ nodeId, node }: { nodeId: number; node: Node }) {
             <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
-                        <h2 className="text-lg font-semibold">Tunnels</h2>
+                        <h2 className="text-lg font-semibold">{t("cores.title")}</h2>
                         {inbounds.length > 0 && (
                             <div className="flex items-center gap-3 text-xs tabular-nums">
-                                <Stat dotClass="bg-emerald-500" label="live" value={stats.live} />
+                                <Stat dotClass="bg-emerald-500" label={t("cores.live")} value={stats.live} />
                                 {stats.disabled > 0 && (
                                     <Stat
                                         dotClass="bg-muted-foreground"
-                                        label="disabled"
+                                        label={t("cores.disabled")}
                                         value={stats.disabled}
                                     />
                                 )}
                                 <div className="flex items-center gap-1 text-muted-foreground">
                                     <Cable className="size-3.5" />
                                     <span className="font-medium text-foreground">{stats.users}</span>
-                                    {stats.users === 1 ? "user" : "users"}
+                                    {t("cores.users", { count: stats.users })}
                                 </div>
                             </div>
                         )}
                     </div>
                     <p className="text-sm text-muted-foreground">
-                        SSH and MTProto servers running alongside Xray.
+                        {t("cores.description")}
                     </p>
                 </div>
                 <div className="flex items-center gap-2">
                     <Button variant="outline" onClick={() => setProtocolsOpen(true)}>
                         <ToggleRight className="size-4" />
-                        Protocols
+                        {t("cores.protocols")}
                         {offCount > 0 && (
-                            <Badge variant="warning" className="ml-1 px-1.5 py-0 text-[11px]">
+                            <Badge variant="warning" className="ms-1 px-1.5 py-0 text-[11px]">
                                 {offCount}
                             </Badge>
                         )}
                     </Button>
-                    <Button onClick={openCreate}>
+                    <Button variant="success" onClick={openCreate}>
                         <Plus className="size-4" />
-                        New tunnel
+                        {t("cores.newTunnel")}
                     </Button>
                 </div>
             </div>
@@ -126,35 +128,35 @@ export function NodeCoresTab({ nodeId, node }: { nodeId: number; node: Node }) {
             {!node.is_online && (
                 <div className="flex items-center gap-2 rounded-lg border border-amber-500/40 bg-amber-500/5 px-4 py-2.5 text-sm text-amber-600 dark:text-amber-400">
                     <WifiOff className="size-4 shrink-0" />
-                    Node is offline — tunnels still list, but client configs can't be fetched until it reconnects.
+                    {t("cores.offline")}
                 </div>
             )}
 
             {/* Toolbar */}
             <div className="flex flex-wrap items-center gap-2">
                 <div className="relative min-w-[200px] flex-1">
-                    <Search className="absolute left-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+                    <Search className="absolute start-2.5 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
                     <Input
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        placeholder="Search protocol, port, remark, email…"
-                        className="pl-8"
+                        placeholder={t("cores.searchPlaceholder")}
+                        className="ps-8"
                     />
                 </div>
                 <div className="flex items-center gap-1 rounded-lg border bg-card p-0.5">
-                    {PROTOCOL_TABS.map((t) => (
+                    {PROTOCOL_TABS.map((tab) => (
                         <button
-                            key={t.value}
+                            key={tab.value}
                             type="button"
-                            onClick={() => setProtocolFilter(t.value)}
+                            onClick={() => setProtocolFilter(tab.value)}
                             className={cn(
                                 "rounded-md px-2.5 py-1 text-xs font-medium transition-colors",
-                                protocolFilter === t.value
+                                protocolFilter === tab.value
                                     ? "bg-primary/10 text-primary"
                                     : "text-muted-foreground hover:text-foreground",
                             )}
                         >
-                            {t.label}
+                            {tab.value === "all" ? t("cores.all") : tab.label}
                         </button>
                     ))}
                 </div>
@@ -166,14 +168,14 @@ export function NodeCoresTab({ nodeId, node }: { nodeId: number; node: Node }) {
                     }}
                 >
                     <SelectTrigger className="w-[150px]">
-                        <SelectValue placeholder="Sort" />
+                        <SelectValue placeholder={t("cores.sort")} />
                     </SelectTrigger>
                     <SelectContent>
-                        <SelectItem value="protocol:asc">Protocol A→Z</SelectItem>
-                        <SelectItem value="port:asc">Port ↑</SelectItem>
-                        <SelectItem value="port:desc">Port ↓</SelectItem>
-                        <SelectItem value="users:desc">Most users</SelectItem>
-                        <SelectItem value="status:asc">Live first</SelectItem>
+                        <SelectItem value="protocol:asc">{t("cores.sortProtocol")}</SelectItem>
+                        <SelectItem value="port:asc">{t("cores.sortPortAsc")}</SelectItem>
+                        <SelectItem value="port:desc">{t("cores.sortPortDesc")}</SelectItem>
+                        <SelectItem value="users:desc">{t("cores.sortUsers")}</SelectItem>
+                        <SelectItem value="status:asc">{t("cores.sortLive")}</SelectItem>
                     </SelectContent>
                 </Select>
             </div>

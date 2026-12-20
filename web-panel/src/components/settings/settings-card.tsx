@@ -1,6 +1,8 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react"
 import { Link } from "react-router"
 import { ArrowRight, ArrowUpRight, Check, Copy } from "lucide-react"
+import { useTranslation } from "react-i18next"
+import i18n from "@/i18n"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
@@ -30,7 +32,6 @@ export interface Draft {
 
 interface PageApi {
     ctx: Ctx
-    query: string
     /** scroll to a card (opening its section on a phone) */
     goto: (cardId: string) => void
     /** a card reports whether it holds unsaved edits */
@@ -50,29 +51,14 @@ export function usePage(): PageApi {
 
 // ---------- small pieces ----------
 
-/** Marks where the search query appears in text. */
-export function Hl({ text }: { text: string }) {
-    const { query } = usePage()
-    const q = query.trim().toLowerCase()
-    if (!q) return <>{text}</>
-    const out: ReactNode[] = []
-    const low = text.toLowerCase()
-    let i = 0
-    for (let j = low.indexOf(q); j >= 0; j = low.indexOf(q, i)) {
-        out.push(text.slice(i, j), <mark key={j} className="rounded-sm bg-amber-500/30 px-px text-inherit">{text.slice(j, j + q.length)}</mark>)
-        i = j + q.length
-    }
-    out.push(text.slice(i))
-    return <>{out}</>
-}
-
 const DOT: Record<StatusLine["tone"], string> = {
     ok: "bg-emerald-500", warn: "bg-amber-500", danger: "bg-red-500", off: "bg-muted-foreground/60",
 }
 
 export function StatusRow({ line }: { line: StatusLine }) {
+    const { t } = useTranslation("settings")
     return (
-        <SettingRow label="Status" hint={line.hint}>
+        <SettingRow label={t("card.status")} hint={line.hint}>
             <span className={cn("inline-flex min-w-0 items-start gap-2", line.tone === "danger" && "text-red-500")}>
                 <span className={cn("mt-[7px] size-1.5 shrink-0 rounded-full", DOT[line.tone])} aria-hidden />
                 <span className="[overflow-wrap:anywhere]">{line.text}</span>
@@ -82,13 +68,14 @@ export function StatusRow({ line }: { line: StatusLine }) {
 }
 
 export function CopyValue({ text }: { text: string }) {
+    const { t } = useTranslation("settings")
     const [done, setDone] = useState(false)
     return (
         <Button
             type="button" variant="ghost" size="icon" className="size-8 text-muted-foreground hover:text-foreground"
-            aria-label="Copy"
+            aria-label={t("card.copy")}
             onClick={async () => {
-                if (!await copyToClipboard(text)) return toast.error("Couldn't copy")
+                if (!await copyToClipboard(text)) return toast.error(t("card.copyFailed"))
                 setDone(true)
                 setTimeout(() => setDone(false), 1500)
             }}
@@ -102,18 +89,22 @@ export function GotoLink({ cardId, label }: { cardId: string; label?: string }) 
     const { goto } = usePage()
     return (
         <button type="button" onClick={() => goto(cardId)} className="inline-flex items-center gap-1 text-xs font-medium text-foreground hover:underline hover:underline-offset-4">
-            {label ?? cardById(cardId)?.title}<ArrowRight className="size-3" aria-hidden />
+            {label ?? cardById(cardId)?.title}<ArrowRight className="size-3 rtl:rotate-180" aria-hidden />
         </button>
     )
 }
 
 function EnvTag({ name }: { name: string }) {
+    const { t } = useTranslation("settings")
     return (
-        <span title={`Set in .env as ${name}`} className="rounded border border-border px-1.5 py-px font-mono text-[11px] text-muted-foreground">.env</span>
+        <span title={t("card.envTitle", { name })} className="rounded border border-border px-1.5 py-px font-mono text-[11px] text-muted-foreground">.env</span>
     )
 }
 
-const RestartTag = () => <span className="ml-1.5 text-[11px] font-medium text-orange-500">restart</span>
+function RestartTag() {
+    const { t } = useTranslation("settings")
+    return <span className="ms-1.5 text-[11px] font-medium text-orange-500">{t("card.restart")}</span>
+}
 
 // ---------- editing state ----------
 
@@ -153,16 +144,17 @@ export const wholeNumber = (v: string) => (WHOLE.test(v.trim()) ? String(Number(
 
 function fieldError(f: FieldDef, v: string): string {
     if (f.type !== "number") return ""
-    if (v.trim() === "") return "Required"
-    if (!WHOLE.test(v.trim())) return "A whole number"
+    if (v.trim() === "") return i18n.t("settings:card.required")
+    if (!WHOLE.test(v.trim())) return i18n.t("settings:card.wholeNumber")
     const n = Number(v)
-    if (f.min !== undefined && n < f.min) return `At least ${f.min}`
-    if (f.max !== undefined && n > f.max) return `At most ${f.max}`
+    if (f.min !== undefined && n < f.min) return i18n.t("settings:card.atLeast", { n: f.min })
+    if (f.max !== undefined && n > f.max) return i18n.t("settings:card.atMost", { n: f.max })
     return ""
 }
 
 export function useCardEdit(card: CardDef, opts: EditOptions = {}): CardEdit {
     const { ctx, report, drafts, setDraft } = usePage()
+    const { t } = useTranslation("settings")
     const confirm = useConfirm()
     const saveSettings = useSaveSettings()
     const saved = useMemo(() => ({ ...ctx.values, ...opts.extra }), [ctx.values, opts.extra])
@@ -238,8 +230,8 @@ export function useCardEdit(card: CardDef, opts: EditOptions = {}): CardEdit {
 
         const effect = opts.effect ? opts.effect(draft, changed) : card.effect?.(draft, saved, changed, ctx)
         if (effect?.danger && !await confirm({
-            title: (opts.confirm ?? card.confirm)?.title ?? `Save ${card.title}?`, description: effect.text,
-            confirmLabel: (opts.confirm ?? card.confirm)?.label ?? "Save", variant: "destructive",
+            title: (opts.confirm ?? card.confirm)?.title ?? t("card.saveTitle", { title: card.title }), description: effect.text,
+            confirmLabel: (opts.confirm ?? card.confirm)?.label ?? t("card.save"), variant: "destructive",
         })) return
 
         const payload: Values = opts.toPayload ? opts.toPayload(draft, changed) : {}
@@ -256,11 +248,11 @@ export function useCardEdit(card: CardDef, opts: EditOptions = {}): CardEdit {
             if (opts.submit) await opts.submit(payload, draft)
             else await saveSettings.mutateAsync(payload)
             const restart = Object.keys(payload).some(k => RESTART_KEYS.has(k))
-            if (restart) toast.warning(`${card.title} saved`, { description: "It takes effect after a panel restart." })
-            else toast.success(`${card.title} saved`, effect ? { description: effect.text } : undefined)
+            if (restart) toast.warning(t("card.saved", { title: card.title }), { description: t("card.savedRestart") })
+            else toast.success(t("card.saved", { title: card.title }), effect ? { description: effect.text } : undefined)
             cancel()
         } catch (err) {
-            setFailure(err instanceof Error ? err.message : "Couldn't save.")
+            setFailure(err instanceof Error ? err.message : t("card.saveFailed"))
         } finally {
             setSaving(false)
         }
@@ -282,6 +274,7 @@ export function useCardEdit(card: CardDef, opts: EditOptions = {}): CardEdit {
 // ---------- rows ----------
 
 function readValue(f: FieldDef, v: string, ctx: Ctx): ReactNode {
+    const t = (key: string) => i18n.t(`settings:card.${key}`)
     switch (f.type) {
         case "bool":
             return <OnOff on={on(v)} onText={f.onText} offText={f.offText} />
@@ -293,18 +286,18 @@ function readValue(f: FieldDef, v: string, ctx: Ctx): ReactNode {
         }
         case "secret": {
             if (!v) return <Value />
-            if (f.hashed) return "Set"
+            if (f.hashed) return t("set")
             return <span className="font-mono text-[13px]">••••{secretTail(v)}</span>
         }
         case "textarea":
-            return v ? <span dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">{v}</span> : <span className="text-muted-foreground">{f.placeholder || "Not set"}</span>
+            return v ? <span dir="auto" className="whitespace-pre-wrap [overflow-wrap:anywhere]">{v}</span> : <span className="text-muted-foreground">{f.placeholder || t("notSet")}</span>
         case "readonly":
             return <Value mono={f.mono} wrap>{f.text?.(ctx)}</Value>
         case "multi": {
             const picked = (f.items ?? []).filter(i => on(ctx.values[i[0]]))
             return picked.length
                 ? <span className="flex flex-wrap gap-1.5 py-1">{picked.map(i => <span key={i[0]} className="rounded-full border border-border px-2.5 py-0.5 text-xs">{i[1]}</span>)}</span>
-                : <span className="text-muted-foreground">Nothing</span>
+                : <span className="text-muted-foreground">{t("nothing")}</span>
         }
         default:
             return f.format ? f.format(v) : <span dir={f.dir}><Value mono={f.mono} wrap>{v}</Value></span>
@@ -312,6 +305,7 @@ function readValue(f: FieldDef, v: string, ctx: Ctx): ReactNode {
 }
 
 function SecretInput({ f, edit, id }: { f: FieldDef; edit: CardEdit; id: string }) {
+    const { t } = useTranslation("settings")
     const key = f.key!
     const s = edit.secrets[key] ?? { mode: "keep" }
     const saved = usePage().ctx.values[key]
@@ -321,34 +315,35 @@ function SecretInput({ f, edit, id }: { f: FieldDef; edit: CardEdit; id: string 
                 <Input
                     id={id} autoFocus={!!saved} autoComplete="off" spellCheck={false}
                     className="h-9 font-mono text-[13px]"
-                    placeholder={saved ? "New value · empty keeps the current one" : f.placeholder}
+                    placeholder={saved ? t("card.newValue") : f.placeholder}
                     value={s.mode === "replace" ? s.value : ""}
                     aria-invalid={!!edit.errors[key]}
                     onChange={e => edit.setSecret(key, { mode: "replace", value: e.target.value })}
                 />
-                {saved && <Button type="button" variant="ghost" size="sm" className="h-8 shrink-0" onClick={() => edit.setSecret(key, { mode: "keep" })}>Keep</Button>}
+                {saved && <Button type="button" variant="ghost" size="sm" className="h-8 shrink-0" onClick={() => edit.setSecret(key, { mode: "keep" })}>{t("card.keep")}</Button>}
             </div>
         )
     }
     if (s.mode === "remove") {
         return (
             <span className="flex items-center gap-2">
-                <span className="text-muted-foreground line-through">{f.hashed ? "Set" : `••••${secretTail(saved)}`}</span>
-                <span className="text-xs text-red-500">Removed on save</span>
-                <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={() => edit.setSecret(key, { mode: "keep" })}>Undo</Button>
+                <span className="text-muted-foreground line-through">{f.hashed ? t("card.set") : `••••${secretTail(saved)}`}</span>
+                <span className="text-xs text-red-500">{t("card.removedOnSave")}</span>
+                <Button type="button" variant="ghost" size="sm" className="h-7 px-2" onClick={() => edit.setSecret(key, { mode: "keep" })}>{t("card.undo")}</Button>
             </span>
         )
     }
     return (
         <span className="flex items-center gap-2">
-            <span className="font-mono text-[13px]">{f.hashed ? "Set" : `••••${secretTail(saved)}`}</span>
-            <Button type="button" variant="outline" size="sm" className="h-7 px-2.5" onClick={() => edit.setSecret(key, { mode: "replace", value: "" })}>Replace</Button>
-            {f.clearable && <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-muted-foreground" onClick={() => edit.setSecret(key, { mode: "remove" })}>Remove</Button>}
+            <span className="font-mono text-[13px]">{f.hashed ? t("card.set") : `••••${secretTail(saved)}`}</span>
+            <Button type="button" variant="outline" size="sm" className="h-7 px-2.5" onClick={() => edit.setSecret(key, { mode: "replace", value: "" })}>{t("card.replace")}</Button>
+            {f.clearable && <Button type="button" variant="ghost" size="sm" className="h-7 px-2 text-muted-foreground" onClick={() => edit.setSecret(key, { mode: "remove" })}>{t("card.remove")}</Button>}
         </span>
     )
 }
 
 function EditControl({ f, edit, id }: { f: FieldDef; edit: CardEdit; id: string }) {
+    const { t } = useTranslation("settings")
     const key = f.key!
     const v = edit.draft[key] ?? ""
     const invalid = !!edit.errors[key]
@@ -358,7 +353,7 @@ function EditControl({ f, edit, id }: { f: FieldDef; edit: CardEdit; id: string 
             return (
                 <span className="flex items-center gap-2.5">
                     <Switch id={id} checked={on(v)} onCheckedChange={c => edit.set(key, c ? "true" : "false")} />
-                    <span className="text-sm">{on(v) ? (f.onText ?? "On") : (f.offText ?? "Off")}</span>
+                    <span className="text-sm">{on(v) ? (f.onText ?? t("card.on")) : (f.offText ?? t("card.off"))}</span>
                 </span>
             )
         case "number":
@@ -402,9 +397,10 @@ function EditControl({ f, edit, id }: { f: FieldDef; edit: CardEdit; id: string 
 /** One row of a card, read or edited. */
 export function FieldRow({ card, f, edit }: { card: CardDef; f: FieldDef; edit: CardEdit }) {
     const { ctx } = usePage()
+    const { t } = useTranslation("settings")
     const id = `setting-${card.id}-${f.key ?? f.label}`.replace(/\s+/g, "-")
     const hint = typeof f.hint === "function" ? f.hint(ctx) : f.hint
-    const label = <><Hl text={f.label} />{edit.editing && f.key && RESTART_KEYS.has(f.key) && <RestartTag />}</>
+    const label = <>{f.label}{edit.editing && f.key && RESTART_KEYS.has(f.key) && <RestartTag />}</>
 
     if (f.type === "multi") {
         return (
@@ -427,9 +423,9 @@ export function FieldRow({ card, f, edit }: { card: CardDef; f: FieldDef; edit: 
         let action: ReactNode = null
         if (f.copy && v) action = <CopyValue text={v} />
         else if (f.env) action = <EnvTag name={f.env} />
-        if (f.link) action = <>{action}<Link to={f.link.to} className="inline-flex items-center gap-1 text-xs font-medium hover:underline hover:underline-offset-4">{f.link.label}<ArrowUpRight className="size-3" aria-hidden /></Link></>
+        if (f.link) action = <>{action}<Link to={f.link.to} className="inline-flex items-center gap-1 text-xs font-medium hover:underline hover:underline-offset-4">{f.link.label}<ArrowUpRight className="size-3 rtl:-scale-x-100" aria-hidden /></Link></>
         if (f.goto) action = <>{action}<GotoLink cardId={f.goto} /></>
-        const envHint = edit.editing && f.env ? `Set ${f.env} in .env and restart the panel to change it.` : hint
+        const envHint = edit.editing && f.env ? t("card.envHint", { name: f.env }) : hint
         return <SettingRow label={label} hint={envHint} action={action}>{readValue(f, v, ctx)}</SettingRow>
     }
 
@@ -450,7 +446,7 @@ export function CardLink({ card }: { card: CardDef }) {
     if (!card.link) return null
     return (
         <Button asChild variant="ghost" size="sm" className="h-8 gap-1 px-2 text-muted-foreground hover:text-foreground">
-            <Link to={card.link.to}>{card.link.label}<ArrowUpRight className="size-3.5" aria-hidden /></Link>
+            <Link to={card.link.to}>{card.link.label}<ArrowUpRight className="size-3.5 rtl:-scale-x-100" aria-hidden /></Link>
         </Button>
     )
 }
@@ -468,13 +464,12 @@ export function cardNotice(card: CardDef, ctx: Ctx): ReactNode | undefined {
 }
 
 /** A card built from its catalog fields. */
-export function SettingsCard({ card, match = "all", edit: given }: { card: CardDef; match?: "all" | Set<string>; edit?: CardEdit }) {
+export function SettingsCard({ card, edit: given }: { card: CardDef; edit?: CardEdit }) {
     const { ctx } = usePage()
     const own = useCardEdit(card)
     const edit = given ?? own
     const status = card.status?.(ctx)
-    const narrowed = match !== "all"
-    const collapsed = !edit.editing && !narrowed && !!card.master && !on(ctx.values[card.master.key])
+    const collapsed = !edit.editing && !!card.master && !on(ctx.values[card.master.key])
     const source = edit.editing ? edit.draft : ctx.values
     const effect = edit.changed.length ? card.effect?.(edit.draft, ctx.values, edit.changed, ctx) : null
 
@@ -483,8 +478,7 @@ export function SettingsCard({ card, match = "all", edit: given }: { card: CardD
         rows = <SettingRow label={card.master!.label} hint={card.master!.off}><OnOff on={false} /></SettingRow>
     } else {
         rows = (card.fields ?? [])
-            .filter(f => !narrowed || (match as Set<string>).has(f.key ?? f.label))
-            .filter(f => (!f.editOnly || edit.editing) && (narrowed || !f.show || f.show(source)))
+            .filter(f => (!f.editOnly || edit.editing) && (!f.show || f.show(source)))
             .map(f => <FieldRow key={f.key ?? f.label} card={card} f={f} edit={edit} />)
     }
 
@@ -500,7 +494,7 @@ export function SettingsCard({ card, match = "all", edit: given }: { card: CardD
             notice={!collapsed && !edit.editing ? cardNotice(card, ctx) : undefined}
             footer={edit.footer(effect)}
         >
-            {status && !narrowed && <StatusRow line={status} />}
+            {status && <StatusRow line={status} />}
             {rows}
         </SettingsGroup>
     )

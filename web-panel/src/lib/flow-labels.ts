@@ -1,4 +1,5 @@
 import type { FlowNodeStatus, TraceStep, TraceView } from "@/lib/types/flow"
+import i18n from "@/i18n"
 
 /** Mark word: group field 0x00FF0000 (1 domestic, 2 foreign), pin 0x0F000000. */
 export function decodeMark(mark: number) {
@@ -20,17 +21,17 @@ export function formatBytes(n: number): string {
 }
 
 export function formatRate(bytesPerSecond: number): string {
-    if (bytesPerSecond <= 0) return "idle"
+    if (bytesPerSecond <= 0) return i18n.t("lib:flow.idle")
     return `${formatBytes(bytesPerSecond)}/s`
 }
 
 /** Seconds since an ISO timestamp, rendered the way a log reads. */
 export function relativeTime(iso: string, now = Date.now()): string {
     const s = Math.max(0, Math.floor((now - new Date(iso).getTime()) / 1000))
-    if (s < 60) return `${s}s ago`
-    if (s < 3600) return `${Math.floor(s / 60)}m ago`
-    if (s < 86400) return `${Math.floor(s / 3600)}h ago`
-    return `${Math.floor(s / 86400)}d ago`
+    if (s < 60) return i18n.t("lib:utils.secondsAgo", { n: s })
+    if (s < 3600) return i18n.t("lib:utils.minutesAgo", { n: Math.floor(s / 60) })
+    if (s < 86400) return i18n.t("lib:utils.hoursAgo", { n: Math.floor(s / 3600) })
+    return i18n.t("lib:utils.daysAgo", { n: Math.floor(s / 86400) })
 }
 
 export function nodeStatusTone(status: FlowNodeStatus): "ok" | "warn" | "bad" | "muted" {
@@ -49,13 +50,13 @@ export function nodeStatusTone(status: FlowNodeStatus): "ok" | "warn" | "bad" | 
 export function traceVerdictLabel(v: TraceView["final_verdict"]): string {
     switch (v) {
         case "delivered-vpn":
-            return "Delivered through the VPN"
+            return i18n.t("lib:flow.verdict.deliveredVpn")
         case "delivered-domestic":
-            return "Delivered over the domestic uplink"
+            return i18n.t("lib:flow.verdict.deliveredDomestic")
         case "dropped":
-            return "Dropped — never leaves the box"
+            return i18n.t("lib:flow.verdict.dropped")
         default:
-            return "Would leave unprotected"
+            return i18n.t("lib:flow.verdict.unprotected")
     }
 }
 

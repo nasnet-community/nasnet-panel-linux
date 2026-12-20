@@ -1,4 +1,5 @@
 import { type UseFormReturn } from "react-hook-form"
+import { useTranslation } from "react-i18next"
 import { type InboundFormData } from "@/lib/validations/inbound-schema"
 import { VLESSForm } from "@/components/shared/protocol-forms/vless-form"
 import { ShadowsocksForm } from "@/components/shared/protocol-forms/shadowsocks-form"
@@ -15,6 +16,7 @@ interface ProtocolTabProps {
 }
 
 export function ProtocolTab({ form }: ProtocolTabProps) {
+    const { t } = useTranslation("nodeNet")
     const protocol = form.watch("protocol")
     const network = form.watch("network")
     const security = form.watch("security")
@@ -32,7 +34,7 @@ export function ProtocolTab({ form }: ProtocolTabProps) {
             )}
             {protocol === "vmess" && (
                 <Callout>
-                    VMess has no per-inbound settings. Clients are managed by the subscription system.
+                    {t("inboundProtocol.vmessNote")}
                 </Callout>
             )}
             {protocol === "trojan" && (

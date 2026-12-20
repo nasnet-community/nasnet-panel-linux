@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { HiOutlinePlus, HiOutlineTrash } from "react-icons/hi"
 import type { WireGuardSettings, WireGuardPeer } from "@/lib/types"
 import { useState, useRef, useEffect } from "react"
+import { useTranslation } from "react-i18next"
 
 interface WireGuardFormProps {
     settings?: WireGuardSettings
@@ -15,6 +16,7 @@ interface WireGuardFormProps {
 }
 
 export function WireGuardForm({ settings, onChange, outbound = false }: WireGuardFormProps) {
+    const { t } = useTranslation("common")
     const data = settings || { secretKey: "", endpoint: [], mtu: 1420, peers: [] }
 
     // Local text state for Remote DNS, like Reserved below
@@ -84,9 +86,9 @@ export function WireGuardForm({ settings, onChange, outbound = false }: WireGuar
         <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                    <Label>Secret Key (Private Key)</Label>
+                    <Label>{t("wireguard.secretKey")}</Label>
                     <Input
-                        placeholder="Server private key"
+                        placeholder={t("wireguard.secretKeyPlaceholder")}
                         value={data.secretKey}
                         onChange={(e) => onChange({ ...data, secretKey: e.target.value })}
                     />
@@ -104,7 +106,7 @@ export function WireGuardForm({ settings, onChange, outbound = false }: WireGuar
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                    <Label>Reserved</Label>
+                    <Label>{t("wireguard.reserved")}</Label>
                     <Input
                         placeholder="0, 0, 0"
                         value={reservedText}
@@ -128,12 +130,12 @@ export function WireGuardForm({ settings, onChange, outbound = false }: WireGuar
                             setReservedText(parsed.join(", "))
                         }}
                     />
-                    <p className="text-xs text-muted-foreground">Comma-separated bytes (e.g. 0, 0, 0)</p>
+                    <p className="text-xs text-muted-foreground">{t("wireguard.reservedHelp")}</p>
                 </div>
             </div>
 
             <div className="space-y-2">
-                <Label>Local Endpoints (CIDR)</Label>
+                <Label>{t("wireguard.localEndpoints")}</Label>
                 <Textarea
                     placeholder={"10.0.0.1/32\nfd00::1/128"}
                     value={(data.endpoint || []).join("\n")}
@@ -145,34 +147,34 @@ export function WireGuardForm({ settings, onChange, outbound = false }: WireGuar
                     }
                     rows={2}
                 />
-                <p className="text-xs text-muted-foreground">One address per line in CIDR format</p>
+                <p className="text-xs text-muted-foreground">{t("wireguard.localEndpointsHelp")}</p>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                    <Label>Peer Pool CIDR</Label>
+                    <Label>{t("wireguard.peerPool")}</Label>
                     <Input
                         placeholder="10.8.0.0/16"
                         value={data.peerPoolCidr || ""}
                         onChange={(e) => onChange({ ...data, peerPoolCidr: e.target.value })}
                     />
-                    <p className="text-xs text-muted-foreground">Per-device selling: device IPs allocated from this pool</p>
+                    <p className="text-xs text-muted-foreground">{t("wireguard.peerPoolHelp")}</p>
                 </div>
                 <div className="space-y-2">
-                    <Label>Client DNS</Label>
+                    <Label>{t("wireguard.clientDns")}</Label>
                     <Input
                         placeholder="1.1.1.1"
                         value={data.clientDns || ""}
                         onChange={(e) => onChange({ ...data, clientDns: e.target.value })}
                     />
-                    <p className="text-xs text-muted-foreground">DNS written into generated client .conf</p>
+                    <p className="text-xs text-muted-foreground">{t("wireguard.clientDnsHelp")}</p>
                 </div>
             </div>
 
             {outbound && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
-                        <Label>Resolve domains</Label>
+                        <Label>{t("wireguard.resolveDomains")}</Label>
                         <Select
                             value={data.domainStrategy || "tunnel"}
                             onValueChange={(value) =>
@@ -189,19 +191,19 @@ export function WireGuardForm({ settings, onChange, outbound = false }: WireGuar
                                 targetStrategy; xray-core 26.9.30 removed the
                                 WireGuard domainStrategy. */}
                             <SelectContent>
-                                <SelectItem value="tunnel">Inside the tunnel</SelectItem>
-                                <SelectItem value="forceip">Xray DNS, any IP</SelectItem>
-                                <SelectItem value="forceipv4">Xray DNS, IPv4</SelectItem>
-                                <SelectItem value="forceipv6">Xray DNS, IPv6</SelectItem>
-                                <SelectItem value="forceipv4v6">Xray DNS, IPv4 then IPv6</SelectItem>
-                                <SelectItem value="forceipv6v4">Xray DNS, IPv6 then IPv4</SelectItem>
+                                <SelectItem value="tunnel">{t("wireguard.insideTunnel")}</SelectItem>
+                                <SelectItem value="forceip">{t("wireguard.xrayDnsAny")}</SelectItem>
+                                <SelectItem value="forceipv4">{t("wireguard.xrayDnsV4")}</SelectItem>
+                                <SelectItem value="forceipv6">{t("wireguard.xrayDnsV6")}</SelectItem>
+                                <SelectItem value="forceipv4v6">{t("wireguard.xrayDnsV4V6")}</SelectItem>
+                                <SelectItem value="forceipv6v4">{t("wireguard.xrayDnsV6V4")}</SelectItem>
                             </SelectContent>
                         </Select>
-                        <p className="text-xs text-muted-foreground">How destinations are looked up. An Xray DNS choice also picks the address family for the peer endpoint.</p>
+                        <p className="text-xs text-muted-foreground">{t("wireguard.resolveHelp")}</p>
                     </div>
                     {!data.domainStrategy && (
                         <div className="space-y-2">
-                            <Label>Remote DNS</Label>
+                            <Label>{t("wireguard.remoteDns")}</Label>
                             <Input
                                 placeholder="1.1.1.1, 1.0.0.1"
                                 value={remoteDnsText}
@@ -216,7 +218,7 @@ export function WireGuardForm({ settings, onChange, outbound = false }: WireGuar
                                     setRemoteDnsText((data.remoteDNS || []).join(", "))
                                 }}
                             />
-                            <p className="text-xs text-muted-foreground">DNS servers asked through the tunnel. Empty uses Cloudflare.</p>
+                            <p className="text-xs text-muted-foreground">{t("wireguard.remoteDnsHelp")}</p>
                         </div>
                     )}
                 </div>
@@ -224,7 +226,7 @@ export function WireGuardForm({ settings, onChange, outbound = false }: WireGuar
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="flex items-center justify-between">
-                    <Label>No Kernel TUN</Label>
+                    <Label>{t("wireguard.noKernelTun")}</Label>
                     <Switch
                         checked={data.noKernelTun ?? false}
                         onCheckedChange={(checked) => onChange({ ...data, noKernelTun: checked })}
@@ -235,15 +237,15 @@ export function WireGuardForm({ settings, onChange, outbound = false }: WireGuar
             {/* Peers */}
             <div className="space-y-3 border-t pt-4">
                 <div className="flex items-center justify-between">
-                    <h4 className="font-medium">Peers</h4>
-                    <Button type="button" size="sm" variant="outline" onClick={addPeer}>
-                        <HiOutlinePlus className="w-4 h-4 mr-1" /> Add Peer
+                    <h4 className="font-medium">{t("wireguard.peers")}</h4>
+                    <Button type="button" size="sm" variant="success" onClick={addPeer}>
+                        <HiOutlinePlus className="w-4 h-4 me-1" /> {t("wireguard.addPeer")}
                     </Button>
                 </div>
                 {(data.peers || []).map((peer, index) => (
                     <div key={index} className="border rounded-lg p-4 space-y-3">
                         <div className="flex justify-between items-center">
-                            <span className="text-sm font-medium">Peer #{index + 1}</span>
+                            <span className="text-sm font-medium">{t("wireguard.peerN", { n: index + 1 })}</span>
                             <Button
                                 type="button"
                                 size="icon"
@@ -256,9 +258,9 @@ export function WireGuardForm({ settings, onChange, outbound = false }: WireGuar
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label className="text-xs">Public Key</Label>
+                                <Label className="text-xs">{t("wireguard.publicKey")}</Label>
                                 <Input
-                                    placeholder="Peer public key"
+                                    placeholder={t("wireguard.publicKeyPlaceholder")}
                                     value={peer.publicKey}
                                     onChange={(e) =>
                                         updatePeer(index, { ...peer, publicKey: e.target.value })
@@ -266,7 +268,7 @@ export function WireGuardForm({ settings, onChange, outbound = false }: WireGuar
                                 />
                             </div>
                             <div className="space-y-1">
-                                <Label className="text-xs">Endpoint</Label>
+                                <Label className="text-xs">{t("wireguard.endpoint")}</Label>
                                 <Input
                                     placeholder="host:port"
                                     value={peer.endpoint || ""}
@@ -278,9 +280,9 @@ export function WireGuardForm({ settings, onChange, outbound = false }: WireGuar
                         </div>
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                             <div className="space-y-1">
-                                <Label className="text-xs">Pre-Shared Key</Label>
+                                <Label className="text-xs">{t("wireguard.psk")}</Label>
                                 <Input
-                                    placeholder="Optional pre-shared key"
+                                    placeholder={t("wireguard.pskPlaceholder")}
                                     value={peer.preSharedKey || ""}
                                     onChange={(e) =>
                                         updatePeer(index, { ...peer, preSharedKey: e.target.value })
@@ -288,10 +290,10 @@ export function WireGuardForm({ settings, onChange, outbound = false }: WireGuar
                                 />
                             </div>
                             <div className="space-y-1">
-                                <Label className="text-xs">Keep Alive (seconds)</Label>
+                                <Label className="text-xs">{t("wireguard.keepAlive")}</Label>
                                 <Input
                                     type="number"
-                                    placeholder="0 (disabled)"
+                                    placeholder={t("wireguard.keepAlivePlaceholder")}
                                     value={peer.keepAlive || 0}
                                     onChange={(e) =>
                                         updatePeer(index, {
@@ -303,7 +305,7 @@ export function WireGuardForm({ settings, onChange, outbound = false }: WireGuar
                             </div>
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-xs">Allowed IPs</Label>
+                            <Label className="text-xs">{t("wireguard.allowedIps")}</Label>
                             <Input
                                 placeholder="0.0.0.0/0, ::/0"
                                 value={peerIpsText[index] ?? (peer.allowedIps || []).join(", ")}

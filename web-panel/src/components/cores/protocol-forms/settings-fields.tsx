@@ -2,6 +2,7 @@
 // Each is uncoupled from react-hook-form — the dialog bridges the whole settings
 // slot to RHF, and these edit individual keys within it.
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { X, Plus } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
@@ -193,6 +194,7 @@ export function ListSetting({
     description?: string
     mono?: boolean
 }) {
+    const { t } = useTranslation("cores")
     const [draft, setDraft] = useState("")
     const add = () => {
         const v = draft.trim()
@@ -219,7 +221,7 @@ export function ListSetting({
                     type="button"
                     onClick={add}
                     className="flex size-9 shrink-0 items-center justify-center rounded-md border hover:bg-accent"
-                    aria-label={`Add ${label}`}
+                    aria-label={t("fields.add", { label })}
                 >
                     <Plus className="size-4" />
                 </button>
@@ -239,7 +241,7 @@ export function ListSetting({
                                 type="button"
                                 onClick={() => onChange(values.filter((_, idx) => idx !== i))}
                                 className="text-muted-foreground hover:text-destructive"
-                                aria-label={`Remove ${v}`}
+                                aria-label={t("fields.remove", { value: v })}
                             >
                                 <X className="size-3" />
                             </button>

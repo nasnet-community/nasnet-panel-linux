@@ -1,15 +1,16 @@
 import { Fragment } from "react"
 import { Loader2 } from "lucide-react"
+import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 import { useRetentionStats, useRunRetentionCleanup } from "@/lib/queries/use-settings"
 import { SettingsGroup } from "@/components/settings-page/settings-group"
 import { cn, formatBytes } from "@/lib/utils"
-import { RETENTION, day, type CardDef } from "./catalog"
-import { Hl, useCardEdit, usePage } from "./settings-card"
+import { RETENTION, day, displayLocale, type CardDef } from "./catalog"
+import { useCardEdit, usePage } from "./settings-card"
 
-const compact = new Intl.NumberFormat(undefined, { notation: "compact", maximumFractionDigits: 1 })
+const compact = (n: number) => new Intl.NumberFormat(displayLocale(), { notation: "compact", maximumFractionDigits: 1 }).format(n)
 
 /** Datasets with rows older than their window: the cleanup should have taken them. */
 function pastWindow(keepDays: number, oldest?: string | null) {
@@ -19,13 +20,14 @@ function pastWindow(keepDays: number, oldest?: string | null) {
 
 export function RetentionCard({ card }: { card: CardDef }) {
     const { ctx } = usePage()
+    const { t } = useTranslation("settings")
     const confirm = useConfirm()
     const { data: stats } = useRetentionStats()
     const cleanup = useRunRetentionCleanup()
     const edit = useCardEdit(card, {
         validate: d => Object.fromEntries(RETENTION.flatMap(g => g.rows.map(([k]) => {
             const v = d[k] ?? ""
-            return [k, /^\d+$/.test(v.trim()) ? "" : "Days, 0 keeps forever"]
+            return [k, /^\d+$/.test(v.trim()) ? "" : t("retention.invalid")]
         }))),
     })
     const byKey = new Map((stats ?? []).map(s => [s.setting_key, s]))
@@ -37,14 +39,14 @@ export function RetentionCard({ card }: { card: CardDef }) {
     const stale = RETENTION.flatMap(g => g.rows.filter(([k]) => pastWindow(Number(ctx.values[k]), byKey.get(k)?.oldest_at)).map(r => r[1]))
     const runCleanup = async () => {
         if (!await confirm({
-            title: "Run the cleanup now?",
+            title: t("retention.confirmTitle"),
             description: (
                 <span className="block space-y-2">
-                    <span className="block">It deletes rows older than each dataset's window, the same as the scheduled cleanup every 6 hours. Deleted rows can't be brought back.</span>
-                    {stale.length > 0 && <span className="block">Past their window now: {stale.join(", ")}.</span>}
+                    <span className="block">{t("retention.confirmText")}</span>
+                    {stale.length > 0 && <span className="block">{t("retention.stale", { names: stale.join(t("catalog.listSep")) })}</span>}
                 </span>
             ),
-            confirmLabel: "Run cleanup",
+            confirmLabel: t("retention.confirmLabel"),
             variant: "destructive",
         })) return
         cleanup.mutate()
@@ -59,12 +61,12 @@ export function RetentionCard({ card }: { card: CardDef }) {
             <div className="overflow-x-auto">
                 <table className="w-full text-sm">
                     <thead>
-                        <tr className="text-left text-xs text-muted-foreground">
-                            <th className="px-4 py-2 font-medium">Dataset</th>
-                            <th className="px-4 py-2 font-medium">Keep</th>
-                            <th className="px-4 py-2 text-right font-medium @max-[559px]:hidden">Rows</th>
-                            {hasSizes && <th className="px-4 py-2 text-right font-medium">Size</th>}
-                            <th className="px-4 py-2 text-right font-medium @max-[559px]:hidden">Oldest</th>
+                        <tr className="text-start text-xs text-muted-foreground">
+                            <th className="px-4 py-2 text-start font-medium">{t("retention.dataset")}</th>
+                            <th className="px-4 py-2 text-start font-medium">{t("retention.keep")}</th>
+                            <th className="px-4 py-2 text-end font-medium @max-[559px]:hidden">{t("retention.rows")}</th>
+                            {hasSizes && <th className="px-4 py-2 text-end font-medium">{t("retention.size")}</th>}
+                            <th className="px-4 py-2 text-end font-medium @max-[559px]:hidden">{t("retention.oldest")}</th>
                         </tr>
                     </thead>
                     <tbody>
@@ -78,28 +80,28 @@ export function RetentionCard({ card }: { card: CardDef }) {
                                     return (
                                         <tr key={key} className="border-t border-border/40">
                                             <td className="px-4 py-2 align-middle">
-                                                <Hl text={name} />
-                                                {late && <span className="block text-xs text-amber-600 dark:text-amber-500">Older rows weren't cleaned up</span>}
+                                                {name}
+                                                {late && <span className="block text-xs text-amber-600 dark:text-amber-500">{t("retention.late")}</span>}
                                             </td>
                                             <td className="whitespace-nowrap px-4 py-1.5 align-middle">
                                                 {edit.editing ? (
                                                     <span className="flex items-center gap-2">
                                                         <Input
-                                                            type="number" min={0} inputMode="numeric" aria-label={`${name}: days to keep`}
+                                                            type="number" min={0} inputMode="numeric" aria-label={t("retention.daysToKeep", { name })}
                                                             aria-invalid={!!edit.errors[key]}
                                                             value={values[key] ?? ""}
                                                             onChange={e => edit.set(key, e.target.value)}
                                                             className={cn("h-8 w-20 font-mono text-[13px]", edit.changed.includes(key) && "border-amber-500/60")}
                                                         />
-                                                        <span className="text-xs text-muted-foreground">days</span>
+                                                        <span className="text-xs text-muted-foreground">{t("retention.days")}</span>
                                                     </span>
                                                 ) : keep === 0
-                                                    ? <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">Forever</span>
-                                                    : `${keep} ${keep === 1 ? "day" : "days"}`}
+                                                    ? <span className="rounded-full border border-border px-2 py-0.5 text-[11px] font-semibold uppercase tracking-wide text-muted-foreground">{t("retention.forever")}</span>
+                                                    : t("retention.keepDays", { count: keep })}
                                             </td>
-                                            <td className="px-4 py-2 text-right align-middle font-mono text-[13px] @max-[559px]:hidden">{st ? compact.format(st.rows) : "—"}</td>
-                                            {hasSizes && <td className="whitespace-nowrap px-4 py-2 text-right align-middle font-mono text-[13px]">{st?.size_bytes != null ? formatBytes(st.size_bytes) : "—"}</td>}
-                                            <td className="whitespace-nowrap px-4 py-2 text-right align-middle font-mono text-[13px] @max-[559px]:hidden">{st?.oldest_at ? day(st.oldest_at) : "—"}</td>
+                                            <td className="px-4 py-2 text-end align-middle font-mono text-[13px] @max-[559px]:hidden">{st ? compact(st.rows) : "—"}</td>
+                                            {hasSizes && <td className="whitespace-nowrap px-4 py-2 text-end align-middle font-mono text-[13px]"><span dir="ltr">{st?.size_bytes != null ? formatBytes(st.size_bytes) : "—"}</span></td>}
+                                            <td className="whitespace-nowrap px-4 py-2 text-end align-middle font-mono text-[13px] @max-[559px]:hidden">{st?.oldest_at ? day(st.oldest_at) : "—"}</td>
                                         </tr>
                                     )
                                 })}
@@ -110,13 +112,13 @@ export function RetentionCard({ card }: { card: CardDef }) {
             </div>
             {!edit.editing && (
                 <div className="flex flex-wrap items-center gap-3 border-t border-border/40 px-4 py-2.5 text-xs text-muted-foreground">
-                    <span className="mr-auto">{dbSize ? `Database ${formatBytes(dbSize)} · ` : ""}Cleanup runs every 6 hours</span>
+                    <span className="me-auto">{dbSize ? t("retention.database", { size: formatBytes(dbSize) }) : ""}{t("retention.schedule")}</span>
                     <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5" onClick={runCleanup} disabled={cleanup.isPending}>
-                        {cleanup.isPending && <Loader2 className="size-3.5 animate-spin" />}Run cleanup now…
+                        {cleanup.isPending && <Loader2 className="size-3.5 animate-spin" />}{t("retention.runNow")}
                     </Button>
                 </div>
             )}
-            {edit.editing && <p className="border-t border-border/40 px-4 py-2 text-xs text-muted-foreground">Days. 0 keeps forever.</p>}
+            {edit.editing && <p className="border-t border-border/40 px-4 py-2 text-xs text-muted-foreground">{t("retention.editNote")}</p>}
         </SettingsGroup>
     )
 }

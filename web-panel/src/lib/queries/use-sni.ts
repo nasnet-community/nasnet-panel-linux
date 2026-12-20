@@ -15,6 +15,7 @@ import {
 } from "@/lib/api/domains"
 import { queryKeys } from "./keys"
 import { toast } from "@/lib/toast"
+import i18n from "@/i18n"
 
 // ==================== Queries ====================
 
@@ -53,7 +54,7 @@ export function useCreateSNI() {
             return res.data!
         },
         onSuccess: () => {
-            toast.success("Domain added successfully")
+            toast.success(i18n.t("lib:toast.sni.domainAddedSuccessfully"))
             queryClient.invalidateQueries({ queryKey: queryKeys.sni })
         },
         onError: (error: Error) => {
@@ -71,7 +72,7 @@ export function useCreateSNIWithPaths() {
             return res.data!
         },
         onSuccess: () => {
-            toast.success("Domain added successfully")
+            toast.success(i18n.t("lib:toast.sni.domainAddedSuccessfully"))
             queryClient.invalidateQueries({ queryKey: queryKeys.sni })
         },
         onError: (error: Error) => {
@@ -88,7 +89,7 @@ export function useUpdateSNI() {
             if (!res.success) throw new Error(res.error || "Failed to update domain")
         },
         onSuccess: (_, { id }) => {
-            toast.success("Domain updated")
+            toast.success(i18n.t("lib:toast.sni.domainUpdated"))
             queryClient.invalidateQueries({ queryKey: queryKeys.sniDetails(id) })
             queryClient.invalidateQueries({ queryKey: queryKeys.sni })
         },
@@ -106,7 +107,7 @@ export function useDeleteSNI() {
             if (!res.success) throw new Error(res.error || "Failed to delete domain")
         },
         onSuccess: () => {
-            toast.success("Domain deleted")
+            toast.success(i18n.t("lib:toast.sni.domainDeleted"))
             queryClient.invalidateQueries({ queryKey: queryKeys.sni })
         },
         onError: (error: Error) => {
@@ -152,7 +153,7 @@ export function useIssueSNIHTTP01() {
             return res.data!
         },
         onSuccess: () => {
-            toast.success("Certificate issued")
+            toast.success(i18n.t("lib:toast.sni.certificateIssued"))
             queryClient.invalidateQueries({ queryKey: queryKeys.sni })
         },
         onError: (error: Error) => {
@@ -183,7 +184,7 @@ export function useCompleteSNIDNS01() {
             return res.data!
         },
         onSuccess: () => {
-            toast.success("Certificate issued via DNS-01")
+            toast.success(i18n.t("lib:toast.sni.certificateIssuedViaDns01"))
             queryClient.invalidateQueries({ queryKey: queryKeys.sni })
         },
         onError: (error: Error) => {
@@ -200,7 +201,7 @@ export function useRenewSNICert() {
             if (!res.success) throw new Error(res.error || "Failed to renew certificate")
         },
         onSuccess: () => {
-            toast.success("Certificate renewed successfully")
+            toast.success(i18n.t("lib:toast.sni.certificateRenewedSuccessfully"))
             queryClient.invalidateQueries({ queryKey: queryKeys.sni })
         },
         onError: (error: Error) => {

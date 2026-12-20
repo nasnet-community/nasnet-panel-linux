@@ -7,6 +7,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { HiOutlinePlus, HiOutlineTrash } from "react-icons/hi"
 import { TransportSettings, RangeConfig, XmuxConfig, XHTTP_SESSION_ID_TABLES } from "@/lib/types"
 import { Disclosure, SectionTitle, SwitchRow } from "@/components/connection-dialog/section"
+import { useTranslation } from "react-i18next"
 
 interface TransportFormProps {
     network: string
@@ -23,26 +24,27 @@ export function TransportForm({
     settings,
     onChange,
 }: TransportFormProps) {
+    const { t } = useTranslation("common")
     const data = settings || {}
 
     return (
         <div className="space-y-4">
             {network === "tcp" && (
                 <div className="space-y-2">
-                    <Label>Header Type</Label>
+                    <Label>{t("transport.headerType")}</Label>
                     <Select
                         value={data.headerType || "none"}
                         onValueChange={(v) => onChange({ ...data, headerType: v })}
                     >
                         <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                            <SelectItem value="none">None</SelectItem>
+                            <SelectItem value="none">{t("transport.none")}</SelectItem>
                             <SelectItem value="http">HTTP</SelectItem>
                         </SelectContent>
                     </Select>
                     {data.headerType === "http" && (
                         <div className="space-y-2 mt-2">
-                            <Label>HTTP Path</Label>
+                            <Label>{t("transport.httpPath")}</Label>
                             <Input
                                 placeholder="/"
                                 value={data.path || ""}
@@ -57,7 +59,7 @@ export function TransportForm({
                 <>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-2">
-                            <Label>Host</Label>
+                            <Label>{t("transport.host")}</Label>
                             <Input
                                 placeholder="example.com"
                                 value={data.host || ""}
@@ -65,7 +67,7 @@ export function TransportForm({
                             />
                         </div>
                         <div className="space-y-2">
-                            <Label>Path</Label>
+                            <Label>{t("transport.path")}</Label>
                             <Input
                                 placeholder="/"
                                 value={data.path ?? ""}
@@ -75,17 +77,17 @@ export function TransportForm({
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                         <div className="space-y-2">
-                            <Label>Max Early Data</Label>
+                            <Label>{t("transport.maxEarlyData")}</Label>
                             <Input
                                 type="number"
                                 placeholder="0"
                                 value={data.maxEarlyData ?? ""}
                                 onChange={(e) => onChange({ ...data, maxEarlyData: parseInt(e.target.value) || 0 })}
                             />
-                            <p className="text-xs text-muted-foreground">0-day handshake bytes</p>
+                            <p className="text-xs text-muted-foreground">{t("transport.maxEarlyDataHelp")}</p>
                         </div>
                         <div className="space-y-2">
-                            <Label>Early Data Header</Label>
+                            <Label>{t("transport.earlyDataHeader")}</Label>
                             <Input
                                 placeholder="Sec-WebSocket-Protocol"
                                 value={data.earlyDataHeaderName || ""}
@@ -93,7 +95,7 @@ export function TransportForm({
                             />
                         </div>
                         <div className="space-y-2">
-                            <Label>Heartbeat (s)</Label>
+                            <Label>{t("transport.heartbeat")}</Label>
                             <Input
                                 type="number"
                                 placeholder="0"
@@ -109,7 +111,7 @@ export function TransportForm({
                 <>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-2">
-                            <Label>Service Name</Label>
+                            <Label>{t("transport.serviceName")}</Label>
                             <Input
                                 placeholder="grpc"
                                 value={data.serviceName || ""}
@@ -117,7 +119,7 @@ export function TransportForm({
                             />
                         </div>
                         <div className="space-y-2">
-                            <Label>Authority</Label>
+                            <Label>{t("transport.authority")}</Label>
                             <Input
                                 placeholder="example.com"
                                 value={data.authority || ""}
@@ -127,7 +129,7 @@ export function TransportForm({
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-2">
-                            <Label>Idle Timeout (s)</Label>
+                            <Label>{t("transport.idleTimeout")}</Label>
                             <Input
                                 type="number"
                                 placeholder="60"
@@ -136,7 +138,7 @@ export function TransportForm({
                             />
                         </div>
                         <div className="space-y-2">
-                            <Label>Health Check Timeout (s)</Label>
+                            <Label>{t("transport.healthCheckTimeout")}</Label>
                             <Input
                                 type="number"
                                 placeholder="20"
@@ -147,7 +149,7 @@ export function TransportForm({
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-2">
-                            <Label>Initial Window Size</Label>
+                            <Label>{t("transport.initialWindowSize")}</Label>
                             <Input
                                 type="number"
                                 placeholder="0"
@@ -163,7 +165,7 @@ export function TransportForm({
                                 checked={data.multiMode || false}
                                 onCheckedChange={(c) => onChange({ ...data, multiMode: c })}
                             />
-                            <Label htmlFor="multiMode">Multi Mode</Label>
+                            <Label htmlFor="multiMode">{t("transport.multiMode")}</Label>
                         </div>
                         <div className="flex items-center space-x-2">
                             <Switch
@@ -171,13 +173,13 @@ export function TransportForm({
                                 checked={data.permit_without_stream || false}
                                 onCheckedChange={(c) => onChange({ ...data, permit_without_stream: c })}
                             />
-                            <Label htmlFor="permitWithoutStream">Permit Without Stream</Label>
+                            <Label htmlFor="permitWithoutStream">{t("transport.permitWithoutStream")}</Label>
                         </div>
                     </div>
                     <div className="space-y-2">
-                        <Label>User Agent</Label>
+                        <Label>{t("transport.userAgent")}</Label>
                         <Input
-                            placeholder="Custom user agent string"
+                            placeholder={t("transport.userAgentPlaceholder")}
                             value={data.userAgent || ""}
                             onChange={(e) => onChange({ ...data, userAgent: e.target.value })}
                         />
@@ -192,7 +194,7 @@ export function TransportForm({
             {network === "httpupgrade" && (
                 <>
                     <div className="space-y-2">
-                        <Label>Host</Label>
+                        <Label>{t("transport.host")}</Label>
                         <Input
                             placeholder="example.com"
                             value={data.host || ""}
@@ -200,7 +202,7 @@ export function TransportForm({
                         />
                     </div>
                     <div className="space-y-2">
-                        <Label>Path</Label>
+                        <Label>{t("transport.path")}</Label>
                         <Input
                             placeholder="/"
                             value={data.path ?? ""}
@@ -216,8 +218,8 @@ export function TransportForm({
 
             {PROXY_PROTOCOL_NETWORKS.includes(network) && (
                 <SwitchRow
-                    label="Accept PROXY protocol"
-                    help="Trust the PROXY protocol v1/v2 header sent by a fronting load balancer."
+                    label={t("transport.acceptProxyProtocol")}
+                    help={t("transport.acceptProxyProtocolHelp")}
                     checked={data.acceptProxyProtocol ?? false}
                     onCheckedChange={(checked) => onChange({ ...data, acceptProxyProtocol: checked })}
                 />
@@ -240,6 +242,7 @@ function RangeInput({
     fromPlaceholder?: string
     toPlaceholder?: string
 }) {
+    const { t } = useTranslation("common")
     return (
         <div className="space-y-2">
             <Label>{label}</Label>
@@ -255,7 +258,7 @@ function RangeInput({
                     }}
                     className="flex-1"
                 />
-                <span className="text-xs text-muted-foreground">to</span>
+                <span className="text-xs text-muted-foreground">{t("transport.to")}</span>
                 <Input
                     type="number"
                     placeholder={toPlaceholder}
@@ -274,6 +277,7 @@ function RangeInput({
 
 // ============ XHTTP Section ============
 function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (s: TransportSettings) => void }) {
+    const { t } = useTranslation("common")
     const [showXmux, setShowXmux] = useState(!!data.xmux)
     const [headerKey, setHeaderKey] = useState("")
     const [headerVal, setHeaderVal] = useState("")
@@ -300,7 +304,7 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
         <>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                    <Label>Host</Label>
+                    <Label>{t("transport.host")}</Label>
                     <Input
                         placeholder="example.com"
                         value={data.host || ""}
@@ -308,7 +312,7 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
                     />
                 </div>
                 <div className="space-y-2">
-                    <Label>Path</Label>
+                    <Label>{t("transport.path")}</Label>
                     <Input
                         placeholder="/"
                         value={data.path ?? ""}
@@ -318,14 +322,14 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                    <Label>Mode</Label>
+                    <Label>{t("transport.mode")}</Label>
                     <Select
                         value={data.mode || "auto"}
                         onValueChange={(v) => onChange({ ...data, mode: v })}
                     >
                         <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                            <SelectItem value="auto">Auto</SelectItem>
+                            <SelectItem value="auto">{t("transport.auto")}</SelectItem>
                             <SelectItem value="packet-up">Packet Up</SelectItem>
                             <SelectItem value="stream-up">Stream Up</SelectItem>
                             <SelectItem value="stream-one">Stream One</SelectItem>
@@ -333,7 +337,7 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
                     </Select>
                 </div>
                 <div className="space-y-2">
-                    <Label>Extra JSON</Label>
+                    <Label>{t("transport.extraJson")}</Label>
                     <Input
                         placeholder='{"max": 100}'
                         value={data.extra || ""}
@@ -348,7 +352,7 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
                         checked={data.noGRPCHeader || false}
                         onCheckedChange={(c) => onChange({ ...data, noGRPCHeader: c })}
                     />
-                    <Label htmlFor="noGRPCHeader">No gRPC Header</Label>
+                    <Label htmlFor="noGRPCHeader">{t("transport.noGrpcHeader")}</Label>
                 </div>
                 <div className="flex items-center space-x-2">
                     <Switch
@@ -356,13 +360,13 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
                         checked={data.noSSEHeader || false}
                         onCheckedChange={(c) => onChange({ ...data, noSSEHeader: c })}
                     />
-                    <Label htmlFor="noSSEHeader">No SSE Header</Label>
+                    <Label htmlFor="noSSEHeader">{t("transport.noSseHeader")}</Label>
                 </div>
             </div>
 
             {/* Custom Headers */}
             <div className="space-y-3 border rounded-md p-4 bg-muted/20">
-                <SectionTitle>Custom headers</SectionTitle>
+                <SectionTitle>{t("transport.customHeaders")}</SectionTitle>
                 {Object.entries(data.headers || {}).map(([key, val]) => (
                     <div key={key} className="flex gap-2 items-center">
                         <Input value={key} disabled className="flex-1 font-mono text-xs" />
@@ -374,20 +378,20 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
                 ))}
                 <div className="flex gap-2 items-end">
                     <div className="flex-1 space-y-1">
-                        <Label className="text-xs">Key</Label>
+                        <Label className="text-xs">{t("transport.key")}</Label>
                         <Input value={headerKey} onChange={(e) => setHeaderKey(e.target.value)} placeholder="Header-Name" className="text-xs" />
                     </div>
                     <div className="flex-1 space-y-1">
-                        <Label className="text-xs">Value</Label>
-                        <Input value={headerVal} onChange={(e) => setHeaderVal(e.target.value)} placeholder="value" className="text-xs" />
+                        <Label className="text-xs">{t("transport.value")}</Label>
+                        <Input value={headerVal} onChange={(e) => setHeaderVal(e.target.value)} placeholder={t("transport.valuePlaceholder")} className="text-xs" />
                     </div>
-                    <Button type="button" size="sm" variant="outline" onClick={addHeader} disabled={!headerKey.trim()}>
+                    <Button type="button" size="sm" variant="success" onClick={addHeader} disabled={!headerKey.trim()}>
                         <HiOutlinePlus className="w-4 h-4" />
                     </Button>
                 </div>
             </div>
 
-            <Disclosure title="Advanced XHTTP" summary="Padding, post sizing, Xmux, placement">
+            <Disclosure title={t("transport.advancedXhttp")} summary={t("transport.advancedXhttpSummary")}>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <RangeInput
                             label="X-Padding Bytes"
@@ -433,7 +437,7 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
                     {/* Xmux */}
                     <div className="space-y-3 border rounded-md p-3 bg-background">
                         <div className="flex items-center justify-between">
-                            <Label className="text-sm font-medium">Xmux (Multiplexing)</Label>
+                            <Label className="text-sm font-medium">{t("transport.xmux")}</Label>
                             <Switch
                                 checked={showXmux}
                                 onCheckedChange={(checked) => {
@@ -446,12 +450,12 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
                             <div className="space-y-4">
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <RangeInput
-                                        label="Max Concurrency"
+                                        label={t("transport.maxConcurrency")}
                                         value={data.xmux?.maxConcurrency}
                                         onChange={(v) => updateXmux({ maxConcurrency: v })}
                                     />
                                     <RangeInput
-                                        label="Max Connections"
+                                        label={t("transport.maxConnections")}
                                         value={data.xmux?.maxConnections}
                                         onChange={(v) => updateXmux({ maxConnections: v })}
                                     />
@@ -492,7 +496,7 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
                         )}
                     </div>
 
-                    <Disclosure title="Placement &amp; padding" summary="Session, seq and uplink placement">
+                    <Disclosure title={t("transport.placement")} summary={t("transport.placementSummary")}>
                             <div className="space-y-4">
                                 <div className="flex items-center space-x-2">
                                     <Switch
@@ -506,7 +510,7 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
                                     <div className="space-y-2">
                                         <Label>X-Padding Key</Label>
                                         <Input
-                                            placeholder="Padding key"
+                                            placeholder={t("transport.paddingKeyPlaceholder")}
                                             value={data.xPaddingKey || ""}
                                             onChange={(e) => onChange({ ...data, xPaddingKey: e.target.value })}
                                         />
@@ -514,7 +518,7 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
                                     <div className="space-y-2">
                                         <Label>X-Padding Header</Label>
                                         <Input
-                                            placeholder="Padding header name"
+                                            placeholder={t("transport.paddingHeaderPlaceholder")}
                                             value={data.xPaddingHeader || ""}
                                             onChange={(e) => onChange({ ...data, xPaddingHeader: e.target.value })}
                                         />
@@ -524,7 +528,7 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
                                     <div className="space-y-2">
                                         <Label>X-Padding Method</Label>
                                         <Input
-                                            placeholder="Padding method"
+                                            placeholder={t("transport.paddingMethodPlaceholder")}
                                             value={data.xPaddingMethod || ""}
                                             onChange={(e) => onChange({ ...data, xPaddingMethod: e.target.value })}
                                         />
@@ -547,7 +551,7 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div className="space-y-2">
-                                        <Label>Uplink HTTP Method</Label>
+                                        <Label>{t("transport.uplinkMethod")}</Label>
                                         <Select
                                             value={data.uplinkHTTPMethod || "POST"}
                                             onValueChange={(v) => onChange({ ...data, uplinkHTTPMethod: v })}
@@ -562,7 +566,7 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div className="space-y-2">
-                                        <Label>Session Placement</Label>
+                                        <Label>{t("transport.sessionPlacement")}</Label>
                                         <Select
                                             value={data.sessionPlacement || "path"}
                                             onValueChange={(v) => onChange({ ...data, sessionPlacement: v })}
@@ -577,9 +581,9 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
                                         </Select>
                                     </div>
                                     <div className="space-y-2">
-                                        <Label>Session Key</Label>
+                                        <Label>{t("transport.sessionKey")}</Label>
                                         <Input
-                                            placeholder="Session key"
+                                            placeholder={t("transport.sessionKeyPlaceholder")}
                                             value={data.sessionKey || ""}
                                             onChange={(e) => onChange({ ...data, sessionKey: e.target.value })}
                                         />
@@ -587,24 +591,24 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div className="space-y-2">
-                                        <Label>Session ID Table</Label>
+                                        <Label>{t("transport.sessionIdTable")}</Label>
                                         <Select
                                             value={data.sessionIDTable || "__uuid__"}
                                             onValueChange={(v) => onChange({ ...data, sessionIDTable: v === "__uuid__" ? "" : v })}
                                         >
                                             <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                                             <SelectContent>
-                                                {XHTTP_SESSION_ID_TABLES.map((t) => (
-                                                    <SelectItem key={t.value} value={t.value}>{t.label}</SelectItem>
+                                                {XHTTP_SESSION_ID_TABLES.map((tbl) => (
+                                                    <SelectItem key={tbl.value} value={tbl.value}>{tbl.label}</SelectItem>
                                                 ))}
                                             </SelectContent>
                                         </Select>
                                         <p className="text-xs text-muted-foreground">
-                                            Alphabet the session ID is drawn from. Default generates a UUID.
+                                            {t("transport.sessionIdTableHelp")}
                                         </p>
                                     </div>
                                     <RangeInput
-                                        label="Session ID Length"
+                                        label={t("transport.sessionIdLength")}
                                         value={data.sessionIDLength}
                                         onChange={(v) => onChange({ ...data, sessionIDLength: v })}
                                         fromPlaceholder="8"
@@ -613,7 +617,7 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div className="space-y-2">
-                                        <Label>Seq Placement</Label>
+                                        <Label>{t("transport.seqPlacement")}</Label>
                                         <Select
                                             value={data.seqPlacement || "path"}
                                             onValueChange={(v) => onChange({ ...data, seqPlacement: v })}
@@ -628,9 +632,9 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
                                         </Select>
                                     </div>
                                     <div className="space-y-2">
-                                        <Label>Seq Key</Label>
+                                        <Label>{t("transport.seqKey")}</Label>
                                         <Input
-                                            placeholder="Seq key"
+                                            placeholder={t("transport.seqKeyPlaceholder")}
                                             value={data.seqKey || ""}
                                             onChange={(e) => onChange({ ...data, seqKey: e.target.value })}
                                         />
@@ -638,7 +642,7 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <div className="space-y-2">
-                                        <Label>Uplink Data Placement</Label>
+                                        <Label>{t("transport.uplinkDataPlacement")}</Label>
                                         <Select
                                             value={data.uplinkDataPlacement || "body"}
                                             onValueChange={(v) => onChange({ ...data, uplinkDataPlacement: v })}
@@ -652,9 +656,9 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
                                         </Select>
                                     </div>
                                     <div className="space-y-2">
-                                        <Label>Uplink Data Key</Label>
+                                        <Label>{t("transport.uplinkDataKey")}</Label>
                                         <Input
-                                            placeholder="Uplink data key"
+                                            placeholder={t("transport.uplinkDataKeyPlaceholder")}
                                             value={data.uplinkDataKey || ""}
                                             onChange={(e) => onChange({ ...data, uplinkDataKey: e.target.value })}
                                         />
@@ -662,14 +666,14 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
                                 </div>
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                     <RangeInput
-                                        label="Uplink Chunk Size"
+                                        label={t("transport.uplinkChunkSize")}
                                         value={data.uplinkChunkSize}
                                         onChange={(v) => onChange({ ...data, uplinkChunkSize: v })}
                                         fromPlaceholder="100"
                                         toPlaceholder="65536"
                                     />
                                     <div className="space-y-2">
-                                        <Label>Server Max Header Bytes</Label>
+                                        <Label>{t("transport.serverMaxHeaderBytes")}</Label>
                                         <Input
                                             type="number"
                                             placeholder="0"
@@ -687,11 +691,11 @@ function XHTTPSection({ data, onChange }: { data: TransportSettings; onChange: (
 
 // ============ KCP Section ============
 function KCPSection({ data, onChange }: { data: TransportSettings; onChange: (s: TransportSettings) => void }) {
+    const { t } = useTranslation("common")
     return (
         <div className="rounded-md border border-border p-4 bg-muted/20">
             <p className="text-sm text-muted-foreground">
-                mKCP transport has limited configuration options in current xray-core versions.
-                Header type and seed settings have been removed.
+                {t("transport.kcpNote")}
             </p>
         </div>
     )

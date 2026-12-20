@@ -5,6 +5,7 @@ import { listUsers } from "@/lib/api/users"
 import { isLocalNode } from "@/lib/node-kind"
 import { useNodes } from "@/lib/queries/use-nodes"
 import { readSearchInput } from "@/lib/uuid-search"
+import i18n from "@/i18n"
 
 const LIMIT = 5
 
@@ -38,7 +39,7 @@ export function useCommandSearch(query: string, open: boolean) {
     const q = term.toLowerCase()
     const nodes = q
         ? (nodeList.data ?? []).filter((n) =>
-            n.name.toLowerCase().includes(q) || n.ip.includes(q) || (isLocalNode(n) && "this router".includes(q)),
+            n.name.toLowerCase().includes(q) || n.ip.includes(q) || (isLocalNode(n) && ("this router".includes(q) || i18n.t("common:palette.thisRouter").toLowerCase().includes(q))),
         ).slice(0, LIMIT)
         : []
 

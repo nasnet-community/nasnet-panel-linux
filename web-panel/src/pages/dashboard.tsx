@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react"
+import { useTranslation } from "react-i18next"
 import { Responsive, WidthProvider } from "react-grid-layout/legacy"
 
 const ResponsiveGridLayout = WidthProvider(Responsive)
@@ -11,23 +12,23 @@ import {
 import { LayoutGrid, RotateCcw, Lock, Unlock } from "lucide-react"
 import { useDashboardStats, useNodesSummary, queryKeys } from "@/lib/queries"
 import { useQueryClient } from "@tanstack/react-query"
-import { AutoRefreshControl } from "@/components/ui/auto-refresh-control"
 import { Card, CardContent } from "@/components/ui/card"
 import { ErrorBoundary } from "@/components/ui/error-boundary"
 
 // Widget error fallback
 function WidgetErrorFallback({ name, onRetry }: { name: string, onRetry: () => void }) {
+    const { t } = useTranslation("dashboard")
     return (
         <Card className="h-full border-dashed border-red-500/30 bg-red-500/5">
             <CardContent className="h-full flex flex-col items-center justify-center py-8 space-y-3">
                 <HiOutlineExclamation className="w-8 h-8 text-red-400" />
                 <div className="text-center space-y-1">
-                    <p className="text-sm font-medium text-foreground">Failed to load {name}</p>
-                    <p className="text-xs text-muted-foreground">An error occurred while rendering this widget</p>
+                    <p className="text-sm font-medium text-foreground">{t("widgetError.failed", { name })}</p>
+                    <p className="text-xs text-muted-foreground">{t("widgetError.description")}</p>
                 </div>
                 <Button variant="outline" size="sm" onClick={onRetry}>
-                    <HiOutlineRefresh className="w-3.5 h-3.5 mr-1.5" />
-                    Retry
+                    <HiOutlineRefresh className="w-3.5 h-3.5 me-1.5" />
+                    {t("widgetError.retry")}
                 </Button>
             </CardContent>
         </Card>
@@ -48,36 +49,11 @@ import { useDashboardStore, WIDGET_IDS } from "@/store/dashboard-store"
 
 // ─── Relative time helper ──────────────────────────────────────────────────────
 
-function useRelativeTime(timestamp: number | undefined) {
-    const [label, setLabel] = useState("")
-    const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
-
-    useEffect(() => {
-        if (intervalRef.current) {
-            clearInterval(intervalRef.current)
-            intervalRef.current = null
-        }
-        if (!timestamp) { setLabel(""); return }
-
-        const update = () => {
-            const seconds = Math.floor((Date.now() - timestamp) / 1000)
-            if (seconds < 5) setLabel("just now")
-            else if (seconds < 60) setLabel(`${seconds}s ago`)
-            else if (seconds < 3600) setLabel(`${Math.floor(seconds / 60)}m ago`)
-            else setLabel(`${Math.floor(seconds / 3600)}h ago`)
-        }
-
-        update()
-        intervalRef.current = setInterval(update, 5000)
-        return () => { if (intervalRef.current) clearInterval(intervalRef.current) }
-    }, [timestamp])
-
-    return label
-}
 
 // ─── Dashboard page ─────────────────────────────────────────────────────────────
 
 export default function DashboardPage() {
+    const { t } = useTranslation("dashboard")
     const queryClient = useQueryClient()
     const [mounted, setMounted] = useState(false)
 
@@ -85,17 +61,10 @@ export default function DashboardPage() {
     const { layouts, isEditMode, widgetVisibility, setLayouts, setEditMode, resetLayouts } = useDashboardStore()
 
     // Data queries
-    const { data: stats, isLoading: statsLoading, error: statsError, dataUpdatedAt: statsUpdatedAt } = useDashboardStats()
+    const { data: stats, isLoading: statsLoading, error: statsError } = useDashboardStats()
     const isLoading = statsLoading
     const error = statsError?.message
-    const syncedLabel = useRelativeTime(statsUpdatedAt || undefined)
 
-    const formattedDate = new Date().toLocaleDateString("en-US", {
-        weekday: "long",
-        year: "numeric",
-        month: "long",
-        day: "numeric",
-    })
 
     const handleRefresh = useCallback(() => {
         queryClient.invalidateQueries({ queryKey: queryKeys.dashboard })
@@ -118,35 +87,15 @@ export default function DashboardPage() {
     return (
         <div className="space-y-4 animate-in fade-in duration-500">
             {/* ── Header ─────────────────────────────────────────────── */}
-            <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
-                <div>
-                    <h1 className="text-2xl sm:text-3xl font-bold tracking-tight bg-gradient-to-r from-foreground to-foreground/70 bg-clip-text">
-                        Dashboard
-                    </h1>
-                    <div className="flex items-center gap-3 mt-1.5">
-                        <p className="text-sm text-muted-foreground">{formattedDate}</p>
-                        {syncedLabel && (
-                            <>
-                                <span className="text-muted-foreground/40">|</span>
-                                <span className="flex items-center gap-1.5 text-xs text-muted-foreground/70">
-                                    <span className="relative flex h-1.5 w-1.5">
-                                        <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75" />
-                                        <span className="relative inline-flex rounded-full h-1.5 w-1.5 bg-emerald-500" />
-                                    </span>
-                                    Synced {syncedLabel}
-                                </span>
-                            </>
-                        )}
-                    </div>
-                </div>
+            <div className="flex flex-col sm:flex-row sm:items-end justify-end gap-4">
+                <h1 className="sr-only">{t("page.title")}</h1>
                 <div className="flex items-center gap-2">
-                    <AutoRefreshControl isRefreshing={isLoading} />
                     {/* Edit mode controls - desktop only */}
                     <div className="hidden md:flex items-center gap-2">
                         {isEditMode && (
                             <Button variant="outline" size="sm" onClick={resetLayouts}>
-                                <RotateCcw className="w-3.5 h-3.5 mr-1.5" />
-                                Reset
+                                <RotateCcw className="w-3.5 h-3.5 me-1.5" />
+                                {t("page.reset")}
                             </Button>
                         )}
                         <Button
@@ -155,9 +104,9 @@ export default function DashboardPage() {
                             onClick={() => setEditMode(!isEditMode)}
                         >
                             {isEditMode ? (
-                                <><Lock className="w-3.5 h-3.5 mr-1.5" /> Lock Layout</>
+                                <><Lock className="w-3.5 h-3.5 me-1.5" /> {t("page.lockLayout")}</>
                             ) : (
-                                <><LayoutGrid className="w-3.5 h-3.5 mr-1.5" /> Edit Layout</>
+                                <><LayoutGrid className="w-3.5 h-3.5 me-1.5" /> {t("page.editLayout")}</>
                             )}
                         </Button>
                     </div>
@@ -168,8 +117,8 @@ export default function DashboardPage() {
             {isEditMode && (
                 <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-primary/5 border border-primary/20 text-sm">
                     <Unlock className="w-4 h-4 text-primary" />
-                    <span className="text-primary font-medium">Layout editing mode</span>
-                    <span className="text-muted-foreground">— Drag widgets to rearrange, click Lock Layout when done</span>
+                    <span className="text-primary font-medium">{t("page.editingMode")}</span>
+                    <span className="text-muted-foreground">{t("page.editingHint")}</span>
                 </div>
             )}
 
@@ -185,7 +134,7 @@ export default function DashboardPage() {
 
             {/* ── Stats Row (always on top, not in grid) ─────────────── */}
             {visibleWidgets.includes(WIDGET_IDS.STATS_ROW) && (
-                <ErrorBoundary fallback={<WidgetErrorFallback name="Stats" onRetry={() => handleRefresh()} />}>
+                <ErrorBoundary fallback={<WidgetErrorFallback name={t("widgets.stats")} onRetry={() => handleRefresh()} />}>
                     <StatsRow stats={stats} isLoading={statsLoading} />
                 </ErrorBoundary>
             )}
@@ -196,7 +145,7 @@ export default function DashboardPage() {
                     className="layout"
                     layouts={layouts}
                     breakpoints={{ lg: 1024, md: 768, sm: 0 }}
-                    cols={{ lg: 12, md: 6, sm: 1 }}
+                    cols={{ lg: 2, md: 1, sm: 1 }}
                     rowHeight={30}
                     isDraggable={isEditMode}
                     isResizable={isEditMode}
@@ -208,7 +157,7 @@ export default function DashboardPage() {
                 >
                     {visibleWidgets.includes(WIDGET_IDS.NETWORK_TRAFFIC) && (
                         <div key={WIDGET_IDS.NETWORK_TRAFFIC}>
-                            <ErrorBoundary fallback={<WidgetErrorFallback name="Network Traffic" onRetry={() => handleRefresh()} />}>
+                            <ErrorBoundary fallback={<WidgetErrorFallback name={t("widgets.networkTraffic")} onRetry={() => handleRefresh()} />}>
                                 <NetworkTrafficWidget isEditMode={isEditMode} />
                             </ErrorBoundary>
                         </div>
@@ -216,7 +165,7 @@ export default function DashboardPage() {
 
                     {visibleWidgets.includes(WIDGET_IDS.SYSTEM_HEALTH) && (
                         <div key={WIDGET_IDS.SYSTEM_HEALTH}>
-                            <ErrorBoundary fallback={<WidgetErrorFallback name="System Health" onRetry={() => handleRefresh()} />}>
+                            <ErrorBoundary fallback={<WidgetErrorFallback name={t("widgets.systemHealth")} onRetry={() => handleRefresh()} />}>
                                 <SystemHealth isEditMode={isEditMode} />
                             </ErrorBoundary>
                         </div>
@@ -224,7 +173,7 @@ export default function DashboardPage() {
 
                     {visibleWidgets.includes(WIDGET_IDS.ACTIVITY_FEED) && (
                         <div key={WIDGET_IDS.ACTIVITY_FEED}>
-                            <ErrorBoundary fallback={<WidgetErrorFallback name="Activity Feed" onRetry={() => handleRefresh()} />}>
+                            <ErrorBoundary fallback={<WidgetErrorFallback name={t("widgets.activityFeed")} onRetry={() => handleRefresh()} />}>
                                 <ActivityFeed isEditMode={isEditMode} />
                             </ErrorBoundary>
                         </div>
@@ -232,7 +181,7 @@ export default function DashboardPage() {
 
                     {visibleWidgets.includes(WIDGET_IDS.ACTIVITY_HEATMAP) && (
                         <div key={WIDGET_IDS.ACTIVITY_HEATMAP}>
-                            <ErrorBoundary fallback={<WidgetErrorFallback name="Activity Heatmap" onRetry={() => handleRefresh()} />}>
+                            <ErrorBoundary fallback={<WidgetErrorFallback name={t("widgets.activityHeatmap")} onRetry={() => handleRefresh()} />}>
                                 <ActivityHeatmap isEditMode={isEditMode} />
                             </ErrorBoundary>
                         </div>
@@ -240,7 +189,7 @@ export default function DashboardPage() {
 
                     {visibleWidgets.includes(WIDGET_IDS.PEAK_HOURS) && (
                         <div key={WIDGET_IDS.PEAK_HOURS}>
-                            <ErrorBoundary fallback={<WidgetErrorFallback name="Peak Hours" onRetry={() => handleRefresh()} />}>
+                            <ErrorBoundary fallback={<WidgetErrorFallback name={t("widgets.peakHours")} onRetry={() => handleRefresh()} />}>
                                 <PeakHoursWidget isEditMode={isEditMode} />
                             </ErrorBoundary>
                         </div>
@@ -248,7 +197,7 @@ export default function DashboardPage() {
 
                     {visibleWidgets.includes(WIDGET_IDS.BLOCKED_DOMAINS) && (
                         <div key={WIDGET_IDS.BLOCKED_DOMAINS}>
-                            <ErrorBoundary fallback={<WidgetErrorFallback name="Blocked Domains" onRetry={() => handleRefresh()} />}>
+                            <ErrorBoundary fallback={<WidgetErrorFallback name={t("widgets.blockedDomains")} onRetry={() => handleRefresh()} />}>
                                 <BlockedDomainsWidget isEditMode={isEditMode} />
                             </ErrorBoundary>
                         </div>
@@ -259,22 +208,22 @@ export default function DashboardPage() {
             {/* ── Mobile fallback (no grid layout, stacked) ──────── */}
             {!mounted && (
                 <div className="space-y-4 pb-6">
-                    <ErrorBoundary fallback={<WidgetErrorFallback name="Network Traffic" onRetry={() => handleRefresh()} />}>
+                    <ErrorBoundary fallback={<WidgetErrorFallback name={t("widgets.networkTraffic")} onRetry={() => handleRefresh()} />}>
                         <NetworkTrafficWidget />
                     </ErrorBoundary>
-                    <ErrorBoundary fallback={<WidgetErrorFallback name="System Health" onRetry={() => handleRefresh()} />}>
+                    <ErrorBoundary fallback={<WidgetErrorFallback name={t("widgets.systemHealth")} onRetry={() => handleRefresh()} />}>
                         <SystemHealth />
                     </ErrorBoundary>
-                    <ErrorBoundary fallback={<WidgetErrorFallback name="Activity Feed" onRetry={() => handleRefresh()} />}>
+                    <ErrorBoundary fallback={<WidgetErrorFallback name={t("widgets.activityFeed")} onRetry={() => handleRefresh()} />}>
                         <ActivityFeed />
                     </ErrorBoundary>
-                    <ErrorBoundary fallback={<WidgetErrorFallback name="Activity Heatmap" onRetry={() => handleRefresh()} />}>
+                    <ErrorBoundary fallback={<WidgetErrorFallback name={t("widgets.activityHeatmap")} onRetry={() => handleRefresh()} />}>
                         <ActivityHeatmap />
                     </ErrorBoundary>
-                    <ErrorBoundary fallback={<WidgetErrorFallback name="Peak Hours" onRetry={() => handleRefresh()} />}>
+                    <ErrorBoundary fallback={<WidgetErrorFallback name={t("widgets.peakHours")} onRetry={() => handleRefresh()} />}>
                         <PeakHoursWidget />
                     </ErrorBoundary>
-                    <ErrorBoundary fallback={<WidgetErrorFallback name="Blocked Domains" onRetry={() => handleRefresh()} />}>
+                    <ErrorBoundary fallback={<WidgetErrorFallback name={t("widgets.blockedDomains")} onRetry={() => handleRefresh()} />}>
                         <BlockedDomainsWidget />
                     </ErrorBoundary>
                 </div>

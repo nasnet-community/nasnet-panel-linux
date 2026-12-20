@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { toast } from "@/lib/toast"
+import { Trans, useTranslation } from "react-i18next"
 import { Ban, Info, TriangleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import {
@@ -35,12 +36,13 @@ interface Props {
 }
 
 const VERDICT_STYLE: Record<VerdictLevel, { icon: typeof Info; tone: string; word: string }> = {
-    reject: { icon: Ban, tone: "text-status-danger", word: "Blocks this change" },
-    confirm: { icon: TriangleAlert, tone: "text-status-warning", word: "Needs confirmation" },
-    warn: { icon: Info, tone: "text-status-info", word: "Worth knowing" },
+    reject: { icon: Ban, tone: "text-status-danger", word: "apply.verdict.reject" },
+    confirm: { icon: TriangleAlert, tone: "text-status-warning", word: "apply.verdict.confirm" },
+    warn: { icon: Info, tone: "text-status-info", word: "apply.verdict.warn" },
 }
 
 function VerdictList({ verdicts }: { verdicts: Verdict[] }) {
+    const { t } = useTranslation("router")
     const sorted = [...verdicts].sort((a, b) => verdictSeverity(b.level) - verdictSeverity(a.level))
     return (
         <ul className="space-y-2.5">
@@ -53,7 +55,7 @@ function VerdictList({ verdicts }: { verdicts: Verdict[] }) {
                         <div className="space-y-0.5">
                             <p>{v.message}</p>
                             <p className="text-text-tertiary text-xs">
-                                <span className={style.tone}>{style.word}</span>
+                                <span className={style.tone}>{t(style.word)}</span>
                                 <span className="font-mono"> · {v.rule}</span>
                             </p>
                         </div>
@@ -76,6 +78,7 @@ export function ApplyDialog({
     onApply,
     onDone,
 }: Props) {
+    const { t } = useTranslation("router")
     const [step, setStep] = useState<Step>("preview")
     const [typed, setTyped] = useState("")
     const [left, setLeft] = useState(0)
@@ -125,7 +128,7 @@ export function ApplyDialog({
             altOrigin,
         )
         // A trace that outlives the dialog closing.
-        if (ok) toast.success("Settings kept")
+        if (ok) toast.success(t("apply.kept"))
         setStep(ok ? "kept" : "reverted")
     }
 
@@ -135,21 +138,21 @@ export function ApplyDialog({
                 {step === "preview" && (
                     <>
                         <DialogHeader>
-                            <DialogTitle>Review the change</DialogTitle>
+                            <DialogTitle>{t("apply.reviewTitle")}</DialogTitle>
                             <DialogDescription>
-                                Nothing has been applied yet. These are the operations that will run.
+                                {t("apply.reviewDescription")}
                             </DialogDescription>
                         </DialogHeader>
 
                         {planning && (
-                            <p className="text-text-secondary text-sm">Working out the steps…</p>
+                            <p className="text-text-secondary text-sm">{t("apply.planning")}</p>
                         )}
 
                         {planError && (
                             <div className="border-status-danger/30 bg-status-danger/[0.06] flex gap-2.5 rounded-lg border p-3 text-sm">
                                 <Ban className="text-status-danger mt-0.5 h-4 w-4 shrink-0" />
                                 <div>
-                                    <p className="font-medium">Could not plan this change</p>
+                                    <p className="font-medium">{t("apply.planFailed")}</p>
                                     <p className="text-text-secondary">{planError}</p>
                                 </div>
                             </div>
@@ -159,7 +162,7 @@ export function ApplyDialog({
                             <div className="border-status-danger/30 bg-status-danger/[0.06] flex gap-2.5 rounded-lg border p-3 text-sm">
                                 <Ban className="text-status-danger mt-0.5 h-4 w-4 shrink-0" />
                                 <div>
-                                    <p className="font-medium">Apply failed — nothing changed</p>
+                                    <p className="font-medium">{t("apply.applyFailed")}</p>
                                     <p className="text-text-secondary">{applyError}</p>
                                 </div>
                             </div>
@@ -168,15 +171,15 @@ export function ApplyDialog({
                         {plan && (plan.ops?.length ?? 0) > 0 && (
                             <div className="space-y-2">
                                 <p className="text-text-tertiary text-[12px] font-medium uppercase tracking-[0.12em]">
-                                    Steps, in order
+                                    {t("apply.steps")}
                                 </p>
                                 <ol className="space-y-1.5">
                                     {plan.ops?.map((op, i) => (
                                         <li key={op} className="flex gap-3 text-sm">
-                                            <span className="text-text-tertiary w-4 shrink-0 text-right font-mono text-xs tabular-nums">
+                                            <span className="text-text-tertiary w-4 shrink-0 text-end font-mono text-xs tabular-nums">
                                                 {i + 1}
                                             </span>
-                                            <span className="font-mono text-xs leading-5">{op}</span>
+                                            <span className="font-mono text-xs leading-5" dir="ltr">{op}</span>
                                         </li>
                                     ))}
                                 </ol>
@@ -192,9 +195,11 @@ export function ApplyDialog({
                         {needsConfirm && !rejected && (
                             <div className="space-y-2">
                                 <Label htmlFor="network-confirm" className="text-sm font-normal">
-                                    This one can cut your access. Type{" "}
-                                    <span className="font-mono font-medium">CONFIRM</span> to unlock
-                                    Apply.
+                                    <Trans
+                                        t={t}
+                                        i18nKey="apply.typeConfirm"
+                                        components={{ code: <span className="font-mono font-medium" /> }}
+                                    />
                                 </Label>
                                 <Input
                                     id="network-confirm"
@@ -209,7 +214,7 @@ export function ApplyDialog({
 
                         <DialogFooter>
                             <Button variant="outline" onClick={() => onOpenChange(false)}>
-                                Cancel
+                                {t("forwards.cancel")}
                             </Button>
                             <Button
                                 disabled={
@@ -223,7 +228,7 @@ export function ApplyDialog({
                                     onApply(needsConfirm)
                                 }}
                             >
-                                Apply
+                                {t("apply.apply")}
                             </Button>
                         </DialogFooter>
                     </>
@@ -231,9 +236,9 @@ export function ApplyDialog({
 
                 {step === "running" && (
                     <DialogHeader>
-                        <DialogTitle>Applying…</DialogTitle>
+                        <DialogTitle>{t("lan.applying")}</DialogTitle>
                         <DialogDescription>
-                            The panel may become briefly unreachable while the network re-configures.
+                            {t("apply.runningDescription")}
                         </DialogDescription>
                     </DialogHeader>
                 )}
@@ -241,16 +246,15 @@ export function ApplyDialog({
                 {step === "armed" && (
                     <>
                         <DialogHeader>
-                            <DialogTitle>Keep these settings?</DialogTitle>
+                            <DialogTitle>{t("apply.armedTitle")}</DialogTitle>
                             <DialogDescription>
-                                Reverting automatically unless you confirm. If you have lost access,
-                                do nothing and the change rolls back on its own.
+                                {t("apply.armedDescription")}
                             </DialogDescription>
                         </DialogHeader>
 
                         <div className="space-y-2">
                             <p className="text-status-warning font-mono text-3xl font-medium tabular-nums">
-                                {left}s
+                                {t("wan.secondsLeft", { count: left })}
                             </p>
                             <div className="bg-surface-3 h-[3px] overflow-hidden rounded-full">
                                 <div
@@ -263,7 +267,7 @@ export function ApplyDialog({
 
                         <DialogFooter>
                             <Button size="lg" onClick={() => void keep()}>
-                                Keep these settings
+                                {t("apply.keep")}
                             </Button>
                         </DialogFooter>
                     </>
@@ -272,8 +276,8 @@ export function ApplyDialog({
                 {step === "kept" && (
                     <>
                         <DialogHeader>
-                            <DialogTitle>Settings kept</DialogTitle>
-                            <DialogDescription>The change has been confirmed.</DialogDescription>
+                            <DialogTitle>{t("apply.kept")}</DialogTitle>
+                            <DialogDescription>{t("apply.keptDescription")}</DialogDescription>
                         </DialogHeader>
                         <DialogFooter>
                             <Button
@@ -282,7 +286,7 @@ export function ApplyDialog({
                                     onOpenChange(false)
                                 }}
                             >
-                                Close
+                                {t("apply.close")}
                             </Button>
                         </DialogFooter>
                     </>
@@ -291,9 +295,9 @@ export function ApplyDialog({
                 {step === "reverted" && (
                     <>
                         <DialogHeader>
-                            <DialogTitle>Reverted</DialogTitle>
+                            <DialogTitle>{t("apply.reverted")}</DialogTitle>
                             <DialogDescription>
-                                The change was rolled back automatically.
+                                {t("apply.revertedDescription")}
                             </DialogDescription>
                         </DialogHeader>
                         <DialogFooter>
@@ -303,7 +307,7 @@ export function ApplyDialog({
                                     onOpenChange(false)
                                 }}
                             >
-                                Close
+                                {t("apply.close")}
                             </Button>
                         </DialogFooter>
                     </>

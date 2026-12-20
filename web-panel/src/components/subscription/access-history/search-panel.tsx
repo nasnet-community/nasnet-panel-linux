@@ -4,15 +4,17 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { AlertCircle, Search, X } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { useSubscriptionAccessSearch } from "@/lib/queries"
+import { Trans, useTranslation } from "react-i18next"
+import { intlLocale } from "@/i18n/format"
 import type {
     AccessHistorySearchKind,
     AccessHistorySearchResponse,
 } from "@/lib/types"
 
 const KIND_LABEL: Record<AccessHistorySearchKind, string> = {
-    domain: "Accepted",
-    rejected_domain: "Rejected",
-    source_ip: "Source IP",
+    domain: "accessHistory.kinds.accepted",
+    rejected_domain: "accessHistory.kinds.rejected",
+    source_ip: "accessHistory.kinds.sourceIp",
 }
 const KIND_TONE: Record<AccessHistorySearchKind, string> = {
     domain: "text-emerald-400 bg-emerald-500/10",
@@ -29,6 +31,7 @@ interface Props {
 }
 
 export function AccessHistorySearchPanel({ subId, from, to, includeIPs, className }: Props) {
+    const { t } = useTranslation("logs")
     const [raw, setRaw] = useState("")
     const [debounced, setDebounced] = useState("")
     const [kindFilter, setKindFilter] = useState<AccessHistorySearchKind | "all">("all")
@@ -64,13 +67,13 @@ export function AccessHistorySearchPanel({ subId, from, to, includeIPs, classNam
         <Card className={cn("p-3 space-y-3", className)}>
             <div className="flex flex-wrap items-center gap-2">
                 <div className="relative flex-1 min-w-[200px]">
-                    <Search className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground/70" />
+                    <Search className="absolute start-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground/70" />
                     <input
                         type="search"
                         value={raw}
                         onChange={e => setRaw(e.target.value)}
-                        placeholder="Search domain or IP across this window…"
-                        className="w-full h-8 pl-7 pr-7 text-xs bg-background border border-border rounded-md focus:outline-none focus:ring-1 focus:ring-ring"
+                        placeholder={t("searchPanel.placeholder")}
+                        className="w-full h-8 ps-7 pe-7 text-xs bg-surface-alt border border-border rounded-md focus:outline-none focus:ring-1 focus:ring-ring"
                         spellCheck={false}
                         autoComplete="off"
                     />
@@ -78,8 +81,8 @@ export function AccessHistorySearchPanel({ subId, from, to, includeIPs, classNam
                         <button
                             type="button"
                             onClick={() => setRaw("")}
-                            className="absolute right-1.5 top-1/2 -translate-y-1/2 p-0.5 text-muted-foreground/70 hover:text-foreground"
-                            aria-label="Clear"
+                            className="absolute end-1.5 top-1/2 -translate-y-1/2 p-0.5 text-muted-foreground/70 hover:text-foreground"
+                            aria-label={t("searchPanel.clear")}
                         >
                             <X className="w-3.5 h-3.5" />
                         </button>
@@ -94,13 +97,12 @@ export function AccessHistorySearchPanel({ subId, from, to, includeIPs, classNam
 
             {!showResults ? (
                 <p className="text-[12px] text-muted-foreground/70">
-                    Type at least 2 characters. Matches are limited to the top-100 domains/IPs the
-                    agent persisted per hour, so very long-tail keys may not appear.
+                    {t("searchPanel.hint")}
                 </p>
             ) : isError ? (
                 <div className="flex items-center gap-2 text-xs text-red-400">
                     <AlertCircle className="w-3.5 h-3.5" />
-                    {error instanceof Error ? error.message : "Search failed"}
+                    {error instanceof Error ? error.message : t("searchPanel.failed")}
                 </div>
             ) : isFetching && !data ? (
                 <SearchSkeleton />
@@ -120,12 +122,13 @@ function KindToggle({
     onChange: (v: AccessHistorySearchKind | "all") => void
     showSourceIP: boolean
 }) {
+    const { t } = useTranslation("logs")
     const buttons: { v: AccessHistorySearchKind | "all"; label: string }[] = [
-        { v: "all", label: "All" },
-        { v: "domain", label: "Accepted" },
-        { v: "rejected_domain", label: "Rejected" },
+        { v: "all", label: t("searchPanel.all") },
+        { v: "domain", label: t("accessHistory.kinds.accepted") },
+        { v: "rejected_domain", label: t("accessHistory.kinds.rejected") },
     ]
-    if (showSourceIP) buttons.push({ v: "source_ip", label: "IPs" })
+    if (showSourceIP) buttons.push({ v: "source_ip", label: t("accessHistory.overview.ips") })
     return (
         <div className="flex items-center gap-0.5 bg-background rounded-md p-0.5 ring-1 ring-border">
             {buttons.map(b => (
@@ -164,11 +167,12 @@ function SearchResults({ data }: { data: AccessHistorySearchResponse }) {
     const truncated = data.truncated
     const total = aggregates.reduce((acc, a) => acc + a.count, 0)
     const distinctValues = aggregates.length
+    const { t } = useTranslation("logs")
 
     if (hits.length === 0) {
         return (
             <p className="text-[12px] text-muted-foreground/70">
-                No matches in this window.
+                {t("searchPanel.noMatches")}
             </p>
         )
     }
@@ -177,17 +181,16 @@ function SearchResults({ data }: { data: AccessHistorySearchResponse }) {
         <div className="space-y-2">
             <div className="flex items-center gap-3 text-[12px] text-muted-foreground/80">
                 <span>
-                    <span className="font-bold text-foreground">{distinctValues}</span> match
-                    {distinctValues === 1 ? "" : "es"}
+                    <Trans t={t} i18nKey="searchPanel.matches" count={distinctValues} components={{ b: <span className="font-bold text-foreground" /> }} />
                 </span>
                 <span>·</span>
                 <span>
-                    <span className="font-bold text-foreground">{total.toLocaleString()}</span> hits
+                    <Trans t={t} i18nKey="searchPanel.hits" values={{ n: total.toLocaleString(intlLocale()) }} components={{ b: <span className="font-bold text-foreground" /> }} />
                 </span>
                 {truncated && (
                     <>
                         <span>·</span>
-                        <span className="text-amber-400">truncated — narrow query or range</span>
+                        <span className="text-amber-400">{t("searchPanel.truncated")}</span>
                     </>
                 )}
             </div>
@@ -196,10 +199,10 @@ function SearchResults({ data }: { data: AccessHistorySearchResponse }) {
                 <table className="w-full text-xs">
                     <thead className="bg-muted/30 text-[11px] uppercase tracking-wider text-muted-foreground/70 sticky top-0">
                         <tr>
-                            <th className="text-left px-3 py-1.5 font-bold">Kind</th>
-                            <th className="text-left px-3 py-1.5 font-bold">Value</th>
-                            <th className="text-right px-3 py-1.5 font-bold">Count</th>
-                            <th className="text-right px-3 py-1.5 font-bold">Hours</th>
+                            <th className="text-start px-3 py-1.5 font-bold">{t("searchPanel.kind")}</th>
+                            <th className="text-start px-3 py-1.5 font-bold">{t("accessHistory.results.value")}</th>
+                            <th className="text-end px-3 py-1.5 font-bold">{t("accessHistory.results.count")}</th>
+                            <th className="text-end px-3 py-1.5 font-bold">{t("searchPanel.hours")}</th>
                         </tr>
                     </thead>
                     <tbody className="font-mono">
@@ -215,16 +218,16 @@ function SearchResults({ data }: { data: AccessHistorySearchResponse }) {
                                             KIND_TONE[a.kind],
                                         )}
                                     >
-                                        {KIND_LABEL[a.kind]}
+                                        {t(KIND_LABEL[a.kind])}
                                     </span>
                                 </td>
                                 <td className="px-3 py-1.5 truncate max-w-[280px]" title={a.value}>
                                     {a.value}
                                 </td>
-                                <td className="px-3 py-1.5 text-right tabular-nums">
-                                    {a.count.toLocaleString()}
+                                <td className="px-3 py-1.5 text-end tabular-nums">
+                                    {a.count.toLocaleString(intlLocale())}
                                 </td>
-                                <td className="px-3 py-1.5 text-right tabular-nums">{a.hours}</td>
+                                <td className="px-3 py-1.5 text-end tabular-nums">{a.hours.toLocaleString(intlLocale())}</td>
                             </tr>
                         ))}
                     </tbody>

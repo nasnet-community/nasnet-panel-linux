@@ -1,4 +1,6 @@
 import { useState, useMemo } from "react"
+import { Trans, useTranslation } from "react-i18next"
+import { intlLocale } from "@/i18n/format"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -33,7 +35,6 @@ import {
     HiOutlineSortDescending,
     HiOutlineSearch,
     HiOutlinePlus,
-    HiOutlineExternalLink,
     HiOutlineChevronLeft,
     HiOutlineChevronRight,
     HiOutlineX,
@@ -66,11 +67,11 @@ interface InboundAccountsRowProps {
 type StatusFilter = "all" | "online" | "active" | "disabled" | "expired"
 
 const STATUS_FILTERS: { value: StatusFilter; label: string }[] = [
-    { value: "all", label: "All" },
-    { value: "online", label: "Online" },
-    { value: "active", label: "Active" },
-    { value: "disabled", label: "Disabled" },
-    { value: "expired", label: "Expired" },
+    { value: "all", label: "accounts.filter.all" },
+    { value: "online", label: "accounts.filter.online" },
+    { value: "active", label: "accounts.filter.active" },
+    { value: "disabled", label: "accounts.filter.disabled" },
+    { value: "expired", label: "accounts.filter.expired" },
 ]
 
 // Small enough that an expanded inbound never buries the ones below it.
@@ -109,6 +110,7 @@ function SortableHeader({
 }
 
 function DataUsageBar({ used, limit, maxUsage = 0, isDisabled = false }: { used: number; limit: number; maxUsage?: number; isDisabled?: boolean }) {
+    const { t } = useTranslation("nodeNet")
     const percentage = limit > 0 ? Math.min((used / limit) * 100, 100) : 0
     const isUnlimited = limit === 0
     const relativePercent = isUnlimited && maxUsage > 0 ? Math.max(2, (used / maxUsage) * 100) : 0
@@ -119,7 +121,7 @@ function DataUsageBar({ used, limit, maxUsage = 0, isDisabled = false }: { used:
                 <div className="flex justify-between text-xs">
                     <span>{formatBytes(used)}</span>
                     <span className="text-muted-foreground">
-                        {isUnlimited ? "Unlimited" : formatBytes(limit)}
+                        {isUnlimited ? t("accounts.unlimited") : formatBytes(limit)}
                     </span>
                 </div>
                 <div className="h-1.5 bg-muted rounded-full overflow-hidden">
@@ -137,7 +139,7 @@ function DataUsageBar({ used, limit, maxUsage = 0, isDisabled = false }: { used:
             <div className="flex justify-between text-xs">
                 <span>{formatBytes(used)}</span>
                 <span className="text-muted-foreground">
-                    {isUnlimited ? "Unlimited" : formatBytes(limit)}
+                    {isUnlimited ? t("accounts.unlimited") : formatBytes(limit)}
                 </span>
             </div>
             <div className="h-1.5 bg-muted rounded-full overflow-hidden">
@@ -152,7 +154,7 @@ function DataUsageBar({ used, limit, maxUsage = 0, isDisabled = false }: { used:
                 />
             </div>
             {!isUnlimited && percentage > 0 && (
-                <p className="text-[11px] text-muted-foreground">{percentage.toFixed(1)}% used</p>
+                <p className="text-[11px] text-muted-foreground">{t("accounts.percentUsed", { pct: percentage.toFixed(1) })}</p>
             )}
         </div>
     )
@@ -164,6 +166,7 @@ function isAccountOnline(lastActivityAt?: string): boolean {
 }
 
 export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange, inboundId }: InboundAccountsRowProps) {
+    const { t } = useTranslation("nodeNet")
     const queryClient = useQueryClient()
     const { openDetailsSheet: openSubscriptionSheet } = useSubscriptionsStore()
     const { openDetailsSheet: openAccountDetails } = useAccountsStore()
@@ -304,12 +307,12 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
             const res = await getAccountLink(accountId)
             if (res.success && res.data?.link) {
                 await copyToClipboard(res.data.link)
-                toast.success("Link copied to clipboard")
+                toast.success(t("accounts.toast.linkCopiedClipboard"))
             } else {
-                toast.error("Failed to get link")
+                toast.error(t("accounts.toast.getLinkFailed"))
             }
         } catch {
-            toast.error("Failed to copy link")
+            toast.error(t("accounts.toast.copyLinkFailed"))
         }
     }
 
@@ -319,10 +322,10 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
             if (res.success && res.data?.link) {
                 setQrDialog({ open: true, link: res.data.link, email })
             } else {
-                toast.error("Failed to get link")
+                toast.error(t("accounts.toast.getLinkFailed"))
             }
         } catch {
-            toast.error("Failed to generate QR code")
+            toast.error(t("accounts.toast.qrFailed"))
         }
     }
 
@@ -331,15 +334,15 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
         try {
             if (currentlyActive) {
                 await disableAccount(accountId)
-                toast.success("Account disabled")
+                toast.success(t("accounts.toast.disabled"))
             } else {
                 await enableAccount(accountId)
-                toast.success("Account enabled")
+                toast.success(t("accounts.toast.enabled"))
             }
             queryClient.invalidateQueries({ queryKey: ["accounts", "node", nodeId] })
             onAccountChange?.()
         } catch {
-            toast.error(currentlyActive ? "Failed to disable" : "Failed to enable")
+            toast.error(currentlyActive ? t("accounts.toast.disableFailed") : t("accounts.toast.enableFailed"))
         } finally {
             setLoading(accountId, false)
         }
@@ -352,11 +355,11 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
         setDeleteDialog({ open: false, account: null })
         try {
             await deleteAccount(accountId)
-            toast.success("Account deleted")
+            toast.success(t("accounts.toast.deleted"))
             queryClient.invalidateQueries({ queryKey: ["accounts", "node", nodeId] })
             onAccountChange?.()
         } catch {
-            toast.error("Failed to delete account")
+            toast.error(t("accounts.toast.deleteFailed"))
         } finally {
             setLoading(accountId, false)
         }
@@ -365,12 +368,12 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
     if (accounts.length === 0) {
         return (
             <div className="flex flex-col items-center gap-3 py-8 px-4 text-center bg-muted/30 rounded-lg border border-dashed">
-                <p className="text-sm text-muted-foreground">No clients on this inbound</p>
+                <p className="text-sm text-muted-foreground">{t("accounts.empty")}</p>
                 {inboundId !== undefined && (
                     <>
-                        <Button variant="outline" size="sm" onClick={() => setCreateOpen(true)}>
-                            <HiOutlinePlus className="w-4 h-4 mr-2" />
-                            Add Client
+                        <Button variant="success" size="sm" onClick={() => setCreateOpen(true)}>
+                            <HiOutlinePlus className="w-4 h-4 me-2" />
+                            {t("accounts.addClient")}
                         </Button>
                         <CreateAccountDialog
                             nodeId={nodeId}
@@ -386,10 +389,10 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
     }
 
     const sortLabels: Record<InboundSortField, string> = {
-        client: "Client",
-        traffic: "Traffic",
-        duration: "Expiry",
-        status: "Status",
+        client: t("accounts.sort.client"),
+        traffic: t("accounts.sort.traffic"),
+        duration: t("accounts.sort.expiry"),
+        status: t("accounts.sort.status"),
     }
 
     return (
@@ -397,20 +400,20 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
             {/* Toolbar — 93 clients is a list you search, not one you scroll. */}
             <div className="flex flex-wrap items-center gap-2 mb-3">
                 <div className="relative flex-1 min-w-[180px] max-w-[280px]">
-                    <HiOutlineSearch className="absolute left-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+                    <HiOutlineSearch className="absolute start-2.5 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
                     <Input
                         value={query}
                         onChange={(e) => { setQuery(e.target.value); setPage(1) }}
-                        placeholder="Search clients"
-                        aria-label="Search clients"
-                        className="h-8 pl-8 pr-8 text-sm"
+                        placeholder={t("accounts.search")}
+                        aria-label={t("accounts.search")}
+                        className="h-8 ps-8 pe-8 text-sm"
                     />
                     {query && (
                         <button
                             type="button"
-                            aria-label="Clear search"
+                            aria-label={t("accounts.clearSearch")}
                             onClick={() => { setQuery(""); setPage(1) }}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+                            className="absolute end-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                         >
                             <HiOutlineX className="w-3.5 h-3.5" />
                         </button>
@@ -420,16 +423,16 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <Button variant="outline" size="sm" className="h-8 gap-1.5">
-                            Status
+                            {t("accounts.sort.status")}
                             <span className="text-muted-foreground">
-                                {STATUS_FILTERS.find(f => f.value === statusFilter)?.label}
+                                {t(STATUS_FILTERS.find(f => f.value === statusFilter)?.label ?? "")}
                             </span>
                         </Button>
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="start">
                         {STATUS_FILTERS.map(f => (
                             <DropdownMenuItem key={f.value} onClick={() => { setStatusFilter(f.value); setPage(1) }}>
-                                {f.label}
+                                {t(f.label)}
                             </DropdownMenuItem>
                         ))}
                     </DropdownMenuContent>
@@ -438,7 +441,7 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
                 <DropdownMenu>
                     <DropdownMenuTrigger asChild>
                         <Button variant="outline" size="sm" className="h-8 gap-1.5 md:hidden">
-                            Sort
+                            {t("accounts.sortButton")}
                             <span className="text-muted-foreground">{sortLabels[sortField]}</span>
                         </Button>
                     </DropdownMenuTrigger>
@@ -454,27 +457,21 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
                 <div className="flex-1" />
 
                 {inboundId !== undefined && (
-                    <Button variant="outline" size="sm" className="h-8" onClick={() => setCreateOpen(true)}>
-                        <HiOutlinePlus className="w-4 h-4 mr-1.5" />
-                        Client
+                    <Button variant="success" size="sm" className="h-8" onClick={() => setCreateOpen(true)}>
+                        <HiOutlinePlus className="w-4 h-4 me-1.5" />
+                        {t("accounts.client")}
                     </Button>
                 )}
-                <Button variant="ghost" size="sm" className="h-8 text-muted-foreground hover:text-foreground" asChild>
-                    <Link to="/accounts">
-                        Open in Accounts
-                        <HiOutlineExternalLink className="w-3.5 h-3.5 ml-1.5" />
-                    </Link>
-                </Button>
             </div>
 
             {visibleAccounts.length === 0 && (
                 <div className="py-8 text-center text-sm text-muted-foreground bg-muted/30 rounded-lg border border-dashed">
-                    No clients match this filter
+                    {t("accounts.noMatch")}
                 </div>
             )}
 
             {/* Mobile card view */}
-            <div className={cn("md:hidden divide-y divide-border/50 rounded-lg border bg-card/50 overflow-hidden", visibleAccounts.length === 0 && "hidden")}>
+            <div className={cn("md:hidden divide-y divide-border/50 rounded-lg border bg-card overflow-hidden", visibleAccounts.length === 0 && "hidden")}>
                 {pageAccounts.map((account) => {
                     const isShared = !!account.subscription
                     const dataLimit = isShared
@@ -521,7 +518,7 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
                                     </span>
                                 )}
                                 <span className="flex-1 min-w-0 text-sm font-medium truncate">
-                                    {userName || (account.source === "manual" ? account.email : "Unknown")}
+                                    {userName || (account.source === "manual" ? account.email : t("accounts.unknown"))}
                                 </span>
                                 <div onClick={(e) => e.stopPropagation()}>
                                     <DropdownMenu>
@@ -535,31 +532,31 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
                                                 onClick={() => handleCopyLink(account.id)}
                                                 disabled={!isOnline}
                                             >
-                                                <HiOutlineClipboard className="w-4 h-4 mr-2" />
-                                                Copy Link
+                                                <HiOutlineClipboard className="w-4 h-4 me-2" />
+                                                {t("accounts.copyLink")}
                                             </DropdownMenuItem>
                                             <DropdownMenuItem
                                                 onClick={() => handleShowQR(account.id, account.email)}
                                                 disabled={!isOnline}
                                             >
-                                                <HiOutlineQrcode className="w-4 h-4 mr-2" />
-                                                QR Code
+                                                <HiOutlineQrcode className="w-4 h-4 me-2" />
+                                                {t("accounts.qrCode")}
                                             </DropdownMenuItem>
                                             <DropdownMenuSeparator />
                                             <DropdownMenuItem
                                                 onClick={() => setMigrateDialog({ open: true, account })}
                                                 disabled={!isOnline}
                                             >
-                                                <HiArrowRightOnRectangle className="w-4 h-4 mr-2" />
-                                                Migrate
+                                                <HiArrowRightOnRectangle className="w-4 h-4 me-2" />
+                                                {t("swipe.migrate")}
                                             </DropdownMenuItem>
                                             <DropdownMenuSeparator />
                                             <DropdownMenuItem
                                                 onClick={() => setDeleteDialog({ open: true, account })}
                                                 className="text-red-500 focus:text-red-500"
                                             >
-                                                <HiOutlineTrash className="w-4 h-4 mr-2" />
-                                                Delete
+                                                <HiOutlineTrash className="w-4 h-4 me-2" />
+                                                {t("row.delete")}
                                             </DropdownMenuItem>
                                         </DropdownMenuContent>
                                     </DropdownMenu>
@@ -567,12 +564,12 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
                             </div>
 
                             {/* Line 2: Traffic bar + duration */}
-                            <div className="flex items-center gap-2 ml-[36px]">
+                            <div className="flex items-center gap-2 ms-[36px]">
                                 <div className="flex-1 min-w-0">
                                     <div className="flex justify-between text-[11px] mb-0.5">
                                         <span className="font-mono">{formatBytes(dataUsed)}</span>
                                         <span className="text-muted-foreground font-mono">
-                                            {isUnlimitedMobile ? "Unlimited" : formatDataLimit(dataLimit)}
+                                            {isUnlimitedMobile ? t("accounts.unlimited") : formatDataLimit(dataLimit)}
                                         </span>
                                     </div>
                                     <div className="h-1.5 bg-muted rounded-full overflow-hidden">
@@ -587,7 +584,7 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
                                         />
                                     </div>
                                     {!isUnlimitedMobile && usagePercent > 0 && (
-                                        <p className="text-[10px] text-muted-foreground mt-0.5">{usagePercent.toFixed(1)}% used</p>
+                                        <p className="text-[10px] text-muted-foreground mt-0.5">{t("accounts.percentUsed", { pct: usagePercent.toFixed(1) })}</p>
                                     )}
                                 </div>
                                 <Badge
@@ -606,31 +603,31 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
             </div>
 
             {/* Desktop table view */}
-            <div className={cn("hidden md:block rounded-lg border bg-card/50 overflow-hidden", visibleAccounts.length === 0 && "md:hidden")}>
+            <div className={cn("hidden md:block", visibleAccounts.length === 0 && "md:hidden")}>
                 <Table>
                     <TableHeader>
-                        <TableRow className="bg-muted/50 hover:bg-muted/50">
+                        <TableRow className="hover:bg-transparent">
                             <TableHead className="w-[50px] text-xs font-medium">
                                 <SortableHeader field="status" currentSort={sortField} currentDir={sortDir} onSort={toggleSort}>
-                                    Enabled
+                                    {t("accounts.header.enabled")}
                                 </SortableHeader>
                             </TableHead>
                             <TableHead className="w-[280px] text-xs font-medium">
                                 <SortableHeader field="client" currentSort={sortField} currentDir={sortDir} onSort={toggleSort}>
-                                    Client
+                                    {t("accounts.sort.client")}
                                 </SortableHeader>
                             </TableHead>
                             <TableHead className="text-xs font-medium">
                                 <SortableHeader field="traffic" currentSort={sortField} currentDir={sortDir} onSort={toggleSort}>
-                                    Traffic
+                                    {t("accounts.sort.traffic")}
                                 </SortableHeader>
                             </TableHead>
                             <TableHead className="w-[80px] text-xs font-medium text-center">
                                 <SortableHeader field="duration" currentSort={sortField} currentDir={sortDir} onSort={toggleSort}>
-                                    Duration
+                                    {t("accounts.header.duration")}
                                 </SortableHeader>
                             </TableHead>
-                            <TableHead className="w-[100px] text-xs font-medium text-right">Actions</TableHead>
+                            <TableHead className="w-[100px] text-xs font-medium text-end">{t("accounts.header.actions")}</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -696,9 +693,9 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
                                                     </span>
                                                 </TooltipTrigger>
                                                 <TooltipContent>
-                                                    {isOnlineNow ? "Online" : account.last_activity_at
-                                                        ? `Last seen: ${new Date(account.last_activity_at).toLocaleString()}`
-                                                        : "Never connected"
+                                                    {isOnlineNow ? t("accounts.filter.online") : account.last_activity_at
+                                                        ? t("accounts.lastSeen", { time: new Date(account.last_activity_at).toLocaleString(intlLocale()) })
+                                                        : t("accounts.neverConnected")
                                                     }
                                                 </TooltipContent>
                                             </Tooltip>
@@ -716,22 +713,22 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
                                                         </Link>
                                                     ) : (
                                                         <span className="font-medium text-sm">
-                                                            {account.source === "manual" ? account.email : "Unknown"}
+                                                            {account.source === "manual" ? account.email : t("accounts.unknown")}
                                                         </span>
                                                     )}
                                                     {isOnlineNow && (
                                                         <span className="text-[10px] font-semibold uppercase tracking-wider text-green-500">
-                                                            online
+                                                            {t("sectionHeader.online")}
                                                         </span>
                                                     )}
                                                     {isExhausted && (
                                                         <Badge variant="danger" className="text-[10px] px-1.5 py-0 font-medium">
-                                                            Exhausted
+                                                            {t("accounts.exhausted")}
                                                         </Badge>
                                                     )}
                                                     {isDisabled && !isExhausted && (
                                                         <Badge variant="warning" className="text-[10px] px-1.5 py-0 font-medium">
-                                                            Disabled
+                                                            {t("row.disabled")}
                                                         </Badge>
                                                     )}
                                                 </div>
@@ -747,17 +744,17 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
                                                                 }}
                                                                 className="hover:text-primary hover:underline transition-colors cursor-pointer"
                                                             >
-                                                                Sub #{account.subscription_id}
+                                                                {t("accounts.sub", { id: account.subscription_id })}
                                                             </button>
                                                             <span className="text-muted-foreground/50">·</span>
                                                         </>
                                                     ) : (
                                                         <>
-                                                            <span className="text-muted-foreground/70">Manual</span>
+                                                            <span className="text-muted-foreground/70">{t("accounts.manual")}</span>
                                                             <span className="text-muted-foreground/50">·</span>
                                                         </>
                                                     )}
-                                                    <span className="font-mono truncate max-w-[140px]" title={account.email}>
+                                                    <span dir="ltr" className="font-mono truncate max-w-[140px]" title={account.email}>
                                                         {account.email.length > 18
                                                             ? `${account.email.slice(0, 8)}...${account.email.slice(-6)}`
                                                             : account.email
@@ -793,7 +790,7 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
                                                 </Badge>
                                             </TooltipTrigger>
                                             <TooltipContent>
-                                                {expiryDate ? new Date(expiryDate).toLocaleString() : "Unlimited duration"}
+                                                {expiryDate ? new Date(expiryDate).toLocaleString(intlLocale()) : t("accounts.unlimitedDuration")}
                                             </TooltipContent>
                                         </Tooltip>
                                     </TableCell>
@@ -816,7 +813,7 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
                                                         <HiOutlineClipboard className="w-4 h-4" />
                                                     </Button>
                                                 </TooltipTrigger>
-                                                <TooltipContent>Copy Link</TooltipContent>
+                                                <TooltipContent>{t("accounts.copyLink")}</TooltipContent>
                                             </Tooltip>
 
                                             <Tooltip>
@@ -834,7 +831,7 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
                                                         <HiOutlineQrcode className="w-4 h-4" />
                                                     </Button>
                                                 </TooltipTrigger>
-                                                <TooltipContent>QR Code</TooltipContent>
+                                                <TooltipContent>{t("accounts.qrCode")}</TooltipContent>
                                             </Tooltip>
 
                                             {/* More menu with Delete */}
@@ -852,8 +849,8 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
                                                         }}
                                                         disabled={!isOnline}
                                                     >
-                                                        <HiOutlineClipboard className="w-4 h-4 mr-2" />
-                                                        Copy Link
+                                                        <HiOutlineClipboard className="w-4 h-4 me-2" />
+                                                        {t("accounts.copyLink")}
                                                     </DropdownMenuItem>
                                                     <DropdownMenuItem
                                                         onClick={(e) => {
@@ -862,8 +859,8 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
                                                         }}
                                                         disabled={!isOnline}
                                                     >
-                                                        <HiOutlineQrcode className="w-4 h-4 mr-2" />
-                                                        Show QR Code
+                                                        <HiOutlineQrcode className="w-4 h-4 me-2" />
+                                                        {t("accounts.showQrCode")}
                                                     </DropdownMenuItem>
                                                     <DropdownMenuSeparator />
 
@@ -874,8 +871,8 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
                                                         }}
                                                         disabled={!isOnline}
                                                     >
-                                                        <HiArrowRightOnRectangle className="w-4 h-4 mr-2" />
-                                                        Migrate Account
+                                                        <HiArrowRightOnRectangle className="w-4 h-4 me-2" />
+                                                        {t("accounts.migrateAccount")}
                                                     </DropdownMenuItem>
                                                     <DropdownMenuSeparator />
                                                     <DropdownMenuItem
@@ -885,8 +882,8 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
                                                         }}
                                                         className="text-red-500 focus:text-red-500"
                                                     >
-                                                        <HiOutlineTrash className="w-4 h-4 mr-2" />
-                                                        Delete Account
+                                                        <HiOutlineTrash className="w-4 h-4 me-2" />
+                                                        {t("accounts.deleteAccount")}
                                                     </DropdownMenuItem>
                                                 </DropdownMenuContent>
                                             </DropdownMenu>
@@ -904,32 +901,33 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
             {visibleAccounts.length > 0 && (
                 <div className="flex items-center justify-between gap-3 pt-3 text-xs text-muted-foreground">
                     <span>
-                        Showing{" "}
-                        <span className="text-foreground tabular-nums">
-                            {(safePage - 1) * PAGE_SIZE + 1}–{Math.min(safePage * PAGE_SIZE, visibleAccounts.length)}
-                        </span>{" "}
-                        of <span className="text-foreground tabular-nums">{visibleAccounts.length}</span>
+                        <Trans
+                            t={t}
+                            i18nKey="accounts.showing"
+                            values={{ from: (safePage - 1) * PAGE_SIZE + 1, to: Math.min(safePage * PAGE_SIZE, visibleAccounts.length), total: visibleAccounts.length }}
+                            components={{ range: <span className="text-foreground tabular-nums" />, total: <span className="text-foreground tabular-nums" /> }}
+                        />
                     </span>
                     {pageCount > 1 && (
                         <div className="flex items-center gap-1">
                             <Button
                                 variant="ghost"
                                 size="icon-sm"
-                                aria-label="Previous page"
+                                aria-label={t("accounts.previousPage")}
                                 disabled={safePage <= 1}
                                 onClick={() => setPage(p => Math.max(1, p - 1))}
                             >
-                                <HiOutlineChevronLeft className="w-4 h-4" />
+                                <HiOutlineChevronLeft className="w-4 h-4 rtl:rotate-180" />
                             </Button>
-                            <span className="px-2 tabular-nums">Page {safePage} of {pageCount}</span>
+                            <span className="px-2 tabular-nums">{t("accounts.page", { page: safePage, pages: pageCount })}</span>
                             <Button
                                 variant="ghost"
                                 size="icon-sm"
-                                aria-label="Next page"
+                                aria-label={t("accounts.nextPage")}
                                 disabled={safePage >= pageCount}
                                 onClick={() => setPage(p => Math.min(pageCount, p + 1))}
                             >
-                                <HiOutlineChevronRight className="w-4 h-4" />
+                                <HiOutlineChevronRight className="w-4 h-4 rtl:rotate-180" />
                             </Button>
                         </div>
                     )}
@@ -961,7 +959,7 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
             <Dialog open={qrDialog.open} onOpenChange={(open) => setQrDialog({ ...qrDialog, open })}>
                 <DialogContent className="sm:max-w-md">
                     <DialogHeader>
-                        <DialogTitle className="text-center">QR Code</DialogTitle>
+                        <DialogTitle className="text-center">{t("accounts.qrCode")}</DialogTitle>
                         <DialogDescription className="text-center">{qrDialog.email}</DialogDescription>
                     </DialogHeader>
                     <div className="flex flex-col items-center gap-4 p-4">
@@ -978,11 +976,11 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
                             className="w-full"
                             onClick={async () => {
                                 await copyToClipboard(qrDialog.link)
-                                toast.success("Link copied")
+                                toast.success(t("accounts.toast.linkCopied"))
                             }}
                         >
-                            <HiOutlineClipboard className="w-4 h-4 mr-2" />
-                            Copy Link
+                            <HiOutlineClipboard className="w-4 h-4 me-2" />
+                            {t("accounts.copyLink")}
                         </Button>
                     </div>
                 </DialogContent>
@@ -992,18 +990,22 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
             <Dialog open={deleteDialog.open} onOpenChange={(open) => setDeleteDialog({ ...deleteDialog, open })}>
                 <DialogContent className="sm:max-w-md">
                     <DialogHeader>
-                        <DialogTitle>Delete Account</DialogTitle>
+                        <DialogTitle>{t("accounts.deleteAccount")}</DialogTitle>
                         <DialogDescription>
-                            Are you sure you want to delete <span className="font-mono font-medium">{deleteDialog.account?.email}</span>?
-                            This action cannot be undone.
+                            <Trans
+                                t={t}
+                                i18nKey="accounts.deleteConfirm"
+                                values={{ email: deleteDialog.account?.email }}
+                                components={{ email: <span dir="ltr" className="font-mono font-medium" /> }}
+                            />
                         </DialogDescription>
                     </DialogHeader>
                     <DialogFooter className="gap-2 sm:gap-0">
                         <Button variant="outline" onClick={() => setDeleteDialog({ open: false, account: null })}>
-                            Cancel
+                            {t("bulkBar.cancel")}
                         </Button>
                         <Button variant="destructive" onClick={handleDelete}>
-                            Delete
+                            {t("row.delete")}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

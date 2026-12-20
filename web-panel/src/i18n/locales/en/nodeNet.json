@@ -1,0 +1,497 @@
+{
+  "config": {
+    "tabs": {
+      "inbounds": "Inbounds",
+      "outbounds": "Outbounds",
+      "pools": "Subscription pools",
+      "routing": "Routing",
+      "reverse": "Reverse",
+      "settings": "Settings",
+      "config": "Xray Config"
+    },
+    "routingViews": {
+      "rules": "Rules",
+      "presets": "Presets",
+      "balancers": "Balancers"
+    },
+    "accountChip": {
+      "id": "ID: {{id}}",
+      "more": "... and {{n}} more"
+    },
+    "delete": "Delete",
+    "deleteInbound": {
+      "title": "Delete inbound",
+      "description": "Delete inbound <tag>{{tag}}</tag>? This cannot be undone."
+    },
+    "deleteOutbound": {
+      "title": "Delete outbound",
+      "description": "Delete outbound <tag>{{tag}}</tag>? This cannot be undone."
+    },
+    "deleteRule": {
+      "title": "Delete routing rule",
+      "description": "Delete routing rule <tag>{{tag}}</tag>?"
+    },
+    "deleteReverseProxy": {
+      "title": "Delete hand-built entry",
+      "description": "Delete <tag>{{tag}}</tag> and its routing rule?"
+    },
+    "bulkDeleteInbounds": {
+      "title_one": "Delete {{count}} inbound",
+      "title_other": "Delete {{count}} inbounds",
+      "description_one": "This will permanently delete {{count}} inbound and cannot be undone.",
+      "description_other": "This will permanently delete {{count}} inbounds and cannot be undone."
+    },
+    "bulkDeleteOutbounds": {
+      "title_one": "Delete {{count}} outbound",
+      "title_other": "Delete {{count}} outbounds",
+      "description_one": "This will permanently delete {{count}} outbound.",
+      "description_other": "This will permanently delete {{count}} outbounds.",
+      "referenced_one": "{{count}} of them is targeted by routing rules.",
+      "referenced_other": "{{count}} of them are targeted by routing rules."
+    },
+    "managedCannotEdit": "Managed outbounds cannot be edited",
+    "toast": {
+      "deletedInbounds": "Deleted {{n}} inbound(s)",
+      "deletedOutbounds": "Deleted {{n}} outbound(s)",
+      "deletedPartial": "Deleted {{ok}}, failed {{failed}}: {{list}}",
+      "enabledInbounds": "Enabled {{n}} inbound(s)",
+      "disabledInbounds": "Disabled {{n}} inbound(s)",
+      "enabledOutbounds": "Enabled {{n}} outbound(s)",
+      "disabledOutbounds": "Disabled {{n}} outbound(s)",
+      "enabledPartial": "Enabled {{ok}}, failed {{failed}}: {{list}}",
+      "disabledPartial": "Disabled {{ok}}, failed {{failed}}: {{list}}",
+      "inboundsAlreadyEnabled": "All selected inbounds are already enabled",
+      "inboundsAlreadyDisabled": "All selected inbounds are already disabled",
+      "outboundsAlreadyEnabled": "All selected outbounds are already enabled",
+      "outboundsAlreadyDisabled": "All selected outbounds are already disabled",
+      "connected": "Connected ({{ms}}ms)",
+      "testFailed": "Test failed",
+      "testError": "Failed to test outbound",
+      "noTestable": "No testable outbounds",
+      "allPassed_one": "All {{count}} outbound passed",
+      "allPassed_other": "All {{count}} outbounds passed",
+      "allFailed_one": "All {{count}} outbound failed",
+      "allFailed_other": "All {{count}} outbounds failed",
+      "somePassed": "{{passed}} passed, {{failed}} failed",
+      "copied": "Copied"
+    },
+    "selectAllInbounds": "Select all inbounds",
+    "selectAllOutbounds": "Select all outbounds",
+    "selected": "{{n}} selected",
+    "selectAll": "Select all",
+    "emptyInbounds": {
+      "title": "No Inbounds Configured",
+      "description": "Create an inbound or import the ones Xray already runs"
+    },
+    "emptyOutbounds": {
+      "title": "No Custom Outbounds Configured",
+      "description": "Add an upstream proxy or routing target"
+    },
+    "importFromXray": "Import from Xray",
+    "addInbound": "Add Inbound",
+    "addOutbound": "Add Outbound",
+    "bulkOutboundActions": "Bulk outbound actions",
+    "poolMembers": {
+      "title": "Pool members",
+      "summary_one": "{{active}} active · from {{count}} subscription pool",
+      "summary_other": "{{active}} active · from {{count}} subscription pools",
+      "readOnly": "Read-only: each subscription pool adds and removes its members after a scan.",
+      "from": "from {{name}}",
+      "poolFallback": "subscription pool #{{id}}",
+      "inactive": "inactive",
+      "open": "Open subscription pools"
+    }
+  },
+  "details": {
+    "path": "Path",
+    "host": "Host",
+    "service": "Service",
+    "flow": "Flow"
+  },
+  "route": {
+    "via": "via {{iface}}",
+    "from": "from {{address}}",
+    "direct": "Direct",
+    "dropsTraffic": "Drops traffic",
+    "systemResolver": "DNS · system resolver",
+    "noPeerEndpoint": "No peer endpoint",
+    "noServerAddress": "No server address"
+  },
+  "sortableHead": {
+    "sortBy": "Sort by {{field}}"
+  },
+  "listHeader": {
+    "name": "Name",
+    "protocol": "Protocol",
+    "clients": "Clients",
+    "traffic": "Traffic",
+    "expired": "Expired",
+    "usedBy": "Used by",
+    "test": "Test"
+  },
+  "sectionHeader": {
+    "inbounds": "inbounds",
+    "outbounds": "outbounds",
+    "disabled": "disabled",
+    "clients": "clients",
+    "online": "online",
+    "expired": "expired",
+    "unused": "unused",
+    "allTime": "all-time",
+    "pushToXray": "Push to Xray",
+    "inboundTransferActions": "Inbound transfer actions",
+    "lastChange": "Last change {{time}}",
+    "testing": "Testing {{done}}/{{total}}…",
+    "testAll": "Test All",
+    "tested": "tested {{time}}",
+    "neverTested": "never tested",
+    "moreOutboundActions": "More outbound actions"
+  },
+  "bulkBar": {
+    "inboundActions": "Bulk inbound actions",
+    "selected": "Selected",
+    "clearSelectionEsc": "Clear selection (Esc)",
+    "clearSelection": "Clear selection",
+    "cancel": "Cancel",
+    "disable": "Disable",
+    "enable": "Enable",
+    "test": "Test",
+    "delete": "Delete"
+  },
+  "managed": {
+    "ariaLabel": "Managed router outbounds",
+    "title": "Router outbounds",
+    "description": "Generated by your WAN configuration. These routes cannot be edited or removed here.",
+    "badge": "Managed"
+  },
+  "outboundRow": {
+    "default": "Default",
+    "defaultHint": "Xray's default outbound: traffic no rule matches goes here",
+    "rules_one": "rule",
+    "rules_other": "rules",
+    "testWithSpeedtest": "Test with speedtest",
+    "tagCopied": "Tag copied",
+    "copyTag": "Copy tag"
+  },
+  "testCell": {
+    "na": "n/a",
+    "noUpstream": "A {{protocol}} outbound has no upstream to probe",
+    "testing": "Testing…",
+    "test": "Test",
+    "exitIp": "Exit IP: {{ip}}",
+    "noDetails": "No details",
+    "resultPassed": "Test result: passed, open details",
+    "resultFailed": "Test result: failed, open details",
+    "ms": "{{ms}}ms"
+  },
+  "inboundPanel": {
+    "hosts": "Hosts",
+    "clients": "Clients",
+    "details": "Details",
+    "listen": "Listen",
+    "portRange": "Port range",
+    "protocol": "Protocol",
+    "transport": "Transport",
+    "security": "Security",
+    "sniffing": "Sniffing",
+    "enabled": "Enabled",
+    "off": "Off",
+    "remark": "Remark",
+    "created": "Created",
+    "updated": "Updated",
+    "copy": "Copy {{label}}",
+    "copied": "{{label}} copied"
+  },
+  "testStatus": {
+    "passed": "Passed",
+    "semiPassed": "Partially passed",
+    "failed": "Failed",
+    "timeout": "Timed out",
+    "broken": "Broken",
+    "notApplicable": "Not applicable"
+  },
+  "testResult": {
+    "title": "Test Result",
+    "outbound": "Outbound:",
+    "status": "Status",
+    "latency": "Latency",
+    "ttfb": "Time to first byte",
+    "connectTime": "Connect time",
+    "httpStatus": "HTTP Status",
+    "exitIp": "Exit IP",
+    "exitCountry": "Exit country",
+    "download": "Download",
+    "upload": "Upload",
+    "retest": "Re-test",
+    "withSpeedtest": "With speedtest"
+  },
+  "outboundPanel": {
+    "never": "Never",
+    "muxTcpOff": "On · TCP off",
+    "muxStreams": "On · {{n}} streams",
+    "route": "Route",
+    "domains": "Domains",
+    "sendThrough": "Send through",
+    "interface": "Interface",
+    "mark": "Mark",
+    "mux": "Mux",
+    "lastTest": "Last test",
+    "defaultOutbound": "Default outbound.",
+    "defaultOutboundHint": "Traffic no routing rule matches ends up here.",
+    "noUsage": "No routing rule or balancer targets this outbound.",
+    "noUsageDirect": "No routing rule or balancer targets this outbound directly.",
+    "openRoutingRules": "Open routing rules",
+    "rule": "rule",
+    "balancer": "balancer"
+  },
+  "row": {
+    "collapse": "Collapse {{tag}}",
+    "expand": "Expand {{tag}}",
+    "selectInbound": "Select inbound {{tag}}",
+    "selectOutbound": "Select outbound {{tag}}",
+    "disabled": "Disabled",
+    "enabled": "Enabled",
+    "actionsFor": "Actions for {{tag}}",
+    "edit": "Edit",
+    "copyTagPort": "Copy tag:port",
+    "enable": "Enable",
+    "disable": "Disable",
+    "migrateClients": "Migrate clients…",
+    "deleteEllipsis": "Delete…",
+    "delete": "Delete"
+  },
+  "swipe": {
+    "copy": "Copy",
+    "migrate": "Migrate",
+    "expired": "{{n}} expired"
+  },
+  "routingRow": {
+    "unsaved": "Unsaved",
+    "pending": "Pending",
+    "on": "On",
+    "off": "Off",
+    "domains": "domains",
+    "ports": "ports",
+    "protocol": "protocol",
+    "inbounds": "inbounds",
+    "noMatchers": "no matchers"
+  },
+  "accounts": {
+    "filter": {
+      "all": "All",
+      "online": "Online",
+      "active": "Active",
+      "disabled": "Disabled",
+      "expired": "Expired"
+    },
+    "unlimited": "Unlimited",
+    "percentUsed": "{{pct}}% used",
+    "toast": {
+      "linkCopiedClipboard": "Link copied to clipboard",
+      "getLinkFailed": "Failed to get link",
+      "copyLinkFailed": "Failed to copy link",
+      "qrFailed": "Failed to generate QR code",
+      "disabled": "Account disabled",
+      "enabled": "Account enabled",
+      "disableFailed": "Failed to disable",
+      "enableFailed": "Failed to enable",
+      "deleted": "Account deleted",
+      "deleteFailed": "Failed to delete account",
+      "linkCopied": "Link copied"
+    },
+    "empty": "No clients on this inbound",
+    "addClient": "Add Client",
+    "sort": {
+      "client": "Client",
+      "traffic": "Traffic",
+      "expiry": "Expiry",
+      "status": "Status"
+    },
+    "search": "Search clients",
+    "clearSearch": "Clear search",
+    "sortButton": "Sort",
+    "client": "Client",
+    "noMatch": "No clients match this filter",
+    "unknown": "Unknown",
+    "copyLink": "Copy Link",
+    "qrCode": "QR Code",
+    "showQrCode": "Show QR Code",
+    "migrateAccount": "Migrate Account",
+    "deleteAccount": "Delete Account",
+    "header": {
+      "enabled": "Enabled",
+      "duration": "Duration",
+      "actions": "Actions"
+    },
+    "lastSeen": "Last seen: {{time}}",
+    "neverConnected": "Never connected",
+    "exhausted": "Exhausted",
+    "sub": "Sub #{{id}}",
+    "manual": "Manual",
+    "unlimitedDuration": "Unlimited duration",
+    "showing": "Showing <range>{{from}}–{{to}}</range> of <total>{{total}}</total>",
+    "previousPage": "Previous page",
+    "nextPage": "Next page",
+    "page": "Page {{page}} of {{pages}}",
+    "deleteConfirm": "Are you sure you want to delete <email>{{email}}</email>? This action cannot be undone."
+  },
+  "inboundDialog": {
+    "discard": {
+      "title": "Discard changes?",
+      "createDescription": "This inbound has not been created yet. Closing now loses what you entered.",
+      "editDescription": "Your edits to this inbound have not been saved.",
+      "confirm": "Discard",
+      "cancel": "Keep editing"
+    },
+    "replace": {
+      "title": "Replace current settings?",
+      "description": "The template fills every tab and replaces what you changed. Tag and remark are kept.",
+      "confirm": "Apply template",
+      "cancel": "Keep my settings"
+    },
+    "newTitle": "New inbound",
+    "editTitle": "Edit inbound",
+    "create": "Create inbound",
+    "saveChanges": "Save changes",
+    "saveAnyway": "Save anyway",
+    "description": "Configure the inbound listener, protocol, transport and advanced options",
+    "destFailed": "REALITY destination failed its check.",
+    "review": "Review"
+  },
+  "migrate": {
+    "title": "Migrate Inbound",
+    "description": "Move all accounts from this inbound to another.",
+    "source": "Source",
+    "accounts": "{{n}} accounts",
+    "target": "Target Inbound",
+    "selectTarget": "Select target inbound...",
+    "protocolMismatch": "Protocol mismatch: <b>{{from}}</b> → <b>{{to}}</b>. Flow and encryption will be adjusted."
+  },
+  "form": {
+    "fallbacks_one": "{{count}} fallback",
+    "fallbacks_other": "{{count}} fallbacks",
+    "clientsViaSubscriptions": "clients via subscriptions",
+    "notUsedByWireguard": "Not used by WireGuard",
+    "noSecurity": "no security",
+    "sniffingOn": "Sniffing on",
+    "sniffingOff": "Sniffing off",
+    "tabs": {
+      "general": "General",
+      "protocol": "Protocol",
+      "transport": "Transport",
+      "advanced": "Advanced"
+    },
+    "optional": "optional",
+    "sourceHint": "from XTLS/Xray-examples",
+    "identity": "Identity",
+    "tag": "Tag",
+    "remarkHint": "Shown to you in lists. Clients never see it.",
+    "port": "Port",
+    "peers_one": "{{count}} peer",
+    "peers_other": "{{count}} peers",
+    "noPeers": "no peers",
+    "notUsedBy": "Not used by {{protocol}}",
+    "muxOn": "Mux on",
+    "muxOff": "Mux off",
+    "parseLinkFailed": "Failed to parse link",
+    "imported": "Imported {{protocol}} config"
+  },
+  "inboundGeneral": {
+    "tagHint": "Unique on this node. Used in routing rules and client links.",
+    "protocolHint": "Changes which settings appear under Protocol and Transport.",
+    "listener": "Listener",
+    "listenHint": "IP or unix socket path.",
+    "portRangePlaceholder": "1000-2000 or 80,443,8080",
+    "portRangeHint": "Binds this range too; Port above stays in client links.",
+    "managedClients": "{{protocol}} clients are managed by the subscription system. There is nothing to add here."
+  },
+  "inboundProtocol": {
+    "vmessNote": "VMess has no per-inbound settings. Clients are managed by the subscription system."
+  },
+  "advanced": {
+    "sniffing": "Sniffing",
+    "enableSniffing": "Enable sniffing",
+    "enableSniffingHelp": "Detect the real destination for domain-based routing.",
+    "routeOnly": "Route only",
+    "metadataOnly": "Metadata only",
+    "excludedDomains": "Excluded domains",
+    "excludedDomainsHint": "One per line. These keep their original destination.",
+    "socketOptions": "Socket options",
+    "packetMasking": "Packet masking (FinalMask)",
+    "maskHeaders": "Mask packet headers",
+    "maskHeadersHelp": "Anti-detection for TCP, UDP and QUIC packet shapes.",
+    "mux": "Mux (multiplexing)",
+    "enableMux": "Enable Mux",
+    "enableMuxHelp": "Multiplex connections over a single TCP link.",
+    "concurrency": "Concurrency",
+    "concurrencyHint": "-1 to 1024. Xray 26.11.9+ uses at least 128.",
+    "xudpConcurrency": "XUDP Concurrency",
+    "reject": "Reject",
+    "allow": "Allow",
+    "skip": "Skip",
+    "proxyChaining": "Proxy chaining",
+    "off": "off",
+    "outboundTag": "Outbound tag",
+    "selectOutbound": "Select an outbound",
+    "noChainable": "No other outbounds available to chain to",
+    "chainingHint": "Dial this outbound's server through another outbound (sockopt dialerProxy). It keeps its own transport and TLS. Collapsing clears it.",
+    "sendThroughHint": "Local address to bind outgoing connections to. Leave empty for the default route."
+  },
+  "transport": {
+    "wireguardNote": "WireGuard carries its own encryption and runs straight over UDP. There are no network or TLS settings for it.",
+    "hysteriaNote": "Hysteria2 runs over QUIC with TLS built in. Only the certificate settings below apply.",
+    "stream": "Stream",
+    "network": "Network",
+    "rawOnlyNetwork": "{{protocol}} reads raw bytes, so it only runs over TCP.",
+    "networkHint": "How bytes travel: raw TCP, WebSocket, gRPC, XHTTP…",
+    "rawOnlySecurity": "TLS termination is fine here; Reality is not.",
+    "securityHint": "Reality only runs over TCP, XHTTP or gRPC.",
+    "noSecurityWarning": "No TLS or Reality on this listener. Keep it only if a proxy in front terminates TLS or the protocol encrypts on its own.",
+    "networkSettings": "{{network}} settings",
+    "noRemoteServer": "This outbound does not dial a remote server, so there are no network or TLS settings.",
+    "hysteriaOutboundNote": "Hysteria2 runs over QUIC with TLS built in. Only the TLS settings below apply.",
+    "mustMatchRemote": "Must match the remote inbound."
+  },
+  "outboundDialog": {
+    "discardCreate": "This outbound has not been created yet. Closing now loses what you entered.",
+    "discardEdit": "Your edits to this outbound have not been saved.",
+    "saveFailed": "Failed to save outbound",
+    "newTitle": "New outbound",
+    "editTitle": "Edit outbound",
+    "create": "Create outbound",
+    "description": "Configure the outbound protocol, server, transport and advanced options",
+    "saveAndTest": "Save & test"
+  },
+  "outboundGeneral": {
+    "notShareLink": "Not a recognised share link. Supported: vless://, vmess://, trojan://, ss://, socks://, wg://, hy2://",
+    "clipboardHttps": "Clipboard access needs HTTPS. Paste into the field with Ctrl+V / Cmd+V instead.",
+    "clipboardFailed": "Could not read the clipboard. Paste into the field instead.",
+    "importTitle": "Import a share link",
+    "shareLink": "Share link",
+    "paste": "Paste",
+    "importHint": "Paste and every tab fills itself. You can edit anything afterwards.",
+    "earlier": "earlier",
+    "lastTestReachable": "Last test {{when}}: reachable",
+    "lastTestFailed": "Last test {{when}}: {{message}}",
+    "failed": "failed",
+    "tagHint": "Referenced by routing rules.",
+    "remarkPlaceholder": "US Server",
+    "remarkHint": "Shown to you in lists.",
+    "addressHint": "Address and port appear here for protocols that dial a server.",
+    "server": "Server",
+    "address": "Address"
+  },
+  "testSettings": {
+    "title": "Outbound Testing",
+    "description": "How this node probes its outbounds. Leave a field empty to use the default.",
+    "testUrl": "Test URL",
+    "testUrlHint": "Fetched through the outbound. A Cloudflare trace URL also reveals the exit IP and country.",
+    "maxDelay": "Max delay (ms)",
+    "retries": "Retries",
+    "concurrency": "Test All concurrency",
+    "speedtestSize": "Speedtest size (KB)",
+    "skipTls": "Skip TLS verification",
+    "skipTlsHint": "Tests self-signed upstreams instead of failing on the certificate.",
+    "save": "Save"
+  }
+}

@@ -1,5 +1,6 @@
 // Substrate shared across the protocol forms: section headings and the
 // device-limit strategy select.
+import { useTranslation } from "react-i18next"
 import { SelectSetting } from "./settings-fields"
 import type { DeviceLimitStrategy } from "@/lib/types/cores"
 
@@ -32,16 +33,17 @@ export function DeviceLimitSetting({
     value: DeviceLimitStrategy | undefined
     onChange: (v: DeviceLimitStrategy) => void
 }) {
+    const { t } = useTranslation("cores")
     return (
         <SelectSetting
-            label="Device-limit strategy"
+            label={t("deviceLimit.label")}
             value={value || "accept"}
             onChange={(v) => onChange(v as DeviceLimitStrategy)}
             options={[
-                { value: "accept", label: "Accept — evict the oldest device" },
-                { value: "reject", label: "Reject — deny the new device" },
+                { value: "accept", label: t("deviceLimit.accept") },
+                { value: "reject", label: t("deviceLimit.reject") },
             ]}
-            description="What happens when a user exceeds their device limit."
+            description={t("deviceLimit.description")}
         />
     )
 }

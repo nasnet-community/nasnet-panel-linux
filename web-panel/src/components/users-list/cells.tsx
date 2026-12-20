@@ -1,4 +1,5 @@
 import { Link } from "react-router"
+import { useTranslation } from "react-i18next"
 import { Tag } from "@/components/user/tag"
 import { telegramHandle } from "@/components/user/format"
 import { cn } from "@/lib/utils"
@@ -14,19 +15,22 @@ export function Avatar({ name, className }: { name: string; className?: string }
 }
 
 export function UserTags({ user }: { user: UserListItem }) {
+    const { t } = useTranslation("users")
     return (
         <>
-            {user.is_admin && <Tag kind="muted" className="h-[18px] border-violet-500/40 bg-violet-500/10 px-1.5 text-[11px] text-violet-700 dark:text-violet-300">Admin</Tag>}
-            {user.is_banned && <Tag kind="bad" className="h-[18px] px-1.5 text-[11px]">Banned</Tag>}
+            {user.is_admin && <Tag kind="muted" className="h-[18px] border-violet-500/40 bg-violet-500/10 px-1.5 text-[11px] text-violet-700 dark:text-violet-300">{t("list.admin")}</Tag>}
+            {user.is_banned && <Tag kind="bad" className="h-[18px] px-1.5 text-[11px]">{t("list.banned")}</Tag>}
         </>
     )
 }
 
 export function NoTelegramTag() {
-    return <Tag kind="muted" className="h-[18px] px-1.5 text-[11px]">No Telegram</Tag>
+    const { t } = useTranslation("users")
+    return <Tag kind="muted" className="h-[18px] px-1.5 text-[11px]">{t("list.noTelegram")}</Tag>
 }
 
 export function UserCell({ user }: { user: UserListItem }) {
+    const { t } = useTranslation("users")
     const name = listName(user)
     const kind = identityKind(user)
     return (
@@ -41,9 +45,9 @@ export function UserCell({ user }: { user: UserListItem }) {
                     <div><NoTelegramTag /></div>
                 ) : (
                     <div className="flex items-center gap-1.5 whitespace-nowrap text-xs text-muted-foreground">
-                        <span className="truncate">{kind === "telegram" ? `@${telegramHandle(user)}` : "no username"}</span>
+                        <span className="truncate">{kind === "telegram" ? `@${telegramHandle(user)}` : t("list.noUsername")}</span>
                         <span aria-hidden className="text-muted-foreground/50">·</span>
-                        <span className="font-mono text-[11.5px] tabular-nums">{user.telegram_id}</span>
+                        <span dir="ltr" className="font-mono text-[11.5px] tabular-nums">{user.telegram_id}</span>
                     </div>
                 )}
             </div>
@@ -55,13 +59,14 @@ export function UserCell({ user }: { user: UserListItem }) {
 export function DataBar({ pct, warn, className }: { pct: number; warn: boolean; className?: string }) {
     return (
         <span aria-hidden className={cn("relative h-1 w-16 shrink-0 overflow-hidden rounded-full bg-muted", className)}>
-            <span className={cn("absolute inset-y-0 left-0 rounded-full", warn ? "bg-sub-expiring" : "bg-sub-active")} style={{ width: `${pct}%` }} />
-            <span className="absolute inset-y-0 left-[80%] w-px bg-background/90" />
+            <span className={cn("absolute inset-y-0 start-0 rounded-full", warn ? "bg-sub-expiring" : "bg-sub-active")} style={{ width: `${pct}%` }} />
+            <span className="absolute inset-y-0 start-[80%] w-px bg-background/90" />
         </span>
     )
 }
 
 export function SubscriptionCell({ user }: { user: UserListItem }) {
+    const { t } = useTranslation("users")
     const line = subLine(user)
     if (!line) return <span className="text-sm text-muted-foreground/60">—</span>
     const match = user.match
@@ -78,23 +83,23 @@ export function SubscriptionCell({ user }: { user: UserListItem }) {
                 {line.extra > 0 && <span className="rounded border border-border px-1 font-mono text-[11px] text-text-secondary">+{line.extra}</span>}
                 {match && !(shownMatched && match.field === "label") && (
                     <span className="truncate rounded bg-status-warning-soft px-1.5 text-[11px] font-medium text-status-warning">
-                        {match.field === "link" ? "matched config link" : `matched ${match.value}`}
+                        {match.field === "link" ? t("list.matchedLink") : t("list.matched", { value: match.value })}
                     </span>
                 )}
             </div>
-            <div className="flex items-center gap-2.5 whitespace-nowrap pl-4 text-xs">
+            <div className="flex items-center gap-2.5 whitespace-nowrap ps-4 text-xs">
                 {line.live ? (
                     <>
                         <span className={cn("w-[72px] shrink-0", line.time?.warn ? "text-status-warning" : line.time?.muted ? "text-muted-foreground" : "text-text-secondary")}>{line.time?.text}</span>
                         {line.data ? (
                             <>
                                 <DataBar pct={line.data.pct} warn={line.data.warn} />
-                                <span className={cn("font-mono text-[11.5px] tabular-nums", line.data.warn ? "text-status-warning" : "text-text-secondary")}>
+                                <span dir="ltr" className={cn("font-mono text-[11.5px] tabular-nums", line.data.warn ? "text-status-warning" : "text-text-secondary")}>
                                     {line.data.used} / {line.data.limit} GB
                                 </span>
                             </>
                         ) : (
-                            <span className="text-muted-foreground">Unlimited data</span>
+                            <span className="text-muted-foreground">{t("list.unlimitedData")}</span>
                         )}
                     </>
                 ) : (

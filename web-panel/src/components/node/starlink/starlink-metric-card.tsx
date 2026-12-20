@@ -1,5 +1,6 @@
 import { useState, useCallback, useMemo, useRef, useEffect } from "react"
 import { motion, AnimatePresence } from "framer-motion"
+import { useTranslation } from "react-i18next"
 import { TrendingUp, TrendingDown, Minus } from "lucide-react"
 import { Area, AreaChart, ResponsiveContainer, YAxis, CartesianGrid, Tooltip } from "recharts"
 import { useChartPalette } from "@/lib/design/palette"
@@ -31,6 +32,7 @@ export function StarlinkMetricCard({
     sparklineData, sparklineColor, sparklineId,
     onClick, format, polarity, deltaFloor = 0,
 }: StarlinkMetricCardProps) {
+    const { t } = useTranslation("starlink")
     const [hoveredValue, setHoveredValue] = useState<number | null>(null)
     const onHoverValue = useCallback((v: number | null) => setHoveredValue(v), [])
 
@@ -48,7 +50,7 @@ export function StarlinkMetricCard({
         <StarlinkCard
             title={label}
             onClick={onClick}
-            ariaLabel={`${label}: ${value} ${unit}. Average ${format(avg)}, peak ${format(peak)}. Open detail.`}
+            ariaLabel={t("metricCard.aria", { label, value, unit, avg: format(avg), peak: format(peak) })}
         >
             <div>
                 <p className="flex items-baseline gap-1.5">
@@ -62,14 +64,14 @@ export function StarlinkMetricCard({
                     <span className={`inline-flex items-center gap-0.5 font-semibold tabular-nums ${trendToneClass(trend.tone)}`}>
                         <TrendIcon className="h-3 w-3" aria-hidden />
                         {trend.steady
-                            ? "steady"
+                            ? t("metricCard.steady")
                             : trend.tone === "flat"
-                                ? "flat"
+                                ? t("metricCard.flat")
                                 : `${trend.deltaPct > 0 ? "+" : ""}${trend.deltaPct.toFixed(0)}%`}
                     </span>
                     {sparklineData.length > 0 && (
                         <span className="whitespace-nowrap tabular-nums">
-                            vs avg {format(avg)} · peak {format(peak)}
+                            {t("metricCard.avgPeak", { avg: format(avg), peak: format(peak) })}
                         </span>
                     )}
                 </div>
@@ -122,7 +124,7 @@ function Sparkline({
     const yMax = (data.reduce((m, d) => Math.max(m, d.value), 0) || 1) * 1.1
 
     return (
-        <div style={{ height: 44 }}>
+        <div style={{ height: 44 }} dir="ltr">
             <ResponsiveContainer width="100%" height="100%">
                 <AreaChart
                     data={data}

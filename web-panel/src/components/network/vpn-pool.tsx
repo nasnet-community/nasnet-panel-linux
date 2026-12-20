@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { ChevronRight, Plus, ShieldCheck, ShieldOff } from "lucide-react"
 import { toast } from "@/lib/toast"
+import { useTranslation } from "react-i18next"
 import {
     DndContext,
     closestCenter,
@@ -67,6 +68,7 @@ export function VpnPool({
     onEnable,
     onDisable,
 }: Props) {
+    const { t } = useTranslation("router")
     const del = useDeleteVPNProfile()
     const order = useSetPoolOrder()
     const transport = useSetVPNTransport()
@@ -82,7 +84,7 @@ export function VpnPool({
     )
 
     const rows = profiles ?? []
-    const statusById = new Map(tunnels.map((t) => [t.profile_id, t]))
+    const statusById = new Map(tunnels.map((tn) => [tn.profile_id, tn]))
     const healthById = new Map(health.map((h) => [h.profile_id, h]))
     const on = rows.filter((p) => p.enabled).sort((a, b) => a.priority - b.priority || a.id - b.id)
     const serverIds = on.map((p) => p.id)
@@ -117,14 +119,12 @@ export function VpnPool({
 
     async function turnOn(p: VPNProfile) {
         const ok = await confirm({
-            title: `Add ${p.name} to the pool`,
+            title: t("pool.addTitle", { name: p.name }),
             description:
-                strategy === "spread"
-                    ? "Traffic starts riding this VPN as soon as it joins. " +
-                      "You get 90 seconds to keep the change before it reverts itself."
-                    : "It joins at the end of the list and waits its turn. " +
-                      "You get 90 seconds to keep the change before it reverts itself.",
-            confirmLabel: "Turn it on",
+                (strategy === "spread" ? t("pool.addSpread") : t("pool.addQueue")) +
+                " " +
+                t("pool.revertNote", { seconds: 90 }),
+            confirmLabel: t("pool.turnItOn"),
             icon: <ShieldCheck className="h-5 w-5" />,
         })
         if (ok) onEnable(p.id)
@@ -133,17 +133,16 @@ export function VpnPool({
     async function turnOff(p: VPNProfile) {
         const last = on.length === 1
         const ok = await confirm({
-            title: `Remove ${p.name} from the pool`,
-            description: last
-                ? "This is the last VPN. Traffic bound for the secondary uplink will be " +
-                  "dropped rather than sent in the open. Nothing falls back to the other uplink. " +
-                  "You get 90 seconds to keep the change before it reverts itself."
-                : carryingNow(p)
-                  ? "It is the one carrying traffic right now, so the others take it over. " +
-                    "You get 90 seconds to keep the change before it reverts itself."
-                  : "Its flows move to the remaining VPNs. " +
-                    "You get 90 seconds to keep the change before it reverts itself.",
-            confirmLabel: "Turn it off",
+            title: t("pool.removeTitle", { name: p.name }),
+            description:
+                (last
+                    ? t("pool.removeLast")
+                    : carryingNow(p)
+                      ? t("pool.removeCarrying")
+                      : t("pool.removeOther")) +
+                " " +
+                t("pool.revertNote", { seconds: 90 }),
+            confirmLabel: t("pool.turnItOff"),
             variant: "warning",
             icon: <ShieldOff className="h-5 w-5" />,
         })
@@ -152,30 +151,30 @@ export function VpnPool({
 
     async function remove(p: VPNProfile) {
         const ok = await confirm({
-            title: `Delete ${p.name}`,
-            description: "The stored config and its keys are removed. Nothing else changes.",
-            confirmLabel: "Delete",
+            title: t("pool.deleteTitle", { name: p.name }),
+            description: t("pool.deleteDescription"),
+            confirmLabel: t("pool.delete"),
             variant: "destructive",
         })
         if (!ok) return
         try {
             await del.mutateAsync(p.id)
-            toast.success("VPN deleted")
+            toast.success(t("pool.deleted"))
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Failed to delete the VPN")
+            toast.error(e instanceof Error ? e.message : t("pool.deleteFailed"))
         }
     }
 
     /** Every drop commits: one drag is the whole edit. */
     function commitOrder(ids: number[], movedId: number) {
         const before = idOrder
-        const name = on.find((p) => p.id === movedId)?.name ?? "The VPN"
+        const name = on.find((p) => p.id === movedId)?.name ?? t("vpnTab.theVpn")
         setDragged(ids)
         order.mutate(ids, {
-            onSuccess: () => toast.success(`${name} moved to position ${ids.indexOf(movedId) + 1}`),
+            onSuccess: () => toast.success(t("pool.moved", { name, position: ids.indexOf(movedId) + 1 })),
             onError: (e) => {
                 setDragged(before)
-                toast.error(e instanceof Error ? e.message : "Failed to save the order")
+                toast.error(e instanceof Error ? e.message : t("pool.orderFailed"))
             },
         })
     }
@@ -203,10 +202,12 @@ export function VpnPool({
             {
                 onSuccess: () =>
                     toast.success(
-                        label ? `${p.name} pinned to ${label}` : `${p.name} set to automatic`,
+                        label
+                            ? t("pool.pinned", { name: p.name, label })
+                            : t("pool.setAuto", { name: p.name }),
                     ),
                 onError: (e) =>
-                    toast.error(e instanceof Error ? e.message : "Failed to change the uplink"),
+                    toast.error(e instanceof Error ? e.message : t("pool.pinFailed")),
             },
         )
     }
@@ -238,25 +239,25 @@ export function VpnPool({
 
     // One sentence for the pool, in the words of the chosen strategy.
     function verdict(): { text: string; tone: string } {
-        if (rows.length === 0) return { text: "No VPN yet", tone: "bg-text-disabled" }
-        if (on.length === 0) return { text: "No VPN is turned on", tone: "bg-text-disabled" }
+        if (rows.length === 0) return { text: t("pool.noneYet"), tone: "bg-text-disabled" }
+        if (on.length === 0) return { text: t("pool.noneOn"), tone: "bg-text-disabled" }
         if (carrying.length === 0)
-            return { text: "No VPN is carrying traffic", tone: "bg-status-danger" }
+            return { text: t("pool.noneCarrying"), tone: "bg-status-danger" }
         if (strategy === "spread")
             return {
-                text: `${carrying.length} of ${on.length} sharing the traffic`,
+                text: t("health.pool.sharing", { carrying: carrying.length, total: on.length }),
                 tone: carrying.length === on.length ? "bg-status-success" : "bg-status-warning",
             }
         const lead = carrying[0]
         const rtt = healthById.get(lead.id)?.median_rtt_ms
         if (strategy === "fastest" && rtt) {
-            return { text: `${lead.name} is carrying, fastest at ${rtt} ms`, tone: "bg-status-success" }
+            return { text: t("pool.fastest", { name: lead.name, rtt }), tone: "bg-status-success" }
         }
         const standby = on.length - 1
         return {
             text: standby > 0
-                ? `${lead.name} is carrying, ${standby} on standby`
-                : `${lead.name} is carrying`,
+                ? t("pool.carryingStandby", { name: lead.name, count: standby })
+                : t("pool.carrying", { name: lead.name }),
             tone: "bg-status-success",
         }
     }
@@ -264,7 +265,7 @@ export function VpnPool({
     const v = verdict()
     const stats =
         poolLossPct !== undefined && poolRTTms !== undefined && on.length > 0
-            ? `${poolLossPct}% loss · ${poolRTTms} ms`
+            ? t("pool.stats", { loss: poolLossPct, rtt: poolRTTms })
             : null
 
     return (
@@ -279,9 +280,9 @@ export function VpnPool({
                         {stats && (
                             <span className="text-text-secondary text-sm tabular-nums">{stats}</span>
                         )}
-                        <Button size="sm" onClick={() => setAdding(true)}>
-                            <Plus className="mr-1.5 h-3.5 w-3.5" />
-                            Add a VPN
+                        <Button variant="success" size="sm" onClick={() => setAdding(true)}>
+                            <Plus className="me-1.5 h-3.5 w-3.5" />
+                            {t("pool.add")}
                         </Button>
                     </div>
                 </div>
@@ -298,14 +299,14 @@ export function VpnPool({
                 {rows.length === 0 ? (
                     <div className="px-6 pb-10 text-center">
                         <p className="text-text-primary font-medium">
-                            Add your first VPN
+                            {t("pool.addFirst")}
                         </p>
                         <p className="text-text-tertiary mx-auto mt-1 max-w-md text-sm">
-                            Turn one on and foreign traffic has a way out. Until then it has none.
+                            {t("pool.addFirstHint")}
                         </p>
-                        <Button className="mt-4" onClick={() => setAdding(true)}>
-                            <Plus className="mr-1.5 h-3.5 w-3.5" />
-                            Add a VPN
+                        <Button variant="success" className="mt-4" onClick={() => setAdding(true)}>
+                            <Plus className="me-1.5 h-3.5 w-3.5" />
+                            {t("pool.add")}
                         </Button>
                     </div>
                 ) : (
@@ -337,9 +338,9 @@ export function VpnPool({
                         <summary className="text-text-tertiary hover:text-text-secondary flex cursor-pointer list-none items-center gap-2 px-4 py-3 text-sm [&::-webkit-details-marker]:hidden">
                             <ChevronRight
                                 aria-hidden
-                                className="h-3.5 w-3.5 transition-transform [details[open]_&]:rotate-90"
+                                className="h-3.5 w-3.5 transition-transform rtl:rotate-180 [details[open]_&]:rotate-90"
                             />
-                            Not in use ({off.length})
+                            {t("pool.notInUse", { count: off.length })}
                         </summary>
                         <div className="border-border/60 border-t">
                             {off.map((p) => (

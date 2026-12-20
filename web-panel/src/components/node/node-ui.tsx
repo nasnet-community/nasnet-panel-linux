@@ -33,7 +33,7 @@ export const T = {
  * while every neighbouring card sat at 17px.
  */
 export const cardShell =
-    "relative h-full gap-3 overflow-hidden rounded-2xl border-border bg-card/50 p-4 backdrop-blur-sm"
+    "relative h-full gap-3 overflow-hidden rounded-2xl border-border bg-card p-4 backdrop-blur-sm"
 
 // ─── Segmented control ──────────────────────────────────────────────
 
@@ -90,7 +90,7 @@ export function KeyValue({ label, children }: { label: string; children: ReactNo
     return (
         <div className="flex items-center justify-between gap-3 text-xs leading-4">
             <span className="shrink-0 whitespace-nowrap text-muted-foreground">{label}</span>
-            <span className="min-w-0 truncate text-right font-medium tabular-nums">{children}</span>
+            <span className="min-w-0 truncate text-end font-medium tabular-nums">{children}</span>
         </div>
     )
 }

@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from "react"
 import { useSearchParams } from "react-router"
+import { useTranslation } from "react-i18next"
 import { CircleCheck, Info, OctagonX, Search, TriangleAlert } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { Card, CardContent } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import {
     Select,
@@ -14,19 +14,15 @@ import {
     SelectValue,
 } from "@/components/ui/select"
 import { useTraceFlow } from "@/lib/queries/use-flow"
-import { traceVerdictLabel } from "@/lib/flow-labels"
 import { cn } from "@/lib/utils"
 import type { TraceSource, TraceStep, TraceView } from "@/lib/types/flow"
 
-const SOURCES: { value: TraceSource; label: string }[] = [
-    { value: "lan", label: "a LAN client" },
-    { value: "xray-foreign", label: "xray — foreign outbound" },
-    { value: "xray-domestic", label: "xray — domestic outbound" },
-    { value: "router", label: "the router itself" },
-]
+const SOURCES: TraceSource[] = ["lan", "xray-foreign", "xray-domestic", "router"]
+
+const VERDICTS = ["delivered-vpn", "delivered-domestic", "dropped"]
 
 function isSource(v: string | null): v is TraceSource {
-    return SOURCES.some((s) => s.value === v)
+    return SOURCES.some((s) => s === v)
 }
 
 interface TraceBarProps {
@@ -35,6 +31,7 @@ interface TraceBarProps {
 }
 
 export function TraceBar({ onResult, onClear }: TraceBarProps) {
+    const { t } = useTranslation("routing")
     const [params, setParams] = useSearchParams()
     const trace = useTraceFlow()
 
@@ -86,36 +83,35 @@ export function TraceBar({ onResult, onClear }: TraceBarProps) {
     const result = trace.data
 
     return (
-        <Card>
-            <CardContent className="space-y-4 pt-4">
+        <div className="space-y-4">
                 <div className="flex flex-wrap items-center gap-2">
                     <Input
                         value={dest}
                         onChange={(e) => setDest(e.target.value)}
                         onKeyDown={(e) => e.key === "Enter" && run()}
-                        placeholder="IP or domain — where would it go?"
-                        className="max-w-xs flex-1"
-                        aria-label="Trace destination"
+                        placeholder={t("flow.trace.placeholder")}
+                        className="w-full sm:w-80"
+                        aria-label={t("flow.trace.destinationLabel")}
                     />
                     <Select value={source} onValueChange={(v) => setSource(v as TraceSource)}>
-                        <SelectTrigger className="w-56" aria-label="Trace source">
+                        <SelectTrigger className="h-9 w-56" aria-label={t("flow.trace.sourceLabel")}>
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
                             {SOURCES.map((s) => (
-                                <SelectItem key={s.value} value={s.value}>
-                                    {s.label}
+                                <SelectItem key={s} value={s}>
+                                    {t(`flow.trace.sources.${s}`)}
                                 </SelectItem>
                             ))}
                         </SelectContent>
                     </Select>
-                    <Button size="sm" onClick={run} disabled={trace.isPending || !dest.trim()}>
-                        <Search className="mr-1.5 h-3.5 w-3.5" />
-                        Trace
+                    <Button onClick={run} disabled={trace.isPending || !dest.trim()}>
+                        <Search className="me-1.5 h-3.5 w-3.5" />
+                        {t("flow.trace.trace")}
                     </Button>
                     {(result || trace.isError) && (
                         <Button variant="ghost" size="sm" onClick={clear}>
-                            Clear
+                            {t("flow.trace.clear")}
                         </Button>
                     )}
                 </div>
@@ -128,21 +124,21 @@ export function TraceBar({ onResult, onClear }: TraceBarProps) {
                 )}
 
                 {result && <TraceResult result={result} />}
-            </CardContent>
-        </Card>
+        </div>
     )
 }
 
 function TraceResult({ result }: { result: TraceView }) {
+    const { t } = useTranslation("routing")
     const dropped = result.final_verdict === "dropped"
     return (
         <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-2">
                 <Badge variant={dropped ? "danger" : "success"}>
-                    {traceVerdictLabel(result.final_verdict)}
+                    {t(`flow.trace.verdict.${VERDICTS.includes(result.final_verdict) ? result.final_verdict : "unprotected"}`)}
                 </Badge>
                 {result.resolved_ip && result.resolved_ip !== result.dest && (
-                    <span className="text-text-tertiary font-mono text-xs">
+                    <span className="text-text-tertiary font-mono text-xs" dir="ltr">
                         {result.dest} → {result.resolved_ip}
                     </span>
                 )}
@@ -157,6 +153,7 @@ function TraceResult({ result }: { result: TraceView }) {
                                 <div
                                     key={line}
                                     className="text-text-secondary font-mono text-xs break-all select-all"
+                                    dir="ltr"
                                 >
                                     {line}
                                 </div>

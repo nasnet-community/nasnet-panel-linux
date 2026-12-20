@@ -1,4 +1,4 @@
-import { useState, useEffect } from "react"
+import { useState, useEffect, useMemo } from "react"
 import { useForm } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import * as z from "zod"
@@ -26,13 +26,16 @@ import { HiOutlineRefresh } from "react-icons/hi"
 import { useNodeInbounds } from "@/lib/queries/use-nodes"
 import { useCreateAccount } from "@/lib/queries/use-accounts"
 import { toast } from "@/lib/toast"
+import { useTranslation } from "react-i18next"
+import type { TFunction } from "i18next"
 
-const formSchema = z.object({
-    inbound_id: z.string().min(1, "Please select an inbound"),
-    email: z.string().email("Invalid email address"),
-    uuid: z.string().min(36, "UUID is required"),
+const makeSchema = (t: TFunction) => z.object({
+    inbound_id: z.string().min(1, t("createAccount.selectInboundError")),
+    email: z.string().email(t("createAccount.invalidEmail")),
+    uuid: z.string().min(36, t("createAccount.uuidRequired")),
     flow: z.string().optional(),
 })
+type FormValues = z.infer<ReturnType<typeof makeSchema>>
 
 interface CreateAccountDialogProps {
     nodeId: number
@@ -44,10 +47,12 @@ interface CreateAccountDialogProps {
 }
 
 export function CreateAccountDialog({ nodeId, open, onOpenChange, onSuccess, defaultInboundId }: CreateAccountDialogProps) {
+    const { t } = useTranslation("node")
     const { data: inbounds, isLoading: isLoadingInbounds } = useNodeInbounds(nodeId)
     const createMutation = useCreateAccount(nodeId)
+    const formSchema = useMemo(() => makeSchema(t), [t])
 
-    const form = useForm<z.infer<typeof formSchema>>({
+    const form = useForm<FormValues>({
         resolver: zodResolver(formSchema),
         defaultValues: {
             inbound_id: defaultInboundId ? String(defaultInboundId) : "",
@@ -71,7 +76,7 @@ export function CreateAccountDialog({ nodeId, open, onOpenChange, onSuccess, def
         }
     }, [open, defaultInboundId, form])
 
-    function onSubmit(values: z.infer<typeof formSchema>) {
+    function onSubmit(values: FormValues) {
         createMutation.mutate({
             inbound_id: parseInt(values.inbound_id),
             email: values.email,
@@ -97,9 +102,9 @@ export function CreateAccountDialog({ nodeId, open, onOpenChange, onSuccess, def
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-[425px]">
                 <DialogHeader>
-                    <DialogTitle>Create Account</DialogTitle>
+                    <DialogTitle>{t("createAccount.title")}</DialogTitle>
                     <DialogDescription>
-                        Add a new manual account to this node.
+                        {t("createAccount.description")}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -110,7 +115,7 @@ export function CreateAccountDialog({ nodeId, open, onOpenChange, onSuccess, def
                             name="inbound_id"
                             render={({ field }) => (
                                 <FormItem>
-                                    <FormLabel>Inbound</FormLabel>
+                                    <FormLabel>{t("createAccount.inbound")}</FormLabel>
                                     <FormControl>
                                         <select
                                             className="flex h-10 w-full rounded-md border border-input bg-background px-3 py-2 text-sm ring-offset-background file:border-0 file:bg-transparent file:text-sm file:font-medium placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
@@ -118,7 +123,7 @@ export function CreateAccountDialog({ nodeId, open, onOpenChange, onSuccess, def
                                             onChange={field.onChange}
                                             disabled={isLoadingInbounds}
                                         >
-                                            <option value="" disabled>Select inbound</option>
+                                            <option value="" disabled>{t("createAccount.selectInbound")}</option>
                                             {inbounds?.map((inbound) => (
                                                 <option key={inbound.id} value={inbound.id.toString()}>
                                                     {inbound.tag} ({inbound.protocol}:{inbound.port})
@@ -136,7 +141,7 @@ export function CreateAccountDialog({ nodeId, open, onOpenChange, onSuccess, def
                             name="email"
                             render={({ field }) => (
                                 <FormItem>
-                                    <FormLabel>Email</FormLabel>
+                                    <FormLabel>{t("accessLogs.email")}</FormLabel>
                                     <FormControl>
                                         <Input placeholder="user@example.com" {...field} />
                                     </FormControl>
@@ -160,8 +165,8 @@ export function CreateAccountDialog({ nodeId, open, onOpenChange, onSuccess, def
                                             size="icon"
                                             onClick={generateUUID}
                                             type="button"
-                                            title="Generate Info"
-                                            aria-label="Generate Info"
+                                            title={t("createAccount.generate")}
+                                            aria-label={t("createAccount.generate")}
                                         >
                                             <HiOutlineRefresh className="h-4 w-4" />
                                         </Button>
@@ -176,12 +181,12 @@ export function CreateAccountDialog({ nodeId, open, onOpenChange, onSuccess, def
                             name="flow"
                             render={({ field }) => (
                                 <FormItem>
-                                    <FormLabel>Flow (Optional)</FormLabel>
+                                    <FormLabel>{t("createAccount.flow")}</FormLabel>
                                     <FormControl>
                                         <Input placeholder="xtls-rprx-vision" {...field} />
                                     </FormControl>
                                     <FormDescription>
-                                        Required for some VLESS configurations (Reality).
+                                        {t("createAccount.flowHint")}
                                     </FormDescription>
                                     <FormMessage />
                                 </FormItem>
@@ -190,7 +195,7 @@ export function CreateAccountDialog({ nodeId, open, onOpenChange, onSuccess, def
 
                         <DialogFooter>
                             <Button type="submit" disabled={createMutation.isPending}>
-                                {createMutation.isPending ? "Creating..." : "Create Account"}
+                                {createMutation.isPending ? t("createAccount.creating") : t("createAccount.title")}
                             </Button>
                         </DialogFooter>
                     </form>

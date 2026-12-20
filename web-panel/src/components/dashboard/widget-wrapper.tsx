@@ -22,8 +22,7 @@ export function WidgetWrapper({
 }: WidgetWrapperProps) {
     return (
         <div className={cn(
-            "h-full flex flex-col rounded-lg border border-border bg-card/80 backdrop-blur-sm overflow-hidden transition-all duration-200",
-            isEditMode && "ring-2 ring-primary/20 ring-offset-1 ring-offset-background cursor-move",
+            "h-full flex flex-col rounded-lg border border-border bg-card overflow-hidden transition-all duration-200",
             className
         )}>
             {/* Title bar */}

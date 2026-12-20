@@ -1,4 +1,6 @@
 import { useMemo, useState } from "react"
+import { useTranslation } from "react-i18next"
+import type { TFunction } from "i18next"
 import {
     Bar,
     BarChart,
@@ -17,11 +19,11 @@ import { useChartPalette } from "@/lib/design/palette"
 
 type Period = 7 | 14 | 30
 
-const HOUR_LABELS = [
-    "12am", "1am", "2am", "3am", "4am", "5am", "6am", "7am",
-    "8am", "9am", "10am", "11am", "12pm", "1pm", "2pm", "3pm",
-    "4pm", "5pm", "6pm", "7pm", "8pm", "9pm", "10pm", "11pm",
-]
+function hourLabel(hour: number, t: TFunction<"dashboard">): string {
+    if (hour < 0 || hour > 23 || !Number.isInteger(hour)) return String(hour)
+    const h12 = hour % 12 === 0 ? 12 : hour % 12
+    return t(hour < 12 ? "peakHours.am" : "peakHours.pm", { hour: h12 })
+}
 
 function formatNumber(n: number): string {
     if (n >= 1000000) return (n / 1000000).toFixed(1) + "M"
@@ -34,6 +36,7 @@ interface PeakHoursWidgetProps {
 }
 
 export function PeakHoursWidget({ isEditMode }: PeakHoursWidgetProps) {
+    const { t } = useTranslation("dashboard")
     const [period, setPeriod] = useState<Period>(7)
     const { data, isLoading } = usePeakHours(period)
     const c = useChartPalette()
@@ -41,14 +44,14 @@ export function PeakHoursWidget({ isEditMode }: PeakHoursWidgetProps) {
     const chartData = useMemo(() => {
         if (!data?.length) return []
         return data.map((p) => ({
-            hour: HOUR_LABELS[p.hour] || String(p.hour),
+            hour: hourLabel(p.hour, t),
             accepted: p.connections,
             rejected: p.rejected,
             uniqueUsers: p.unique_users,
             tcp: p.tcp_count,
             udp: p.udp_count,
         }))
-    }, [data])
+    }, [data, t])
 
     const peakHour = useMemo(() => {
         if (!data?.length) return null
@@ -66,7 +69,7 @@ export function PeakHoursWidget({ isEditMode }: PeakHoursWidgetProps) {
 
     return (
         <WidgetWrapper
-            title="Peak Hours"
+            title={t("widgets.peakHours")}
             icon={<Clock className="w-4 h-4 text-emerald-500" />}
             isEditMode={isEditMode}
             headerRight={
@@ -81,7 +84,7 @@ export function PeakHoursWidget({ isEditMode }: PeakHoursWidgetProps) {
                                     : "text-muted-foreground hover:text-foreground hover:bg-muted"
                             }`}
                         >
-                            {p}d
+                            {t("period.days", { days: p })}
                         </button>
                     ))}
                 </div>
@@ -100,13 +103,13 @@ export function PeakHoursWidget({ isEditMode }: PeakHoursWidgetProps) {
                     {/* Summary */}
                     <div className="grid grid-cols-2 gap-3">
                         <div className="rounded-lg border border-border/50 bg-muted/20 px-3 py-2">
-                            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Total Connections</p>
+                            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">{t("peakHours.totalConnections")}</p>
                             <p className="text-base font-bold mt-0.5">{formatNumber(totalConnections)}</p>
                         </div>
                         <div className="rounded-lg border border-emerald-500/30 bg-emerald-500/5 px-3 py-2">
-                            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Peak Hour</p>
+                            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">{t("peakHours.peakHour")}</p>
                             <p className="text-base font-bold mt-0.5 text-emerald-500">
-                                {peakHour ? HOUR_LABELS[peakHour.hour] : "\u2014"}
+                                {peakHour ? hourLabel(peakHour.hour, t) : "\u2014"}
                             </p>
                         </div>
                     </div>
@@ -114,7 +117,7 @@ export function PeakHoursWidget({ isEditMode }: PeakHoursWidgetProps) {
                     {/* Bar Chart */}
                     {chartData.length === 0 ? (
                         <div className="flex items-center justify-center flex-1 min-h-[120px] text-sm text-muted-foreground">
-                            No connection data available
+                            {t("peakHours.empty")}
                         </div>
                     ) : (
                         <div className="flex-1 min-h-[140px] -ml-2 [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground">
@@ -151,14 +154,14 @@ export function PeakHoursWidget({ isEditMode }: PeakHoursWidgetProps) {
                                     />
                                     <Bar
                                         dataKey="accepted"
-                                        name="Accepted"
+                                        name={t("peakHours.accepted")}
                                         fill={c.success}
                                         radius={[2, 2, 0, 0]}
                                         stackId="connections"
                                     />
                                     <Bar
                                         dataKey="rejected"
-                                        name="Rejected"
+                                        name={t("peakHours.rejected")}
                                         fill={c.danger}
                                         radius={[2, 2, 0, 0]}
                                         stackId="connections"
@@ -172,11 +175,11 @@ export function PeakHoursWidget({ isEditMode }: PeakHoursWidgetProps) {
                     <div className="flex items-center justify-center gap-4 text-[11px] text-muted-foreground">
                         <div className="flex items-center gap-1.5">
                             <div className="w-2 h-2 rounded-sm bg-emerald-500" />
-                            <span>Accepted</span>
+                            <span>{t("peakHours.accepted")}</span>
                         </div>
                         <div className="flex items-center gap-1.5">
                             <div className="w-2 h-2 rounded-sm bg-red-500" />
-                            <span>Rejected</span>
+                            <span>{t("peakHours.rejected")}</span>
                         </div>
                     </div>
                 </div>

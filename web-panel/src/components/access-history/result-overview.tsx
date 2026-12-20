@@ -9,7 +9,8 @@ import type { AccessHistoryDestinationSplit, AccessHistoryDomainCount, AccessHis
 import { FieldLabel, Segmented } from "./bits"
 import { HitsChart, RejectionStrip, type HourPoint } from "./charts"
 import { ProfileSummary } from "./summary-card"
-import { fillBuckets, fmtCompact, fmtInt, fmtShare, isIP, tzName } from "./format"
+import { fillBuckets, fmtCompact, fmtInt, fmtShare, isIP, tzName, dateLoc } from "./format"
+import { useTranslation } from "react-i18next"
 
 interface Props {
     subscriptionId: number
@@ -41,6 +42,7 @@ export function ResultOverview({ subscriptionId, label, from, to, nodeIDs, inclu
         include_ips: includeIPs,
         top_n: 20,
     }), [from, to, nodeIDs, includeIPs])
+    const { t } = useTranslation("logs")
 
     const { data, isLoading, isError, error } = useSubscriptionAccessHistory(subscriptionId, params, true)
     useEffect(() => {
@@ -60,9 +62,9 @@ export function ResultOverview({ subscriptionId, label, from, to, nodeIDs, inclu
     }
     if (isError) {
         return (
-            <Card className="flex-row items-center gap-2.5 p-5 text-sm text-red-500 dark:text-red-400">
+            <Card className="flex-row items-center gap-2.5 p-5 text-sm text-destructive-text">
                 <AlertCircle className="size-4 shrink-0" />
-                <span>Couldn't load this subscription's history: {error instanceof Error ? error.message : String(error)}</span>
+                <span>{t("accessHistory.overview.loadFailed", { error: error instanceof Error ? error.message : String(error) })}</span>
             </Card>
         )
     }
@@ -74,6 +76,7 @@ function Profile({
     data, subscriptionId, label, from, to, includeIPs, nodeNames, actions, onSearchValue,
 }: Omit<Props, "nodeIDs" | "onRetention"> & { data: AccessHistoryResponse }) {
     const c = useChartPalette()
+    const { t: tr } = useTranslation("logs")
     const totals = data.totals
     const windowHours = Math.max(1, Math.round((to.getTime() - from.getTime()) / 3_600_000))
     const daily = data.granularity === "day"
@@ -86,7 +89,7 @@ function Profile({
     const firstSeen = totals.first_seen ?? data.series?.find(b => b.accepted_count + b.rejected_count > 0)?.bucket
     const lastSeen = totals.last_seen ?? [...(data.series ?? [])].reverse().find(b => b.accepted_count + b.rejected_count > 0)?.bucket
     const activeHours = totals.active_hours ?? (daily ? undefined : points.filter(p => p.accepted + p.rejected > 0).length)
-    const nodes = (data.nodes_queried ?? []).map(id => nodeNames.get(id) ?? `Node ${id}`).join(", ")
+    const nodes = (data.nodes_queried ?? []).map(id => nodeNames.get(id) ?? tr("accessHistory.results.nodeId", { id })).join(tr("accessHistory.results.listSep"))
     const requests = totals.accepted_count + totals.rejected_count
     const traffic = totals.tcp_count + totals.udp_count
 
@@ -112,18 +115,18 @@ function Profile({
             <div className="space-y-4">
                 {summary}
                 <Card className="items-center gap-1.5 p-10 text-center">
-                    <p className="text-sm font-medium">No activity in this window</p>
-                    <p className="text-[13px] text-muted-foreground">Try a wider range, or check that the subscription's nodes have access logs on.</p>
+                    <p className="text-sm font-medium">{tr("accessHistory.overview.noActivity")}</p>
+                    <p className="text-[13px] text-muted-foreground">{tr("accessHistory.overview.noActivityHint")}</p>
                 </Card>
             </div>
         )
     }
 
     const tiles = [
-        { label: "Accepted", value: totals.accepted_count, color: "text-emerald-600 dark:text-emerald-400", sub: `${fmtShare(totals.accepted_count, requests)} of requests` },
-        { label: "Rejected", value: totals.rejected_count, color: "text-red-600 dark:text-red-400", sub: `${fmtShare(totals.rejected_count, requests)} of requests` },
-        { label: "TCP", value: totals.tcp_count, color: "text-sky-600 dark:text-sky-400", sub: `${fmtShare(totals.tcp_count, traffic)} of traffic` },
-        { label: "UDP", value: totals.udp_count, color: "text-amber-600 dark:text-amber-400", sub: `${fmtShare(totals.udp_count, traffic)} of traffic` },
+        { label: tr("accessHistory.overview.accepted"), value: totals.accepted_count, color: "text-success-text", sub: tr("accessHistory.overview.ofRequests", { share: fmtShare(totals.accepted_count, requests) }) },
+        { label: tr("accessHistory.overview.rejected"), value: totals.rejected_count, color: "text-destructive-text", sub: tr("accessHistory.overview.ofRequests", { share: fmtShare(totals.rejected_count, requests) }) },
+        { label: "TCP", value: totals.tcp_count, color: "text-info-text", sub: tr("accessHistory.overview.ofTraffic", { share: fmtShare(totals.tcp_count, traffic) }) },
+        { label: "UDP", value: totals.udp_count, color: "text-warning-text", sub: tr("accessHistory.overview.ofTraffic", { share: fmtShare(totals.udp_count, traffic) }) },
     ]
 
     return (
@@ -143,33 +146,33 @@ function Profile({
             <Card className="gap-3.5 p-4 sm:p-5">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                     <div className="flex flex-wrap items-center gap-4">
-                        <FieldLabel as="h3">Requests over time</FieldLabel>
-                        <LegendDot color={c.success} label="Accepted" />
-                        <LegendDot color={c.danger} label="Rejected" />
+                        <FieldLabel as="h3">{tr("accessHistory.overview.requestsOverTime")}</FieldLabel>
+                        <LegendDot color={c.success} label={tr("accessHistory.overview.accepted")} />
+                        <LegendDot color={c.danger} label={tr("accessHistory.overview.rejected")} />
                     </div>
-                    <span className="text-[13px] text-muted-foreground">{daily ? "Daily" : "Hourly"}, {tzName()}</span>
+                    <span className="text-[13px] text-muted-foreground">{daily ? tr("accessHistory.overview.daily", { zone: tzName() }) : tr("accessHistory.overview.hourly", { zone: tzName() })}</span>
                 </div>
                 <HitsChart
                     points={points}
                     height={220}
-                    bucketLabel={daily ? (t => new Date(t).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })) : undefined}
+                    bucketLabel={daily ? (t => new Date(t).toLocaleDateString(dateLoc(), { weekday: "short", month: "short", day: "numeric" })) : undefined}
                 />
                 {totals.rejected_count > 0 && <RejectionStrip points={points} total={totals.rejected_count} />}
             </Card>
 
             <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
                 <DestinationsCard
-                    title="Top destinations"
+                    title={tr("accessHistory.overview.topDestinations")}
                     split={splitOf(data.destinations, data.top_domains)}
-                    countClass="text-emerald-600 dark:text-emerald-400"
+                    countClass="text-success-text"
                     label={label}
                     onSearchValue={onSearchValue}
                 />
                 <DestinationsCard
-                    title="Rejected destinations"
-                    subtitle="Connections the node blocked."
+                    title={tr("accessHistory.overview.rejectedDestinations")}
+                    subtitle={tr("accessHistory.overview.rejectedSubtitle")}
                     split={splitOf(data.rejected_destinations, data.top_rejected)}
-                    countClass="text-red-600 dark:text-red-400"
+                    countClass="text-destructive-text"
                     label={label}
                     onSearchValue={onSearchValue}
                 />
@@ -178,16 +181,16 @@ function Profile({
             {includeIPs && (data.top_source_ips?.length ?? 0) > 0 && (
                 <Card className="gap-0 overflow-hidden py-0">
                     <div className="flex items-center justify-between px-5 pb-3 pt-4">
-                        <FieldLabel as="h3">Connected from</FieldLabel>
+                        <FieldLabel as="h3">{tr("accessHistory.overview.connectedFrom")}</FieldLabel>
                         <span className="text-[13px] text-muted-foreground">
-                            {fmtInt(data.source_ip_count ?? data.top_source_ips!.length)} source IPs, top {data.top_source_ips!.length}
+                            {tr("accessHistory.overview.sourceIpsTop", { n: fmtInt(data.source_ip_count ?? data.top_source_ips!.length), top: data.top_source_ips!.length })}
                         </span>
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-2 md:gap-x-px">
                         {data.top_source_ips!.map(r => (
                             <div key={r.ip} className="grid h-9 grid-cols-[minmax(0,1fr)_auto] items-center gap-x-2.5 border-t border-border/50 px-5 transition-colors hover:bg-muted/30">
-                                <span className="font-mono text-[13px]">{r.ip}</span>
-                                <span className="text-right font-mono text-sm font-semibold tabular-nums">{fmtInt(r.count)}</span>
+                                <span className="font-mono text-[13px] text-start" dir="ltr">{r.ip}</span>
+                                <span className="text-end font-mono text-sm font-semibold tabular-nums">{fmtInt(r.count)}</span>
                             </div>
                         ))}
                     </div>
@@ -207,6 +210,7 @@ function DestinationsCard({
     label: string
     onSearchValue: (value: string) => void
 }) {
+    const { t } = useTranslation("logs")
     const [kind, setKind] = useState<"domains" | "ips">(split.domain_count > 0 || split.ip_count === 0 ? "domains" : "ips")
     const rows = (kind === "domains" ? split.domains : split.ips) ?? []
     return (
@@ -214,27 +218,27 @@ function DestinationsCard({
             <div className={cn("flex items-center justify-between gap-3 px-5 pt-4", subtitle ? "pb-1" : "pb-3")}>
                 <FieldLabel as="h3">{title}</FieldLabel>
                 <Segmented
-                    ariaLabel={`${title} type`}
+                    ariaLabel={t("accessHistory.overview.typeAria", { title })}
                     value={kind}
                     onChange={setKind}
                     options={[
-                        { value: "domains", label: <>Domains <span className="font-mono text-muted-foreground">{fmtInt(split.domain_count)}</span></> },
-                        { value: "ips", label: <>IPs <span className="font-mono text-muted-foreground">{fmtInt(split.ip_count)}</span></> },
+                        { value: "domains", label: <>{t("accessHistory.overview.domains")} <span className="font-mono text-muted-foreground">{fmtInt(split.domain_count)}</span></> },
+                        { value: "ips", label: <>{t("accessHistory.overview.ips")} <span className="font-mono text-muted-foreground">{fmtInt(split.ip_count)}</span></> },
                     ]}
                 />
             </div>
             {subtitle && <p className="px-5 pb-3 text-[13px] text-muted-foreground">{subtitle}</p>}
             {rows.length === 0 ? (
-                <p className="border-t border-border/50 px-5 py-4 text-sm text-muted-foreground">None in this window.</p>
+                <p className="border-t border-border/50 px-5 py-4 text-sm text-muted-foreground">{t("accessHistory.overview.none")}</p>
             ) : (
                 <div className="max-h-[364px] overflow-y-auto">
                     {rows.map(r => (
                         <button
                             key={r.domain}
                             type="button"
-                            title={`Search for ${r.domain} within ${label}`}
+                            title={t("accessHistory.overview.searchWithin", { value: r.domain, label })}
                             onClick={() => onSearchValue(r.domain)}
-                            className="group grid h-9 w-full grid-cols-[minmax(0,1fr)_auto_18px] items-center gap-x-2.5 border-t border-border/50 px-5 text-left transition-colors hover:bg-muted/30"
+                            className="group grid h-9 w-full grid-cols-[minmax(0,1fr)_auto_18px] items-center gap-x-2.5 border-t border-border/50 px-5 text-start transition-colors hover:bg-muted/30"
                         >
                             <span className="truncate font-mono text-[13px]">{r.domain}</span>
                             <span className={cn("font-mono text-sm font-semibold tabular-nums", countClass)}>{fmtInt(r.count)}</span>

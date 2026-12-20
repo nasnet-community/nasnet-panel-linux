@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { Trans, useTranslation } from "react-i18next"
 import { Clock, Search, SlidersHorizontal, Users, type LucideIcon } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { MOD_KEY } from "@/lib/platform"
@@ -17,19 +18,20 @@ function Empty({ icon: Icon, title, body, action }: { icon: LucideIcon; title: s
 }
 
 export function EmptyList({ view, onClearSearch, onClearFilters }: { view: UsersView; onClearSearch: () => void; onClearFilters: () => void }) {
+    const { t } = useTranslation("users")
     if (view.q.trim()) {
         return (
             <Empty
                 icon={Search}
-                title={`No user matches “${view.q.trim()}”`}
-                body={<>Search covers names, @usernames, Telegram IDs, subscription labels and config links. Press <kbd className="rounded border border-border px-1 font-mono text-[11px]">{MOD_KEY}K</kbd> to search subscriptions and pages too.</>}
-                action={<Button variant="outline" size="sm" onClick={onClearSearch}>Clear search</Button>}
+                title={t("empty.noMatch", { q: view.q.trim() })}
+                body={<Trans t={t} i18nKey="empty.searchHelp" values={{ key: `${MOD_KEY}K` }} components={{ kbd: <kbd dir="ltr" className="rounded border border-border px-1 font-mono text-[11px]" /> }} />}
+                action={<Button variant="outline" size="sm" onClick={onClearSearch}>{t("empty.clearSearch")}</Button>}
             />
         )
     }
     if (filterCount(view) > 0) {
-        return <Empty icon={SlidersHorizontal} title="No users match these filters" body="Loosen or clear the filters to see more people." action={<Button variant="outline" size="sm" onClick={onClearFilters}>Clear filters</Button>} />
+        return <Empty icon={SlidersHorizontal} title={t("empty.noFilterMatch")} body={t("empty.loosen")} action={<Button variant="outline" size="sm" onClick={onClearFilters}>{t("empty.clearFilters")}</Button>} />
     }
-    const def = groupDef(view.group)
-    return <Empty icon={view.group === "ending" ? Clock : Users} title={def.empty.title} body={def.empty.body} />
+    const id = groupDef(view.group).id
+    return <Empty icon={view.group === "ending" ? Clock : Users} title={t(`groups.${id}.emptyTitle`)} body={t(`groups.${id}.emptyBody`)} />
 }

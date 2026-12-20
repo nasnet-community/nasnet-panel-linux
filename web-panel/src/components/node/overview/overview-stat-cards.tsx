@@ -4,6 +4,8 @@ import { network } from "@/lib/design/palette"
 import { T } from "../node-ui"
 import { OverviewCard, RowDivider, StatRow } from "./overview-card"
 import { clockTime } from "./overview-helpers"
+import { useTranslation } from "react-i18next"
+import { intlLocale } from "@/i18n/format"
 
 interface CardBase {
     stats?: NodeStats
@@ -43,12 +45,13 @@ function loadTone(load: number, cores: number) {
 }
 
 export function LoadAverageCard({ stats, live, compact, cores }: CardBase & { cores?: number }) {
+    const { t } = useTranslation("node")
     const c = cores && cores > 0 ? cores : 1
     return (
         <OverviewCard
             glow="orange"
-            title={compact ? "Load avg" : "Load average"}
-            aside={live ? <span className={T.meta}>{cores ? `${cores} ${compact ? "c" : "cores"}` : ""}</span> : <StaleTime stats={stats} />}
+            title={compact ? t("statCards.loadAvg") : t("statCards.loadAverage")}
+            aside={live ? <span className={T.meta}>{cores ? (compact ? t("statCards.coresShort", { count: cores }) : t("statCards.cores", { count: cores })) : ""}</span> : <StaleTime stats={stats} />}
         >
             {compact ? (
                 <div className={cn(!live && "text-muted-foreground")}>
@@ -74,12 +77,12 @@ export function LoadAverageCard({ stats, live, compact, cores }: CardBase & { co
                                     <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted/40">
                                         <div className={cn("h-full rounded-full transition-[width] duration-700", tone.bar)} style={{ width: `${Math.min((v / c) * 100, 100)}%` }} />
                                     </div>
-                                    <span className={cn("w-10 text-right text-[14px] font-semibold tabular-nums", live ? tone.text : "text-muted-foreground")}>{known !== undefined ? v.toFixed(2) : "—"}</span>
+                                    <span className={cn("w-10 text-end text-[14px] font-semibold tabular-nums", live ? tone.text : "text-muted-foreground")}>{known !== undefined ? v.toFixed(2) : "—"}</span>
                                 </div>
                             )
                         })}
                     </div>
-                    {cores ? <p className={cn(T.meta, "mt-auto")}>Bars fill at {cores.toFixed(2)}, one per core</p> : null}
+                    {cores ? <p className={cn(T.meta, "mt-auto")}>{t("statCards.barsFill", { value: cores.toFixed(2) })}</p> : null}
                 </>
             )}
         </OverviewCard>
@@ -89,21 +92,22 @@ export function LoadAverageCard({ stats, live, compact, cores }: CardBase & { co
 // ─── Network load ───────────────────────────────────────────────────
 
 export function NetworkLoadCard({ stats, live, compact }: CardBase) {
+    const { t } = useTranslation("node")
     const active = stats?.active_accounts
     return (
-        <OverviewCard glow="emerald" title={compact ? "Network" : "Network load"} aside={live ? undefined : <StaleTime stats={stats} />}>
+        <OverviewCard glow="emerald" title={compact ? t("statCards.network") : t("statCards.networkLoad")} aside={live ? undefined : <StaleTime stats={stats} />}>
             <div className={cn(!live && "text-muted-foreground")}>
-                <StatRow label={compact ? "TCP" : "TCP connections"}>{num(stats?.tcp_count)}</StatRow>
-                <StatRow label={compact ? "UDP" : "UDP connections"}>{num(stats?.udp_count)}</StatRow>
-                {!compact && <StatRow label="Open files">{num(stats?.fd_count)}</StatRow>}
+                <StatRow label={compact ? "TCP" : t("statCards.tcpConnections")}>{num(stats?.tcp_count)}</StatRow>
+                <StatRow label={compact ? "UDP" : t("statCards.udpConnections")}>{num(stats?.udp_count)}</StatRow>
+                {!compact && <StatRow label={t("statCards.openFiles")}>{num(stats?.fd_count)}</StatRow>}
                 {!compact && <RowDivider />}
-                <StatRow label={compact ? "Online" : "Online users"}>
+                <StatRow label={compact ? t("statCards.online") : t("statCards.onlineUsers")}>
                     {compact ? (
                         <>{num(stats?.online_users)}{active !== undefined && ` / ${active}`}</>
                     ) : (
                         <>
                             {num(stats?.online_users)}
-                            {active !== undefined && <span className="font-normal text-muted-foreground">of {active.toLocaleString()} active</span>}
+                            {active !== undefined && <span className="font-normal text-muted-foreground">{t("statCards.ofActive", { value: active.toLocaleString(intlLocale()) })}</span>}
                         </>
                     )}
                 </StatRow>
@@ -120,17 +124,18 @@ export function TotalTrafficCard({ stats, today, compact }: Omit<CardBase, "live
     const total = up + down
     const todayTotal = today ? today.uplink + today.downlink : undefined
     const upPct = total > 0 ? (up / total) * 100 : 0
+    const { t } = useTranslation("node")
     return (
-        <OverviewCard glow="cyan" title={compact ? "Traffic" : "Total traffic"} aside={compact ? undefined : <span className={T.meta}>since added</span>}>
+        <OverviewCard glow="cyan" title={compact ? t("statCards.traffic") : t("statCards.totalTraffic")} aside={compact ? undefined : <span className={T.meta}>{t("statCards.sinceAdded")}</span>}>
             <div>
-                <StatRow label="Today">{todayTotal !== undefined ? formatBytes(todayTotal) : "—"}</StatRow>
-                <StatRow label={compact ? "Up" : "Upload"}>{stats ? formatBytes(up) : "—"}</StatRow>
-                <StatRow label={compact ? "Down" : "Download"}>{stats ? formatBytes(down) : "—"}</StatRow>
+                <StatRow label={t("statCards.today")}>{todayTotal !== undefined ? formatBytes(todayTotal) : "—"}</StatRow>
+                <StatRow label={compact ? t("statCards.up") : t("statCards.upload")}>{stats ? formatBytes(up) : "—"}</StatRow>
+                <StatRow label={compact ? t("statCards.down") : t("statCards.download")}>{stats ? formatBytes(down) : "—"}</StatRow>
                 {!compact && <RowDivider />}
-                {!compact && <StatRow label="Total">{stats ? formatBytes(total) : "—"}</StatRow>}
+                {!compact && <StatRow label={t("statCards.total")}>{stats ? formatBytes(total) : "—"}</StatRow>}
             </div>
             {!compact && total > 0 && (
-                <div className="mt-auto flex h-1 overflow-hidden rounded-full" role="img" aria-label={`${upPct.toFixed(0)}% upload, ${(100 - upPct).toFixed(0)}% download`}>
+                <div className="mt-auto flex h-1 overflow-hidden rounded-full" role="img" aria-label={t("statCards.splitAria", { up: upPct.toFixed(0), down: (100 - upPct).toFixed(0) })}>
                     <span style={{ width: `${upPct}%`, background: network.tx }} />
                     <span style={{ width: `${100 - upPct}%`, background: network.rx }} />
                 </div>
@@ -149,23 +154,24 @@ export function BandwidthCard({ node, stats, live, compact, peakBps }: CardBase 
     const limitMbps = node.bandwidth_settings?.enabled ? node.bandwidth_settings.total_bw ?? 0 : 0
     const nowMbps = (((stats?.up_speed ?? 0) + (stats?.down_speed ?? 0)) * 8) / 1_000_000
     const usedPct = limitMbps > 0 ? Math.min((nowMbps / limitMbps) * 100, 100) : 0
-    const rate = (v: number | undefined) => (live && v !== undefined ? formatSpeed(v) : "No live reading")
+    const { t } = useTranslation("node")
+    const rate = (v: number | undefined) => (live && v !== undefined ? formatSpeed(v) : t("statCards.noLiveReading"))
     return (
-        <OverviewCard glow="teal" title="Bandwidth" aside={compact || !live ? undefined : <span className={T.meta}>now</span>}>
+        <OverviewCard glow="teal" title={t("statCards.bandwidth")} aside={compact || !live ? undefined : <span className={T.meta}>{t("statCards.now")}</span>}>
             <div>
-                <StatRow label={<span className="inline-flex items-center gap-1.5"><Dot color={network.rx} />{compact ? "Down" : "Download"}</span>}>
+                <StatRow label={<span className="inline-flex items-center gap-1.5"><Dot color={network.rx} />{compact ? t("statCards.down") : t("statCards.download")}</span>}>
                     <span className={cn(!live && "font-medium text-muted-foreground")}>{rate(stats?.down_speed)}</span>
                 </StatRow>
-                <StatRow label={<span className="inline-flex items-center gap-1.5"><Dot color={network.tx} />{compact ? "Up" : "Upload"}</span>}>
+                <StatRow label={<span className="inline-flex items-center gap-1.5"><Dot color={network.tx} />{compact ? t("statCards.up") : t("statCards.upload")}</span>}>
                     <span className={cn(!live && "font-medium text-muted-foreground")}>{rate(stats?.up_speed)}</span>
                 </StatRow>
-                {!compact && <StatRow label="Peak in 24h">{peakBps ? formatSpeed(peakBps) : "—"}</StatRow>}
+                {!compact && <StatRow label={t("statCards.peak24h")}>{peakBps ? formatSpeed(peakBps) : "—"}</StatRow>}
                 {!compact && <RowDivider />}
-                <StatRow label="Limit">
+                <StatRow label={t("statCards.limit")}>
                     {limitMbps > 0 ? (
-                        <span>{limitMbps} Mbps{live && <span className="font-normal text-muted-foreground">, {usedPct.toFixed(0)}% used</span>}</span>
+                        <span>{limitMbps} Mbps{live && <span className="font-normal text-muted-foreground">{t("statCards.used", { value: usedPct.toFixed(0) })}</span>}</span>
                     ) : (
-                        <span className="font-normal text-muted-foreground">{compact ? "None" : "None set"}</span>
+                        <span className="font-normal text-muted-foreground">{compact ? t("statCards.none") : t("statCards.noneSet")}</span>
                     )}
                 </StatRow>
             </div>

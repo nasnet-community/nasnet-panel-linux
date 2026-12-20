@@ -1,5 +1,10 @@
 import { z } from "zod"
+import type { TOptions } from "i18next"
+import i18n from "@/i18n"
 import type { CoreProtocol } from "@/lib/types/cores"
+
+const msg = (key: string, vars?: TOptions) => i18n.t(`lib:validation.${key}`, vars ?? {}) as string
+const err = (key: string) => ({ error: () => msg(key) })
 
 const coreProtocolEnum = z.enum(["ssh", "mtproto"])
 
@@ -18,9 +23,9 @@ export const coreFormSchema = z
         node_id: z.number().int().positive(),
         protocol: coreProtocolEnum,
         listen: z.string().optional(),
-        port: z.number({ error: "Port must be 1–65535" }).int().min(1, "Port must be 1–65535").max(65535, "Port must be 1–65535"),
+        port: z.number(err("portRange")).int().min(1, err("portRange")).max(65535, err("portRange")),
         egress_mode: z.enum(["direct", "xray"]).optional(),
-        remark: z.string().max(100, "Remark is too long").optional(),
+        remark: z.string().max(100, err("remarkTooLong")).optional(),
         is_disabled: z.boolean().optional(),
         ssh_settings: z.any().optional(),
         mtproto_settings: z.any().optional(),
@@ -37,7 +42,7 @@ export const coreFormSchema = z
                 if (data.port === 22) {
                     ctx.addIssue({
                         code: "custom",
-                        message: "Port 22 collides with the host's own SSH daemon — pick another port.",
+                        message: msg("sshPort22"),
                         path: ["port"],
                     })
                 }
@@ -48,7 +53,7 @@ export const coreFormSchema = z
                 if (data.egress_mode === "xray" && (s.middle_proxy === true || str("adtag_default") !== "")) {
                     ctx.addIssue({
                         code: "custom",
-                        message: "The middle proxy and ad tag aren't available with Xray egress.",
+                        message: msg("mtprotoXrayEgress"),
                         path: ["egress_mode"],
                     })
                 }
@@ -57,7 +62,7 @@ export const coreFormSchema = z
                 if (str("adtag_default") !== "" && s.middle_proxy !== true) {
                     ctx.addIssue({
                         code: "custom",
-                        message: "An ad tag needs the Telegram middle proxy enabled — it is ignored otherwise.",
+                        message: msg("mtprotoAdTag"),
                         path: [slot, "adtag_default"],
                     })
                 }
@@ -72,7 +77,7 @@ export const coreFormSchema = z
                 if (modesGiven && !anyMode) {
                     ctx.addIssue({
                         code: "custom",
-                        message: "Enable at least one camouflage mode.",
+                        message: msg("mtprotoModes"),
                         path: [slot, "modes"],
                     })
                 }
@@ -89,8 +94,8 @@ export const coreFormSchema = z
                         code: "custom",
                         message:
                             !modes.classic && !modes.secure
-                                ? "FakeTLS is the only enabled mode but has no SNI domain — clients would get no usable link."
-                                : "FakeTLS needs an SNI domain, or it won't be offered to clients.",
+                                ? msg("fakeTlsOnlyNoDomain")
+                                : msg("fakeTlsNoDomain"),
                         path: [slot, "tls_domain"],
                     })
                 }
@@ -100,7 +105,7 @@ export const coreFormSchema = z
                 if (lm && lm !== "auto" && !modes[lm]) {
                     ctx.addIssue({
                         code: "custom",
-                        message: `Links are pinned to "${lm}", but that mode is not enabled.`,
+                        message: msg("linkModeDisabled", { mode: lm }),
                         path: [slot, "link_mode"],
                     })
                 }

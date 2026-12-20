@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router"
 import { useQueryClient } from "@tanstack/react-query"
+import { useTranslation } from "react-i18next"
 import { Plus } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { Button } from "@/components/ui/button"
@@ -29,7 +30,7 @@ import { NoSubscriptionPanel } from "@/components/user/no-subscription"
 import { Timeline } from "@/components/user/timeline"
 import { IdentityCard, NotesCard } from "@/components/user/profile-cards"
 import { AddDataDialog, NumberDialog } from "@/components/user/user-dialogs"
-import { displayName, isEnded, plural, subscriptionName } from "@/components/user/format"
+import { displayName, isEnded, subscriptionName } from "@/components/user/format"
 
 const TABS: UserTab[] = ["subscriptions", "activity", "profile"]
 
@@ -45,6 +46,7 @@ function liveOrder(a: Subscription, b: Subscription) {
 }
 
 export default function UserDetailPage() {
+    const { t } = useTranslation("users")
     const { id } = useParams()
     const userId = Number(id)
     const navigate = useNavigate()
@@ -57,10 +59,10 @@ export default function UserDetailPage() {
     const { openDetailsSheet, openCreateManualDialog } = useSubscriptionsStore()
     const detailsOpen = useSubscriptionsStore(s => s.detailsSheet.open)
 
-    const { data: user, isLoading: userLoading, isRefetching, dataUpdatedAt } = useUserDetails(userId)
+    const { data: user, isLoading: userLoading } = useUserDetails(userId)
     const { data: subscriptions = [], isLoading: subsLoading } = useUserSubscriptions(userId)
     const { data: overview } = useUserOverview(userId)
-    usePageTitle(user ? displayName(user) : "User")
+    usePageTitle(user ? displayName(user) : t("columns.user"))
 
     const ban = useBanUser()
     const toggleAdmin = useToggleAdmin()
@@ -139,18 +141,18 @@ export default function UserDetailPage() {
         onToggle: (s, on) => (on ? resume.mutate(s.id, after) : pause.mutate(s.id, after)),
         onCopyLink: async (s) => {
             const link = s.subscription_url || s.sub_link
-            if (!link) return toast.error("This subscription has no link")
+            if (!link) return toast.error(t("detail.noLink"))
             await copyToClipboard(link)
-            toast.success("Subscription link copied")
+            toast.success(t("actions.linkCopied"))
         },
         onExtend: (s) => setExtendSub(s),
         onAddData: (s) => setAddDataSub(s),
         onDataLimit: (s) => setLimitSub(s),
         onResetUsage: async (s) => {
             const ok = await confirm({
-                title: `Reset usage of #${s.id}?`,
-                description: "Data used goes back to 0 for this cycle. Lifetime traffic is kept.",
-                confirmLabel: "Reset usage",
+                title: t("detail.resetTitle", { id: String(s.id) }),
+                description: t("detail.resetBody"),
+                confirmLabel: t("panel.resetUsage"),
                 variant: "destructive",
             })
             if (ok) resetData.mutate(s.id, after)
@@ -158,9 +160,9 @@ export default function UserDetailPage() {
         onDeviceLimit: (s) => setDevicesSub(s),
         onRegenerateLink: async (s) => {
             const ok = await confirm({
-                title: `Regenerate the link of #${s.id}?`,
-                description: "The current subscription link stops working. The customer needs the new one.",
-                confirmLabel: "Regenerate link",
+                title: t("detail.regenerateTitle", { id: String(s.id) }),
+                description: t("detail.regenerateBody"),
+                confirmLabel: t("panel.regenerateLink"),
                 variant: "warning",
             })
             if (ok) regenerate.mutate({ id: s.id }, after)
@@ -170,9 +172,9 @@ export default function UserDetailPage() {
         onResume: (s) => resume.mutate(s.id, after),
         onRevoke: async (s) => {
             const ok = await confirm({
-                title: `Revoke #${s.id}?`,
-                description: "The customer loses access immediately. This can't be undone.",
-                confirmLabel: "Revoke",
+                title: t("detail.revokeTitle", { id: String(s.id) }),
+                description: t("detail.revokeBody"),
+                confirmLabel: t("panel.revoke"),
                 variant: "destructive",
             })
             if (ok) revoke.mutate(s.id, after)
@@ -183,21 +185,21 @@ export default function UserDetailPage() {
         if (!user) return
         const toPause = subscriptions.filter(s => s.status === "active")
         const effects: ReactNode = (
-            <div className="space-y-3 text-left">
-                <ul className="list-disc space-y-1 pl-5">
-                    <li>The bot ignores their messages.</li>
-                    <li>Expiry notices stop.</li>
-                    <li>Sub-page chat is closed.</li>
+            <div className="space-y-3 text-start">
+                <ul className="list-disc space-y-1 ps-5">
+                    <li>{t("detail.banIgnores")}</li>
+                    <li>{t("detail.banNotices")}</li>
+                    <li>{t("detail.banChat")}</li>
                 </ul>
                 {toPause.length > 0 && (
-                    <p>Pauses now: {toPause.map(s => `#${s.id} ${subscriptionName(s)}`).join(", ")}. Unbanning resumes {toPause.length === 1 ? "it" : "them"}; expiry is not extended.</p>
+                    <p>{t("detail.banPauses", { count: toPause.length, list: toPause.map(s => `#${s.id} ${subscriptionName(s)}`).join(", ") })}</p>
                 )}
             </div>
         )
         const ok = await confirm({
-            title: `Ban ${displayName(user)}?`,
+            title: t("actions.banTitle", { name: displayName(user) }),
             description: effects,
-            confirmLabel: toPause.length ? `Ban and pause ${toPause.length}` : "Ban user",
+            confirmLabel: toPause.length ? t("detail.banAndPause", { n: toPause.length }) : t("detail.banUser"),
             variant: "destructive",
         })
         if (ok) ban.mutate({ userId, isBanned: false }, after)
@@ -206,22 +208,20 @@ export default function UserDetailPage() {
         if (!user) return
         const toResume = subscriptions.filter(s => s.status === "paused" && s.pause_reason === "ban")
         const ok = await confirm({
-            title: `Unban ${displayName(user)}?`,
+            title: t("actions.unbanTitle", { name: displayName(user) }),
             description: toResume.length
-                ? `Resumes ${toResume.map(s => `#${s.id}`).join(", ")}, the ${plural(toResume.length, "subscription")} the ban paused. Any that expired meanwhile end as usual.`
-                : "The bot and chat work for them again.",
-            confirmLabel: "Unban",
+                ? t("detail.unbanResumes", { count: toResume.length, ids: toResume.map(s => `#${s.id}`).join(", ") })
+                : t("detail.unbanBody"),
+            confirmLabel: t("actions.unban"),
         })
         if (ok) ban.mutate({ userId, isBanned: true }, after)
     }
     const onToggleAdmin = async () => {
         if (!user) return
         const ok = await confirm({
-            title: user.is_admin ? `Remove bot admin from ${displayName(user)}?` : `Make ${displayName(user)} a bot admin?`,
-            description: user.is_admin
-                ? "Takes the bot's admin commands away from this Telegram account. Panel access is unchanged."
-                : "Gives this Telegram account the bot's admin commands. Panel access is unchanged.",
-            confirmLabel: user.is_admin ? "Remove bot admin" : "Make bot admin",
+            title: user.is_admin ? t("actions.removeAdminTitle", { name: displayName(user) }) : t("actions.makeAdminTitle", { name: displayName(user) }),
+            description: user.is_admin ? t("actions.removeAdminBody") : t("actions.makeAdminBody"),
+            confirmLabel: user.is_admin ? t("actions.removeAdmin") : t("actions.makeAdmin"),
             variant: user.is_admin ? "default" : "warning",
         })
         if (ok) toggleAdmin.mutate({ userId, isAdmin: user.is_admin })
@@ -246,20 +246,20 @@ export default function UserDetailPage() {
     const banPaused = subscriptions.filter(s => s.status === "paused" && s.pause_reason === "ban").map(s => s.id)
 
     const tabList = (
-        <div role="tablist" aria-label="User sections" className="flex border-b border-border px-1.5 sm:px-0">
-            {TABS.map(t => {
-                const label = t === "subscriptions" ? (isMobile ? "Subs" : "Subscriptions") : t.charAt(0).toUpperCase() + t.slice(1)
-                const count = t === "subscriptions" ? subscriptions.length : null
+        <div role="tablist" aria-label={t("detail.tabs.label")} className="flex border-b border-border px-1.5 sm:px-0">
+            {TABS.map(tabId => {
+                const label = tabId === "subscriptions" && isMobile ? t("detail.tabs.subs") : t(`detail.tabs.${tabId}`)
+                const count = tabId === "subscriptions" ? subscriptions.length : null
                 return (
                     <button
-                        key={t}
+                        key={tabId}
                         type="button"
                         role="tab"
-                        aria-selected={tab === t}
-                        onClick={() => setTab(t)}
+                        aria-selected={tab === tabId}
+                        onClick={() => setTab(tabId)}
                         className={cn(
                             "-mb-px inline-flex h-11 items-center gap-1.5 border-b-2 px-2.5 text-sm transition-colors sm:gap-2 sm:px-4",
-                            tab === t ? "border-foreground font-medium text-foreground" : "border-transparent text-foreground/70 hover:text-foreground",
+                            tab === tabId ? "border-foreground font-medium text-foreground" : "border-transparent text-foreground/70 hover:text-foreground",
                         )}
                     >
                         {label}
@@ -275,8 +275,6 @@ export default function UserDetailPage() {
             <div className="min-h-screen bg-background pb-20 text-foreground">
                 <UserHeader
                     user={user}
-                    isRefetching={isRefetching}
-                    dataUpdatedAt={dataUpdatedAt}
                     busy={userBusy}
                     actions={{
                         onEditTelegramId: () => setEditTelegram(true),
@@ -305,16 +303,16 @@ export default function UserDetailPage() {
                             {subscriptions.length > 0 ? (
                                 <>
                                     <div className="flex items-center justify-between">
-                                        <span className="text-[13px] text-muted-foreground">{plural(subscriptions.length, "subscription")}</span>
-                                        <Button size="sm" className="h-9 gap-1.5 sm:h-8" onClick={() => openCreateManualDialog(userId, user)}>
-                                            <Plus className="size-4" /><span className="sm:hidden">Create</span><span className="hidden sm:inline">Create subscription</span>
+                                        <span className="text-[13px] text-muted-foreground">{t("detail.subscriptionCount", { count: subscriptions.length })}</span>
+                                        <Button variant="success" size="sm" className="h-9 gap-1.5 sm:h-8" onClick={() => openCreateManualDialog(userId, user)}>
+                                            <Plus className="size-4" /><span className="sm:hidden">{t("detail.create")}</span><span className="hidden sm:inline">{t("detail.createSubscription")}</span>
                                         </Button>
                                     </div>
                                     {live.map(s => <SubscriptionPanel key={s.id} sub={s} overview={overviewFor(s.id)} busy={subBusy} actions={actions} userBanned={user.is_banned} banAt={overview?.ban?.at} />)}
                                     {ended.length > 0 && (
                                         <div className="flex flex-col gap-2">
                                             <div className="flex items-center gap-2">
-                                                <h3 className="text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">Ended</h3>
+                                                <h3 className="text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">{t("panel.ended")}</h3>
                                                 <span className="rounded bg-muted px-1.5 font-mono text-[12px] font-semibold">{ended.length}</span>
                                             </div>
                                             {ended.map(s => <EndedRow key={s.id} sub={s} overview={overviewFor(s.id)} busy={subBusy} actions={actions} />)}
@@ -342,38 +340,38 @@ export default function UserDetailPage() {
                 <NumberDialog
                     open={extendSub !== null}
                     onOpenChange={(open) => { if (!open) setExtendSub(null) }}
-                    title={`Extend #${extendSub?.id ?? ""}`}
-                    description="Adds days to the end date. An expired subscription comes back."
-                    label="Days"
+                    title={t("detail.extendTitle", { id: String(extendSub?.id ?? "") })}
+                    description={t("detail.extendBody")}
+                    label={t("detail.days")}
                     initial="30"
-                    suffix="days"
+                    suffix={t("detail.daysSuffix")}
                     min={1}
                     pending={extend.isPending}
-                    confirmLabel={(n) => (n > 0 ? `Extend by ${plural(n, "day")}` : "Extend")}
+                    confirmLabel={(n) => (n > 0 ? t("detail.extendBy", { count: n }) : t("panel.extend"))}
                     onSubmit={(days) => extendSub && extend.mutate({ id: extendSub.id, days }, { onSuccess: () => { refreshUser(); setExtendSub(null) } })}
                 />
                 <NumberDialog
                     open={devicesSub !== null}
                     onOpenChange={(open) => { if (!open) setDevicesSub(null) }}
-                    title={`Device limit of #${devicesSub?.id ?? ""}`}
-                    description="How many devices can connect at once. 0 means no limit."
-                    label="Devices"
+                    title={t("detail.devicesTitle", { id: String(devicesSub?.id ?? "") })}
+                    description={t("detail.devicesBody")}
+                    label={t("detail.devices")}
                     initial={String(devicesSub?.max_devices ?? 0)}
                     min={0}
                     pending={setDevices.isPending}
-                    confirmLabel={(n) => (n > 0 ? `Allow ${plural(n, "device")}` : "Remove the limit")}
+                    confirmLabel={(n) => (n > 0 ? t("detail.allowDevices", { count: n }) : t("detail.removeLimit"))}
                     onSubmit={(maxDevices) => devicesSub && setDevices.mutate({ id: devicesSub.id, maxDevices }, { onSuccess: () => { refreshUser(); setDevicesSub(null) } })}
                 />
                 <NumberDialog
                     open={editTelegram}
                     onOpenChange={setEditTelegram}
-                    title="Edit Telegram ID"
-                    description="The chat ID the bot uses to reach this customer."
-                    label="Telegram ID"
+                    title={t("header.editTelegramId")}
+                    description={t("actions.telegramIdHelp")}
+                    label={t("actions.telegramId")}
                     initial={user.telegram_id > 0 ? String(user.telegram_id) : ""}
                     min={1}
                     pending={updateTelegramId.isPending}
-                    confirmLabel={() => "Save"}
+                    confirmLabel={() => t("actions.save")}
                     onSubmit={(telegramId) => updateTelegramId.mutate({ userId, telegramId }, { onSuccess: () => setEditTelegram(false) })}
                 />
                 <AddDataDialog

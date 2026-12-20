@@ -1,5 +1,6 @@
-import { useState } from "react"
-import { FaTelegram } from "react-icons/fa"
+import { useState, type ReactNode } from "react"
+import { useTranslation } from "react-i18next"
+import { dateLocale } from "@/i18n/format"
 import {
     Globe,
     Plus,
@@ -7,7 +8,6 @@ import {
     Check,
     Loader2,
     X,
-    UserPlus,
     Wifi,
 } from "lucide-react"
 import { format } from "date-fns"
@@ -22,7 +22,8 @@ import { getAccountLink } from "@/lib/api/accounts"
 import { bulkManageInbounds } from "@/lib/api/subscriptions"
 import { useQueryClient } from "@tanstack/react-query"
 import { SectionHeader } from "./section-header"
-import { SubscriptionCoreTunnels } from "../subscription-core-tunnels"
+import { SubscriptionCoreTunnels, useSubscriptionCoreAccounts } from "../subscription-core-tunnels"
+import { DataTable, Tabs, TabsContent, TabsList, TabsTrigger, type DataTableColumn } from "@nasnet-community/ui"
 
 interface AccessSectionProps {
     subscription: Subscription
@@ -31,8 +32,8 @@ interface AccessSectionProps {
     ips: SubscriptionIP[]
     ipsLoading: boolean
     onAssignInbound: () => void
-    onAssignUser: () => void
-    onUnlinkUser: () => void
+    /** Panel password setting, shown in its own tab. */
+    security?: ReactNode
 }
 
 export function AccessSection({
@@ -42,9 +43,9 @@ export function AccessSection({
     ips,
     ipsLoading,
     onAssignInbound,
-    onAssignUser,
-    onUnlinkUser,
+    security,
 }: AccessSectionProps) {
+    const { t } = useTranslation("subscriptions")
     const queryClient = useQueryClient()
     const [copyingLinkForAccount, setCopyingLinkForAccount] = useState<number | null>(null)
     const [deletingAccountId, setDeletingAccountId] = useState<number | null>(null)
@@ -57,13 +58,13 @@ export function AccessSection({
             if (res.success && res.data?.link) {
                 await copyToClipboard(res.data.link)
                 setCopiedLinkAccount(accountId)
-                toast.success("Account link copied")
+                toast.success(t("access.accountLinkCopied"))
                 setTimeout(() => setCopiedLinkAccount(null), 1500)
             } else {
-                toast.error("No link available")
+                toast.error(t("access.noLink"))
             }
         } catch {
-            toast.error("Failed to get link")
+            toast.error(t("access.getLinkFailed"))
         } finally {
             setCopyingLinkForAccount(null)
         }
@@ -79,109 +80,107 @@ export function AccessSection({
                 remove_inbound_ids: [account.inbound_id],
             })
             if (res.success) {
-                toast.success(`Removed ${account.inbound?.tag || "inbound"}`)
+                toast.success(t("access.removed", { name: account.inbound?.tag || t("access.inbound") }))
                 queryClient.setQueryData(
                     ["accounts", "subscription", subscription.id],
                     (old: Account[] | undefined) => old?.filter((a) => a.id !== account.id) ?? [],
                 )
                 queryClient.invalidateQueries({ queryKey: ["accounts", "subscription", subscription.id] })
             } else {
-                toast.error(res.error || "Failed to remove inbound")
+                toast.error(res.error || t("access.removeInboundFailed"))
             }
         } catch {
-            toast.error("Failed to remove inbound")
+            toast.error(t("access.removeInboundFailed"))
         } finally {
             setDeletingAccountId(null)
         }
     }
 
+    const { data: tunnels = [], isLoading: tunnelsLoading } = useSubscriptionCoreAccounts(subscription.id)
+
+    const accountColumns: DataTableColumn<Account>[] = [
+        {
+            key: "inbound", header: t("access.colInbound"), sortValue: (a) => a.inbound?.tag ?? "",
+            cell: (a) => (
+                <span className="inline-flex items-center gap-2">
+                    <Globe className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                    <span className="font-medium">{a.inbound?.tag || "?"}</span>
+                </span>
+            ),
+        },
+        { key: "protocol", header: t("access.colProtocol"), sortValue: (a) => a.inbound?.protocol ?? "", cell: (a) => <span className="text-xs uppercase text-muted-foreground">{a.inbound?.protocol ?? "—"}</span> },
+        { key: "node", header: t("access.colNode"), hideBelow: "lg", sortValue: (a) => a.inbound?.node?.name ?? "", cell: (a) => <span className="text-muted-foreground">{a.inbound?.node?.name ?? "—"}</span> },
+        { key: "email", header: t("access.colEmail"), hideBelow: "md", sortValue: (a) => a.email, cell: (a) => <span className="font-mono text-xs">{a.email}</span> },
+        {
+            key: "actions", header: <span className="sr-only">{t("tunnels.colActions")}</span>, align: "end", width: "120px",
+            cell: (account) => (
+                <div className="flex items-center justify-end gap-0.5">
+                    <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-7 text-xs"
+                        disabled={copyingLinkForAccount === account.id}
+                        onClick={() => handleCopyLink(account.id)}
+                        aria-label={t("access.copyLinkFor", { email: account.email })}
+                    >
+                        {copyingLinkForAccount === account.id ? (
+                            <><Loader2 className="w-3 h-3 me-1 animate-spin" /> {t("access.loading")}</>
+                        ) : copiedLinkAccount === account.id ? (
+                            <><Check className="w-3 h-3 me-1 text-emerald-500" /> {t("identity.copied")}</>
+                        ) : (
+                            <><Copy className="w-3 h-3 me-1" /> {t("access.link")}</>
+                        )}
+                    </Button>
+                    <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-7 w-7 text-muted-foreground hover:text-destructive"
+                        disabled={deletingAccountId === account.id}
+                        onClick={() => handleRemoveInbound(account)}
+                        aria-label={t("tunnels.removeAria", { label: account.inbound?.tag || t("access.inbound") })}
+                    >
+                        {deletingAccountId === account.id ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <X className="w-3.5 h-3.5" />}
+                    </Button>
+                </div>
+            ),
+        },
+    ]
+
     return (
         <div className="space-y-4">
-            {/* Accounts */}
-            <div className="space-y-2">
-                <SectionHeader
-                    tone="default"
-                    right={
-                        <Button
-                            variant="ghost"
-                            size="sm"
-                            className="h-6 text-xs"
-                            onClick={onAssignInbound}
-                        >
-                            <Plus className="w-3 h-3 mr-1" />
-                            Assign inbound
+            {/* Accounts and Tunnels as tabs, each a sortable table. */}
+            <Tabs defaultValue="accounts">
+                <TabsList>
+                    <TabsTrigger value="accounts">
+                        {t("accounts.title")} {!accountsLoading && t("tunnels.count", { n: accounts.length })}
+                    </TabsTrigger>
+                    <TabsTrigger value="tunnels">
+                        {t("tunnels.title")} {!tunnelsLoading && t("tunnels.count", { n: tunnels.length })}
+                    </TabsTrigger>
+                    {security && <TabsTrigger value="security">{t("access.securityTab")}</TabsTrigger>}
+                </TabsList>
+                <TabsContent value="accounts" className="space-y-3 pt-3">
+                    <div className="flex justify-end">
+                        <Button variant="success" size="sm" className="h-8 text-xs" onClick={onAssignInbound}>
+                            <Plus className="w-3.5 h-3.5 me-1" />
+                            {t("access.assignInbound")}
                         </Button>
-                    }
-                >
-                    Accounts {!accountsLoading && `(${accounts.length})`}
-                </SectionHeader>
-
-                {accountsLoading ? (
-                    <div className="space-y-2">
-                        {[1, 2].map((i) => (
-                            <div key={i} className="h-10 bg-muted/20 animate-pulse rounded-md" />
-                        ))}
                     </div>
-                ) : accounts.length === 0 ? (
-                    <p className="text-sm text-muted-foreground py-2">No accounts</p>
-                ) : (
-                    <div className="space-y-1">
-                        {accounts.map((account) => (
-                            <div
-                                key={account.id}
-                                className="flex items-center justify-between py-1.5 px-2 rounded-md hover:bg-muted/50 group"
-                            >
-                                <div className="flex items-center gap-2 min-w-0">
-                                    <Globe className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
-                                    <span className="text-sm font-medium truncate">{account.email}</span>
-                                    <Badge variant="outline" className="h-4 px-1 text-[11px] shrink-0">
-                                        {account.inbound?.tag || "?"}
-                                    </Badge>
-                                </div>
-                                <div className="flex items-center gap-0.5 sm:opacity-0 sm:group-hover:opacity-100 focus-within:opacity-100 transition-opacity shrink-0">
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-6 text-xs shrink-0"
-                                        disabled={copyingLinkForAccount === account.id}
-                                        onClick={() => handleCopyLink(account.id)}
-                                        aria-label={`Copy link for ${account.email}`}
-                                    >
-                                        {copyingLinkForAccount === account.id ? (
-                                            <><Loader2 className="w-3 h-3 mr-1 animate-spin" /> Loading</>
-                                        ) : copiedLinkAccount === account.id ? (
-                                            <><Check className="w-3 h-3 mr-1 text-emerald-500" /> Copied</>
-                                        ) : (
-                                            <><Copy className="w-3 h-3 mr-1" /> Link</>
-                                        )}
-                                    </Button>
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        className="h-6 w-6 p-0 text-muted-foreground hover:text-destructive shrink-0"
-                                        disabled={deletingAccountId === account.id}
-                                        onClick={() => handleRemoveInbound(account)}
-                                        aria-label={`Remove ${account.inbound?.tag || "inbound"}`}
-                                    >
-                                        {deletingAccountId === account.id ? (
-                                            <Loader2 className="w-3 h-3 animate-spin" />
-                                        ) : (
-                                            <X className="w-3 h-3" />
-                                        )}
-                                    </Button>
-                                </div>
-                            </div>
-                        ))}
-                    </div>
-                )}
-            </div>
-
-            {subscription.id ? (
-                <>
-                    <Separator />
-                    <SubscriptionCoreTunnels subscriptionId={subscription.id} />
-                </>
-            ) : null}
+                    <DataTable
+                        columns={accountColumns}
+                        rows={accounts}
+                        rowKey={(a) => String(a.id)}
+                        defaultSort={{ key: "inbound", direction: "asc" }}
+                        loading={accountsLoading}
+                        loadingRows={2}
+                        empty={t("access.noAccounts")}
+                    />
+                </TabsContent>
+                <TabsContent value="tunnels" className="pt-3">
+                    {subscription.id ? <SubscriptionCoreTunnels subscriptionId={subscription.id} /> : null}
+                </TabsContent>
+                {security && <TabsContent value="security" className="pt-3">{security}</TabsContent>}
+            </Tabs>
 
             {/* Connected IPs */}
             {(ipsLoading || ips.length > 0) && (
@@ -198,16 +197,16 @@ export function AccessSection({
                                         onClick={async () => {
                                             const all = ips.map((ip) => ip.ip).join("\n")
                                             await copyToClipboard(all)
-                                            toast.success(`Copied ${ips.length} IPs`)
+                                            toast.success(t("access.copiedIps", { count: ips.length }))
                                         }}
                                     >
-                                        <Copy className="w-3 h-3 mr-1" />
-                                        Copy all
+                                        <Copy className="w-3 h-3 me-1" />
+                                        {t("access.copyAll")}
                                     </Button>
                                 )
                             }
                         >
-                            Connected IPs {!ipsLoading && `(${ips.length})`}
+                            {t("table.connectedIps")} {!ipsLoading && t("tunnels.count", { n: ips.length })}
                         </SectionHeader>
 
                         {ipsLoading ? (
@@ -224,12 +223,12 @@ export function AccessSection({
                                         <button
                                             key={ip.id}
                                             type="button"
-                                            className="w-full flex items-center justify-between py-1.5 px-2 rounded-md hover:bg-muted/50 active:bg-muted/70 transition-colors cursor-pointer text-left group"
+                                            className="w-full flex items-center justify-between py-1.5 px-2 rounded-md hover:bg-muted/50 active:bg-muted/70 transition-colors cursor-pointer text-start group"
                                             onClick={async () => {
                                                 await copyToClipboard(ip.ip)
-                                                toast.success(`Copied ${ip.ip}`)
+                                                toast.success(t("access.copiedValue", { value: ip.ip }))
                                             }}
-                                            aria-label={`Copy IP ${ip.ip}`}
+                                            aria-label={t("access.copyIp", { ip: ip.ip })}
                                         >
                                             <div className="flex items-center gap-2 min-w-0">
                                                 <Wifi
@@ -238,19 +237,19 @@ export function AccessSection({
                                                         isActive ? "text-emerald-500" : "text-muted-foreground/50",
                                                     )}
                                                 />
-                                                <span className="text-sm font-mono truncate">{ip.ip}</span>
+                                                <span className="text-sm font-mono truncate" dir="ltr">{ip.ip}</span>
                                                 {isActive && (
                                                     <Badge
                                                         variant="outline"
                                                         className="h-4 px-1 text-[11px] text-emerald-600 border-emerald-600/30 shrink-0"
                                                     >
-                                                        active
+                                                        {t("access.active")}
                                                     </Badge>
                                                 )}
                                             </div>
-                                            <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                                            <div className="flex items-center gap-1.5 shrink-0 ms-2">
                                                 <span className="text-[12px] text-muted-foreground">
-                                                    {format(new Date(ip.last_seen), "MMM d, HH:mm")}
+                                                    {format(new Date(ip.last_seen), "MMM d, HH:mm", { locale: dateLocale() })}
                                                 </span>
                                                 <Copy className="w-3 h-3 text-muted-foreground/0 group-hover:text-muted-foreground transition-colors" />
                                             </div>
@@ -262,49 +261,6 @@ export function AccessSection({
                     </div>
                 </>
             )}
-
-            <Separator />
-
-            {/* User Assignment */}
-            <div className="space-y-2">
-                <SectionHeader tone="default">User Assignment</SectionHeader>
-                {subscription.user_id && subscription.user_id > 0 ? (
-                    <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2 text-sm">
-                            <span className="font-medium">
-                                {subscription.user?.username || `User #${subscription.user_id}`}
-                            </span>
-                            {subscription.user?.telegram_id && subscription.user.telegram_id > 0 && (
-                                <span className="text-xs text-muted-foreground font-mono flex items-center gap-1">
-                                    <FaTelegram className="w-3 h-3 text-[#229ED9]" />
-                                    {subscription.user.telegram_id}
-                                </span>
-                            )}
-                        </div>
-                        <div className="flex gap-1">
-                            <Button variant="ghost" size="sm" className="h-7 text-xs" onClick={onAssignUser}>
-                                Change
-                            </Button>
-                            <Button
-                                variant="ghost"
-                                size="sm"
-                                className="h-7 text-xs text-red-600 hover:text-red-700"
-                                onClick={onUnlinkUser}
-                            >
-                                Unlink
-                            </Button>
-                        </div>
-                    </div>
-                ) : (
-                    <div className="flex items-center justify-between">
-                        <span className="text-sm text-muted-foreground">No user linked</span>
-                        <Button variant="outline" size="sm" className="h-7 text-xs" onClick={onAssignUser}>
-                            <UserPlus className="w-3 h-3 mr-1" />
-                            Assign
-                        </Button>
-                    </div>
-                )}
-            </div>
         </div>
     )
 }

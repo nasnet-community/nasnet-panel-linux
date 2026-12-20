@@ -2,7 +2,7 @@ import { create } from "zustand"
 import { persist } from "zustand/middleware"
 import type { Subscription, User } from "@/lib/types"
 
-type StatusFilter = "all" | "active" | "paused" | "expired" | "cancelled"
+export type StatusFilter = "all" | "active" | "paused" | "expired" | "cancelled"
 export type SubscriptionSortField = "created_at" | "data_used" | "lifetime_data_used" | "end_date" | "last_active_at" | "id"
 export type SortDir = "asc" | "desc"
 

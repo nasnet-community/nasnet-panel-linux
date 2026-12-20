@@ -5,6 +5,7 @@ import { useNodeHostInfo, useNodeOverview, useNodeStatsSeries } from "@/lib/quer
 import type { Node, NodeStatBucket, NodeStats } from "@/lib/types"
 import { chart } from "@/lib/design/palette"
 import { cn } from "@/lib/utils"
+import { useTranslation } from "react-i18next"
 import { T } from "./node-ui"
 import { DisconnectionHistory } from "./disconnection-history"
 import { HealthGaugesRow } from "./health-gauges-row"
@@ -49,6 +50,7 @@ function hourValues(points: NodeStatBucket[], from: number, to: number, step: nu
 const gb = (mb: number) => (mb / 1024).toFixed(1)
 
 export function NodeOverview({ node, stats, isLoadingStats, onNavigateTab }: NodeOverviewProps) {
+    const { t } = useTranslation("node")
     const isMobile = useIsMobile()
     const now = useNow(5_000)
     const live = node.is_online && isLiveReading(stats, now)
@@ -71,12 +73,14 @@ export function NodeOverview({ node, stats, isLoadingStats, onNavigateTab }: Nod
     const starlink = !!node.starlink_settings?.enabled
     const openStarlink = () => onNavigateTab?.("starlink")
 
-    const cpuSub = points.length || stats ? `Peak ${peak("cpu_max", stats?.cpu_percent).toFixed(0)}% in the last hour` : ""
+    const cpuSub = points.length || stats ? t("overview.cpuPeak", { value: peak("cpu_max", stats?.cpu_percent).toFixed(0) }) : ""
     const memSub = stats?.memory_total_mb
-        ? `${gb(stats.memory_used_mb)} GB used${points.length ? `, peak ${peak("mem_max", stats.memory_percent).toFixed(0)}%` : ""}`
+        ? points.length
+            ? t("overview.memUsedPeak", { used: gb(stats.memory_used_mb), peak: peak("mem_max", stats.memory_percent).toFixed(0) })
+            : t("overview.memUsed", { used: gb(stats.memory_used_mb) })
         : ""
     const diskSub = stats?.disk_total_gb
-        ? `${stats.disk_used_gb} GB used, ${Math.max(stats.disk_total_gb - stats.disk_used_gb, 0)} GB free`
+        ? t("overview.diskUsed", { used: stats.disk_used_gb, free: Math.max(stats.disk_total_gb - stats.disk_used_gb, 0) })
         : ""
 
     if (isMobile) {
@@ -112,9 +116,9 @@ export function NodeOverview({ node, stats, isLoadingStats, onNavigateTab }: Nod
                 leaves ~680px, too narrow for four cards. */}
             <div className="grid grid-cols-2 gap-4 @4xl:grid-cols-4">
                 <ResourceCard
-                    title="Processor"
+                    title={t("overview.processor")}
                     sparkLabel="CPU"
-                    aside={cores ? <span className={T.meta}>{cores} cores</span> : undefined}
+                    aside={cores ? <span className={T.meta}>{t("statCards.cores", { count: cores })}</span> : undefined}
                     value={stats?.cpu_percent}
                     subline={cpuSub}
                     data={spark.cpu}
@@ -124,7 +128,7 @@ export function NodeOverview({ node, stats, isLoadingStats, onNavigateTab }: Nod
                     stale={stale}
                 />
                 <ResourceCard
-                    title="Memory"
+                    title={t("overview.memory")}
                     aside={stats?.memory_total_mb ? <span className={cn(T.meta, "tabular-nums")}>{gb(stats.memory_total_mb)} GB</span> : undefined}
                     value={stats?.memory_percent}
                     subline={memSub}
@@ -135,7 +139,7 @@ export function NodeOverview({ node, stats, isLoadingStats, onNavigateTab }: Nod
                     stale={stale}
                 />
                 <ResourceCard
-                    title="Storage"
+                    title={t("overview.storage")}
                     aside={stats?.disk_total_gb ? <span className={cn(T.meta, "tabular-nums")}>{stats.disk_total_gb} GB</span> : undefined}
                     value={stats?.disk_percent}
                     subline={diskSub}

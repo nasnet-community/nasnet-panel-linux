@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/form"
 import { InfoPopover } from "@/components/ui/info-popover"
 import type { NodeSettingsForm } from "@/hooks/use-node-settings-form"
+import { useTranslation } from "react-i18next"
 
 interface NodeSettingsBandwidthProps {
     settingsForm: NodeSettingsForm
@@ -18,21 +19,22 @@ interface NodeSettingsBandwidthProps {
 }
 
 export function NodeSettingsBandwidth({ settingsForm, isStealth }: NodeSettingsBandwidthProps) {
+    const { t } = useTranslation("node")
     const { form } = settingsForm
     const isEnabled = form.watch("bandwidth_enabled")
 
     return (
         <Card className="border-border/60 bg-card shadow-none">
             <CardHeader>
-                <CardTitle className="text-base">Bandwidth Shaping</CardTitle>
+                <CardTitle className="text-base">{t("bandwidth.title")}</CardTitle>
                 <CardDescription>
-                    Enforce the speed limits of subscriptions with Linux TC (Traffic Control)
+                    {t("bandwidth.description")}
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-6">
                 {isStealth ? (
                     <p className="text-sm text-muted-foreground">
-                        Bandwidth shaping is not available for stealth nodes.
+                        {t("bandwidth.stealth")}
                     </p>
                 ) : (
                     <>
@@ -43,17 +45,13 @@ export function NodeSettingsBandwidth({ settingsForm, isStealth }: NodeSettingsB
                                 <FormItem className="flex items-center justify-between gap-4 rounded-lg border border-border/60 p-4">
                                     <div className="space-y-0.5">
                                         <FormLabel className="flex items-center gap-2">
-                                            Enable Bandwidth Shaping
+                                            {t("bandwidth.enable")}
                                             <InfoPopover>
-                                                When enabled, the agent enforces the speed limits set on
-                                                subscriptions. Each speed is one pipe on this node, shared by
-                                                everyone on it: two users on 10 Mbps get 10 Mbps between them.
-                                                Traffic through WireGuard outbounds isn&apos;t limited.
-                                                Requires the agent to run as root.
+                                                {t("bandwidth.enableInfo")}
                                             </InfoPopover>
                                         </FormLabel>
                                         <FormDescription>
-                                            Enforce speed limits on this node
+                                            {t("bandwidth.enableHint")}
                                         </FormDescription>
                                     </div>
                                     <FormControl>
@@ -67,13 +65,13 @@ export function NodeSettingsBandwidth({ settingsForm, isStealth }: NodeSettingsB
                         />
 
                         {isEnabled && (
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 ml-2 pl-4 border-l-2 border-muted">
+                            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 ms-2 ps-4 border-s-2 border-muted">
                                 <FormField
                                     control={form.control}
                                     name="bandwidth_interface"
                                     render={({ field }) => (
                                         <FormItem>
-                                            <FormLabel>Network Interface</FormLabel>
+                                            <FormLabel>{t("bandwidth.interface")}</FormLabel>
                                             <FormControl>
                                                 <Input
                                                     placeholder="eth0" name={field.name} ref={field.ref} onBlur={field.onBlur}
@@ -82,7 +80,7 @@ export function NodeSettingsBandwidth({ settingsForm, isStealth }: NodeSettingsB
                                                 />
                                             </FormControl>
                                             <FormDescription>
-                                                Main uplink (e.g. eth0, ens3). Tunnels on the node are covered too.
+                                                {t("bandwidth.interfaceHint")}
                                             </FormDescription>
                                             <FormMessage />
                                         </FormItem>
@@ -93,7 +91,7 @@ export function NodeSettingsBandwidth({ settingsForm, isStealth }: NodeSettingsB
                                     name="bandwidth_total_bw"
                                     render={({ field }) => (
                                         <FormItem>
-                                            <FormLabel>Total Link Bandwidth (Mbps)</FormLabel>
+                                            <FormLabel>{t("bandwidth.total")}</FormLabel>
                                             <FormControl>
                                                 <Input
                                                     type="number"
@@ -103,7 +101,7 @@ export function NodeSettingsBandwidth({ settingsForm, isStealth }: NodeSettingsB
                                                 />
                                             </FormControl>
                                             <FormDescription>
-                                                Cap for all limited users together, usually the link speed
+                                                {t("bandwidth.totalHint")}
                                             </FormDescription>
                                             <FormMessage />
                                         </FormItem>

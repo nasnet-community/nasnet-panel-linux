@@ -18,6 +18,7 @@ import { useQueryClient } from "@tanstack/react-query"
 import { queryKeys } from "@/lib/queries/keys"
 import { pushNodeConfig } from "@/lib/api/nodes"
 import { toast } from "@/lib/toast"
+import { Trans, useTranslation } from "react-i18next"
 
 const DiffEditor = lazy(async () => {
     const monaco = await import("monaco-editor")
@@ -44,6 +45,7 @@ function stripCertContent(jsonStr: string): string {
 }
 
 export function XrayConfigDiffDialog({ nodeId, open, onOpenChange }: XrayConfigDiffDialogProps) {
+    const { t } = useTranslation("node")
     const { resolvedTheme } = useTheme()
     const queryClient = useQueryClient()
     const { data, isLoading, isFetching, error, refetch } = useNodeXrayConfigDiff(nodeId, open)
@@ -62,14 +64,14 @@ export function XrayConfigDiffDialog({ nodeId, open, onOpenChange }: XrayConfigD
         try {
             const res = await pushNodeConfig(nodeId)
             if (res.success) {
-                toast.success("Config pushed")
+                toast.success(t("xrayInfo.pushed"))
                 await refetch()
                 queryClient.invalidateQueries({ queryKey: queryKeys.nodes })
             } else {
-                toast.error(res.error || "Push failed")
+                toast.error(res.error || t("configDiff.pushFailed"))
             }
         } catch (e: any) {
-            toast.error(e?.message || "Push failed")
+            toast.error(e?.message || t("configDiff.pushFailed"))
         } finally {
             setIsPushing(false)
         }
@@ -82,34 +84,34 @@ export function XrayConfigDiffDialog({ nodeId, open, onOpenChange }: XrayConfigD
                     <div className="flex items-start justify-between gap-4">
                         <div className="space-y-1">
                             <DialogTitle className="flex items-center gap-2">
-                                Config Diff
+                                {t("configDiff.title")}
                                 {data && (
                                     <Badge variant={data.differs ? "warning" : "success"} className="text-[11px]">
-                                        {data.differs ? "Changes pending" : "In sync"}
+                                        {data.differs ? t("configDiff.pending") : t("xrayInfo.inSync")}
                                     </Badge>
                                 )}
                             </DialogTitle>
                             <DialogDescription>
-                                Running on the agent <span className="text-foreground font-medium">(left)</span> vs what the panel would push next <span className="text-foreground font-medium">(right)</span>.
+                                <Trans t={t} i18nKey="configDiff.description" components={{ b: <span className="text-foreground font-medium" /> }} />
                             </DialogDescription>
                         </div>
                         <div className="flex items-center gap-2 shrink-0">
                             <div className="flex items-center gap-2 px-3 py-1.5 border rounded-md">
                                 <Switch id="hide-pem" checked={hidePEM} onCheckedChange={setHidePEM} />
-                                <Label htmlFor="hide-pem" className="text-xs cursor-pointer">Hide PEM blocks</Label>
+                                <Label htmlFor="hide-pem" className="text-xs cursor-pointer">{t("configDiff.hidePem")}</Label>
                             </div>
                             <Button variant="outline" size="sm" onClick={() => refetch()} disabled={isFetching}>
-                                <RefreshCw className={isFetching ? "w-4 h-4 mr-1.5 animate-spin" : "w-4 h-4 mr-1.5"} />
-                                Reload
+                                <RefreshCw className={isFetching ? "w-4 h-4 me-1.5 animate-spin" : "w-4 h-4 me-1.5"} />
+                                {t("configDiff.reload")}
                             </Button>
                             <Button
                                 size="sm"
                                 onClick={handlePush}
                                 disabled={isPushing || isLoading || !data?.differs}
-                                title={data?.differs ? "Push the generated config to the agent" : "No changes to push"}
+                                title={data?.differs ? t("configDiff.pushTitle") : t("configDiff.noChangesToPush")}
                             >
-                                {isPushing ? <Loader2 className="w-4 h-4 mr-1.5 animate-spin" /> : <Upload className="w-4 h-4 mr-1.5" />}
-                                Push Config
+                                {isPushing ? <Loader2 className="w-4 h-4 me-1.5 animate-spin" /> : <Upload className="w-4 h-4 me-1.5" />}
+                                {t("configDiff.push")}
                             </Button>
                         </div>
                     </div>
@@ -119,15 +121,15 @@ export function XrayConfigDiffDialog({ nodeId, open, onOpenChange }: XrayConfigD
                     {data?.running_error && (
                         <Alert variant="destructive" className="mx-6 mt-4">
                             <AlertTriangle className="h-4 w-4" />
-                            <AlertTitle>Could not fetch running config</AlertTitle>
-                            <AlertDescription className="text-xs font-mono">{data.running_error}</AlertDescription>
+                            <AlertTitle>{t("configDiff.runningFailed")}</AlertTitle>
+                            <AlertDescription className="text-xs font-mono" dir="ltr">{data.running_error}</AlertDescription>
                         </Alert>
                     )}
 
                     {error && (
                         <Alert variant="destructive" className="mx-6 mt-4">
                             <AlertTriangle className="h-4 w-4" />
-                            <AlertTitle>Failed to load diff</AlertTitle>
+                            <AlertTitle>{t("configDiff.loadFailed")}</AlertTitle>
                             <AlertDescription>{(error as Error).message}</AlertDescription>
                         </Alert>
                     )}
@@ -135,20 +137,20 @@ export function XrayConfigDiffDialog({ nodeId, open, onOpenChange }: XrayConfigD
                     {data && !data.differs && !data.running_error && (
                         <Alert className="mx-6 mt-4 border-emerald-500/20 bg-emerald-500/5">
                             <Info className="h-4 w-4" />
-                            <AlertTitle>No changes</AlertTitle>
+                            <AlertTitle>{t("configDiff.noChanges")}</AlertTitle>
                             <AlertDescription className="text-xs">
-                                The agent's running config matches what would be generated from the current DB state.
+                                {t("configDiff.matches")}
                             </AlertDescription>
                         </Alert>
                     )}
 
-                    <div className="flex-1 min-h-[500px] px-2 py-3">
+                    <div className="flex-1 min-h-[500px] px-2 py-3" dir="ltr">
                         {isLoading ? (
                             <div className="h-full flex items-center justify-center">
                                 <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
                             </div>
                         ) : (
-                            <Suspense fallback={<div className="h-full flex items-center justify-center text-muted-foreground">Loading diff editor…</div>}>
+                            <Suspense fallback={<div className="h-full flex items-center justify-center text-muted-foreground">{t("configDiff.loadingEditor")}</div>}>
                                 <DiffEditor
                                     height="100%"
                                     language="json"

@@ -1,4 +1,5 @@
 import React from "react"
+import { useTranslation } from "react-i18next"
 import { Badge } from "@/components/ui/badge"
 import { Switch } from "@/components/ui/switch"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -36,6 +37,7 @@ export const InfoHostCard = React.memo(function InfoHostCard({
     onToggle,
     onCtrlClick,
 }: InfoHostCardProps) {
+    const { t } = useTranslation("nodes")
     function handleClick(e: React.MouseEvent) {
         if ((e.target as HTMLElement).closest('[role="checkbox"]') ||
             (e.target as HTMLElement).closest('button') ||
@@ -58,14 +60,14 @@ export const InfoHostCard = React.memo(function InfoHostCard({
         <div
             onClick={handleClick}
             className={cn(
-                "group relative border rounded-lg p-3 border-l-4 border-l-amber-500 transition-all cursor-pointer",
+                "group relative border rounded-lg p-3 border-s-4 border-s-amber-500 transition-all cursor-pointer",
                 host.is_disabled ? "opacity-50 bg-muted/30" : "bg-card hover:shadow-sm",
                 isSelected && "ring-2 ring-primary"
             )}
         >
             {/* Multi-select checkbox overlay */}
             {isMultiSelectMode && (
-                <div className="absolute top-2 left-6 z-10">
+                <div className="absolute top-2 start-6 z-10">
                     <Checkbox checked={isSelected} onCheckedChange={onToggleSelect} />
                 </div>
             )}
@@ -73,8 +75,8 @@ export const InfoHostCard = React.memo(function InfoHostCard({
             {/* Header: INFO badge + Switch + Menu */}
             <div className="flex items-start justify-between gap-2">
                 <Badge variant="outline" className="text-[11px] h-5 px-1.5 bg-amber-50 text-amber-700 border-amber-200 dark:bg-amber-950 dark:text-amber-300 dark:border-amber-800">
-                    <HiOutlineInformationCircle className="h-3 w-3 mr-0.5" />
-                    INFO
+                    <HiOutlineInformationCircle className="h-3 w-3 me-0.5" />
+                    {t("cards.info")}
                 </Badge>
                 <div className="flex items-center gap-1 shrink-0">
                     <Switch
@@ -86,22 +88,22 @@ export const InfoHostCard = React.memo(function InfoHostCard({
                     <div className="hidden md:block opacity-0 group-hover:opacity-100 transition-opacity">
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className="h-7 w-7">
+                                <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={t("table.actions")}>
                                     <HiOutlineDotsVertical className="h-4 w-4" />
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                                 <DropdownMenuItem onClick={onEdit}>
-                                    <HiOutlinePencil className="h-4 w-4 mr-2" />
-                                    Edit
+                                    <HiOutlinePencil className="h-4 w-4 me-2" />
+                                    {t("hosts.edit")}
                                 </DropdownMenuItem>
                                 <DropdownMenuItem onClick={onDuplicate}>
-                                    <HiOutlineDuplicate className="h-4 w-4 mr-2" />
-                                    Duplicate
+                                    <HiOutlineDuplicate className="h-4 w-4 me-2" />
+                                    {t("cards.duplicate")}
                                 </DropdownMenuItem>
                                 <DropdownMenuItem onClick={onDelete} className="text-destructive focus:text-destructive">
-                                    <HiOutlineTrash className="h-4 w-4 mr-2" />
-                                    Delete
+                                    <HiOutlineTrash className="h-4 w-4 me-2" />
+                                    {t("page.delete.confirm")}
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
@@ -119,7 +121,7 @@ export const InfoHostCard = React.memo(function InfoHostCard({
             {/* Priority */}
             <div className="flex items-center gap-2 mt-2">
                 <Badge variant="outline" className="text-[11px] h-5 px-1.5">
-                    P:{host.priority}
+                    {t("hostList.priority", { priority: host.priority })}
                 </Badge>
             </div>
         </div>

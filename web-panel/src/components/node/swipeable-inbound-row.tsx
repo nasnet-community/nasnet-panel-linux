@@ -1,5 +1,6 @@
 import React, { useRef, useCallback, useEffect } from "react"
 import { motion, useMotionValue, useTransform, animate } from "framer-motion"
+import { useTranslation } from "react-i18next"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
 import { cn, formatBytes } from "@/lib/utils"
@@ -55,6 +56,7 @@ export const SwipeableInboundRow = React.memo(function SwipeableInboundRow({
     onMigrate,
     expandedContent,
 }: SwipeableInboundRowProps) {
+    const { t } = useTranslation("nodeNet")
     const x = useMotionValue(0)
     const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
     const dragEndTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -171,14 +173,14 @@ export const SwipeableInboundRow = React.memo(function SwipeableInboundRow({
                     onClick={() => handleAction(() => onEdit(inbound))}
                 >
                     <HiOutlineCog className="w-5 h-5" />
-                    <span className="text-[11px] font-medium">Edit</span>
+                    <span className="text-[11px] font-medium">{t("row.edit")}</span>
                 </button>
                 <button
                     className="w-16 flex flex-col items-center justify-center gap-1 bg-amber-600 text-white active:bg-amber-700"
                     onClick={() => handleAction(() => onCopy(inbound))}
                 >
                     <HiOutlineClipboardCopy className="w-5 h-5" />
-                    <span className="text-[11px] font-medium">Copy</span>
+                    <span className="text-[11px] font-medium">{t("swipe.copy")}</span>
                 </button>
                 <button
                     className={cn(
@@ -188,21 +190,21 @@ export const SwipeableInboundRow = React.memo(function SwipeableInboundRow({
                     onClick={() => handleAction(() => onToggleDisabled(inbound))}
                 >
                     {inbound.is_disabled ? <Power className="w-5 h-5" /> : <HiOutlineBan className="w-5 h-5" />}
-                    <span className="text-[11px] font-medium">{inbound.is_disabled ? "Enable" : "Disable"}</span>
+                    <span className="text-[11px] font-medium">{inbound.is_disabled ? t("row.enable") : t("row.disable")}</span>
                 </button>
                 <button
                     className="w-16 h-full flex flex-col items-center justify-center text-white bg-blue-500"
                     onClick={() => handleAction(() => onMigrate(inbound))}
                 >
                     <ArrowRightLeft className="w-5 h-5" />
-                    <span className="text-[11px] font-medium">Migrate</span>
+                    <span className="text-[11px] font-medium">{t("swipe.migrate")}</span>
                 </button>
                 <button
                     className="w-16 flex flex-col items-center justify-center gap-1 bg-red-600 text-white active:bg-red-700"
                     onClick={() => handleAction(() => onDelete(inbound))}
                 >
                     <Trash2 className="w-5 h-5" />
-                    <span className="text-[11px] font-medium">Delete</span>
+                    <span className="text-[11px] font-medium">{t("row.delete")}</span>
                 </button>
             </motion.div>
 
@@ -253,7 +255,7 @@ export const SwipeableInboundRow = React.memo(function SwipeableInboundRow({
                         </span>
                         <span className="font-mono text-sm text-muted-foreground shrink-0">:{inbound.port}</span>
                         {inbound.is_disabled && (
-                            <span className="text-[12px] text-muted-foreground shrink-0">Disabled</span>
+                            <span className="text-[12px] text-muted-foreground shrink-0">{t("row.disabled")}</span>
                         )}
                     </div>
 
@@ -261,13 +263,13 @@ export const SwipeableInboundRow = React.memo(function SwipeableInboundRow({
                         {isExpanded ? (
                             <HiChevronDown className="w-4 h-4 text-muted-foreground" />
                         ) : (
-                            <HiChevronRight className="w-4 h-4 text-muted-foreground" />
+                            <HiChevronRight className="w-4 h-4 text-muted-foreground rtl:rotate-180" />
                         )}
                     </div>
                 </div>
 
                 {/* One meta line: protocol, who is on, how much, what lapsed. */}
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 ml-[34px] font-mono text-[12px] text-muted-foreground tabular-nums">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 ms-[34px] font-mono text-[12px] text-muted-foreground tabular-nums">
                     <Badge
                         variant="outline"
                         className={cn(
@@ -280,10 +282,10 @@ export const SwipeableInboundRow = React.memo(function SwipeableInboundRow({
                     </Badge>
                     <span>
                         <span className={cn(onlineCount > 0 && "text-emerald-500 font-semibold")}>{onlineCount}</span>
-                        /{accountCount} online
+                        /{accountCount} {t("sectionHeader.online")}
                     </span>
                     {totalTraffic > 0 && <span>{formatBytes(totalTraffic)}</span>}
-                    {expiredCount > 0 && <span className="text-red-500">{expiredCount} expired</span>}
+                    {expiredCount > 0 && <span className="text-red-500">{t("swipe.expired", { n: expiredCount })}</span>}
                 </div>
             </motion.div>
 

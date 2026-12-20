@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { ArrowRight, ChevronDown, Loader2, MoreHorizontal, Pause, Play, RefreshCw, Settings2, Trash2 } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
@@ -6,7 +7,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import type { OutboundPool } from "@/lib/api/outbound-pools"
 import type { Outbound } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { poolStatus, retainedMembers, type PoolTone } from "./pool-display"
+import { num, poolStatus, retainedMembers, type PoolTone } from "./pool-display"
 import { PoolHealth, RetainedNote, RunError, RunProgress } from "./pool-health"
 import { PoolMembers } from "./pool-members"
 import { PoolCandidates } from "./pool-candidates"
@@ -35,6 +36,7 @@ interface PoolCardProps {
 }
 
 export function PoolCard({ nodeId, pool, members, defaultOpen, pending, onRun, onCancel, onEdit, onToggleSchedule, onDelete }: PoolCardProps) {
+    const { t } = useTranslation("cores")
     const [tab, setTab] = useState<Tab>("members")
     const [open, setOpen] = useState(defaultOpen)
     const runs = usePoolRuns(nodeId, pool)
@@ -44,10 +46,10 @@ export function PoolCard({ nodeId, pool, members, defaultOpen, pending, onRun, o
     const failed = !busy && !!run?.error && run.state !== "cancelled"
     const notes = busy || failed || retainedMembers(pool) > 0
     const tabs: { id: Tab, label: string, count?: number }[] = [
-        { id: "members", label: "Members", count: pool.active_count },
-        { id: "candidates", label: "Candidates", count: pool.candidate_count },
-        { id: "sources", label: "Sources", count: pool.sources.length },
-        { id: "history", label: "History" },
+        { id: "members", label: t("pools.tabs.members"), count: pool.active_count },
+        { id: "candidates", label: t("pools.tabs.candidates"), count: pool.candidate_count },
+        { id: "sources", label: t("pools.tabs.sources"), count: pool.sources.length },
+        { id: "history", label: t("pools.tabs.history") },
     ]
     const select = (id: Tab) => { setTab(id); setOpen(true) }
 
@@ -62,23 +64,23 @@ export function PoolCard({ nodeId, pool, members, defaultOpen, pending, onRun, o
                     </span>
                 </div>
                 <p className="flex items-center gap-1.5 text-xs text-muted-foreground mt-1.5 min-w-0">
-                    <span className="truncate">balancer <span className="font-mono text-foreground/80">{pool.balancer.tag}</span>{pool.balancer.strategy && ` · ${strategyLabel(pool.balancer.strategy).toLowerCase()}`}</span>
-                    <ArrowRight className="size-3 shrink-0" />
-                    <span className="truncate">fallback <span className="font-mono text-foreground/80">{pool.balancer.fallback_tag}</span></span>
+                    <span className="truncate">{t("pools.card.balancer")} <span className="font-mono text-foreground/80" dir="ltr">{pool.balancer.tag}</span>{pool.balancer.strategy && ` · ${strategyLabel(pool.balancer.strategy).toLowerCase()}`}</span>
+                    <ArrowRight className="size-3 shrink-0 rtl:rotate-180" />
+                    <span className="truncate">{t("pools.card.fallback")} <span className="font-mono text-foreground/80" dir="ltr">{pool.balancer.fallback_tag}</span></span>
                 </p>
             </div>
             <div className="flex items-center gap-2">
-                {busy ? <Button variant="outline" size="sm" className="max-sm:flex-1" disabled={pending || run?.state === "cancelling"} onClick={onCancel}>{run?.state === "cancelling" ? "Cancelling…" : "Cancel run"}</Button> : <>
-                    <Button variant="outline" size="sm" className="max-sm:flex-1" disabled={pending || !pool.candidate_count} onClick={() => onRun(false)} title="Test the saved configs again without fetching sources">Rescan</Button>
-                    <Button size="sm" className="max-sm:flex-1" disabled={pending} onClick={() => onRun(true)}><RefreshCw className="size-3.5 mr-1.5" />{failed ? "Retry scan" : "Refresh & scan"}</Button>
+                {busy ? <Button variant="outline" size="sm" className="max-sm:flex-1" disabled={pending || run?.state === "cancelling"} onClick={onCancel}>{run?.state === "cancelling" ? t("pools.cancellingEllipsis") : t("pools.card.cancelRun")}</Button> : <>
+                    <Button variant="outline" size="sm" className="max-sm:flex-1" disabled={pending || !pool.candidate_count} onClick={() => onRun(false)} title={t("pools.card.rescanTitle")}>{t("pools.rescan")}</Button>
+                    <Button size="sm" className="max-sm:flex-1" disabled={pending} onClick={() => onRun(true)}><RefreshCw className="size-3.5 me-1.5" />{failed ? t("pools.card.retryScan") : t("pools.card.refreshScan")}</Button>
                 </>}
                 <DropdownMenu>
-                    <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="size-8" aria-label={`Actions for ${pool.name}`}><MoreHorizontal className="size-4" /></Button></DropdownMenuTrigger>
+                    <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="size-8" aria-label={t("pools.card.actionsFor", { name: pool.name })}><MoreHorizontal className="size-4" /></Button></DropdownMenuTrigger>
                     <DropdownMenuContent align="end">
-                        <DropdownMenuItem disabled={busy || pending} onSelect={onEdit}><Settings2 className="size-4 mr-2" />Edit subscription pool</DropdownMenuItem>
-                        <DropdownMenuItem disabled={busy || pending} onSelect={onToggleSchedule}>{pool.enabled ? <Pause className="size-4 mr-2" /> : <Play className="size-4 mr-2" />}{pool.enabled ? "Pause schedule" : "Resume schedule"}</DropdownMenuItem>
+                        <DropdownMenuItem disabled={busy || pending} onSelect={onEdit}><Settings2 className="size-4 me-2" />{t("pools.card.edit")}</DropdownMenuItem>
+                        <DropdownMenuItem disabled={busy || pending} onSelect={onToggleSchedule}>{pool.enabled ? <Pause className="size-4 me-2" /> : <Play className="size-4 me-2" />}{pool.enabled ? t("pools.card.pauseSchedule") : t("pools.card.resumeSchedule")}</DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem disabled={busy || pending} className="text-destructive" onSelect={onDelete}><Trash2 className="size-4 mr-2" />Delete subscription pool</DropdownMenuItem>
+                        <DropdownMenuItem disabled={busy || pending} className="text-destructive" onSelect={onDelete}><Trash2 className="size-4 me-2" />{t("pools.card.delete")}</DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>
             </div>
@@ -93,18 +95,18 @@ export function PoolCard({ nodeId, pool, members, defaultOpen, pending, onRun, o
         </div>}
 
         <div className={cn("flex items-center gap-1 px-2 sm:px-3", notes && "border-t", open && "border-b")}>
-            <div role="tablist" aria-label={`${pool.name} details`} className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
-                {tabs.map(t => {
-                    const on = open && tab === t.id
-                    return <button key={t.id} type="button" role="tab" aria-selected={on} onClick={() => on ? setOpen(false) : select(t.id)}
+            <div role="tablist" aria-label={t("pools.card.detailsAria", { name: pool.name })} className="flex min-w-0 flex-1 gap-1 overflow-x-auto">
+                {tabs.map(item => {
+                    const on = open && tab === item.id
+                    return <button key={item.id} type="button" role="tab" aria-selected={on} onClick={() => on ? setOpen(false) : select(item.id)}
                         className={cn("relative flex shrink-0 items-center gap-1.5 px-2.5 py-3 text-xs transition-colors",
                             on ? "text-foreground font-medium after:absolute after:inset-x-2.5 after:bottom-0 after:h-0.5 after:rounded-full after:bg-foreground" : "text-muted-foreground hover:text-foreground")}>
-                        {t.label}
-                        {t.count !== undefined && <span className={cn("rounded px-1 font-mono text-[11px] tabular-nums", on ? "bg-foreground/10" : "bg-muted")}>{t.count.toLocaleString()}</span>}
+                        {item.label}
+                        {item.count !== undefined && <span className={cn("rounded px-1 font-mono text-[11px] tabular-nums", on ? "bg-foreground/10" : "bg-muted")}>{num(item.count)}</span>}
                     </button>
                 })}
             </div>
-            <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-expanded={open} aria-label={open ? "Hide details" : "Show details"} onClick={() => setOpen(!open)}>
+            <Button variant="ghost" size="icon" className="size-8 shrink-0" aria-expanded={open} aria-label={open ? t("pools.hideDetails") : t("pools.showDetails")} onClick={() => setOpen(!open)}>
                 <ChevronDown className={cn("size-4 transition-transform", open && "rotate-180")} />
             </Button>
         </div>

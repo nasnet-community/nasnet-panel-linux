@@ -2,6 +2,7 @@ import * as React from "react"
 import { Label } from "@/components/ui/label"
 import { Textarea } from "@/components/ui/textarea"
 import type { FinalMask, FinalMaskSection } from "@/lib/types"
+import { useTranslation } from "react-i18next"
 
 interface FinalMaskEditorProps {
     value: FinalMask
@@ -14,19 +15,19 @@ const SECTIONS: { key: SectionKey; label: string; help: string; placeholder: str
     {
         key: "tcp",
         label: "TCP",
-        help: "Array of masks: fragment, header-custom, sudoku, xmc",
+        help: "finalMask.tcpHelp",
         placeholder: '[{"type":"fragment","settings":{…}}]',
     },
     {
         key: "udp",
         label: "UDP",
-        help: "Array of masks: salamander (Hysteria2 obfs), udphop (port hopping), noise, header-custom, …",
+        help: "finalMask.udpHelp",
         placeholder: '[{"type":"salamander","settings":{"password":"…"}}]',
     },
     {
         key: "quicParams",
         label: "QUIC Params",
-        help: "QUIC tuning object (congestion, brutalUp/brutalDown, bbrProfile, …). Port hopping is the udphop UDP mask now.",
+        help: "finalMask.quicHelp",
         placeholder: '{"congestion":"bbr"}',
     },
 ]
@@ -35,6 +36,7 @@ const SECTIONS: { key: SectionKey; label: string; help: string; placeholder: str
 // object (not a JSON-encoded string — xray-core rejects). Parses on every
 // keystroke so the form payload only holds valid objects.
 export function FinalMaskEditor({ value, onChange }: FinalMaskEditorProps) {
+    const { t } = useTranslation("common")
     const [drafts, setDrafts] = React.useState<Record<SectionKey, string>>(() => ({
         tcp: stringify(value.tcp),
         udp: stringify(value.udp),
@@ -69,18 +71,18 @@ export function FinalMaskEditor({ value, onChange }: FinalMaskEditorProps) {
             try {
                 const parsed = JSON.parse(trimmed)
                 if (typeof parsed !== "object" || parsed === null) {
-                    setErrors((e) => ({ ...e, [key]: "must be a JSON array of masks (or object for quicParams)" }))
+                    setErrors((e) => ({ ...e, [key]: t("finalMask.notObject") }))
                     return
                 }
                 // xray-core: tcp/udp are arrays of Mask objects; quicParams is an object.
                 if (key === "quicParams" && Array.isArray(parsed)) {
-                    setErrors((e) => ({ ...e, [key]: "quicParams must be a JSON object" }))
+                    setErrors((e) => ({ ...e, [key]: t("finalMask.quicObject") }))
                     return
                 }
                 next[key] = parsed as FinalMaskSection
                 setErrors((e) => ({ ...e, [key]: undefined }))
             } catch (err) {
-                setErrors((e) => ({ ...e, [key]: err instanceof Error ? err.message : "invalid JSON" }))
+                setErrors((e) => ({ ...e, [key]: err instanceof Error ? err.message : t("finalMask.invalidJson") }))
                 return
             }
         }
@@ -103,7 +105,7 @@ export function FinalMaskEditor({ value, onChange }: FinalMaskEditorProps) {
                     {errors[key] ? (
                         <p className="text-xs text-red-500">{errors[key]}</p>
                     ) : (
-                        <p className="text-xs text-muted-foreground">{help}</p>
+                        <p className="text-xs text-muted-foreground">{t(help)}</p>
                     )}
                 </div>
             ))}

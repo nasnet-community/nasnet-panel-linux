@@ -1,0 +1,80 @@
+{
+  "brand": "NasNet Panel",
+  "footer": "© {{year}} {{brand}}",
+  "sectionsLabel": "Sections",
+  "nav": {
+    "dashboard": "Dashboard",
+    "users": "Users",
+    "subscriptions": "Subscriptions",
+    "router": "Router",
+    "flow": "Flow",
+    "nodes": "Nodes",
+    "hosts": "Hosts",
+    "certificates": "Certificates",
+    "domains": "Domains",
+    "logs": "Logs",
+    "accessLogs": "Access Logs",
+    "accessHistory": "Access History",
+    "auditLog": "Audit Log",
+    "alerts": "Alerts",
+    "settings": "Settings",
+    "backup": "Database Backup",
+    "plans": "Plans",
+    "payments": "Payments"
+  },
+  "live": {
+    "title": "Live updates",
+    "aria": "Live updates: {{state}}",
+    "since": "Since {{time}}",
+    "state": {
+      "connected": "Live",
+      "connecting": "Connecting",
+      "disconnected": "Offline",
+      "error": "Offline"
+    },
+    "detail": {
+      "connected": "Changes to nodes, subscriptions and the router show up on this page as they happen.",
+      "connecting": "Opening the live connection to the panel server.",
+      "disconnected": "Not connected to the panel server. Pages still load, but refresh to see new changes.",
+      "error": "The live connection to the panel server dropped. It retries every 5 seconds; until then, refresh to see new changes."
+    }
+  },
+  "search": "Search",
+  "menu": {
+    "open": "Menu",
+    "account": "Account menu, {{name}}",
+    "role": "Administrator",
+    "settings": "Settings",
+    "logout": "Log out",
+    "updateAvailable": "{{version}} is available",
+    "backup": "Backup"
+  },
+  "theme": {
+    "dark": "Dark",
+    "light": "Light",
+    "switchLabel": "Light theme",
+    "lightOn": "Light theme on",
+    "lightOff": "Light theme off",
+    "switchToDark": "Switch to dark theme",
+    "switchToLight": "Switch to light theme"
+  },
+  "language": {
+    "label": "Language"
+  },
+  "alerts": {
+    "title": "Alerts",
+    "button": "Alerts",
+    "buttonFiring": "Alerts, {{count}} firing",
+    "firing": "{{count}} firing",
+    "empty": "No alerts",
+    "viewAll": "View all alerts",
+    "resolved": "Resolved: {{title}}"
+  },
+  "maintenance": {
+    "active": "Global maintenance mode is active.",
+    "effect": "Users cannot purchase or renew."
+  },
+  "back": "Back to {{page}}",
+  "userGuide": "Read the user guide",
+  "searchPlaceholder": "Search…"
+}

@@ -1,6 +1,7 @@
 import * as React from "react"
 import { useEffect, useMemo, useCallback, useState } from "react"
 import { useForm } from "react-hook-form"
+import { useTranslation } from "react-i18next"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { SlidersHorizontal, FileCode, ArrowRightLeft, Wrench } from "lucide-react"
 import { inboundSchema, type InboundFormData } from "@/lib/validations/inbound-schema"
@@ -73,6 +74,7 @@ export function useInboundForm(
     inbound: Inbound | null | undefined,
     open: boolean,
 ) {
+    const { t } = useTranslation("nodeNet")
     const [activeTab, setActiveTab] = useState<TabId>("general")
     const [appliedPresetId, setAppliedPresetId] = useState<string | null>(null)
 
@@ -247,39 +249,39 @@ export function useInboundForm(
         if (protocol === "vless") {
             if (vlessSettings?.flow) protoParts.push(vlessSettings.flow.replace("xtls-rprx-", ""))
             const fb = vlessSettings?.fallbacks?.length ?? 0
-            if (fb > 0) protoParts.push(`${fb} fallback${fb > 1 ? "s" : ""}`)
+            if (fb > 0) protoParts.push(t("form.fallbacks", { count: fb }))
         }
         if (protocol === "shadowsocks" && shadowsocksSettings?.method) {
             protoParts.push(shadowsocksSettings.method.replace("2022-blake3-", ""))
         }
-        if (protocol === "vmess") protoParts.push("clients via subscriptions")
+        if (protocol === "vmess") protoParts.push(t("form.clientsViaSubscriptions"))
 
         let transportSummary: string
         if (protocol === "wireguard") {
-            transportSummary = "Not used by WireGuard"
+            transportSummary = t("form.notUsedByWireguard")
         } else if (protocol === "hysteria2") {
             transportSummary = ["QUIC", "TLS", tlsSettings?.serverName].filter(Boolean).join(" · ")
         } else {
             const parts = [shortNetworkLabel(network)]
-            parts.push(security === "none" ? "no security" : labelOf(SECURITY_TYPES, security))
+            parts.push(security === "none" ? t("form.noSecurity") : labelOf(SECURITY_TYPES, security))
             if (security === "tls" && tlsSettings?.serverName) parts.push(tlsSettings.serverName)
             else if (security === "reality" && realitySettings?.serverNames?.[0]) parts.push(realitySettings.serverNames[0])
             else if (transportSettings?.path && transportSettings.path !== "/") parts.push(transportSettings.path)
             transportSummary = parts.join(" · ")
         }
 
-        const advParts = [sniffingSettings?.enabled ? "Sniffing on" : "Sniffing off"]
+        const advParts = [sniffingSettings?.enabled ? t("form.sniffingOn") : t("form.sniffingOff")]
         if (sockoptSettings) advParts.push("sockopt")
         if (finalmask && (finalmask.tcp || finalmask.udp || finalmask.quicParams)) advParts.push("FinalMask")
 
         return [
-            { id: "general", label: "General", icon: SlidersHorizontal, summary: `${tag || "—"} · ${endpoint}`, errorCount: errorCounts.general },
-            { id: "protocol", label: "Protocol", icon: FileCode, summary: protoParts.join(" · "), errorCount: errorCounts.protocol, disabled: !needsProtocolSettings },
-            { id: "transport", label: "Transport", icon: ArrowRightLeft, summary: transportSummary, errorCount: errorCounts.transport, disabled: protocol === "wireguard" },
-            { id: "advanced", label: "Advanced", icon: Wrench, summary: advParts.join(" · "), errorCount: errorCounts.advanced },
+            { id: "general", label: t("form.tabs.general"), icon: SlidersHorizontal, summary: `${tag || "—"} · ${endpoint}`, errorCount: errorCounts.general },
+            { id: "protocol", label: t("form.tabs.protocol"), icon: FileCode, summary: protoParts.join(" · "), errorCount: errorCounts.protocol, disabled: !needsProtocolSettings },
+            { id: "transport", label: t("form.tabs.transport"), icon: ArrowRightLeft, summary: transportSummary, errorCount: errorCounts.transport, disabled: protocol === "wireguard" },
+            { id: "advanced", label: t("form.tabs.advanced"), icon: Wrench, summary: advParts.join(" · "), errorCount: errorCounts.advanced },
         ]
     }, [tag, listen, port, protocol, network, security, transportSettings, tlsSettings, realitySettings,
-        vlessSettings, shadowsocksSettings, sniffingSettings, sockoptSettings, finalmask, errorCounts, needsProtocolSettings])
+        vlessSettings, shadowsocksSettings, sniffingSettings, sockoptSettings, finalmask, errorCounts, needsProtocolSettings, t])
 
     // Header stack tokens
     const stack = useMemo<StackToken[]>(() => {

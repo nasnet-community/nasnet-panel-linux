@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { cn, copyToClipboard } from "@/lib/utils"
 import { toast } from "@/lib/toast"
+import { useTranslation } from "react-i18next"
 
 export interface EditableFieldProps {
     /** Canonical server value. Used to determine dirty state. */
@@ -46,11 +47,13 @@ export function EditableField({
     regenerate,
     size = "sm",
     disabled = false,
-    applyLabel = "Apply",
+    applyLabel,
     type = "text",
     ariaLabel,
     onDirtyChange,
 }: EditableFieldProps) {
+    const { t } = useTranslation("common")
+    applyLabel ??= t("actions.apply")
     const [draft, setDraft] = useState(value)
     const [applying, setApplying] = useState(false)
     const [copied, setCopied] = useState(false)
@@ -88,7 +91,7 @@ export function EditableField({
         if (!draft) return
         await copyToClipboard(draft)
         setCopied(true)
-        toast.success("Copied to clipboard")
+        toast.success(t("copy.copied"))
         setTimeout(() => setCopied(false), 1500)
     }
 
@@ -122,7 +125,7 @@ export function EditableField({
                     className={btnSize}
                     onClick={handleCopy}
                     disabled={disabled || !draft}
-                    aria-label="Copy to clipboard"
+                    aria-label={t("copy.copyToClipboard")}
                     type="button"
                 >
                     {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
@@ -135,7 +138,7 @@ export function EditableField({
                     className={btnSize}
                     onClick={() => setDraft(regenerate())}
                     disabled={disabled || applying}
-                    aria-label="Generate new value"
+                    aria-label={t("editableField.generate")}
                     type="button"
                 >
                     <RefreshCw className="w-3.5 h-3.5" />
@@ -149,7 +152,7 @@ export function EditableField({
                         className={btnSize}
                         onClick={handleDiscard}
                         disabled={applying}
-                        aria-label="Discard changes"
+                        aria-label={t("editableField.discard")}
                         type="button"
                     >
                         <X className="w-3.5 h-3.5" />

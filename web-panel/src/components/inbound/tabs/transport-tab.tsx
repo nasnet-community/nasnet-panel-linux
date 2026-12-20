@@ -1,4 +1,5 @@
 import { type UseFormReturn } from "react-hook-form"
+import { useTranslation } from "react-i18next"
 import { type InboundFormData } from "@/lib/validations/inbound-schema"
 import { NETWORK_TYPES, SECURITY_TYPES } from "@/lib/types"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -36,6 +37,7 @@ interface TransportTabProps {
 // used to be three tabs, two of which only appeared after choices made on the
 // third.
 export function TransportTab({ form, sectionVisibility, nodeId, destReport, onDestReport, destBlocking }: TransportTabProps) {
+    const { t } = useTranslation("nodeNet")
     const protocol = form.watch("protocol")
     const network = form.watch("network")
     const security = form.watch("security")
@@ -58,7 +60,7 @@ export function TransportTab({ form, sectionVisibility, nodeId, destReport, onDe
     if (protocol === "wireguard") {
         return (
             <Callout>
-                WireGuard carries its own encryption and runs straight over UDP. There are no network or TLS settings for it.
+                {t("transport.wireguardNote")}
             </Callout>
         )
     }
@@ -67,19 +69,19 @@ export function TransportTab({ form, sectionVisibility, nodeId, destReport, onDe
         <div className="space-y-7">
             {protocol === "hysteria2" && (
                 <Callout>
-                    Hysteria2 runs over QUIC with TLS built in. Only the certificate settings below apply.
+                    {t("transport.hysteriaNote")}
                 </Callout>
             )}
 
             {sectionVisibility.network && (
-                <FormSection title="Stream">
+                <FormSection title={t("transport.stream")}>
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <FormField
                             control={form.control}
                             name="network"
                             render={({ field }) => (
                                 <FormItem>
-                                    <FormLabel>Network</FormLabel>
+                                    <FormLabel>{t("transport.network")}</FormLabel>
                                     <Select value={field.value} onValueChange={field.onChange} disabled={rawOnly}>
                                         <FormControl>
                                             <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
@@ -92,8 +94,8 @@ export function TransportTab({ form, sectionVisibility, nodeId, destReport, onDe
                                     </Select>
                                     <FormDescription className="text-xs">
                                         {rawOnly
-                                            ? `${protocol} reads raw bytes, so it only runs over TCP.`
-                                            : "How bytes travel: raw TCP, WebSocket, gRPC, XHTTP…"}
+                                            ? t("transport.rawOnlyNetwork", { protocol })
+                                            : t("transport.networkHint")}
                                     </FormDescription>
                                     <FormMessage />
                                 </FormItem>
@@ -104,7 +106,7 @@ export function TransportTab({ form, sectionVisibility, nodeId, destReport, onDe
                             name="security"
                             render={({ field }) => (
                                 <FormItem>
-                                    <FormLabel>Security</FormLabel>
+                                    <FormLabel>{t("inboundPanel.security")}</FormLabel>
                                     <Select
                                         value={field.value}
                                         onValueChange={(val) => {
@@ -124,7 +126,7 @@ export function TransportTab({ form, sectionVisibility, nodeId, destReport, onDe
                                         </SelectContent>
                                     </Select>
                                     <FormDescription className="text-xs">
-                                        {rawOnly ? "TLS termination is fine here; Reality is not." : "Reality only runs over TCP, XHTTP or gRPC."}
+                                        {rawOnly ? t("transport.rawOnlySecurity") : t("transport.securityHint")}
                                     </FormDescription>
                                     <FormMessage />
                                 </FormItem>
@@ -133,14 +135,14 @@ export function TransportTab({ form, sectionVisibility, nodeId, destReport, onDe
                     </div>
                     {security === "none" && !rawOnly && (
                         <Callout tone="warning">
-                            No TLS or Reality on this listener. Keep it only if a proxy in front terminates TLS or the protocol encrypts on its own.
+                            {t("transport.noSecurityWarning")}
                         </Callout>
                     )}
                 </FormSection>
             )}
 
             {sectionVisibility.transportSettings && (
-                <FormSection title={`${networkLabel} settings`}>
+                <FormSection title={t("transport.networkSettings", { network: networkLabel })}>
                     <TransportForm
                         network={network || "tcp"}
                         settings={transportSettings}

@@ -1,0 +1,471 @@
+{
+  "alerts": {
+    "title": "هشدارها",
+    "rules": {
+      "title": "قوانین",
+      "description": "پس از اطمینان از تنظیم توکن ربات تلگرام، قوانین را فعال کنید. برای جلوگیری از اعلان‌های غیرمنتظره، به‌طور پیش‌فرض غیرفعال هستند.",
+      "empty": "هنوز قانونی وجود ندارد. قوانین پیش‌فرض در راه‌اندازی مجدد بعدی سرور به‌طور خودکار ایجاد می‌شوند."
+    },
+    "events": {
+      "title": "رویدادهای اخیر",
+      "description": "۱۰۰ فعال‌سازی و رفع اخیر. هر ۱۵ ثانیه بازخوانی می‌شود.",
+      "empty": "هنوز رویدادی ثبت نشده است. یکی از قوانین بالا را فعال کنید و منتظر فعال شدن آن بمانید."
+    },
+    "ruleTypes": {
+      "nodeOffline": {
+        "label": "آفلاین شدن نود",
+        "summary": "زمانی فعال می‌شود که نود دیگر سیگنال حیات ارسال نکند."
+      },
+      "crashLoop": {
+        "label": "کرش پیاپی",
+        "summary": "{{count}} کرش در {{window}} ثانیه"
+      },
+      "highCpu": {
+        "label": "مصرف بالای CPU",
+        "summary": "CPU > {{value}}% به مدت {{duration}} ثانیه"
+      },
+      "highDisk": {
+        "label": "مصرف بالای دیسک",
+        "summary": "دیسک > {{value}}%"
+      },
+      "reverseTunnelDown": {
+        "label": "قطع تونل معکوس",
+        "summary": "قطع اتصال پل به مدت {{duration}} ثانیه"
+      }
+    },
+    "rule": {
+      "lastFired": "آخرین فعال‌سازی {{time}}",
+      "cooldown": "فاصله تکرار {{seconds}} ثانیه",
+      "threshold": "آستانه",
+      "test": "آزمایش",
+      "testTitle": "ارسال هشدار آزمایشی برای بررسی تحویل",
+      "toggle": "تغییر وضعیت {{name}}"
+    },
+    "threshold": {
+      "title": "ویرایش آستانه: {{name}}",
+      "description": "زمان فعال شدن این قانون را تنظیم کنید. تغییرات در نوبت ارزیابی بعدی (حداکثر حدود ۳۰ ثانیه) اعمال می‌شوند.",
+      "value": "آستانه (%)",
+      "valueHint": "زمانی فعال می‌شود که مقدار سنجه بالاتر از این درصد باقی بماند.",
+      "count": "تعداد",
+      "countHint": "تعداد رویدادها در بازه زمانی پیش از فعال شدن.",
+      "window": "بازه زمانی (ثانیه)",
+      "windowHint": "بازه زمانی لغزانی که رویدادها در آن شمارش می‌شوند.",
+      "duration": "مدت (ثانیه)",
+      "durationHint": "مدتی که شرط باید پابرجا بماند تا قانون فعال شود. ۰ = فعال شدن فوری.",
+      "cooldown": "فاصله تکرار (ثانیه)",
+      "cooldownHint": "حداقل فاصله زمانی میان اعلان‌های تکراری پس از فعال شدن قانون.",
+      "cancel": "لغو",
+      "save": "ذخیره",
+      "saving": "در حال ذخیره…"
+    },
+    "status": {
+      "fired": "فعال‌شده",
+      "resolved": "رفع‌شده"
+    },
+    "markAllRead": "علامت‌گذاری همه به‌عنوان خوانده‌شده",
+    "markRead": "علامت‌گذاری به‌عنوان خوانده‌شده",
+    "unreadDot": "خوانده‌نشده",
+    "unread_one": "{{count}} هشدار خوانده‌نشده هنوز فعال است.",
+    "unread_other": "{{count}} هشدار خوانده‌نشده هنوز فعال است."
+  },
+  "audit": {
+    "title": "گزارش ممیزی",
+    "description": "پیگیری اقدامات مدیریتی و تغییرات سیستم",
+    "entityType": "نوع موجودیت",
+    "allEntities": "همه موجودیت‌ها",
+    "entityTypes": {
+      "user": "کاربر",
+      "plan": "طرح",
+      "subscription": "اشتراک",
+      "payment": "پرداخت",
+      "node": "نود",
+      "setting": "تنظیمات"
+    },
+    "entityValue": {
+      "user": "کاربر",
+      "plan": "طرح",
+      "subscription": "اشتراک",
+      "payment": "پرداخت",
+      "node": "نود",
+      "setting": "تنظیمات"
+    },
+    "action": "اقدام",
+    "filterByAction": "فیلتر بر اساس اقدام...",
+    "activityHistory": "تاریخچه فعالیت",
+    "totalEntries_one": "{{count}} مورد در مجموع",
+    "totalEntries_other": "{{count}} مورد در مجموع",
+    "allRecorded": "همه اقدامات مدیریتی ثبت‌شده",
+    "columns": {
+      "time": "زمان",
+      "actor": "انجام‌دهنده",
+      "action": "اقدام",
+      "entity": "موجودیت",
+      "ip": "IP",
+      "source": "منبع"
+    },
+    "userId": "کاربر #{{id}}",
+    "empty": {
+      "title": "گزارش ممیزی‌ای یافت نشد",
+      "filtered": "لطفاً فیلترها را تغییر دهید",
+      "description": "اقدامات پس از ثبت در اینجا نمایش داده می‌شوند"
+    },
+    "mobile": {
+      "entity": "موجودیت:",
+      "ip": "IP:",
+      "source": "منبع:"
+    },
+    "filters": "فیلترها",
+    "clearFilters": "پاک کردن فیلترها"
+  },
+  "accessLogs": {
+    "title": "گزارش‌های دسترسی",
+    "description": "پایش لحظه‌ای ترافیک در همه نودها",
+    "columns": {
+      "time": "زمان",
+      "node": "نود",
+      "status": "وضعیت",
+      "net": "شبکه",
+      "subscription": "اشتراک",
+      "sourceIp": "IP مبدأ",
+      "domain": "دامنه",
+      "port": "پورت",
+      "route": "مسیر",
+      "inbound": "ورودی",
+      "outbound": "خروجی"
+    },
+    "columnNames": {
+      "timestamp": "زمان",
+      "node": "نود",
+      "status": "وضعیت",
+      "network": "شبکه",
+      "email": "اشتراک",
+      "source_ip": "IP مبدأ",
+      "domain": "دامنه",
+      "port": "پورت",
+      "route": "مسیر",
+      "inbound_tag": "تگ ورودی",
+      "outbound_tag": "تگ خروجی"
+    },
+    "statusShort": {
+      "accepted": "پذیرفته",
+      "rejected": "ردشده"
+    },
+    "status": {
+      "accepted": "پذیرفته‌شده",
+      "rejected": "ردشده"
+    },
+    "exported_one": "{{count}} مورد خروجی گرفته شد",
+    "exported_other": "{{count}} مورد خروجی گرفته شد",
+    "noNodes": "هیچ نودی با گزارش دسترسی فعال وجود ندارد",
+    "subscriptionPlaceholder": "اشتراک...",
+    "searchPlaceholder": "جستجوی دامنه، IP، پورت...",
+    "columnsMenu": "ستون‌ها",
+    "export": "خروجی",
+    "stats": {
+      "total": "کل",
+      "accepted": "پذیرفته‌شده",
+      "rejected": "ردشده",
+      "users": "کاربران",
+      "domains": "دامنه‌ها"
+    },
+    "refreshing": "در حال بازخوانی...",
+    "loading": "در حال بارگذاری گزارش‌های دسترسی...",
+    "empty": {
+      "title": "گزارش دسترسی‌ای موجود نیست",
+      "hint": "ثبت گزارش دسترسی را در تنظیمات نود ← Xray فعال کنید",
+      "noMatch": "موردی مطابق با فیلترها یافت نشد",
+      "clearFilters": "پاک کردن فیلترها"
+    },
+    "pagination": {
+      "page": "صفحه {{page}} از {{total}}",
+      "entries_one": "({{count}} مورد)",
+      "entries_other": "({{count}} مورد)",
+      "perPage": "در هر صفحه",
+      "previous": "صفحه قبل",
+      "next": "صفحه بعد"
+    },
+    "copied": "کپی شد: {{value}}",
+    "copyFailed": "کپی انجام نشد",
+    "filters": "فیلترها",
+    "clearFilters": "پاک کردن فیلترها",
+    "all": "همه",
+    "network": "شبکه",
+    "live": "زنده",
+    "liveHint": "۵۰۰ مورد آخر، هر ۱۰ ثانیه به‌روز می‌شود",
+    "tableTitle": "ترافیک اخیر"
+  },
+  "accessHistory": {
+    "searchPlaceholder": "جستجوی دامنه، IP یا بخشی از یک نام",
+    "clearSearch": "پاک کردن جستجو",
+    "kindsLabel": "انواع",
+    "matchLabel": "تطبیق",
+    "kinds": {
+      "accepted": "پذیرفته‌شده",
+      "rejected": "ردشده",
+      "sourceIp": "IP مبدأ"
+    },
+    "match": {
+      "contains": "شامل",
+      "containsTitle": "متن را در هر جای نام پیدا می‌کند",
+      "domain": "دامنه",
+      "domainTitle": "نام و زیردامنه‌های آن را پیدا می‌کند؛ IPها باید دقیقاً مطابقت داشته باشند"
+    },
+    "presets": {
+      "24h": "۲۴ ساعت",
+      "7d": "۷ روز",
+      "14d": "۱۴ روز",
+      "30d": "۳۰ روز"
+    },
+    "rail": {
+      "filters": "فیلترها",
+      "clearAll": "پاک کردن همه",
+      "range": "بازه",
+      "customRange": "بازه دلخواه",
+      "who": "چه کسی",
+      "clear": "پاک کردن",
+      "everyone": "همه. برای محدود کردن جستجو یا باز کردن نمایه، یک نفر را انتخاب کنید.",
+      "nodes": "نودها",
+      "noNodes": "هیچ نودی گزارش دسترسی جمع‌آوری نمی‌کند."
+    },
+    "who": {
+      "loadFailed": "بارگذاری اشتراک‌های {{name}} انجام نشد",
+      "addPlaceholder": "افزودن اشتراک، کاربر یا ایمیل",
+      "placeholder": "اشتراک، کاربر یا ایمیل کلاینت",
+      "subscriptions": "اشتراک‌ها",
+      "users": "کاربران",
+      "userId": "کاربر #{{id}}",
+      "subscriptionCount_one": "{{count}} اشتراک",
+      "subscriptionCount_other": "{{count}} اشتراک",
+      "matchEmail": "تطبیق دقیق ایمیل کلاینت:",
+      "remove": "حذف {{name}}"
+    },
+    "empty": {
+      "trySearch": "یک جستجو را امتحان کنید",
+      "examples": {
+        "instagram": "چه کسانی از Instagram استفاده کرده‌اند، همراه با زیردامنه‌ها",
+        "telegram": "هر چیزی که telegram در نام آن باشد",
+        "blocked": "چه کسانی از نشانی DNS فیلترشده مسدود شده‌اند",
+        "sourceIp": "چه کسانی از این نشانی متصل شده‌اند"
+      },
+      "ranges": {
+        "24h": "۲۴ ساعت گذشته",
+        "7d": "۷ روز گذشته",
+        "14d": "۱۴ روز گذشته",
+        "30d": "۳۰ روز گذشته",
+        "custom": "بازه دلخواه"
+      },
+      "containsHelp": "<b>شامل</b> متن را در هر جایی پیدا می‌کند: google نشانی googleapis.com را نیز پیدا می‌کند.",
+      "domainHelp": "<b>دامنه</b> نام و زیردامنه‌های آن را پیدا می‌کند: google.com نشانی mail.google.com را پیدا می‌کند، نه googleapis.com را.",
+      "shortcut": "برای جستجو از هر جای این صفحه <kbd>/</kbd> و برای پاک کردن <kbd>Esc</kbd> را فشار دهید.",
+      "recent": "اخیر",
+      "clearHistory": "پاک کردن تاریخچه",
+      "searches": "جستجوها",
+      "comma": "، ",
+      "subscriptions": "اشتراک‌ها",
+      "keptLocal": "فقط در همین مرورگر نگهداری می‌شود."
+    },
+    "summary": {
+      "firstSeen": "اولین مشاهده",
+      "lastSeen": "آخرین مشاهده",
+      "approximate": "تقریبی",
+      "approximateTitle": "بیش از ۵۰٬۰۰۰ رکورد مطابقت داشت. ارقام مربوط به ۵۰٬۰۰۰ رکورد جدیدتر است؛ برای ارقام دقیق، بازه یا جستجو را محدودتر کنید.",
+      "subscriptions": "اشتراک‌ها",
+      "values": "مقادیر",
+      "hits": "بازدیدها",
+      "hitsPerHour": "بازدید در ساعت",
+      "clickDay": "برای بزرگ‌نمایی روی یک روز کلیک کنید",
+      "activeHours": "ساعات فعال",
+      "ofHours": "از {{total}}",
+      "emails": "ایمیل‌ها",
+      "sourceIps": "IPهای مبدأ",
+      "nodes": "نودها"
+    },
+    "sync": {
+      "neverSyncedNote": "هرگز همگام‌سازی نشده",
+      "noDataSince": "بدون داده از {{date}}",
+      "online": "آنلاین",
+      "offline": "آفلاین",
+      "titleOff": "{{base}}، گزارش دسترسی خاموش",
+      "titleNever": "{{base}}، هرگز همگام‌سازی نشده",
+      "titleLast": "{{base}}، آخرین همگام‌سازی {{time}}",
+      "synced": "همگام‌شده",
+      "oneBehind": "{{name}} عقب است",
+      "nodesBehind_one": "{{count}} نود عقب هستند",
+      "nodesBehind_other": "{{count}} نود عقب هستند",
+      "howFresh": "میزان به‌روز بودن داده‌ها",
+      "neverSynced": "هرگز همگام‌سازی نشده",
+      "syncedAgo": "همگام‌شده {{ago}}",
+      "lastSynced": "آخرین همگام‌سازی {{time}}",
+      "missingOne": "داده‌های {{name}} پس از آخرین همگام‌سازی در این نتایج وجود ندارد.",
+      "missingMany": "داده‌های این نودها پس از آخرین همگام‌سازی در این نتایج وجود ندارد."
+    },
+    "results": {
+      "tagRejected": "ردشده",
+      "tagSourceIp": "IP مبدأ",
+      "unattached": "بدون اشتراک",
+      "subId": "اشتراک #{{id}}",
+      "nodeId": "نود {{id}}",
+      "listSep": "، ",
+      "noSubscription": "هیچ اشتراکی مطابقت نداشت",
+      "noSubscriptionHint": "بازه گسترده‌تر، حالت تطبیق دیگر یا فیلترهای کمتری را امتحان کنید.",
+      "subscription": "اشتراک",
+      "subscriptions": "اشتراک‌ها",
+      "matchedValues": "مقادیر منطبق",
+      "hits": "بازدیدها",
+      "active": "فعال",
+      "lastSeen": "آخرین مشاهده",
+      "firstSeen": "اولین مشاهده",
+      "more": "+{{n}} مورد دیگر",
+      "hoursShort": "{{n}} ساعت",
+      "phoneActive": "{{n}} ساعت فعال، آخرین مشاهده {{ago}}",
+      "topValues": "مقادیر منطبق برتر",
+      "showAllValues_one": "نمایش همه {{n}} مقدار",
+      "showAllValues_other": "نمایش همه {{n}} مقدار",
+      "activeOf": "{{n}} از {{total}} ساعت",
+      "clientEmails": "ایمیل‌های کلاینت",
+      "nodes": "نودها",
+      "openProfile": "باز کردن نمایه",
+      "searchWithin": "جستجو در آن",
+      "user": "کاربر",
+      "noValue": "هیچ مقداری مطابقت نداشت",
+      "noValueHint": "بازه گسترده‌تر یا حالت تطبیق دیگری را امتحان کنید.",
+      "value": "مقدار",
+      "searchFor": "جستجوی {{value}}",
+      "showingTop": "نمایش {{n}} مقدار برتر از {{total}} مقدار. برای جستجوی یک مقدار، روی آن کلیک کنید.",
+      "show50More": "نمایش ۵۰ مورد دیگر",
+      "noRecords": "رکوردی وجود ندارد",
+      "noRecordsHint": "بازه گسترده‌تر یا فیلترهای کمتری را امتحان کنید.",
+      "recordExplain": "هر رکورد تعداد یک کلاینت برای یک مقدار در یک ساعت است.",
+      "newestFirst": "جدیدترین در ابتدا",
+      "hour": "ساعت",
+      "node": "نود",
+      "count": "تعداد",
+      "showingNewest": "نمایش {{n}} رکورد جدیدتر از {{total}} رکورد. مجموع‌های بالا همه آن‌ها را شامل می‌شوند.",
+      "recordsCount_one": "{{n}} رکورد.",
+      "recordsCount_other": "{{n}} رکورد.",
+      "showUpTo": "نمایش تا {{n}} مورد"
+    },
+    "overview": {
+      "loadFailed": "بارگذاری تاریخچه این اشتراک انجام نشد: {{error}}",
+      "noActivity": "در این بازه فعالیتی وجود ندارد",
+      "noActivityHint": "بازه گسترده‌تری را امتحان کنید یا بررسی کنید که گزارش دسترسی در نودهای این اشتراک فعال باشد.",
+      "accepted": "پذیرفته‌شده",
+      "rejected": "ردشده",
+      "ofRequests": "{{share}} از درخواست‌ها",
+      "ofTraffic": "{{share}} از ترافیک",
+      "requestsOverTime": "درخواست‌ها در طول زمان",
+      "daily": "روزانه، {{zone}}",
+      "hourly": "ساعتی، {{zone}}",
+      "topDestinations": "مقصدهای برتر",
+      "rejectedDestinations": "مقصدهای ردشده",
+      "rejectedSubtitle": "اتصال‌هایی که نود مسدود کرده است.",
+      "connectedFrom": "متصل از",
+      "sourceIpsTop": "{{n}} IP مبدأ، {{top}} مورد برتر",
+      "typeAria": "نوع {{title}}",
+      "domains": "دامنه‌ها",
+      "ips": "IPها",
+      "none": "در این بازه موردی وجود ندارد.",
+      "searchWithin": "جستجوی {{value}} در {{label}}"
+    },
+    "charts": {
+      "hits": "{{n}} بازدید",
+      "accepted": "پذیرفته‌شده",
+      "rejected": "ردشده",
+      "sourceIp": "IP مبدأ",
+      "hoursWithRejections": "ساعات دارای رد",
+      "rejectedCount": "{{n}} ردشده",
+      "rejectedTip": "{{time}}: {{n}} ردشده"
+    },
+    "timeline": {
+      "tipHits": "{{name}}، {{hour}}، {{n}} بازدید",
+      "tipNoHits": "{{name}}، {{hour}}، بدون بازدید",
+      "tipOutside": "{{name}}، {{hour}}، خارج از بازه",
+      "whenInDay": "در چه ساعتی از روز",
+      "byNodeHelp": "بازدیدها بر اساس ساعت روز و نود، با ترکیب همه روزها. برای دیدن تعداد، نشانگر را روی یک خانه نگه دارید.",
+      "byDayHelp": "بازدیدها بر اساس ساعت و روز. برای دیدن تعداد، نشانگر را روی یک خانه نگه دارید.",
+      "fewer": "کمتر",
+      "more": "بیشتر",
+      "heatmapRows": "ردیف‌های نقشه حرارتی",
+      "nodes": "نودها",
+      "days": "روزها"
+    },
+    "page": {
+      "title": "تاریخچه دسترسی",
+      "description": "پیدا کنید چه کسی به یک دامنه یا IP دسترسی داشته است، یا ترافیک یک اشتراک را بررسی کنید.",
+      "openFailed": "باز کردن اشتراک انجام نشد",
+      "allSubscriptions": "همه اشتراک‌ها",
+      "backToProfile": "بازگشت به نمایه {{label}}",
+      "searchFailed": "جستجو ناموفق بود: {{error}}",
+      "tabs": {
+        "subscriptions": "اشتراک‌ها",
+        "values": "مقادیر",
+        "timeline": "خط زمانی",
+        "records": "رکوردها"
+      },
+      "picked": "{{n}} مورد انتخاب شده",
+      "pickedHint": "برای جستجو در میان آن‌ها عبارتی وارد کنید، یا فقط یک اشتراک را نگه دارید تا نمایه آن را ببینید.",
+      "searchInside": "جستجو در تاریخچه {{label}}: دامنه، IP یا بخشی از یک نام",
+      "retention": "<m>نگهداری</m> <b>{{n}} روز</b>"
+    }
+  },
+  "format": {
+    "millions": "{{n}} میلیون",
+    "thousands": "{{n}} هزار",
+    "local": "محلی",
+    "utc": "{{time}} UTC، {{date}}",
+    "window": "{{from}} تا {{to}} {{zone}}",
+    "justNow": "همین حالا",
+    "minAgo_one": "{{count}} دقیقه پیش",
+    "minAgo_other": "{{count}} دقیقه پیش",
+    "hoursAgo_one": "{{count}} ساعت پیش",
+    "hoursAgo_other": "{{count}} ساعت پیش",
+    "yesterday": "دیروز",
+    "daysAgo_one": "{{count}} روز پیش",
+    "daysAgo_other": "{{count}} روز پیش"
+  },
+  "dateRange": {
+    "placeholder": "انتخاب بازه تاریخ"
+  },
+  "searchPanel": {
+    "placeholder": "جستجوی دامنه یا IP در این بازه…",
+    "clear": "پاک کردن",
+    "hint": "حداقل ۲ نویسه وارد کنید. نتایج به ۱۰۰ دامنه/IP برتری محدود است که ایجنت در هر ساعت ذخیره کرده است، بنابراین موارد بسیار کم‌تکرار ممکن است نمایش داده نشوند.",
+    "failed": "جستجو ناموفق بود",
+    "all": "همه",
+    "noMatches": "در این بازه موردی یافت نشد.",
+    "matches_one": "<b>{{count}}</b> مورد منطبق",
+    "matches_other": "<b>{{count}}</b> مورد منطبق",
+    "hits": "<b>{{n}}</b> بازدید",
+    "truncated": "نتایج کوتاه شده است — جستجو یا بازه را محدودتر کنید",
+    "kind": "نوع",
+    "hours": "ساعت‌ها"
+  },
+  "dialog": {
+    "title": "تاریخچه دسترسی",
+    "description_one": "خلاصه‌های ساعتی ذخیره‌شده در هاب. به مدت {{count}} روز نگهداری می‌شوند.",
+    "description_other": "خلاصه‌های ساعتی ذخیره‌شده در هاب. به مدت {{count}} روز نگهداری می‌شوند.",
+    "custom": "دلخواه",
+    "auto": "خودکار",
+    "hourly": "ساعتی",
+    "daily": "روزانه",
+    "sourceIps": "IPهای مبدأ",
+    "downloadCsv": "دانلود CSV",
+    "selectRange": "برای بارگذاری تاریخچه، یک بازه تاریخ دلخواه انتخاب کنید.",
+    "loadFailed": "بارگذاری تاریخچه دسترسی انجام نشد",
+    "noActivity": "در بازه انتخاب‌شده فعالیتی وجود ندارد.",
+    "topDomains": "دامنه‌های برتر",
+    "rejectedDomains": "دامنه‌های ردشده",
+    "requestsOverTime": "درخواست‌ها در طول زمان · {{granularity}}",
+    "granularityDaily": "روزانه",
+    "granularityHourly": "ساعتی",
+    "seriesAccepted": "پذیرفته‌شده",
+    "seriesRejected": "ردشده",
+    "none": "هیچ",
+    "domain": "دامنه",
+    "noSourceIps": "در این بازه IP مبدأیی وجود ندارد.",
+    "topSourceIps": "IPهای مبدأ برتر",
+    "ip": "IP",
+    "connections": "اتصال‌ها",
+    "retry": "تلاش مجدد"
+  }
+}

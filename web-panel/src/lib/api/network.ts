@@ -26,6 +26,7 @@ import type {
     RadioView,
 } from "@/lib/types/network"
 import type { RouterHealth } from "@/lib/types/health"
+import i18n from "@/i18n"
 
 export async function getNetworkInterfaces(): Promise<ApiResponse<NetworkInterfaceView[]>> {
     return api.get<NetworkInterfaceView[]>("/api/v1/network/interfaces")
@@ -321,10 +322,10 @@ export function describeRadioTradeoff(
     radioCount: number,
 ): string {
     if (radio.sibling_role) {
-        return `Another interface on radio ${radio.phy} already holds the ${radio.sibling_role} role. A radio is a station or an access point, never both.`
+        return i18n.t("lib:wifi.siblingRole", { phy: radio.phy, role: radio.sibling_role })
     }
     if (assignableInterfaces <= 2 && radioCount <= 1) {
-        return "This box has one radio and one other port, so it can be either dual-WAN with no local network, or single-uplink with a Wi-Fi access point. Getting both needs a third interface — a USB ethernet or USB Wi-Fi adapter."
+        return i18n.t("lib:wifi.oneRadio")
     }
     return ""
 }

@@ -5,6 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { HiOutlineRefresh } from "react-icons/hi"
 import type { VMessSettings } from "@/lib/types"
 import { generateUUID } from "@/lib/utils"
+import { useTranslation } from "react-i18next"
 
 interface VMessOutboundFormProps {
     settings?: VMessSettings
@@ -12,6 +13,7 @@ interface VMessOutboundFormProps {
 }
 
 export function VMessOutboundForm({ settings, onChange }: VMessOutboundFormProps) {
+    const { t } = useTranslation("common")
     const data = settings || { security: "auto" }
 
     return (
@@ -30,7 +32,7 @@ export function VMessOutboundForm({ settings, onChange }: VMessOutboundFormProps
                         variant="outline"
                         size="icon"
                         onClick={() => onChange({ ...data, uuid: generateUUID() })}
-                        title="Generate UUID"
+                        title={t("protocol.generateUuid")}
                     >
                         <HiOutlineRefresh className="w-4 h-4" />
                     </Button>
@@ -38,7 +40,7 @@ export function VMessOutboundForm({ settings, onChange }: VMessOutboundFormProps
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                    <Label>Security</Label>
+                    <Label>{t("protocol.security")}</Label>
                     <Select
                         value={data.security || "auto"}
                         onValueChange={(value) => onChange({ ...data, security: value })}
@@ -47,13 +49,13 @@ export function VMessOutboundForm({ settings, onChange }: VMessOutboundFormProps
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                            <SelectItem value="auto">Auto</SelectItem>
+                            <SelectItem value="auto">{t("protocol.auto")}</SelectItem>
                             <SelectItem value="aes-128-gcm">AES-128-GCM</SelectItem>
                             <SelectItem value="chacha20-poly1305">ChaCha20-Poly1305</SelectItem>
                             {/* xray-core removed none/zero/plain — they now fall back to
                                 Auto. Kept selectable so stored values still render. */}
-                            <SelectItem value="none">None (ignored — falls back to Auto)</SelectItem>
-                            <SelectItem value="zero">Zero (ignored — falls back to Auto)</SelectItem>
+                            <SelectItem value="none">{t("protocol.noneFallsBack")}</SelectItem>
+                            <SelectItem value="zero">{t("protocol.zeroFallsBack")}</SelectItem>
                         </SelectContent>
                     </Select>
                 </div>
@@ -65,7 +67,7 @@ export function VMessOutboundForm({ settings, onChange }: VMessOutboundFormProps
                         value={data.alterId ?? 0}
                         onChange={(e) => onChange({ ...data, alterId: parseInt(e.target.value) || 0 })}
                     />
-                    <p className="text-xs text-muted-foreground">Legacy, keep at 0</p>
+                    <p className="text-xs text-muted-foreground">{t("protocol.alterIdHelp")}</p>
                 </div>
             </div>
         </div>

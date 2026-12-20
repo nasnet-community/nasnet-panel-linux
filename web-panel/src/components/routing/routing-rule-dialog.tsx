@@ -24,36 +24,33 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select"
+import { Trans, useTranslation } from "react-i18next"
+import i18n from "@/i18n"
 import { toast } from "@/lib/toast"
 import { HiOutlinePlus, HiX, HiOutlineExclamation, HiChevronDown, HiOutlineInformationCircle } from "react-icons/hi"
 import { ArrayInput, InboundTagInput, TagList } from "@/components/ui/tag-input"
 import { PRESET_RULE_TAGS } from "@/components/routing/routing-settings-card"
-import { BalancingRuleDialog, STRATEGIES } from "@/components/routing/balancing-rule-dialog"
+import { BalancingRuleDialog, strategyName } from "@/components/routing/balancing-rule-dialog"
 import type { RoutingRule, DomainMatcher, Outbound, Inbound, BalancingRule, ReverseTunnelTarget } from "@/lib/types"
 
-const DOMAIN_TYPES = [
-    { value: "domain", label: "Domain (include subdomains)" },
-    { value: "full", label: "Full (exact match)" },
-    { value: "plain", label: "Plain (contains)" },
-    { value: "regex", label: "Regex" },
-] as const
+const DOMAIN_TYPES = ["domain", "full", "plain", "regex"] as const
 
 const GEOIP_PRESETS = [
-    { value: "geoip:private", label: "Private IPs" },
-    { value: "geoip:cn", label: "China" },
-    { value: "geoip:ir", label: "Iran" },
-    { value: "geoip:ru", label: "Russia" },
+    { value: "geoip:private", key: "private" },
+    { value: "geoip:cn", key: "cn" },
+    { value: "geoip:ir", key: "ir" },
+    { value: "geoip:ru", key: "ru" },
 ] as const
 
 const GEOSITE_PRESETS = [
-    { value: "geosite:google", label: "Google" },
-    { value: "geosite:youtube", label: "YouTube" },
-    { value: "geosite:facebook", label: "Facebook" },
-    { value: "geosite:twitter", label: "Twitter" },
-    { value: "geosite:telegram", label: "Telegram" },
-    { value: "geosite:category-ads-all", label: "Ads (Block)" },
-    { value: "geosite:cn", label: "China Sites" },
-    { value: "geosite:ir", label: "Iran Sites" },
+    { value: "geosite:google", key: "google" },
+    { value: "geosite:youtube", key: "youtube" },
+    { value: "geosite:facebook", key: "facebook" },
+    { value: "geosite:twitter", key: "twitter" },
+    { value: "geosite:telegram", key: "telegram" },
+    { value: "geosite:category-ads-all", key: "ads" },
+    { value: "geosite:cn", key: "cn" },
+    { value: "geosite:ir", key: "ir" },
 ] as const
 
 const PROTOCOL_OPTIONS = [
@@ -143,32 +140,33 @@ type ConditionKey =
 
 interface ConditionSpec {
     key: ConditionKey
-    label: string
     scope: "destination" | "source"
-    example: string
 }
 
 const CONDITIONS: ConditionSpec[] = [
-    { key: "domain", label: "Domain / geosite", scope: "destination", example: "example.com" },
-    { key: "ip", label: "IP / GeoIP", scope: "destination", example: "geoip:ir" },
-    { key: "port", label: "Port", scope: "destination", example: "443" },
-    { key: "network", label: "Network", scope: "destination", example: "tcp / udp" },
-    { key: "protocol", label: "Protocol", scope: "destination", example: "tls, quic" },
-    { key: "attr", label: "HTTP header", scope: "destination", example: "regex" },
-    { key: "inbound", label: "Inbound", scope: "source", example: "vless-in" },
-    { key: "user", label: "User email", scope: "source", example: "account" },
-    { key: "srcip", label: "Source IP", scope: "source", example: "10.0.0.0/8" },
-    { key: "srcport", label: "Source port", scope: "source", example: "1024-65535" },
-    { key: "proc", label: "Process name", scope: "source", example: "local process" },
-    { key: "localip", label: "Local IP", scope: "source", example: "bind address" },
-    { key: "localport", label: "Local port", scope: "source", example: "80, 443" },
-    { key: "vlessroute", label: "VLESS route", scope: "source", example: "443" },
+    { key: "domain", scope: "destination" },
+    { key: "ip", scope: "destination" },
+    { key: "port", scope: "destination" },
+    { key: "network", scope: "destination" },
+    { key: "protocol", scope: "destination" },
+    { key: "attr", scope: "destination" },
+    { key: "inbound", scope: "source" },
+    { key: "user", scope: "source" },
+    { key: "srcip", scope: "source" },
+    { key: "srcport", scope: "source" },
+    { key: "proc", scope: "source" },
+    { key: "localip", scope: "source" },
+    { key: "localport", scope: "source" },
+    { key: "vlessroute", scope: "source" },
 ]
 
-const CONDITION_LABEL: Record<ConditionKey, string> = CONDITIONS.reduce(
-    (acc, c) => ({ ...acc, [c.key]: c.label }),
-    {} as Record<ConditionKey, string>,
-)
+function conditionLabel(key: ConditionKey): string {
+    return i18n.t(`routing:ruleDialog.conditions.${key}.label`)
+}
+
+function conditionExample(key: ConditionKey): string {
+    return i18n.t(`routing:ruleDialog.conditions.${key}.example`)
+}
 
 // Which rule fields each condition owns — used to detect and to clear it.
 const CONDITION_FIELDS: Record<ConditionKey, (keyof RoutingRule)[]> = {
@@ -201,11 +199,11 @@ function conditionHasData(key: ConditionKey, data: Partial<RoutingRule>): boolea
 // detaches it from the preset that manages it.
 function presetOwnerLabel(ruleTag: string | undefined): string | null {
     if (!ruleTag || !PRESET_RULE_TAGS.has(ruleTag)) return null
-    if (ruleTag.startsWith("preset:block")) return "Blocking"
-    if (ruleTag.startsWith("preset:direct")) return "Direct"
-    if (ruleTag.startsWith("preset:ipv4")) return "IPv4 routing"
+    if (ruleTag.startsWith("preset:block")) return i18n.t("routing:ruleDialog.presetOwner.block")
+    if (ruleTag.startsWith("preset:direct")) return i18n.t("routing:ruleDialog.presetOwner.direct")
+    if (ruleTag.startsWith("preset:ipv4")) return i18n.t("routing:ruleDialog.presetOwner.ipv4")
     if (ruleTag.startsWith("preset:warp")) return "WARP"
-    return "Preset"
+    return i18n.t("routing:ruleDialog.presetOwner.preset")
 }
 
 interface RoutingRuleDialogProps {
@@ -270,6 +268,7 @@ export function RoutingRuleDialog({
     onBalancerCreated,
     onOpenPresets,
 }: RoutingRuleDialogProps) {
+    const { t } = useTranslation("routing")
     const [formData, setFormData] = useState<Partial<RoutingRule>>(emptyRule)
     const [isSaving, setIsSaving] = useState(false)
     const [activeConditions, setActiveConditions] = useState<ConditionKey[]>([])
@@ -344,20 +343,20 @@ export function RoutingRuleDialog({
         // Field-specific validation
         if (field === "port_rules" || field === "source_ports" || field === "local_ports" || field === "vless_routes") {
             if (!isValidPort(v)) {
-                toast.error(`Invalid port: "${v}" (use 1-65535 or range like 1000-2000)`)
+                toast.error(t("ruleDialog.invalidPort", { value: v }))
                 return
             }
         }
         if (field === "geoip_rules" || field === "source_ips" || field === "local_ips") {
             if (!isValidCIDROrGeoIP(v)) {
-                toast.error(`Invalid IP/GeoIP: "${v}" (use geoip:XX or CIDR like 10.0.0.0/8)`)
+                toast.error(t("ruleDialog.invalidIP", { value: v }))
                 return
             }
         }
         if (field === "user_emails") {
             // Light email check — BE accepts arbitrary user identifiers but reject empty.
             if (!v.includes("@")) {
-                toast.error(`Invalid user email: "${v}"`)
+                toast.error(t("ruleDialog.invalidEmail", { value: v }))
                 return
             }
         }
@@ -395,7 +394,7 @@ export function RoutingRuleDialog({
     const targetTag = targetKind === "balancer" ? formData.balancing_tag : formData.outbound_tag
     const selectedBalancer = balancingRules.find(b => b.tag === formData.balancing_tag)
 
-    const tunnelTarget = targetKind === "outbound" ? tunnels.find(t => t.tag === formData.outbound_tag) : undefined
+    const tunnelTarget = targetKind === "outbound" ? tunnels.find(tn => tn.tag === formData.outbound_tag) : undefined
 
     // Dangling target: the rule points at something that no longer exists on the node.
     const danglingTarget =
@@ -405,10 +404,10 @@ export function RoutingRuleDialog({
 
     const invalidReason = (() => {
         const tag = formData.rule_tag?.trim() || ""
-        if (!tag) return "Give the rule a tag"
-        if (!RULE_TAG_RE.test(tag)) return "Tag: letters, numbers, - _ : . only"
-        if (!targetTag) return targetKind === "balancer" ? "Pick a balancer to send to" : "Pick an outbound to send to"
-        if (matcherCount === 0) return "Add a condition to save"
+        if (!tag) return t("ruleDialog.invalidNoTag")
+        if (!RULE_TAG_RE.test(tag)) return t("balancerDialog.invalidTagChars")
+        if (!targetTag) return targetKind === "balancer" ? t("ruleDialog.invalidNoBalancer") : t("ruleDialog.invalidNoOutbound")
+        if (matcherCount === 0) return t("ruleDialog.invalidNoCondition")
         return null
     })()
 
@@ -456,7 +455,7 @@ export function RoutingRuleDialog({
             await onSave(payload)
             onOpenChange(false)
         } catch {
-            toast.error("Failed to save routing rule")
+            toast.error(t("ruleDialog.saveFailed"))
         } finally {
             setIsSaving(false)
         }
@@ -469,10 +468,10 @@ export function RoutingRuleDialog({
             <ResponsiveDialog
                 open={open}
                 onOpenChange={onOpenChange}
-                title={mode === "create" ? "Add routing rule" : "Edit routing rule"}
-                description="Match traffic, then send it somewhere."
+                title={mode === "create" ? t("ruleDialog.titleAdd") : t("ruleDialog.titleEdit")}
+                description={t("ruleDialog.description")}
                 onSave={handleSave}
-                saveLabel={isSaving ? "Saving..." : mode === "create" ? "Add rule" : "Save changes"}
+                saveLabel={isSaving ? t("common.saving") : mode === "create" ? t("ruleDialog.addRule") : t("common.saveChanges")}
                 saveDisabled={isSaving || Boolean(invalidReason)}
                 headerExtra={
                     presetOwner ? (
@@ -483,14 +482,18 @@ export function RoutingRuleDialog({
                                     className="inline-flex items-center gap-1.5 h-6 px-2 rounded-md text-[12.5px] border border-amber-500/35 bg-amber-500/[0.08] text-amber-300 hover:bg-amber-500/[0.14]"
                                 >
                                     <HiOutlineExclamation className="w-3.5 h-3.5" />
-                                    {presetOwner} preset
+                                    {t("ruleDialog.presetBadge", { owner: presetOwner })}
                                     <HiChevronDown className="w-3 h-3 opacity-70" />
                                 </button>
                             </PopoverTrigger>
                             <PopoverContent align="end" className="w-[300px] border-amber-500/30">
                                 <p className="text-[13px] leading-relaxed text-amber-200">
-                                    Owned by the <b>{presetOwner}</b> preset. Saving here detaches the rule — the next
-                                    preset save stops managing it.
+                                    <Trans
+                                        t={t}
+                                        i18nKey="ruleDialog.presetOwned"
+                                        values={{ owner: presetOwner }}
+                                        components={{ b: <b /> }}
+                                    />
                                 </p>
                                 {onOpenPresets && (
                                     <Button
@@ -502,7 +505,7 @@ export function RoutingRuleDialog({
                                             onOpenPresets()
                                         }}
                                     >
-                                        Open the preset instead
+                                        {t("ruleDialog.openPreset")}
                                     </Button>
                                 )}
                             </PopoverContent>
@@ -514,22 +517,22 @@ export function RoutingRuleDialog({
                         <span className="text-amber-400">{invalidReason}</span>
                     ) : position ? (
                         <>
-                            Rule {position.index + 1} of {position.total}
+                            {t("ruleDialog.positionOf", { index: position.index + 1, total: position.total })}
                             {position.before.length > 0 && (
-                                <> · evaluated after <span className="font-mono">{position.before.join(", ")}</span></>
+                                <> · {t("ruleDialog.evaluatedAfter")} <span className="font-mono" dir="ltr">{position.before.join(", ")}</span></>
                             )}
                         </>
                     ) : (
-                        <>New rule · appended last, evaluated after every rule above it</>
+                        <>{t("ruleDialog.newRuleNote")}</>
                     )
                 }
             >
                 {/* ═══ Identity ═══ */}
                 <div className="space-y-3">
-                    <SectionLabel>Identity</SectionLabel>
+                    <SectionLabel>{t("ruleDialog.identity")}</SectionLabel>
                     <div className="grid grid-cols-1 sm:grid-cols-[1fr_auto] gap-4 sm:items-start">
                         <div className="space-y-2">
-                            <Label>Rule tag <span className="text-red-400">*</span></Label>
+                            <Label>{t("ruleDialog.ruleTag")} <span className="text-red-400">*</span></Label>
                             <Input
                                 className="font-mono"
                                 placeholder="block-ads"
@@ -537,25 +540,25 @@ export function RoutingRuleDialog({
                                 onChange={(e) => updateField("rule_tag", e.target.value)}
                             />
                             <p className="text-[12px] text-muted-foreground">
-                                Letters, numbers, <span className="font-mono">- _ : .</span> — unique on this node.
-                                {position && <> Drag in the table to reorder.</>}
+                                <Trans t={t} i18nKey="ruleDialog.tagHint" components={{ mono: <span className="font-mono" dir="ltr" /> }} />
+                                {position && <> {t("ruleDialog.dragToReorder")}</>}
                             </p>
                         </div>
                         <div className="space-y-2">
-                            <Label>Rule is active</Label>
+                            <Label>{t("ruleDialog.isActive")}</Label>
                             <div className="flex items-center gap-3 h-9">
                                 <Switch
                                     checked={formData.enabled ?? true}
                                     onCheckedChange={(c) => updateField("enabled", c)}
                                 />
-                                <span className="text-sm">{(formData.enabled ?? true) ? "Enabled" : "Disabled"}</span>
+                                <span className="text-sm">{(formData.enabled ?? true) ? t("common.enabled") : t("common.disabled")}</span>
                             </div>
                         </div>
                     </div>
                     <div className="space-y-2">
-                        <Label>Remark</Label>
+                        <Label>{t("ruleDialog.remark")}</Label>
                         <Input
-                            placeholder="Block advertisement domains"
+                            placeholder={t("ruleDialog.remarkPlaceholder")}
                             value={formData.remark || ""}
                             onChange={(e) => updateField("remark", e.target.value)}
                         />
@@ -564,12 +567,12 @@ export function RoutingRuleDialog({
 
                 {/* ═══ Send to ═══ */}
                 <div className="space-y-3">
-                    <SectionLabel right="required">Send to</SectionLabel>
+                    <SectionLabel right={t("ruleDialog.required")}>{t("ruleDialog.sendTo")}</SectionLabel>
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <TargetCard
                             active={targetKind === "outbound"}
-                            title="An outbound"
-                            subtitle="One fixed exit."
+                            title={t("ruleDialog.targetOutbound")}
+                            subtitle={t("ruleDialog.targetOutboundHint")}
                             onSelect={() => {
                                 setTargetKind("outbound")
                                 setFormData(prev => ({ ...prev, balancing_tag: "" }))
@@ -580,10 +583,10 @@ export function RoutingRuleDialog({
                                 onValueChange={(v) => updateField("outbound_tag", v === "__none" ? "" : v)}
                             >
                                 <SelectTrigger className="w-full min-w-0 [&_[data-slot=select-value]]:min-w-0">
-                                    <SelectValue placeholder="Select outbound" />
+                                    <SelectValue placeholder={t("ruleDialog.selectOutbound")} />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="__none">Select outbound</SelectItem>
+                                    <SelectItem value="__none">{t("ruleDialog.selectOutbound")}</SelectItem>
                                     {outbounds.map((o) => (
                                         // Managed rows have no id of their own, so the tag is the key.
                                         <SelectItem key={o.managed ? `managed:${o.tag}` : o.id} value={o.tag}>
@@ -596,12 +599,12 @@ export function RoutingRuleDialog({
                                     ))}
                                     {tunnels.length > 0 && (
                                         <SelectGroup>
-                                            <SelectLabel>Reverse tunnels</SelectLabel>
-                                            {tunnels.map((t) => (
-                                                <SelectItem key={`rvs-${t.id}`} value={t.tag} className="[&>span:last-child]:min-w-0">
+                                            <SelectLabel>{t("ruleDialog.reverseTunnels")}</SelectLabel>
+                                            {tunnels.map((tn) => (
+                                                <SelectItem key={`rvs-${tn.id}`} value={tn.tag} className="[&>span:last-child]:min-w-0">
                                                     <span className="truncate">
-                                                        <span className="font-mono">{t.tag}</span>
-                                                        <span className="text-muted-foreground"> ({t.name})</span>
+                                                        <span className="font-mono">{tn.tag}</span>
+                                                        <span className="text-muted-foreground"> ({tn.name})</span>
                                                     </span>
                                                 </SelectItem>
                                             ))}
@@ -613,8 +616,8 @@ export function RoutingRuleDialog({
 
                         <TargetCard
                             active={targetKind === "balancer"}
-                            title="A balancer"
-                            subtitle="Several outbounds, picked per connection."
+                            title={t("ruleDialog.targetBalancer")}
+                            subtitle={t("ruleDialog.targetBalancerHint")}
                             onSelect={() => {
                                 setTargetKind("balancer")
                                 setFormData(prev => ({ ...prev, outbound_tag: "" }))
@@ -622,15 +625,15 @@ export function RoutingRuleDialog({
                         >
                             {balancingRules.length === 0 ? (
                                 <div className="rounded-lg border border-dashed border-white/10 p-3 text-center">
-                                    <p className="text-xs text-muted-foreground mb-2">No balancers on this node yet.</p>
+                                    <p className="text-xs text-muted-foreground mb-2">{t("ruleDialog.noBalancers")}</p>
                                     <Button
-                                        variant="outline"
+                                        variant="success"
                                         size="sm"
                                         className="h-7 text-xs"
                                         onClick={() => setBalancerDialogOpen(true)}
                                     >
-                                        <HiOutlinePlus className="w-3.5 h-3.5 mr-1" />
-                                        Create balancer
+                                        <HiOutlinePlus className="w-3.5 h-3.5 me-1" />
+                                        {t("ruleDialog.createBalancer")}
                                     </Button>
                                 </div>
                             ) : (
@@ -640,10 +643,10 @@ export function RoutingRuleDialog({
                                         onValueChange={(v) => updateField("balancing_tag", v === "__none" ? "" : v)}
                                     >
                                         <SelectTrigger>
-                                            <SelectValue placeholder="Select balancer" />
+                                            <SelectValue placeholder={t("ruleDialog.selectBalancer")} />
                                         </SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value="__none">Select balancer</SelectItem>
+                                            <SelectItem value="__none">{t("ruleDialog.selectBalancer")}</SelectItem>
                                             {balancingRules.map((b) => (
                                                 <SelectItem key={b.id} value={b.tag}>
                                                     <span className="font-mono">{b.tag}</span>
@@ -655,14 +658,14 @@ export function RoutingRuleDialog({
                                     {selectedBalancer && (
                                         <div className="flex flex-wrap items-center gap-1.5 mt-2">
                                             <Badge variant="outline" className="text-[11.5px] text-emerald-300 border-emerald-500/30 bg-emerald-500/[0.08]">
-                                                {STRATEGIES.find(s => s.value === selectedBalancer.strategy)?.label.toLowerCase() ?? selectedBalancer.strategy}
+                                                {strategyName(selectedBalancer.strategy).toLowerCase()}
                                             </Badge>
                                             <Badge variant="outline" className="text-[11.5px]">
-                                                {selectedBalancer.outbound_selectors.length} outbound{selectedBalancer.outbound_selectors.length !== 1 ? "s" : ""}
+                                                {t("common.outboundCount", { count: selectedBalancer.outbound_selectors.length })}
                                             </Badge>
                                             {selectedBalancer.fallback_tag && (
                                                 <Badge variant="outline" className="text-[11.5px]">
-                                                    fallback <span className="font-mono ml-1">{selectedBalancer.fallback_tag}</span>
+                                                    {t("balancerDialog.fallbackShort")} <span className="font-mono ms-1" dir="ltr">{selectedBalancer.fallback_tag}</span>
                                                 </Badge>
                                             )}
                                         </div>
@@ -672,7 +675,7 @@ export function RoutingRuleDialog({
                                         onClick={() => setBalancerDialogOpen(true)}
                                         className="text-[12px] text-muted-foreground underline underline-offset-2 mt-2 hover:text-foreground"
                                     >
-                                        Create another balancer
+                                        {t("ruleDialog.createAnotherBalancer")}
                                     </button>
                                 </>
                             )}
@@ -682,9 +685,12 @@ export function RoutingRuleDialog({
                         <div className="flex gap-2 items-start rounded-lg border border-white/10 bg-white/[0.03] px-3 py-2 text-[13px] text-muted-foreground">
                             <HiOutlineInformationCircle className="w-4 h-4 shrink-0 mt-0.5" />
                             <div>
-                                Traffic leaves through reverse tunnel <span className="font-medium text-foreground">{tunnelTarget.name}</span>.
-                                Customers sent there aren't limited by their bandwidth tier, and the connection fails
-                                while the bridge is down.
+                                <Trans
+                                    t={t}
+                                    i18nKey="ruleDialog.tunnelNotice"
+                                    values={{ name: tunnelTarget.name }}
+                                    components={{ name: <span className="font-medium text-foreground" /> }}
+                                />
                             </div>
                         </div>
                     )}
@@ -692,8 +698,12 @@ export function RoutingRuleDialog({
                         <div className="flex gap-2 items-start rounded-lg border border-red-500/30 bg-red-500/[0.07] px-3 py-2 text-[13px] text-red-200">
                             <HiOutlineExclamation className="w-4 h-4 shrink-0 mt-0.5" />
                             <div>
-                                <span className="font-mono">{targetTag}</span> no longer exists on this node. xray rejects
-                                a rule pointing at a missing {targetKind}, so pick another target before saving.
+                                <Trans
+                                    t={t}
+                                    i18nKey={targetKind === "balancer" ? "ruleDialog.danglingBalancer" : "ruleDialog.danglingOutbound"}
+                                    values={{ tag: targetTag }}
+                                    components={{ mono: <span className="font-mono" dir="ltr" /> }}
+                                />
                             </div>
                         </div>
                     )}
@@ -702,23 +712,23 @@ export function RoutingRuleDialog({
                 {/* ═══ When ═══ */}
                 <div className="space-y-3">
                     <div className="flex items-center gap-2">
-                        <SectionLabel right={matcherCount > 0 ? `${matcherCount} condition${matcherCount !== 1 ? "s" : ""}` : "at least one condition"}>
-                            When
+                        <SectionLabel right={matcherCount > 0 ? t("ruleDialog.conditionCount", { count: matcherCount }) : t("ruleDialog.atLeastOneCondition")}>
+                            {t("ruleDialog.when")}
                         </SectionLabel>
                         <ConditionMenu options={availableConditions} onPick={addCondition} />
                     </div>
 
                     {activeConditions.length === 0 ? (
                         <div className="rounded-xl border border-dashed border-white/10 p-5 text-center">
-                            <p className="text-[14px] font-semibold mb-1">No conditions yet</p>
+                            <p className="text-[14px] font-semibold mb-1">{t("ruleDialog.noConditions")}</p>
                             <p className="text-xs text-muted-foreground mb-3">
-                                A rule with no condition is rejected by xray, so this one can&apos;t be saved.
-                                <br />Start with what you&apos;re matching on:
+                                {t("ruleDialog.noConditionsHint")}
+                                <br />{t("ruleDialog.startWith")}
                             </p>
                             <div className="flex flex-wrap gap-1.5 justify-center">
                                 {(["domain", "ip", "inbound", "port", "protocol"] as ConditionKey[]).map(k => (
                                     <Button key={k} variant="outline" size="sm" className="h-7 text-xs" onClick={() => addCondition(k)}>
-                                        {CONDITION_LABEL[k]}
+                                        {conditionLabel(k)}
                                     </Button>
                                 ))}
                             </div>
@@ -742,7 +752,7 @@ export function RoutingRuleDialog({
                                                             className="text-xs h-9 md:h-7"
                                                             onClick={() => addDomainRule("plain", preset.value)}
                                                         >
-                                                            + {preset.label}
+                                                            + {t(`ruleDialog.geosite.${preset.key}`)}
                                                         </Button>
                                                     ))}
                                                 </div>
@@ -752,7 +762,7 @@ export function RoutingRuleDialog({
                                                             <Badge key={i} variant="secondary" className="gap-1">
                                                                 <span className="text-xs opacity-60">{d.type}:</span>
                                                                 {d.value}
-                                                                <button onClick={() => removeDomainRule(i)} className="ml-1 p-1 -mr-1 rounded hover:bg-destructive/20 hover:text-red-500">
+                                                                <button onClick={() => removeDomainRule(i)} className="ms-1 p-1 -me-1 rounded hover:bg-destructive/20 hover:text-red-500">
                                                                     <HiX className="w-3 h-3" />
                                                                 </button>
                                                             </Badge>
@@ -765,7 +775,7 @@ export function RoutingRuleDialog({
                                         {key === "ip" && (
                                             <div className="space-y-2">
                                                 <ArrayInput
-                                                    placeholder="192.168.0.0/16 or geoip:cn"
+                                                    placeholder={t("ruleDialog.ipPlaceholder")}
                                                     onAdd={(v) => addToArray("geoip_rules", v)}
                                                 />
                                                 <div className="flex flex-wrap gap-1">
@@ -778,7 +788,7 @@ export function RoutingRuleDialog({
                                                             className="text-xs h-9 md:h-7"
                                                             onClick={() => addToArray("geoip_rules", preset.value)}
                                                         >
-                                                            + {preset.label}
+                                                            + {t(`ruleDialog.geoip.${preset.key}`)}
                                                         </Button>
                                                     ))}
                                                 </div>
@@ -863,7 +873,7 @@ export function RoutingRuleDialog({
                                                     onRemove={(i) => removeFromArray("inbound_tags", i)}
                                                 />
                                                 <p className="text-[12px] text-muted-foreground">
-                                                    Pick a configured inbound, or type a synthetic tag (e.g. <code>dns-in</code> for DNS queries).
+                                                    <Trans t={t} i18nKey="ruleDialog.inboundHint" components={{ code: <code dir="ltr" /> }} />
                                                 </p>
                                             </div>
                                         )}
@@ -891,14 +901,14 @@ export function RoutingRuleDialog({
 
                                         {key === "proc" && (
                                             <div className="space-y-2">
-                                                <ArrayInput placeholder="Process name or path" onAdd={(v) => addToArray("process_names", v)} />
+                                                <ArrayInput placeholder={t("ruleDialog.processPlaceholder")} onAdd={(v) => addToArray("process_names", v)} />
                                                 <TagList items={formData.process_names || []} onRemove={(i) => removeFromArray("process_names", i)} />
                                             </div>
                                         )}
 
                                         {key === "localip" && (
                                             <div className="space-y-2">
-                                                <ArrayInput placeholder="geoip:cn or 10.0.0.0/8" onAdd={(v) => addToArray("local_ips", v)} />
+                                                <ArrayInput placeholder={t("ruleDialog.localIpPlaceholder")} onAdd={(v) => addToArray("local_ips", v)} />
                                                 <TagList items={formData.local_ips || []} onRemove={(i) => removeFromArray("local_ips", i)} />
                                             </div>
                                         )}
@@ -915,8 +925,7 @@ export function RoutingRuleDialog({
                                                 <ArrayInput placeholder="443, 8443" onAdd={(v) => addToArray("vless_routes", v)} />
                                                 <TagList items={formData.vless_routes || []} onRemove={(i) => removeFromArray("vless_routes", i)} />
                                                 <p className="text-[12px] text-muted-foreground">
-                                                    Matches the route port a VLESS Reverse Proxy request carries. Hysteria
-                                                    inbounds honor it too.
+                                                    {t("ruleDialog.vlessRouteHint")}
                                                 </p>
                                             </div>
                                         )}
@@ -930,21 +939,21 @@ export function RoutingRuleDialog({
                 {/* ═══ Notify ═══ */}
                 <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-3 space-y-2.5">
                     <div>
-                        <p className="text-[11.5px] uppercase tracking-[0.12em] text-muted-foreground/70">Notify</p>
+                        <p className="text-[11.5px] uppercase tracking-[0.12em] text-muted-foreground/70">{t("ruleDialog.notify")}</p>
                         <p className="text-[12px] text-muted-foreground mt-0.5">
-                            Optional. The node POSTs to this URL every time the rule matches — useful for
-                            abuse alerts. Leave empty to disable.
+                            {t("ruleDialog.notifyHint")}
                         </p>
                     </div>
                     <Input
                         placeholder="https://hooks.example.com/xray"
+                        dir="ltr"
                         value={formData.webhook_url || ""}
                         onChange={(e) => updateField("webhook_url", e.target.value)}
                     />
                     {(formData.webhook_url || "").trim() !== "" && (
                         <>
                             <div className="space-y-1">
-                                <Label className="text-xs">Deduplication window (seconds)</Label>
+                                <Label className="text-xs">{t("ruleDialog.dedupWindow")}</Label>
                                 <Input
                                     type="number"
                                     min={0}
@@ -953,15 +962,15 @@ export function RoutingRuleDialog({
                                     onChange={(e) => updateField("webhook_deduplication", parseInt(e.target.value) || 0)}
                                 />
                                 <p className="text-[12px] text-muted-foreground">
-                                    0 posts on every match. A busy rule can be very chatty.
+                                    {t("ruleDialog.dedupHint")}
                                 </p>
                             </div>
                             <div className="space-y-1">
-                                <Label className="text-xs">Headers</Label>
+                                <Label className="text-xs">{t("ruleDialog.headers")}</Label>
                                 <AttributeInput
                                     attributes={formData.webhook_headers || {}}
                                     onChange={(next) => updateField("webhook_headers", next)}
-                                    hint="Sent with every notification, e.g. an auth token."
+                                    hint={t("ruleDialog.headersHint")}
                                     keyPlaceholder="Authorization"
                                     valuePlaceholder="Bearer …"
                                 />
@@ -973,7 +982,7 @@ export function RoutingRuleDialog({
                 {/* ═══ Result ═══ */}
                 {matcherCount > 0 && targetTag && (
                     <div className="rounded-xl border border-white/[0.06] bg-white/[0.02] px-3.5 py-3">
-                        <p className="text-[11.5px] uppercase tracking-[0.12em] text-muted-foreground/70 mb-1.5">Result</p>
+                        <p className="text-[11.5px] uppercase tracking-[0.12em] text-muted-foreground/70 mb-1.5">{t("ruleDialog.result")}</p>
                         <p className="text-[14px] leading-relaxed">
                             {describeRule(formData, targetKind, selectedBalancer)}
                         </p>
@@ -983,10 +992,10 @@ export function RoutingRuleDialog({
                             className="h-7 text-xs mt-2"
                             onClick={() => setShowJson(v => !v)}
                         >
-                            {showJson ? "Hide xray JSON" : "Show xray JSON"}
+                            {showJson ? t("ruleDialog.hideJson") : t("ruleDialog.showJson")}
                         </Button>
                         {showJson && (
-                            <pre className="mt-2 text-[13px] font-mono text-muted-foreground bg-black/35 border border-white/[0.06] rounded-lg px-3 py-2.5 overflow-x-auto">
+                            <pre dir="ltr" className="mt-2 text-[13px] font-mono text-muted-foreground bg-black/35 border border-white/[0.06] rounded-lg px-3 py-2.5 overflow-x-auto">
                                 {buildXrayFragment(formData, targetKind)}
                             </pre>
                         )}
@@ -1050,10 +1059,10 @@ function TargetCard({
                 <span className={`w-3.5 h-3.5 rounded-full border shrink-0 ${active ? "border-primary bg-primary" : "border-white/25"}`} />
                 <span className="text-[14px] font-semibold">{title}</span>
             </div>
-            <p className="text-[12px] text-muted-foreground mt-0.5 mb-2.5 ml-[22px]">{subtitle}</p>
+            <p className="text-[12px] text-muted-foreground mt-0.5 mb-2.5 ms-[22px]">{subtitle}</p>
             {/* Controls stay live while the card is unselected: acting on one picks the
                 card in the same click, instead of making the user select then act. */}
-            <div className={`ml-[22px] ${active ? "" : "opacity-50"}`}>{children}</div>
+            <div className={`ms-[22px] ${active ? "" : "opacity-50"}`}>{children}</div>
         </div>
     )
 }
@@ -1067,16 +1076,18 @@ function ConditionCard({
     onRemove: () => void
     children: React.ReactNode
 }) {
+    const { t } = useTranslation("routing")
+    const label = conditionLabel(spec.key)
     return (
         <div className="rounded-xl border border-white/[0.06] bg-white/[0.014] px-3.5 py-3">
             <div className="flex items-center gap-2 mb-2.5">
-                <span className="text-[13.5px] font-semibold">{spec.label}</span>
-                <Badge variant="outline" className="text-[11px] text-muted-foreground">{spec.scope}</Badge>
+                <span className="text-[13.5px] font-semibold">{label}</span>
+                <Badge variant="outline" className="text-[11px] text-muted-foreground">{t(`ruleDialog.scope.${spec.scope}`)}</Badge>
                 <button
                     type="button"
                     onClick={onRemove}
-                    className="ml-auto p-1 -mr-1 rounded text-muted-foreground hover:text-red-400 hover:bg-destructive/15"
-                    aria-label={`Remove ${spec.label} condition`}
+                    className="ms-auto p-1 -me-1 rounded text-muted-foreground hover:text-red-400 hover:bg-destructive/15"
+                    aria-label={t("ruleDialog.removeCondition", { label })}
                 >
                     <HiX className="w-3.5 h-3.5" />
                 </button>
@@ -1087,27 +1098,28 @@ function ConditionCard({
 }
 
 function ConditionMenu({ options, onPick }: { options: ConditionSpec[]; onPick: (key: ConditionKey) => void }) {
+    const { t } = useTranslation("routing")
     if (options.length === 0) return null
     const destination = options.filter(o => o.scope === "destination")
     const source = options.filter(o => o.scope === "source")
     return (
         <DropdownMenu>
             <DropdownMenuTrigger asChild>
-                <Button variant="outline" size="sm" className="h-7 text-xs shrink-0">
-                    <HiOutlinePlus className="w-3.5 h-3.5 mr-1" />
-                    Add condition
+                <Button variant="success" size="sm" className="h-7 text-xs shrink-0">
+                    <HiOutlinePlus className="w-3.5 h-3.5 me-1" />
+                    {t("ruleDialog.addCondition")}
                 </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end" className="w-[300px]">
                 {destination.length > 0 && (
                     <>
                         <DropdownMenuLabel className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                            Destination — what is being reached
+                            {t("ruleDialog.menuDestination")}
                         </DropdownMenuLabel>
                         {destination.map(o => (
                             <DropdownMenuItem key={o.key} onSelect={() => onPick(o.key)}>
-                                {o.label}
-                                <span className="ml-auto text-[12px] text-muted-foreground">{o.example}</span>
+                                {conditionLabel(o.key)}
+                                <span className="ms-auto text-[12px] text-muted-foreground">{conditionExample(o.key)}</span>
                             </DropdownMenuItem>
                         ))}
                     </>
@@ -1116,12 +1128,12 @@ function ConditionMenu({ options, onPick }: { options: ConditionSpec[]; onPick: 
                 {source.length > 0 && (
                     <>
                         <DropdownMenuLabel className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                            Source — who is asking
+                            {t("ruleDialog.menuSource")}
                         </DropdownMenuLabel>
                         {source.map(o => (
                             <DropdownMenuItem key={o.key} onSelect={() => onPick(o.key)}>
-                                {o.label}
-                                <span className="ml-auto text-[12px] text-muted-foreground">{o.example}</span>
+                                {conditionLabel(o.key)}
+                                <span className="ms-auto text-[12px] text-muted-foreground">{conditionExample(o.key)}</span>
                             </DropdownMenuItem>
                         ))}
                     </>
@@ -1134,9 +1146,9 @@ function ConditionMenu({ options, onPick }: { options: ConditionSpec[]; onPick: 
 function AttributeInput({
     attributes,
     onChange,
-    hint = "Match HTTP headers — key is the header name, value a regex.",
-    keyPlaceholder = "Header name",
-    valuePlaceholder = "Regex pattern",
+    hint,
+    keyPlaceholder,
+    valuePlaceholder,
 }: {
     attributes: Record<string, string>
     onChange: (next: Record<string, string>) => void
@@ -1144,6 +1156,7 @@ function AttributeInput({
     keyPlaceholder?: string
     valuePlaceholder?: string
 }) {
+    const { t } = useTranslation("routing")
     const [key, setKey] = useState("")
     const [val, setVal] = useState("")
 
@@ -1158,17 +1171,17 @@ function AttributeInput({
 
     return (
         <div className="space-y-2">
-            <p className="text-[12px] text-muted-foreground">{hint}</p>
+            <p className="text-[12px] text-muted-foreground">{hint ?? t("ruleDialog.attrHint")}</p>
             <div className="flex gap-2">
-                <Input placeholder={keyPlaceholder} value={key} onChange={(e) => setKey(e.target.value)} className="flex-1" />
+                <Input placeholder={keyPlaceholder ?? t("ruleDialog.attrKeyPlaceholder")} value={key} onChange={(e) => setKey(e.target.value)} className="flex-1" />
                 <Input
-                    placeholder={valuePlaceholder}
+                    placeholder={valuePlaceholder ?? t("ruleDialog.attrValuePlaceholder")}
                     value={val}
                     onChange={(e) => setVal(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), add())}
                     className="flex-1"
                 />
-                <Button type="button" size="icon" variant="outline" onClick={add}>
+                <Button type="button" size="icon" variant="success" onClick={add}>
                     <HiOutlinePlus className="w-4 h-4" />
                 </Button>
             </div>
@@ -1184,7 +1197,7 @@ function AttributeInput({
                                     delete next[k]
                                     onChange(next)
                                 }}
-                                className="ml-1 p-1 -mr-1 rounded hover:bg-destructive/20 hover:text-red-500"
+                                className="ms-1 p-1 -me-1 rounded hover:bg-destructive/20 hover:text-red-500"
                             >
                                 <HiX className="w-3 h-3" />
                             </button>
@@ -1202,35 +1215,43 @@ function describeRule(
     targetKind: "outbound" | "balancer",
     balancer?: BalancingRule,
 ): string {
+    const t = (key: string, opts?: Record<string, unknown>) => i18n.t(`routing:ruleDialog.describe.${key}`, opts ?? {}) as string
+    const and = t("and")
     const from: string[] = []
-    if (data.inbound_tags?.length) from.push(`inbound ${data.inbound_tags.join(", ")}`)
-    if (data.source_ips?.length) from.push(`source IP ${data.source_ips.join(", ")}`)
-    if (data.source_ports?.length) from.push(`source port ${data.source_ports.join(", ")}`)
-    if (data.user_emails?.length) from.push(`user ${data.user_emails.join(", ")}`)
-    if (data.process_names?.length) from.push(`process ${data.process_names.join(", ")}`)
+    if (data.inbound_tags?.length) from.push(t("inbound", { list: data.inbound_tags.join(", ") }))
+    if (data.source_ips?.length) from.push(t("sourceIp", { list: data.source_ips.join(", ") }))
+    if (data.source_ports?.length) from.push(t("sourcePort", { list: data.source_ports.join(", ") }))
+    if (data.user_emails?.length) from.push(t("user", { list: data.user_emails.join(", ") }))
+    if (data.process_names?.length) from.push(t("process", { list: data.process_names.join(", ") }))
 
     const to: string[] = []
-    if (data.domain_rules?.length) to.push(`${data.domain_rules.length} domain matcher${data.domain_rules.length !== 1 ? "s" : ""}`)
-    if (data.geoip_rules?.length) to.push(`${data.geoip_rules.length} IP matcher${data.geoip_rules.length !== 1 ? "s" : ""}`)
-    if (data.port_rules?.length) to.push(`port ${data.port_rules.join(", ")}`)
-    if (data.protocol_rules?.length) to.push(`protocol ${data.protocol_rules.join(", ")}`)
-    if (data.attributes && Object.keys(data.attributes).length) to.push(`${Object.keys(data.attributes).length} header matcher(s)`)
+    if (data.domain_rules?.length) to.push(t("domainMatchers", { count: data.domain_rules.length }))
+    if (data.geoip_rules?.length) to.push(t("ipMatchers", { count: data.geoip_rules.length }))
+    if (data.port_rules?.length) to.push(t("port", { list: data.port_rules.join(", ") }))
+    if (data.protocol_rules?.length) to.push(t("protocol", { list: data.protocol_rules.join(", ") }))
+    if (data.attributes && Object.keys(data.attributes).length) to.push(t("headerMatchers", { count: Object.keys(data.attributes).length }))
 
-    const parts: string[] = ["Traffic"]
-    if (from.length) parts.push(`from ${from.join(" and ")}`)
-    if (data.network_rules?.length) parts.push(`over ${data.network_rules.join(", ")}`)
-    if (to.length) parts.push(`going to ${to.join(" and ")}`)
-    if (!from.length && !to.length && !data.network_rules?.length) parts.push("of any kind")
+    const parts: string[] = [t("traffic")]
+    if (from.length) parts.push(t("from", { list: from.join(and) }))
+    if (data.network_rules?.length) parts.push(t("over", { list: data.network_rules.join(", ") }))
+    if (to.length) parts.push(t("goingTo", { list: to.join(and) }))
+    if (!from.length && !to.length && !data.network_rules?.length) parts.push(t("anyKind"))
 
-    const target =
-        targetKind === "balancer"
-            ? `balancer ${data.balancing_tag}${balancer
-                ? ` — ${STRATEGIES.find(s => s.value === balancer.strategy)?.label.toLowerCase() ?? balancer.strategy} across ${balancer.outbound_selectors.length} outbound${balancer.outbound_selectors.length !== 1 ? "s" : ""}${balancer.fallback_tag ? `, falling back to ${balancer.fallback_tag}` : ""}`
-                : ""
-            }`
-            : `outbound ${data.outbound_tag}`
+    let target: string
+    if (targetKind === "balancer") {
+        target = t("balancer", { tag: data.balancing_tag })
+        if (balancer) {
+            target += t("balancerDetail", {
+                strategy: strategyName(balancer.strategy).toLowerCase(),
+                count: balancer.outbound_selectors.length,
+            })
+            if (balancer.fallback_tag) target += t("fallingBack", { tag: balancer.fallback_tag })
+        }
+    } else {
+        target = t("outbound", { tag: data.outbound_tag })
+    }
 
-    return `${parts.join(" ")} is sent to ${target}.`
+    return t("sentence", { subject: parts.join(" "), target })
 }
 
 /** The xray routing-rule fragment this form produces — for operators who read config, not forms. */
@@ -1269,6 +1290,7 @@ function buildXrayFragment(data: Partial<RoutingRule>, targetKind: "outbound" | 
 
 // Helper Components
 function DomainInput({ onAdd }: { onAdd: (type: DomainMatcher["type"], value: string) => void }) {
+    const { t } = useTranslation("routing")
     const [type, setType] = useState<DomainMatcher["type"]>("domain")
     const [value, setValue] = useState("")
     const [bulkMode, setBulkMode] = useState(false)
@@ -1298,24 +1320,24 @@ function DomainInput({ onAdd }: { onAdd: (type: DomainMatcher["type"], value: st
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                            {DOMAIN_TYPES.map((t) => (
-                                <SelectItem key={t.value} value={t.value}>
-                                    {t.label}
+                            {DOMAIN_TYPES.map((dt) => (
+                                <SelectItem key={dt} value={dt}>
+                                    {t(`ruleDialog.domainTypes.${dt}`)}
                                 </SelectItem>
                             ))}
                         </SelectContent>
                     </Select>
-                    <Button variant="ghost" size="sm" onClick={() => setBulkMode(false)}>Single</Button>
+                    <Button variant="ghost" size="sm" onClick={() => setBulkMode(false)}>{t("ruleDialog.single")}</Button>
                 </div>
                 <Textarea
-                    placeholder="One domain per line..."
+                    placeholder={t("ruleDialog.bulkPlaceholder")}
                     value={bulkText}
                     onChange={(e) => setBulkText(e.target.value)}
                     rows={4}
                     className="font-mono text-sm"
                 />
                 <Button size="sm" onClick={handleBulkAdd} disabled={!bulkText.trim()}>
-                    Add All ({bulkText.trim().split("\n").filter(Boolean).length})
+                    {t("ruleDialog.addAll", { count: bulkText.trim().split("\n").filter(Boolean).length })}
                 </Button>
             </div>
         )
@@ -1328,25 +1350,25 @@ function DomainInput({ onAdd }: { onAdd: (type: DomainMatcher["type"], value: st
                     <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
-                    {DOMAIN_TYPES.map((t) => (
-                        <SelectItem key={t.value} value={t.value}>
-                            {t.label}
+                    {DOMAIN_TYPES.map((dt) => (
+                        <SelectItem key={dt} value={dt}>
+                            {t(`ruleDialog.domainTypes.${dt}`)}
                         </SelectItem>
                     ))}
                 </SelectContent>
             </Select>
             <div className="flex gap-2 flex-1">
                 <Input
-                    placeholder="example.com or geosite:google"
+                    placeholder={t("ruleDialog.domainPlaceholder")}
                     value={value}
                     onChange={(e) => setValue(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), handleAdd())}
                     className="flex-1"
                 />
-                <Button type="button" size="icon" variant="outline" onClick={handleAdd}>
+                <Button type="button" size="icon" variant="success" onClick={handleAdd}>
                     <HiOutlinePlus className="w-4 h-4" />
                 </Button>
-                <Button variant="ghost" size="sm" onClick={() => setBulkMode(true)}>Bulk</Button>
+                <Button variant="ghost" size="sm" onClick={() => setBulkMode(true)}>{t("ruleDialog.bulk")}</Button>
             </div>
         </div>
     )

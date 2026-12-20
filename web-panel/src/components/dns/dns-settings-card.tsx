@@ -14,6 +14,8 @@ import {
     SelectValue,
 } from "@/components/ui/select"
 import { toast } from "@/lib/toast"
+import { Trans, useTranslation } from "react-i18next"
+import i18n from "@/i18n"
 import {
     HiOutlineSave,
     HiOutlineRefresh,
@@ -37,10 +39,10 @@ import type { DNSSettings, DNSServer, FakeDNSPool } from "@/lib/types"
 
 // ─── Constants ─────────────────────────────────────────────
 const QUERY_STRATEGIES = [
-    { value: "UseIP", label: "UseIP", description: "Query both A and AAAA" },
-    { value: "UseIPv4", label: "UseIPv4", description: "Only query A records" },
-    { value: "UseIPv6", label: "UseIPv6", description: "Only query AAAA records" },
-    { value: "UseSystem", label: "UseSystem", description: "Auto-detect from system routes" },
+    { value: "UseIP", label: "UseIP", description: "dns.strategy.useIP" },
+    { value: "UseIPv4", label: "UseIPv4", description: "dns.strategy.useIPv4" },
+    { value: "UseIPv6", label: "UseIPv6", description: "dns.strategy.useIPv6" },
+    { value: "UseSystem", label: "UseSystem", description: "dns.strategy.useSystem" },
 ]
 
 // ─── Validation helpers ─────────────────────────────────────
@@ -108,19 +110,19 @@ function isValidHostsValue(v: string): boolean {
 
 // LRU vs subnet guard mirroring xray-core's runtime check.
 function fakeDNSPoolError(pool: FakeDNSPool): string | null {
-    if (!pool.ip_pool || !pool.ip_pool.trim()) return "IP pool is required"
-    if (!isValidCIDR(pool.ip_pool)) return "Invalid CIDR"
+    if (!pool.ip_pool || !pool.ip_pool.trim()) return i18n.t("router:dns.pool.required")
+    if (!isValidCIDR(pool.ip_pool)) return i18n.t("router:dns.pool.invalidCidr")
     const slash = pool.ip_pool.lastIndexOf("/")
-    if (slash === -1) return "CIDR prefix is required"
+    if (slash === -1) return i18n.t("router:dns.pool.prefixRequired")
     const prefix = Number(pool.ip_pool.slice(slash + 1))
     const isV6 = pool.ip_pool.includes(":")
     const rooms = (isV6 ? 128 : 32) - prefix
-    if (rooms <= 0) return "CIDR has no host bits"
+    if (rooms <= 0) return i18n.t("router:dns.pool.noHostBits")
     const lru = pool.lru_size ?? 0
-    if (lru <= 0) return "LRU size must be > 0"
+    if (lru <= 0) return i18n.t("router:dns.pool.lruPositive")
     // xray fails when math.Log2(lruSize) >= rooms.
     if (rooms < 53 && lru >= 2 ** rooms) {
-        return `LRU ${lru} >= subnet size 2^${rooms}; use a larger CIDR or smaller LRU`
+        return i18n.t("router:dns.pool.lruTooBig", { lru: String(lru), rooms: String(rooms) })
     }
     return null
 }
@@ -176,9 +178,9 @@ function TagList({ items, onRemove }: { items: string[]; onRemove: (i: number) =
     return (
         <div className="flex flex-wrap gap-1.5 mt-1.5">
             {items.map((item, i) => (
-                <Badge key={i} variant="secondary" className="pl-2 pr-1 py-0.5 text-xs font-mono gap-1 bg-white/[0.04] border border-white/[0.06]">
+                <Badge key={i} variant="secondary" dir="ltr" className="ps-2 pe-1 py-0.5 text-xs font-mono gap-1 bg-white/[0.04] border border-white/[0.06]">
                     {item}
-                    <button onClick={() => onRemove(i)} className="ml-0.5 hover:text-red-400 transition-colors">
+                    <button onClick={() => onRemove(i)} className="ms-0.5 hover:text-red-400 transition-colors">
                         <HiOutlineX className="w-3 h-3" />
                     </button>
                 </Badge>
@@ -213,13 +215,14 @@ function ArrayField({
             <Label className="text-xs text-muted-foreground">{label}</Label>
             <div className="flex gap-1.5">
                 <Input
+                    dir="ltr"
                     className="h-8 text-xs font-mono"
                     placeholder={placeholder}
                     value={value}
                     onChange={(e) => setValue(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), handleAdd())}
                 />
-                <Button variant="outline" size="sm" className="h-8 px-2 shrink-0" onClick={handleAdd} disabled={!value.trim()}>
+                <Button variant="success" size="sm" className="h-8 px-2 shrink-0" onClick={handleAdd} disabled={!value.trim()}>
                     <HiOutlinePlus className="w-3.5 h-3.5" />
                 </Button>
             </div>
@@ -241,6 +244,7 @@ function ServerEditor({
     onRemove: () => void
     index: number
 }) {
+    const { t } = useTranslation("router")
     const [expanded, setExpanded] = useState(false)
     const hasAdvanced = (server.domains?.length ?? 0) > 0 ||
         (server.expected_ips?.length ?? 0) > 0 ||
@@ -262,7 +266,7 @@ function ServerEditor({
         const v = value.trim()
         if (!v) return
         if ((field === "expected_ips" || field === "unexpected_ips") && !isValidIPRule(v)) {
-            toast.error(`Invalid IP rule: "${v}" (use IP, CIDR, geoip:CC, or !-prefix to negate)`)
+            toast.error(t("dns.invalidIpRule", { value: v }))
             return
         }
         const current = server[field] || []
@@ -283,12 +287,14 @@ function ServerEditor({
             <div className="flex items-center gap-2">
                 <span className="text-xs text-muted-foreground font-mono w-5 shrink-0">#{index + 1}</span>
                 <Input
+                    dir="ltr"
                     className={`h-8 text-xs font-mono flex-1 ${!server.address.trim() ? "border-red-500/50" : ""}`}
-                    placeholder="8.8.8.8 or https://dns.google/dns-query"
+                    placeholder={t("dns.addressPlaceholder")}
                     value={server.address}
                     onChange={(e) => update("address", e.target.value)}
                 />
                 <Input
+                    dir="ltr"
                     className="h-8 text-xs font-mono w-20"
                     placeholder="53"
                     type="number"
@@ -307,7 +313,7 @@ function ServerEditor({
                     className="h-8 w-8 p-0 shrink-0"
                     onClick={() => setExpanded(!expanded)}
                 >
-                    {expanded ? <HiOutlineChevronDown className="w-3.5 h-3.5" /> : <HiOutlineChevronRight className="w-3.5 h-3.5" />}
+                    {expanded ? <HiOutlineChevronDown className="w-3.5 h-3.5" /> : <HiOutlineChevronRight className="w-3.5 h-3.5 rtl:rotate-180" />}
                 </Button>
                 <Button
                     variant="ghost"
@@ -321,34 +327,34 @@ function ServerEditor({
 
             {/* Advanced indicator */}
             {!expanded && hasAdvanced && (
-                <div className="flex flex-wrap gap-1 ml-7">
-                    {(server.domains?.length ?? 0) > 0 && <Badge variant="outline" className="text-[11px] px-1.5 py-0">{server.domains!.length} domains</Badge>}
-                    {(server.expected_ips?.length ?? 0) > 0 && <Badge variant="outline" className="text-[11px] px-1.5 py-0">{server.expected_ips!.length} expected IPs</Badge>}
-                    {server.skip_fallback && <Badge variant="outline" className="text-[11px] px-1.5 py-0">skip fallback</Badge>}
+                <div className="flex flex-wrap gap-1 ms-7">
+                    {(server.domains?.length ?? 0) > 0 && <Badge variant="outline" className="text-[11px] px-1.5 py-0">{t("dns.badge.domains", { count: server.domains!.length })}</Badge>}
+                    {(server.expected_ips?.length ?? 0) > 0 && <Badge variant="outline" className="text-[11px] px-1.5 py-0">{t("dns.badge.expectedIps", { count: server.expected_ips!.length })}</Badge>}
+                    {server.skip_fallback && <Badge variant="outline" className="text-[11px] px-1.5 py-0">{t("dns.badge.skipFallback")}</Badge>}
                     {server.query_strategy && <Badge variant="outline" className="text-[11px] px-1.5 py-0">{server.query_strategy}</Badge>}
-                    {server.tag && <Badge variant="outline" className="text-[11px] px-1.5 py-0">tag: {server.tag}</Badge>}
-                    {server.final_query && <Badge variant="outline" className="text-[11px] px-1.5 py-0">final query</Badge>}
+                    {server.tag && <Badge variant="outline" className="text-[11px] px-1.5 py-0">{t("dns.badge.tag", { tag: server.tag })}</Badge>}
+                    {server.final_query && <Badge variant="outline" className="text-[11px] px-1.5 py-0">{t("dns.badge.finalQuery")}</Badge>}
                     {server.client_ip && <Badge variant="outline" className="text-[11px] px-1.5 py-0">ECS: {server.client_ip}</Badge>}
                     {(server.timeout_ms ?? 0) > 0 && <Badge variant="outline" className="text-[11px] px-1.5 py-0">{server.timeout_ms}ms</Badge>}
-                    {server.disable_cache != null && <Badge variant="outline" className="text-[11px] px-1.5 py-0">cache: {server.disable_cache ? "off" : "on"}</Badge>}
+                    {server.disable_cache != null && <Badge variant="outline" className="text-[11px] px-1.5 py-0">{server.disable_cache ? t("dns.badge.cacheOff") : t("dns.badge.cacheOn")}</Badge>}
                 </div>
             )}
 
             {/* Expanded advanced settings */}
             {expanded && (
-                <div className="space-y-3 ml-7 animate-in slide-in-from-top-2 duration-200">
+                <div className="space-y-3 ms-7 animate-in slide-in-from-top-2 duration-200">
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-1">
-                            <Label className="text-xs text-muted-foreground">Query Strategy</Label>
+                            <Label className="text-xs text-muted-foreground">{t("dns.queryStrategy")}</Label>
                             <Select
                                 value={server.query_strategy || "_none"}
                                 onValueChange={(v) => update("query_strategy", v === "_none" ? "" : v)}
                             >
                                 <SelectTrigger className="h-8 text-xs">
-                                    <SelectValue placeholder="Inherit global" />
+                                    <SelectValue placeholder={t("dns.inheritGlobal")} />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="_none">Inherit global</SelectItem>
+                                    <SelectItem value="_none">{t("dns.inheritGlobal")}</SelectItem>
                                     {QUERY_STRATEGIES.map((s) => (
                                         <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
                                     ))}
@@ -356,8 +362,9 @@ function ServerEditor({
                             </Select>
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-xs text-muted-foreground">Tag</Label>
+                            <Label className="text-xs text-muted-foreground">{t("dns.tag")}</Label>
                             <Input
+                                dir="ltr"
                                 className="h-8 text-xs font-mono"
                                 placeholder="dns-google"
                                 value={server.tag || ""}
@@ -368,8 +375,8 @@ function ServerEditor({
 
                     <div className="flex items-center justify-between py-2 px-3 rounded-md bg-white/[0.02] border border-white/[0.04]">
                         <div>
-                            <Label className="text-xs font-medium cursor-pointer">Skip Fallback</Label>
-                            <p className="text-[11px] text-muted-foreground leading-tight">Skip this server during fallback</p>
+                            <Label className="text-xs font-medium cursor-pointer">{t("dns.skipFallback")}</Label>
+                            <p className="text-[11px] text-muted-foreground leading-tight">{t("dns.skipFallbackHint")}</p>
                         </div>
                         <Switch
                             checked={server.skip_fallback || false}
@@ -379,8 +386,8 @@ function ServerEditor({
 
                     <div className="flex items-center justify-between py-2 px-3 rounded-md bg-white/[0.02] border border-white/[0.04]">
                         <div>
-                            <Label className="text-xs font-medium cursor-pointer">Final Query</Label>
-                            <p className="text-[11px] text-muted-foreground leading-tight">Stop after this server, no fallback</p>
+                            <Label className="text-xs font-medium cursor-pointer">{t("dns.finalQuery")}</Label>
+                            <p className="text-[11px] text-muted-foreground leading-tight">{t("dns.finalQueryHint")}</p>
                         </div>
                         <Switch
                             checked={server.final_query || false}
@@ -390,17 +397,19 @@ function ServerEditor({
 
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                         <div className="space-y-1">
-                            <Label className="text-xs text-muted-foreground">Client IP (EDNS)</Label>
+                            <Label className="text-xs text-muted-foreground">{t("dns.clientIpEdns")}</Label>
                             <Input
+                                dir="ltr"
                                 className="h-8 text-xs font-mono"
-                                placeholder="Override global client IP"
+                                placeholder={t("dns.clientIpOverride")}
                                 value={server.client_ip || ""}
                                 onChange={(e) => update("client_ip", e.target.value)}
                             />
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-xs text-muted-foreground">Timeout (ms)</Label>
+                            <Label className="text-xs text-muted-foreground">{t("dns.timeout")}</Label>
                             <Input
+                                dir="ltr"
                                 className="h-8 text-xs font-mono"
                                 type="number"
                                 placeholder="4000"
@@ -412,43 +421,44 @@ function ServerEditor({
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                         <div className="space-y-1">
-                            <Label className="text-xs text-muted-foreground">Cache Override</Label>
+                            <Label className="text-xs text-muted-foreground">{t("dns.cacheOverride")}</Label>
                             <Select
                                 value={server.disable_cache === true ? "disabled" : server.disable_cache === false ? "enabled" : "_inherit"}
                                 onValueChange={(v) => update("disable_cache", v === "_inherit" ? undefined : v === "disabled")}
                             >
                                 <SelectTrigger className="h-8 text-xs">
-                                    <SelectValue placeholder="Inherit global" />
+                                    <SelectValue placeholder={t("dns.inheritGlobal")} />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="_inherit">Inherit global</SelectItem>
-                                    <SelectItem value="enabled">Cache enabled</SelectItem>
-                                    <SelectItem value="disabled">Cache disabled</SelectItem>
+                                    <SelectItem value="_inherit">{t("dns.inheritGlobal")}</SelectItem>
+                                    <SelectItem value="enabled">{t("dns.cacheEnabled")}</SelectItem>
+                                    <SelectItem value="disabled">{t("dns.cacheDisabled")}</SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-xs text-muted-foreground">Serve Stale Override</Label>
+                            <Label className="text-xs text-muted-foreground">{t("dns.serveStaleOverride")}</Label>
                             <Select
                                 value={server.serve_stale === true ? "enabled" : server.serve_stale === false ? "disabled" : "_inherit"}
                                 onValueChange={(v) => update("serve_stale", v === "_inherit" ? undefined : v === "enabled")}
                             >
                                 <SelectTrigger className="h-8 text-xs">
-                                    <SelectValue placeholder="Inherit global" />
+                                    <SelectValue placeholder={t("dns.inheritGlobal")} />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="_inherit">Inherit global</SelectItem>
-                                    <SelectItem value="enabled">Serve stale</SelectItem>
-                                    <SelectItem value="disabled">Don't serve stale</SelectItem>
+                                    <SelectItem value="_inherit">{t("dns.inheritGlobal")}</SelectItem>
+                                    <SelectItem value="enabled">{t("dns.serveStaleOn")}</SelectItem>
+                                    <SelectItem value="disabled">{t("dns.serveStaleOff")}</SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-xs text-muted-foreground">Stale TTL Override</Label>
+                            <Label className="text-xs text-muted-foreground">{t("dns.staleTtlOverride")}</Label>
                             <Input
+                                dir="ltr"
                                 className="h-8 text-xs font-mono"
                                 type="number"
-                                placeholder="Inherit"
+                                placeholder={t("dns.inherit")}
                                 value={server.serve_expired_ttl ?? ""}
                                 onChange={(e) => update("serve_expired_ttl", e.target.value ? parseInt(e.target.value) : undefined)}
                             />
@@ -456,25 +466,25 @@ function ServerEditor({
                     </div>
 
                     <ArrayField
-                        label="Domains"
+                        label={t("dns.domains")}
                         items={server.domains || []}
-                        placeholder="geosite:google or domain.com"
+                        placeholder={t("dns.domainsPlaceholder")}
                         onAdd={(v) => addToArray("domains", v)}
                         onRemove={(i) => removeFromArray("domains", i)}
                     />
 
                     <ArrayField
-                        label="Expected IPs"
+                        label={t("dns.expectedIps")}
                         items={server.expected_ips || []}
-                        placeholder="geoip:cn or 1.2.3.0/24"
+                        placeholder={t("dns.expectedIpsPlaceholder")}
                         onAdd={(v) => addToArray("expected_ips", v)}
                         onRemove={(i) => removeFromArray("expected_ips", i)}
                     />
 
                     <ArrayField
-                        label="Unexpected IPs"
+                        label={t("dns.unexpectedIps")}
                         items={server.unexpected_ips || []}
-                        placeholder="geoip:private or 10.0.0.0/8"
+                        placeholder={t("dns.unexpectedIpsPlaceholder")}
                         onAdd={(v) => addToArray("unexpected_ips", v)}
                         onRemove={(i) => removeFromArray("unexpected_ips", i)}
                     />
@@ -493,6 +503,7 @@ function HostsEditor({
     hosts: Record<string, string | string[]>
     onChange: (h: Record<string, string | string[]>) => void
 }) {
+    const { t } = useTranslation("router")
     const [newDomain, setNewDomain] = useState("")
     const [newIP, setNewIP] = useState("")
 
@@ -503,7 +514,7 @@ function HostsEditor({
         const ip = newIP.trim()
         if (!domain || !ip) return
         if (!isValidHostsValue(ip)) {
-            toast.error(`Invalid hosts value: "${ip}" (expected IP, domain, or #<rcode>)`)
+            toast.error(t("dns.invalidHostsValue", { value: ip }))
             return
         }
         const existing = hosts[domain]
@@ -548,20 +559,22 @@ function HostsEditor({
             {/* Add host form */}
             <div className="flex gap-1.5">
                 <Input
+                    dir="ltr"
                     className="h-8 text-xs font-mono flex-1"
-                    placeholder="domain.com, geosite:cn, keyword:ad, regexp:.*"
+                    placeholder={t("dns.hostsDomainPlaceholder")}
                     value={newDomain}
                     onChange={(e) => setNewDomain(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addHost())}
                 />
                 <Input
+                    dir="ltr"
                     className="h-8 text-xs font-mono flex-1"
-                    placeholder="1.2.3.4, other.domain.com, or #3 (NXDOMAIN)"
+                    placeholder={t("dns.hostsValuePlaceholder")}
                     value={newIP}
                     onChange={(e) => setNewIP(e.target.value)}
                     onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), addHost())}
                 />
-                <Button variant="outline" size="sm" className="h-8 px-2 shrink-0" onClick={addHost} disabled={!newDomain.trim() || !newIP.trim()}>
+                <Button variant="success" size="sm" className="h-8 px-2 shrink-0" onClick={addHost} disabled={!newDomain.trim() || !newIP.trim()}>
                     <HiOutlinePlus className="w-3.5 h-3.5" />
                 </Button>
             </div>
@@ -574,12 +587,12 @@ function HostsEditor({
                         return (
                             <div key={domain} className="flex items-start gap-2 py-1.5 px-2.5 rounded-md bg-white/[0.02] border border-white/[0.04]">
                                 <span className="text-xs font-mono text-primary/80 shrink-0 pt-0.5">{domain}</span>
-                                <span className="text-xs text-muted-foreground pt-0.5">&rarr;</span>
+                                <span className="text-xs text-muted-foreground pt-0.5 inline-block rtl:-scale-x-100">&rarr;</span>
                                 <div className="flex flex-wrap gap-1 flex-1">
                                     {ips.map((ip, i) => (
-                                        <Badge key={i} variant="secondary" className="pl-2 pr-1 py-0.5 text-xs font-mono gap-1 bg-white/[0.04] border border-white/[0.06]">
+                                        <Badge key={i} variant="secondary" dir="ltr" className="ps-2 pe-1 py-0.5 text-xs font-mono gap-1 bg-white/[0.04] border border-white/[0.06]">
                                             {ip}
-                                            <button onClick={() => removeHostIP(domain, i)} className="ml-0.5 hover:text-red-400 transition-colors">
+                                            <button onClick={() => removeHostIP(domain, i)} className="ms-0.5 hover:text-red-400 transition-colors">
                                                 <HiOutlineX className="w-3 h-3" />
                                             </button>
                                         </Badge>
@@ -598,7 +611,7 @@ function HostsEditor({
                     })}
                 </div>
             ) : (
-                <p className="text-xs text-muted-foreground text-center py-3">No static host entries</p>
+                <p className="text-xs text-muted-foreground text-center py-3">{t("dns.noHosts")}</p>
             )}
         </div>
     )
@@ -612,6 +625,7 @@ interface DNSSettingsCardProps {
 }
 
 export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProps) {
+    const { t } = useTranslation("router")
     const [settings, setSettings] = useState<DNSSettings>(EMPTY_SETTINGS)
     const [originalSettings, setOriginalSettings] = useState<DNSSettings>(EMPTY_SETTINGS)
     const [isLoading, setIsLoading] = useState(true)
@@ -652,11 +666,11 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                 setOriginalFakeDNS(fakeRes.data)
             }
         } catch {
-            toast.error("Failed to load DNS settings")
+            toast.error(t("dns.loadFailed"))
         } finally {
             setIsLoading(false)
         }
-    }, [nodeId])
+    }, [nodeId, t])
 
     useEffect(() => {
         if (!hasLoadedRef.current) {
@@ -671,28 +685,28 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
             for (let i = 0; i < settings.servers.length; i++) {
                 const s = settings.servers[i]
                 if (!s.address || !s.address.trim()) {
-                    return `Server #${i + 1}: address is required`
+                    return t("dns.validate.addressRequired", { n: i + 1 })
                 }
                 if (s.port !== undefined && (s.port < 0 || s.port > 65535)) {
-                    return `Server #${i + 1}: port must be 0-65535`
+                    return t("dns.validate.portRange", { n: i + 1 })
                 }
                 for (const ip of s.expected_ips || []) {
-                    if (!isValidIPRule(ip)) return `Server #${i + 1}: invalid expected IP "${ip}"`
+                    if (!isValidIPRule(ip)) return t("dns.validate.expectedIp", { n: i + 1, ip })
                 }
                 for (const ip of s.unexpected_ips || []) {
-                    if (!isValidIPRule(ip)) return `Server #${i + 1}: invalid unexpected IP "${ip}"`
+                    if (!isValidIPRule(ip)) return t("dns.validate.unexpectedIp", { n: i + 1, ip })
                 }
             }
         }
         if (settings.client_ip && !isValidIP(settings.client_ip)) {
-            return `Client IP "${settings.client_ip}" is not a valid IP`
+            return t("dns.validate.clientIp", { ip: settings.client_ip })
         }
         if (settings.hosts) {
             for (const [k, v] of Object.entries(settings.hosts)) {
-                if (!k.trim()) return "Hosts: empty domain key"
+                if (!k.trim()) return t("dns.validate.emptyHost")
                 const items = Array.isArray(v) ? v : [v]
                 for (const item of items) {
-                    if (!isValidHostsValue(item)) return `Hosts[${k}]: invalid value "${item}"`
+                    if (!isValidHostsValue(item)) return t("dns.validate.hostValue", { key: k, value: item })
                 }
             }
         }
@@ -718,15 +732,15 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                 }
                 setSettings(normalized)
                 setOriginalSettings(normalized)
-                toast.success("DNS settings saved", {
-                    description: "Config will be synced to the node automatically",
+                toast.success(t("dns.saved"), {
+                    description: t("dns.savedDescription"),
                 })
                 onSettingsSaved?.()
             } else {
-                toast.error("Failed to save DNS settings")
+                toast.error(t("dns.saveFailed"))
             }
         } catch {
-            toast.error("Failed to save DNS settings")
+            toast.error(t("dns.saveFailed"))
         } finally {
             setIsSaving(false)
         }
@@ -743,13 +757,13 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
             if (res.success) {
                 setSettings(EMPTY_SETTINGS)
                 setOriginalSettings(EMPTY_SETTINGS)
-                toast.success("DNS settings cleared")
+                toast.success(t("dns.cleared"))
                 onSettingsSaved?.()
             } else {
-                toast.error("Failed to clear DNS settings")
+                toast.error(t("dns.clearFailed"))
             }
         } catch {
-            toast.error("Failed to clear DNS settings")
+            toast.error(t("dns.clearFailed"))
         } finally {
             setIsSaving(false)
         }
@@ -762,11 +776,11 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
             if (res.success && res.data) {
                 setFakeDNSPools(res.data)
                 setOriginalFakeDNS(res.data)
-                toast.success("FakeDNS settings saved")
+                toast.success(t("dns.fakeSaved"))
                 onSettingsSaved?.()
             }
         } catch {
-            toast.error("Failed to save FakeDNS settings")
+            toast.error(t("dns.fakeSaveFailed"))
         } finally {
             setIsSaving(false)
         }
@@ -799,7 +813,7 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
 
     if (isLoading) {
         return (
-            <Card className="border border-white/5 bg-card/50 backdrop-blur-sm">
+            <Card className="border border-white/5 bg-card">
                 <CardHeader className="pb-4">
                     <div className="flex items-center justify-between">
                         <Skeleton className="h-6 w-48" />
@@ -819,17 +833,17 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
     }
 
     return (
-        <Card className="border border-white/5 bg-card/50 backdrop-blur-sm">
+        <Card className="border border-white/5 bg-card">
             {/* Header */}
             <CardHeader className="pb-2">
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                         <HiOutlineGlobeAlt className="w-5 h-5 text-primary" />
-                        <CardTitle className="text-base font-semibold">DNS Configuration</CardTitle>
+                        <CardTitle className="text-base font-semibold">{t("dns.title")}</CardTitle>
                         {(serverCount > 0 || hostCount > 0) && (
                             <div className="flex gap-1.5">
-                                {serverCount > 0 && <Badge variant="secondary" className="text-[11px] px-1.5 py-0">{serverCount} server{serverCount !== 1 ? "s" : ""}</Badge>}
-                                {hostCount > 0 && <Badge variant="secondary" className="text-[11px] px-1.5 py-0">{hostCount} host{hostCount !== 1 ? "s" : ""}</Badge>}
+                                {serverCount > 0 && <Badge variant="secondary" className="text-[11px] px-1.5 py-0">{t("dns.serverCount", { count: serverCount })}</Badge>}
+                                {hostCount > 0 && <Badge variant="secondary" className="text-[11px] px-1.5 py-0">{t("dns.hostCount", { count: hostCount })}</Badge>}
                             </div>
                         )}
                     </div>
@@ -842,8 +856,8 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                                 disabled={isSaving}
                                 className="h-8 text-xs"
                             >
-                                <HiOutlineRefresh className="w-3.5 h-3.5 mr-1.5" />
-                                Reset
+                                <HiOutlineRefresh className="w-3.5 h-3.5 me-1.5" />
+                                {t("dns.reset")}
                             </Button>
                             <Button
                                 size="sm"
@@ -852,11 +866,11 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                                 className="h-8 text-xs"
                             >
                                 {isSaving ? (
-                                    <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                                    <Loader2 className="w-3.5 h-3.5 me-1.5 animate-spin" />
                                 ) : (
-                                    <HiOutlineSave className="w-3.5 h-3.5 mr-1.5" />
+                                    <HiOutlineSave className="w-3.5 h-3.5 me-1.5" />
                                 )}
-                                {isSaving ? "Saving..." : "Save Changes"}
+                                {isSaving ? t("dns.saving") : t("dns.saveChanges")}
                             </Button>
                         </div>
                     )}
@@ -868,8 +882,8 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                             disabled={isSaving}
                             className="h-8 text-xs text-red-400 hover:text-red-500 hover:bg-red-500/10"
                         >
-                            <HiOutlineTrash className="w-3.5 h-3.5 mr-1.5" />
-                            Clear All
+                            <HiOutlineTrash className="w-3.5 h-3.5 me-1.5" />
+                            {t("dns.clearAll")}
                         </Button>
                     )}
                 </div>
@@ -879,21 +893,21 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                 {/* Global Settings */}
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                     <div className="space-y-1.5">
-                        <Label className="text-xs text-muted-foreground">Query Strategy</Label>
+                        <Label className="text-xs text-muted-foreground">{t("dns.queryStrategy")}</Label>
                         <Select
                             value={settings.query_strategy || "_none"}
                             onValueChange={(v) => updateField("query_strategy", v === "_none" ? "" : v)}
                         >
                             <SelectTrigger className="h-9">
-                                <SelectValue placeholder="Default (UseIP)" />
+                                <SelectValue placeholder={t("dns.defaultUseIP")} />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="_none">Default (UseIP)</SelectItem>
+                                <SelectItem value="_none">{t("dns.defaultUseIP")}</SelectItem>
                                 {QUERY_STRATEGIES.map((s) => (
                                     <SelectItem key={s.value} value={s.value}>
                                         <div className="flex flex-col">
                                             <span className="font-medium">{s.label}</span>
-                                            <span className="text-xs text-muted-foreground">{s.description}</span>
+                                            <span className="text-xs text-muted-foreground">{t(s.description)}</span>
                                         </div>
                                     </SelectItem>
                                 ))}
@@ -901,24 +915,26 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                         </Select>
                     </div>
                     <div className="space-y-1.5">
-                        <Label className="text-xs text-muted-foreground">Client IP</Label>
+                        <Label className="text-xs text-muted-foreground">{t("dns.clientIp")}</Label>
                         <Input
+                            dir="ltr"
                             className="h-9 text-sm font-mono"
-                            placeholder="e.g. 1.2.3.4"
+                            placeholder={t("dns.clientIpPlaceholder")}
                             value={settings.client_ip || ""}
                             onChange={(e) => updateField("client_ip", e.target.value)}
                         />
-                        <p className="text-[11px] text-muted-foreground">IP to use for EDNS Client Subnet</p>
+                        <p className="text-[11px] text-muted-foreground">{t("dns.clientIpHint")}</p>
                     </div>
                     <div className="space-y-1.5">
-                        <Label className="text-xs text-muted-foreground">Tag</Label>
+                        <Label className="text-xs text-muted-foreground">{t("dns.tag")}</Label>
                         <Input
+                            dir="ltr"
                             className="h-9 text-sm font-mono"
                             placeholder="dns-inbound"
                             value={settings.tag || ""}
                             onChange={(e) => updateField("tag", e.target.value)}
                         />
-                        <p className="text-[11px] text-muted-foreground">Inbound tag for DNS queries</p>
+                        <p className="text-[11px] text-muted-foreground">{t("dns.tagHint")}</p>
                     </div>
                 </div>
 
@@ -926,8 +942,8 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="flex items-center justify-between py-2 px-3 rounded-md bg-white/[0.02] border border-white/[0.04]">
                         <div>
-                            <Label className="text-xs font-medium cursor-pointer">Disable Cache</Label>
-                            <p className="text-[11px] text-muted-foreground leading-tight">Disable DNS response cache</p>
+                            <Label className="text-xs font-medium cursor-pointer">{t("dns.disableCache")}</Label>
+                            <p className="text-[11px] text-muted-foreground leading-tight">{t("dns.disableCacheHint")}</p>
                         </div>
                         <Switch
                             checked={settings.disable_cache || false}
@@ -936,8 +952,8 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                     </div>
                     <div className="flex items-center justify-between py-2 px-3 rounded-md bg-white/[0.02] border border-white/[0.04]">
                         <div>
-                            <Label className="text-xs font-medium cursor-pointer">Disable Fallback</Label>
-                            <p className="text-[11px] text-muted-foreground leading-tight">Disable DNS server fallback</p>
+                            <Label className="text-xs font-medium cursor-pointer">{t("dns.disableFallback")}</Label>
+                            <p className="text-[11px] text-muted-foreground leading-tight">{t("dns.disableFallbackHint")}</p>
                         </div>
                         <Switch
                             checked={settings.disable_fallback || false}
@@ -946,8 +962,8 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                     </div>
                     <div className="flex items-center justify-between py-2 px-3 rounded-md bg-white/[0.02] border border-white/[0.04]">
                         <div>
-                            <Label className="text-xs font-medium cursor-pointer">Disable Fallback If Match</Label>
-                            <p className="text-[11px] text-muted-foreground leading-tight">Skip fallback when match found</p>
+                            <Label className="text-xs font-medium cursor-pointer">{t("dns.disableFallbackIfMatch")}</Label>
+                            <p className="text-[11px] text-muted-foreground leading-tight">{t("dns.disableFallbackIfMatchHint")}</p>
                         </div>
                         <Switch
                             checked={settings.disable_fallback_if_match || false}
@@ -960,8 +976,8 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                     <div className="flex items-center justify-between py-2 px-3 rounded-md bg-white/[0.02] border border-white/[0.04]">
                         <div>
-                            <Label className="text-xs font-medium cursor-pointer">Serve Stale</Label>
-                            <p className="text-[11px] text-muted-foreground leading-tight">Serve expired cache while refreshing</p>
+                            <Label className="text-xs font-medium cursor-pointer">{t("dns.serveStale")}</Label>
+                            <p className="text-[11px] text-muted-foreground leading-tight">{t("dns.serveStaleHint")}</p>
                         </div>
                         <Switch
                             checked={settings.serve_stale || false}
@@ -970,8 +986,8 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                     </div>
                     <div className="flex items-center justify-between py-2 px-3 rounded-md bg-white/[0.02] border border-white/[0.04]">
                         <div>
-                            <Label className="text-xs font-medium cursor-pointer">Parallel Query</Label>
-                            <p className="text-[11px] text-muted-foreground leading-tight">Query DNS servers concurrently</p>
+                            <Label className="text-xs font-medium cursor-pointer">{t("dns.parallelQuery")}</Label>
+                            <p className="text-[11px] text-muted-foreground leading-tight">{t("dns.parallelQueryHint")}</p>
                         </div>
                         <Switch
                             checked={settings.enable_parallel_query || false}
@@ -980,8 +996,8 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                     </div>
                     <div className="flex items-center justify-between py-2 px-3 rounded-md bg-white/[0.02] border border-white/[0.04]">
                         <div>
-                            <Label className="text-xs font-medium cursor-pointer">Use System Hosts</Label>
-                            <p className="text-[11px] text-muted-foreground leading-tight">Read /etc/hosts into static hosts</p>
+                            <Label className="text-xs font-medium cursor-pointer">{t("dns.useSystemHosts")}</Label>
+                            <p className="text-[11px] text-muted-foreground leading-tight">{t("dns.useSystemHostsHint")}</p>
                         </div>
                         <Switch
                             checked={settings.use_system_hosts || false}
@@ -993,15 +1009,16 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                 {/* Serve Expired TTL (conditional on serve_stale) */}
                 {settings.serve_stale && (
                     <div className="space-y-1.5 animate-in slide-in-from-top-2 duration-200">
-                        <Label className="text-xs text-muted-foreground">Serve Expired TTL (seconds)</Label>
+                        <Label className="text-xs text-muted-foreground">{t("dns.serveExpiredTtl")}</Label>
                         <Input
+                            dir="ltr"
                             className="h-9 text-sm font-mono w-48"
                             type="number"
-                            placeholder="0 (unlimited)"
+                            placeholder={t("dns.unlimitedPlaceholder")}
                             value={settings.serve_expired_ttl ?? ""}
                             onChange={(e) => updateField("serve_expired_ttl", e.target.value ? parseInt(e.target.value) : undefined)}
                         />
-                        <p className="text-[11px] text-muted-foreground">Max staleness in seconds. 0 = unlimited.</p>
+                        <p className="text-[11px] text-muted-foreground">{t("dns.serveExpiredTtlHint")}</p>
                     </div>
                 )}
 
@@ -1012,7 +1029,7 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                 <div className="space-y-3">
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                            <Label className="text-sm font-medium">DNS Servers</Label>
+                            <Label className="text-sm font-medium">{t("dns.servers")}</Label>
                             {serverCount > 0 && <Badge variant="secondary" className="text-[11px] px-1.5 py-0">{serverCount}</Badge>}
                         </div>
                         <div className="flex items-center gap-1.5">
@@ -1031,13 +1048,13 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                                 ))}
                             </div>
                             <Button
-                                variant="outline"
+                                variant="success"
                                 size="sm"
                                 className="h-7 text-xs px-2"
                                 onClick={() => addServer()}
                             >
-                                <HiOutlinePlus className="w-3 h-3 mr-1" />
-                                Add
+                                <HiOutlinePlus className="w-3 h-3 me-1" />
+                                {t("dns.add")}
                             </Button>
                         </div>
                     </div>
@@ -1072,8 +1089,8 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                     ) : (
                         <div className="flex flex-col items-center justify-center py-8 text-muted-foreground">
                             <HiOutlineGlobeAlt className="w-10 h-10 opacity-30 mb-2" />
-                            <p className="text-xs">No DNS servers configured</p>
-                            <p className="text-[11px] text-muted-foreground">DNS section will be omitted from xray config</p>
+                            <p className="text-xs">{t("dns.noServers")}</p>
+                            <p className="text-[11px] text-muted-foreground">{t("dns.noServersHint")}</p>
                         </div>
                     )}
                 </div>
@@ -1084,11 +1101,15 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                 {/* Static Hosts Section */}
                 <div className="space-y-3">
                     <div className="flex items-center gap-2">
-                        <Label className="text-sm font-medium">Static Hosts</Label>
+                        <Label className="text-sm font-medium">{t("dns.staticHosts")}</Label>
                         {hostCount > 0 && <Badge variant="secondary" className="text-[11px] px-1.5 py-0">{hostCount}</Badge>}
                     </div>
                     <p className="text-[11px] text-muted-foreground -mt-1">
-                        Map domains to static IP addresses. Values can be IPs, other domains, or <span className="font-mono">#&lt;rcode&gt;</span> (e.g. <span className="font-mono">#3</span> for NXDOMAIN). Bare hostnames match <em>exactly</em>; use <span className="font-mono">domain:</span> for suffix match, <span className="font-mono">regexp:</span> for regex, <span className="font-mono">keyword:</span> for substring.
+                        <Trans
+                            t={t}
+                            i18nKey="dns.staticHostsHint"
+                            components={{ code: <span className="font-mono" dir="ltr" />, em: <em /> }}
+                        />
                     </p>
                     <HostsEditor
                         hosts={(settings.hosts || {}) as Record<string, string | string[]>}
@@ -1103,7 +1124,7 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                 <div className="space-y-3">
                     <div className="flex items-center justify-between">
                         <div className="flex items-center gap-2">
-                            <Label className="text-sm font-medium">FakeDNS Pools</Label>
+                            <Label className="text-sm font-medium">{t("dns.fakePools")}</Label>
                             {fakeDNSPools.length > 0 && <Badge variant="secondary" className="text-[11px] px-1.5 py-0">{fakeDNSPools.length}</Badge>}
                         </div>
                         <div className="flex items-center gap-1.5">
@@ -1113,7 +1134,7 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                                 className="h-7 text-[11px] px-2"
                                 onClick={() => setFakeDNSPools([...fakeDNSPools, { ip_pool: "198.18.0.0/15", lru_size: 65535 }])}
                             >
-                                + IPv4 Pool
+                                {t("dns.addIpv4Pool")}
                             </Button>
                             <Button
                                 variant="outline"
@@ -1121,7 +1142,7 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                                 className="h-7 text-[11px] px-2"
                                 onClick={() => setFakeDNSPools([...fakeDNSPools, { ip_pool: "fc00::/18", lru_size: 65535 }])}
                             >
-                                + IPv6 Pool
+                                {t("dns.addIpv6Pool")}
                             </Button>
                         </div>
                     </div>
@@ -1135,8 +1156,9 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                                             <span className="text-xs text-muted-foreground font-mono w-5 shrink-0">#{i + 1}</span>
                                             <div className="flex-1 grid grid-cols-2 gap-2">
                                                 <div className="space-y-1">
-                                                    <Label className="text-[11px] text-muted-foreground">IP Pool (CIDR)</Label>
+                                                    <Label className="text-[11px] text-muted-foreground">{t("dns.ipPool")}</Label>
                                                     <Input
+                                                        dir="ltr"
                                                         className="h-8 text-xs font-mono"
                                                         placeholder="198.18.0.0/15"
                                                         value={pool.ip_pool || ""}
@@ -1148,8 +1170,9 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                                                     />
                                                 </div>
                                                 <div className="space-y-1">
-                                                    <Label className="text-[11px] text-muted-foreground">LRU Size</Label>
+                                                    <Label className="text-[11px] text-muted-foreground">{t("dns.lruSize")}</Label>
                                                     <Input
+                                                        dir="ltr"
                                                         className="h-8 text-xs font-mono"
                                                         type="number"
                                                         placeholder="65535"
@@ -1172,7 +1195,7 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                                             </Button>
                                         </div>
                                         {err && (
-                                            <p className="text-[11px] text-red-400 ml-7">{err}</p>
+                                            <p className="text-[11px] text-red-400 ms-7">{err}</p>
                                         )}
                                     </div>
                                 )
@@ -1180,7 +1203,7 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                             {isFakeDNSDirty && (
                                 <div className="flex justify-end gap-2">
                                     <Button variant="ghost" size="sm" className="h-8 text-xs" onClick={() => setFakeDNSPools(originalFakeDNS)}>
-                                        Reset
+                                        {t("dns.reset")}
                                     </Button>
                                     <Button
                                         size="sm"
@@ -1188,14 +1211,14 @@ export function DNSSettingsCard({ nodeId, onSettingsSaved }: DNSSettingsCardProp
                                         onClick={handleSaveFakeDNS}
                                         disabled={isSaving || fakeDNSPools.some(p => fakeDNSPoolError(p) !== null)}
                                     >
-                                        {isSaving ? <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> : <HiOutlineSave className="w-3.5 h-3.5 mr-1.5" />}
-                                        Save FakeDNS
+                                        {isSaving ? <Loader2 className="w-3.5 h-3.5 me-1.5 animate-spin" /> : <HiOutlineSave className="w-3.5 h-3.5 me-1.5" />}
+                                        {t("dns.saveFake")}
                                     </Button>
                                 </div>
                             )}
                         </div>
                     ) : (
-                        <p className="text-xs text-muted-foreground text-center py-3">No FakeDNS pools configured</p>
+                        <p className="text-xs text-muted-foreground text-center py-3">{t("dns.noFakePools")}</p>
                     )}
                 </div>
             </CardContent>

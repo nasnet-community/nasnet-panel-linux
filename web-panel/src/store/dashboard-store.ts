@@ -16,24 +16,26 @@ export const WIDGET_IDS = {
 
 export type WidgetId = (typeof WIDGET_IDS)[keyof typeof WIDGET_IDS]
 
+// Two columns on wide screens, so a widget is either half or full width and
+// snaps between the two; narrower screens stack everything full width.
 const DEFAULT_LAYOUTS: Layouts = {
     lg: [
-        { i: WIDGET_IDS.STATS_ROW, x: 0, y: 0, w: 12, h: 3, minW: 6, minH: 3, isResizable: false },
-        { i: WIDGET_IDS.NETWORK_TRAFFIC, x: 6, y: 3, w: 6, h: 12, minW: 4, minH: 8 },
-        { i: WIDGET_IDS.SYSTEM_HEALTH, x: 0, y: 15, w: 6, h: 8, minW: 4, minH: 6 },
-        { i: WIDGET_IDS.ACTIVITY_FEED, x: 6, y: 15, w: 6, h: 8, minW: 4, minH: 6 },
-        { i: WIDGET_IDS.ACTIVITY_HEATMAP, x: 0, y: 23, w: 6, h: 6, minW: 4, minH: 5 },
-        { i: WIDGET_IDS.PEAK_HOURS, x: 0, y: 29, w: 6, h: 10, minW: 4, minH: 8 },
-        { i: WIDGET_IDS.BLOCKED_DOMAINS, x: 6, y: 29, w: 6, h: 10, minW: 4, minH: 8 },
+        { i: WIDGET_IDS.STATS_ROW, x: 0, y: 0, w: 2, h: 3, minW: 2, minH: 3, isResizable: false },
+        { i: WIDGET_IDS.NETWORK_TRAFFIC, x: 1, y: 3, w: 1, h: 12, minH: 8 },
+        { i: WIDGET_IDS.SYSTEM_HEALTH, x: 0, y: 15, w: 1, h: 8, minH: 6 },
+        { i: WIDGET_IDS.ACTIVITY_FEED, x: 1, y: 15, w: 1, h: 8, minH: 6 },
+        { i: WIDGET_IDS.ACTIVITY_HEATMAP, x: 0, y: 23, w: 1, h: 6, minH: 5 },
+        { i: WIDGET_IDS.PEAK_HOURS, x: 0, y: 29, w: 1, h: 10, minH: 8 },
+        { i: WIDGET_IDS.BLOCKED_DOMAINS, x: 1, y: 29, w: 1, h: 10, minH: 8 },
     ],
     md: [
-        { i: WIDGET_IDS.STATS_ROW, x: 0, y: 0, w: 6, h: 3, minW: 6, minH: 3, isResizable: false },
-        { i: WIDGET_IDS.NETWORK_TRAFFIC, x: 0, y: 15, w: 6, h: 12, minW: 3, minH: 8 },
-        { i: WIDGET_IDS.SYSTEM_HEALTH, x: 0, y: 27, w: 6, h: 8, minW: 3, minH: 6 },
-        { i: WIDGET_IDS.ACTIVITY_FEED, x: 0, y: 35, w: 6, h: 8, minW: 3, minH: 6 },
-        { i: WIDGET_IDS.ACTIVITY_HEATMAP, x: 0, y: 43, w: 6, h: 6, minW: 3, minH: 5 },
-        { i: WIDGET_IDS.PEAK_HOURS, x: 0, y: 55, w: 6, h: 10, minW: 3, minH: 8 },
-        { i: WIDGET_IDS.BLOCKED_DOMAINS, x: 0, y: 65, w: 6, h: 10, minW: 3, minH: 8 },
+        { i: WIDGET_IDS.STATS_ROW, x: 0, y: 0, w: 1, h: 3, minH: 3, isResizable: false },
+        { i: WIDGET_IDS.NETWORK_TRAFFIC, x: 0, y: 15, w: 1, h: 12, minH: 8 },
+        { i: WIDGET_IDS.SYSTEM_HEALTH, x: 0, y: 27, w: 1, h: 8, minH: 6 },
+        { i: WIDGET_IDS.ACTIVITY_FEED, x: 0, y: 35, w: 1, h: 8, minH: 6 },
+        { i: WIDGET_IDS.ACTIVITY_HEATMAP, x: 0, y: 43, w: 1, h: 6, minH: 5 },
+        { i: WIDGET_IDS.PEAK_HOURS, x: 0, y: 55, w: 1, h: 10, minH: 8 },
+        { i: WIDGET_IDS.BLOCKED_DOMAINS, x: 0, y: 65, w: 1, h: 10, minH: 8 },
     ],
     sm: [
         { i: WIDGET_IDS.STATS_ROW, x: 0, y: 0, w: 1, h: 3, isResizable: false },
@@ -81,6 +83,10 @@ export const useDashboardStore = create<DashboardStore>()(
         }),
         {
             name: "dashboard-layout",
+            // v2: the grid went from 12 columns to 2, so older saved layouts
+            // no longer fit and start over from the default.
+            version: 2,
+            migrate: () => ({ layouts: DEFAULT_LAYOUTS, widgetVisibility: defaultVisibility }),
             partialize: (state) => ({
                 layouts: state.layouts,
                 widgetVisibility: state.widgetVisibility,

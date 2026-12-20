@@ -2,6 +2,8 @@ import type { Node, NodeDigest, NodeStats } from "@/lib/types"
 import { formatBytes, formatSpeed } from "@/lib/utils"
 import { isLiveReading } from "@/components/node/overview/overview-helpers"
 import { isLocalNode } from "@/lib/node-kind"
+import i18n from "@/i18n"
+import { intlLocale, isFarsi } from "@/i18n/format"
 
 // What the Nodes list knows about one node, merged from the node row, its
 // live (or last known) stats and the panel's digest. Pure: no hooks, no JSX.
@@ -66,23 +68,23 @@ function issuesOf(node: Node, stats: NodeStats | undefined, digest: NodeDigest |
     const out: NodeIssue[] = []
     if (!node.is_online || node.maintenance_mode) return out
     if (node.xray_stopped || stats?.xray_status === "stopped") {
-        out.push({ kind: "xray", tone: "crit", text: "Xray not running", hint: "Users on this node can't connect until Xray starts." })
+        out.push({ kind: "xray", tone: "crit", text: i18n.t("nodes:facts.xrayDown"), hint: i18n.t("nodes:facts.xrayDownHint") })
     }
     const mem = usageTone("memory", stats?.memory_percent)
-    if (mem) out.push({ kind: "memory", tone: mem, text: `Memory ${Math.round(stats!.memory_percent)}%` })
+    if (mem) out.push({ kind: "memory", tone: mem, text: i18n.t("nodes:facts.memory", { pct: Math.round(stats!.memory_percent) }) })
     const disk = usageTone("disk", stats?.disk_percent)
-    if (disk) out.push({ kind: "disk", tone: disk, text: `Disk ${Math.round(stats!.disk_percent)}% full` })
+    if (disk) out.push({ kind: "disk", tone: disk, text: i18n.t("nodes:facts.disk", { pct: Math.round(stats!.disk_percent) }) })
     // The run is up to a couple of minutes old; the live reading must agree.
     const hot = hotMinutes(digest?.cpu_recent)
     const cpuNow = stats?.cpu_percent ?? digest?.cpu_recent[digest.cpu_recent.length - 1] ?? 0
     if (hot >= CPU_HOT_MINUTES && cpuNow >= THRESHOLDS.cpu[0]) {
         const now = cpuNow
-        out.push({ kind: "cpu", tone: "warn", text: `CPU ${Math.round(now)}% for ${hot}${hot >= 10 ? "+" : ""} min` })
+        out.push({ kind: "cpu", tone: "warn", text: i18n.t(hot >= 10 ? "nodes:facts.cpuLong" : "nodes:facts.cpu", { pct: Math.round(now), minutes: hot }) })
     }
     if (digest?.config_state === "drifted") {
-        out.push({ kind: "drift", tone: "warn", text: "Config out of sync", hint: "The node runs a different config than the panel last pushed. Push config to fix it." })
+        out.push({ kind: "drift", tone: "warn", text: i18n.t("nodes:facts.drift"), hint: i18n.t("nodes:facts.driftHint") })
     }
-    if (agentDue) out.push({ kind: "agent", tone: "info", text: "Agent update ready" })
+    if (agentDue) out.push({ kind: "agent", tone: "info", text: i18n.t("nodes:facts.agentDue") })
     return out
 }
 
@@ -190,15 +192,15 @@ export function orderViews(views: NodeView[], sort: Sort = DEFAULT_SORT): NodeVi
 /** "2d 19h", "4h", "33m". */
 export function shortDuration(ms: number): string {
     const m = Math.max(0, Math.floor(ms / 60000))
-    if (m < 60) return `${m}m`
+    if (m < 60) return i18n.t("nodes:duration.m", { m })
     const h = Math.floor(m / 60)
-    if (h < 24) return m % 60 ? `${h}h ${m % 60}m` : `${h}h`
+    if (h < 24) return m % 60 ? i18n.t("nodes:duration.hm", { h, m: m % 60 }) : i18n.t("nodes:duration.h", { h })
     const d = Math.floor(h / 24)
-    return h % 24 ? `${d}d ${h % 24}h` : `${d}d`
+    return h % 24 ? i18n.t("nodes:duration.dh", { d, h: h % 24 }) : i18n.t("nodes:duration.d", { d })
 }
 
 export function clockTime(t: number | string): string {
-    return new Date(t).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
+    return new Date(t).toLocaleTimeString(isFarsi() ? intlLocale() : "en-GB", { hour: "2-digit", minute: "2-digit" })
 }
 
 /** "47.7 GB" → ["47.7", "GB"]; three digits at most, so "534 KB/s", not "534.4". */
@@ -222,4 +224,4 @@ export function uptimeText(pct: number): string {
     return pct >= 99.9 ? `${pct.toFixed(2)}%` : `${pct.toFixed(1)}%`
 }
 
-export const outagesText = (n: number) => `${n} outage${n === 1 ? "" : "s"}`
+export const outagesText = (n: number) => i18n.t("nodes:facts.outages", { count: n })

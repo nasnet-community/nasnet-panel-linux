@@ -2,6 +2,7 @@ import type { ReactNode } from "react"
 import { ChevronRight } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
+import i18n from "@/i18n"
 import { T, cardShell } from "../node-ui"
 
 // Literal class names so Tailwind keeps them.
@@ -40,7 +41,7 @@ export function OverviewCard({ title, aside, onOpen, openLabel, glow, className,
             {title && (
                 <div className="flex min-h-5 items-center justify-between gap-2">
                     <h2 className={cn(T.eyebrow, "truncate")}>{title}</h2>
-                    {onOpen ? <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50 transition-colors group-hover:text-muted-foreground" aria-hidden /> : aside}
+                    {onOpen ? <ChevronRight className="h-3.5 w-3.5 rtl:rotate-180 shrink-0 text-muted-foreground/50 transition-colors group-hover:text-muted-foreground" aria-hidden /> : aside}
                 </div>
             )}
             {children}
@@ -51,7 +52,7 @@ export function OverviewCard({ title, aside, onOpen, openLabel, glow, className,
             <Card
                 role="button"
                 tabIndex={0}
-                aria-label={openLabel ?? title ?? "Open"}
+                aria-label={openLabel ?? title ?? i18n.t("node:overviewCard.open")}
                 onClick={onOpen}
                 onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onOpen() } }}
                 className={cn(cardShell, hover, "group cursor-pointer transition-[box-shadow,background-color] hover:bg-card/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring", className)}
@@ -68,7 +69,7 @@ export function StatRow({ label, children, className }: { label: ReactNode; chil
     return (
         <div className={cn("flex min-h-6 items-center justify-between gap-3 text-xs leading-4", className)}>
             <span className="shrink-0 whitespace-nowrap text-muted-foreground">{label}</span>
-            <span className="flex min-w-0 items-center justify-end gap-1.5 text-right font-semibold tabular-nums">{children}</span>
+            <span className="flex min-w-0 items-center justify-end gap-1.5 text-end font-semibold tabular-nums">{children}</span>
         </div>
     )
 }

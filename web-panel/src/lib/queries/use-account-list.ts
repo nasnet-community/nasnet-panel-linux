@@ -18,6 +18,7 @@ import {
 import { queryKeys } from "./keys"
 import { useRefreshInterval } from "@/hooks/use-refresh-interval"
 import { toast } from "@/lib/toast"
+import i18n from "@/i18n"
 
 // ==================== Types ====================
 
@@ -83,7 +84,7 @@ export function useDeleteAccountMutation() {
             if (!res.success) throw new Error(res.error || "Failed to delete account")
         },
         onSuccess: () => {
-            toast.success("Account deleted")
+            toast.success(i18n.t("lib:toast.accountList.accountDeleted"))
             queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
         },
         onError: (error: Error) => {
@@ -100,7 +101,7 @@ export function useDisableAccountMutation() {
             if (!res.success) throw new Error("Failed to disable account")
         },
         onSuccess: () => {
-            toast.success("Account disabled")
+            toast.success(i18n.t("lib:toast.accountList.accountDisabled"))
             queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
         },
         onError: (error: Error) => {
@@ -117,7 +118,7 @@ export function useEnableAccountMutation() {
             if (!res.success) throw new Error("Failed to enable account")
         },
         onSuccess: () => {
-            toast.success("Account enabled")
+            toast.success(i18n.t("lib:toast.accountList.accountEnabled"))
             queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
         },
         onError: (error: Error) => {
@@ -134,7 +135,7 @@ export function useSyncAccountMutation() {
             if (!res.success) throw new Error(res.error || "Failed to sync account")
         },
         onSuccess: () => {
-            toast.success("Sync requested")
+            toast.success(i18n.t("lib:toast.accountList.syncRequested"))
             queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
         },
         onError: (error: Error) => {
@@ -151,7 +152,7 @@ export function useCopyAccountLink() {
             await copyToClipboard(res.data.link)
         },
         onSuccess: () => {
-            toast.success("Subscription link copied")
+            toast.success(i18n.t("lib:toast.accountList.subscriptionLinkCopied"))
         },
         onError: (error: Error) => {
             toast.error(error.message)
@@ -167,7 +168,7 @@ export function useUpdateAccountMutation() {
             if (!res.success) throw new Error(res.error || "Failed to update account")
         },
         onSuccess: () => {
-            toast.success("Account updated")
+            toast.success(i18n.t("lib:toast.accountList.accountUpdated"))
             queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
         },
         onError: (error: Error) => {
@@ -196,9 +197,9 @@ export function useBulkAccountAction() {
         },
         onSuccess: (data, { action }) => {
             if (data.failed > 0) {
-                toast.warning(`Bulk ${action}: ${data.succeeded} succeeded, ${data.failed} failed`)
+                toast.warning(i18n.t("lib:toast.bulk.partial", { action: i18n.t(`lib:toast.bulk.action.${action}`, { defaultValue: action }), succeeded: data.succeeded, failed: data.failed }))
             } else {
-                toast.success(`Bulk ${action}: ${data.succeeded} succeeded`)
+                toast.success(i18n.t("lib:toast.bulk.done", { action: i18n.t(`lib:toast.bulk.action.${action}`, { defaultValue: action }), succeeded: data.succeeded }))
             }
             queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
         },

@@ -1,4 +1,5 @@
 import { toast } from "@/lib/toast"
+import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
 import { useSetPoolStrategy } from "@/lib/queries/use-network"
 import { POOL_STRATEGIES, strategyLabel } from "@/lib/vpn-labels"
@@ -12,25 +13,26 @@ export function PoolStrategyControl({
     strategy: PoolStrategy
     disabled: boolean
 }) {
+    const { t } = useTranslation("router")
     const set = useSetPoolStrategy()
     const selected = POOL_STRATEGIES.find((s) => s.value === strategy) ?? POOL_STRATEGIES[0]
 
     function choose(next: PoolStrategy) {
         if (next === strategy) return
         set.mutate(next, {
-            onSuccess: () => toast.success(`Traffic now uses the pool: ${strategyLabel(next)}`),
+            onSuccess: () => toast.success(t("pool.strategyChanged", { strategy: strategyLabel(next) })),
             onError: (e) =>
-                toast.error(e instanceof Error ? e.message : "Failed to change how the pool is used"),
+                toast.error(e instanceof Error ? e.message : t("pool.strategyFailed")),
         })
     }
 
     return (
         <div className="space-y-1.5">
-            <p className="text-text-secondary text-sm font-medium">How traffic uses these VPNs</p>
+            <p className="text-text-secondary text-sm font-medium">{t("pool.strategyLabel")}</p>
             <div
-                className="divide-border border-border flex w-fit divide-x overflow-hidden rounded-md border"
+                className="divide-border border-border flex w-fit divide-x overflow-hidden rounded-md border rtl:divide-x-reverse"
                 role="group"
-                aria-label="How traffic uses these VPNs"
+                aria-label={t("pool.strategyLabel")}
             >
                 {POOL_STRATEGIES.map((s) => (
                     <button

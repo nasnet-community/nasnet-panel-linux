@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { Copy, Pin, PinOff, Pencil, Trash2, Reply, Smile } from "lucide-react"
+import { useTranslation } from "react-i18next"
 import { cn, copyToClipboard } from "@/lib/utils"
 import { toast } from "@/lib/toast"
 import {
@@ -24,6 +25,7 @@ interface Props {
 }
 
 export function MessageToolbar({ message, subscriptionId, isMine, onQuote, onReact, children }: Props) {
+    const { t } = useTranslation("chats")
     const [editOpen, setEditOpen] = useState(false)
     const [delOpen, setDelOpen] = useState(false)
     const [sheetOpen, setSheetOpen] = useState(false)
@@ -34,20 +36,20 @@ export function MessageToolbar({ message, subscriptionId, isMine, onQuote, onRea
 
     const actions: MessageAction[] = [
         {
-            label: "Copy",
+            label: t("toolbar.copy"),
             icon: <Copy className="h-4 w-4" />,
             onSelect: () => {
-                void copyToClipboard(message.content).then((ok) => (ok ? toast.success("Copied") : toast.error("Couldn't copy")))
+                void copyToClipboard(message.content).then((ok) => (ok ? toast.success(t("toolbar.copied")) : toast.error(t("toolbar.copyFailed"))))
             },
         },
         ...(onQuote
-            ? [{ label: "Reply", icon: <Reply className="h-4 w-4" />, onSelect: () => onQuote(message) }]
+            ? [{ label: t("toolbar.reply"), icon: <Reply className="h-4 w-4" />, onSelect: () => onQuote(message) }]
             : []),
         ...(onReact
-            ? [{ label: "React", icon: <Smile className="h-4 w-4" />, onSelect: () => onReact(message.id) }]
+            ? [{ label: t("toolbar.react"), icon: <Smile className="h-4 w-4" />, onSelect: () => onReact(message.id) }]
             : []),
         {
-            label: message.is_pinned ? "Unpin" : "Pin",
+            label: message.is_pinned ? t("toolbar.unpin") : t("toolbar.pin"),
             icon: message.is_pinned ? <PinOff className="h-4 w-4" /> : <Pin className="h-4 w-4" />,
             onSelect: () =>
                 message.is_pinned
@@ -56,9 +58,9 @@ export function MessageToolbar({ message, subscriptionId, isMine, onQuote, onRea
         },
         ...(isMine
             ? [
-                  { label: "Edit", icon: <Pencil className="h-4 w-4" />, onSelect: () => setEditOpen(true) },
+                  { label: t("toolbar.edit"), icon: <Pencil className="h-4 w-4" />, onSelect: () => setEditOpen(true) },
                   {
-                      label: "Delete",
+                      label: t("toolbar.delete"),
                       icon: <Trash2 className="h-4 w-4" />,
                       danger: true,
                       onSelect: () => setDelOpen(true),
@@ -86,18 +88,18 @@ export function MessageToolbar({ message, subscriptionId, isMine, onQuote, onRea
                     className={cn(
                         "hidden sm:flex absolute -top-3 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity",
                         "gap-0.5 rounded-md border border-border bg-background shadow-sm p-0.5",
-                        isMine ? "right-2" : "left-2",
+                        isMine ? "end-2" : "start-2",
                     )}
                     role="toolbar"
-                    aria-label="Message actions"
+                    aria-label={t("actions.title")}
                 >
                     <button
                         className="p-1 hover:bg-muted rounded"
                         onClick={() => {
-                            void copyToClipboard(message.content).then((ok) => (ok ? toast.success("Copied") : toast.error("Couldn't copy")))
+                            void copyToClipboard(message.content).then((ok) => (ok ? toast.success(t("toolbar.copied")) : toast.error(t("toolbar.copyFailed"))))
                         }}
-                        title="Copy"
-                        aria-label="Copy"
+                        title={t("toolbar.copy")}
+                        aria-label={t("toolbar.copy")}
                     >
                         <Copy className="h-3 w-3" />
                     </button>
@@ -105,8 +107,8 @@ export function MessageToolbar({ message, subscriptionId, isMine, onQuote, onRea
                         <button
                             className="p-1 hover:bg-muted rounded"
                             onClick={() => onReact(message.id)}
-                            title="React"
-                            aria-label="React"
+                            title={t("toolbar.react")}
+                            aria-label={t("toolbar.react")}
                         >
                             <Smile className="h-3 w-3" />
                         </button>
@@ -115,8 +117,8 @@ export function MessageToolbar({ message, subscriptionId, isMine, onQuote, onRea
                         <button
                             className="p-1 hover:bg-muted rounded"
                             onClick={() => onQuote(message)}
-                            title="Reply"
-                            aria-label="Reply"
+                            title={t("toolbar.reply")}
+                            aria-label={t("toolbar.reply")}
                         >
                             <Reply className="h-3 w-3" />
                         </button>
@@ -128,8 +130,8 @@ export function MessageToolbar({ message, subscriptionId, isMine, onQuote, onRea
                                 ? unpin.mutate({ subscriptionId, messageId: message.id })
                                 : pin.mutate({ subscriptionId, messageId: message.id })
                         }
-                        title={message.is_pinned ? "Unpin" : "Pin"}
-                        aria-label={message.is_pinned ? "Unpin" : "Pin"}
+                        title={message.is_pinned ? t("toolbar.unpin") : t("toolbar.pin")}
+                        aria-label={message.is_pinned ? t("toolbar.unpin") : t("toolbar.pin")}
                     >
                         {message.is_pinned ? (
                             <PinOff className="h-3 w-3 text-primary" />
@@ -142,16 +144,16 @@ export function MessageToolbar({ message, subscriptionId, isMine, onQuote, onRea
                             <button
                                 className="p-1 hover:bg-muted rounded"
                                 onClick={() => setEditOpen(true)}
-                                title="Edit"
-                                aria-label="Edit"
+                                title={t("toolbar.edit")}
+                                aria-label={t("toolbar.edit")}
                             >
                                 <Pencil className="h-3 w-3" />
                             </button>
                             <button
                                 className="p-1 hover:bg-muted rounded text-destructive"
                                 onClick={() => setDelOpen(true)}
-                                title="Delete"
-                                aria-label="Delete"
+                                title={t("toolbar.delete")}
+                                aria-label={t("toolbar.delete")}
                             >
                                 <Trash2 className="h-3 w-3" />
                             </button>

@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { updatesApi, type ApplyRequest, type UpdateCheck } from "@/lib/api/updates"
 import { toast } from "@/lib/toast"
+import i18n from "@/i18n"
+import { intlLocale, isFarsi } from "@/i18n/format"
 import { queryKeys } from "./keys"
 
 /** Settings → Updates. Polls faster while a job runs. */
@@ -22,10 +24,10 @@ function useRefresh() {
 }
 
 export function checkToast(c: UpdateCheck) {
-    if (c.error) return toast.warning("Update check failed", { description: c.error })
-    if (c.available && c.latest) return toast.info(`${c.latest.version} is available`, { description: "Update from Settings → Updates." })
-    if (c.blocked) return toast.info(`${c.latest?.version} needs a step first`, { description: c.blocked })
-    return toast.success("Up to date", { description: `${c.latest?.version ?? "This"} is the newest ${c.channel} release.` })
+    if (c.error) return toast.warning(i18n.t("lib:toast.updates.updateCheckFailed"), { description: c.error })
+    if (c.available && c.latest) return toast.info(i18n.t("lib:toast.updates.available", { version: c.latest.version }), { description: i18n.t("lib:toast.updates.availableDesc") })
+    if (c.blocked) return toast.info(i18n.t("lib:toast.updates.blocked", { version: c.latest?.version }), { description: c.blocked })
+    return toast.success(i18n.t("lib:toast.updates.upToDate"), { description: c.latest?.version ? i18n.t("lib:toast.updates.newest", { version: c.latest.version, channel: c.channel }) : i18n.t("lib:toast.updates.newestThis", { channel: c.channel }) })
 }
 
 export function useCheckUpdates() {
@@ -33,7 +35,7 @@ export function useCheckUpdates() {
     return useMutation({
         mutationFn: () => updatesApi.check(),
         onSuccess: c => { checkToast(c); return refresh() },
-        onError: (e: Error) => toast.error("Update check failed", { description: e.message }),
+        onError: (e: Error) => toast.error(i18n.t("lib:toast.updates.updateCheckFailed"), { description: e.message }),
     })
 }
 
@@ -45,13 +47,14 @@ export function useApplyUpdate() {
         onSuccess: res => {
             if (res.schedule) {
                 const at = new Date(res.schedule.at)
-                toast.info(`Update scheduled for ${at.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}`, {
-                    description: `${at.toLocaleDateString([], { weekday: "short", day: "numeric", month: "short" })}. Cancel it in Settings → Updates.`,
+                const locale = isFarsi() ? intlLocale() : []
+                toast.info(i18n.t("lib:toast.updates.scheduled", { time: at.toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" }) }), {
+                    description: i18n.t("lib:toast.updates.scheduledDesc", { date: at.toLocaleDateString(locale, { weekday: "short", day: "numeric", month: "short" }) }),
                 })
             }
             return refresh()
         },
-        onError: (e: Error) => toast.error("The update didn't start", { description: e.message }),
+        onError: (e: Error) => toast.error(i18n.t("lib:toast.updates.updateNotStarted"), { description: e.message }),
     })
 }
 
@@ -59,8 +62,8 @@ export function useCancelSchedule() {
     const refresh = useRefresh()
     return useMutation({
         mutationFn: () => updatesApi.cancelSchedule(),
-        onSuccess: s => { toast.success("Scheduled update cancelled", { description: `${s.version} won't install then.` }); return refresh() },
-        onError: (e: Error) => toast.error("Couldn't cancel the update", { description: e.message }),
+        onSuccess: s => { toast.success(i18n.t("lib:toast.updates.scheduledUpdateCancelled"), { description: i18n.t("lib:toast.updates.cancelledDesc", { version: s.version }) }); return refresh() },
+        onError: (e: Error) => toast.error(i18n.t("lib:toast.updates.cancelFailed"), { description: e.message }),
     })
 }
 
@@ -69,6 +72,6 @@ export function useRollback() {
     return useMutation({
         mutationFn: () => updatesApi.rollback(),
         onSuccess: () => refresh(),
-        onError: (e: Error) => toast.error("The rollback didn't start", { description: e.message }),
+        onError: (e: Error) => toast.error(i18n.t("lib:toast.updates.rollbackNotStarted"), { description: e.message }),
     })
 }

@@ -1,4 +1,5 @@
 import { useState, useCallback } from "react"
+import { Trans, useTranslation } from "react-i18next"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -9,6 +10,7 @@ import { Plus, RefreshCw, AlertCircle, CheckCircle2, Upload, FileText, FolderOpe
 import { useCreateSNI, useCreateSNIWithPaths, useValidateSNICert, useIssueSNIHTTP01, useStartSNIDNS01, useCompleteSNIDNS01 } from "@/lib/queries"
 import type { DNSChallengeResponse } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { intlLocale, isFarsi } from "@/i18n/format"
 
 function isValidDomain(domain: string): boolean {
     if (!domain) return false
@@ -16,6 +18,7 @@ function isValidDomain(domain: string): boolean {
 }
 
 export function AddDomainDialog() {
+    const { t } = useTranslation("certificates")
     const [open, setOpen] = useState(false)
     const [mode, setMode] = useState<"paste" | "upload" | "paths" | "acme">("paste")
 
@@ -127,16 +130,16 @@ export function AddDomainDialog() {
     return (
         <Dialog open={open} onOpenChange={handleOpenChange}>
             <DialogTrigger asChild>
-                <Button size="sm">
-                    <Plus className="h-4 w-4 mr-1.5" />
-                    Add Domain
+                <Button variant="success" size="sm">
+                    <Plus className="h-4 w-4 me-1.5" />
+                    {t("addDomain.addDomain")}
                 </Button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
-                    <DialogTitle>Add Domain</DialogTitle>
+                    <DialogTitle>{t("addDomain.addDomain")}</DialogTitle>
                     <DialogDescription>
-                        Add a domain with its TLS certificate for SNI-based routing.
+                        {t("addDomain.description")}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -144,17 +147,18 @@ export function AddDomainDialog() {
                 <div className="space-y-4">
                     <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
-                            <Label>Display Name</Label>
+                            <Label>{t("domainForm.displayName")}</Label>
                             <Input
-                                placeholder="My Domain"
+                                placeholder={t("addDomain.namePlaceholder")}
                                 value={name}
                                 onChange={(e) => setName(e.target.value)}
                             />
                         </div>
                         <div className="space-y-2">
-                            <Label>Domain</Label>
+                            <Label>{t("domainForm.domain")}</Label>
                             <Input
                                 placeholder="example.com"
+                                dir="ltr"
                                 value={domain}
                                 onChange={(e) => setDomain(e.target.value)}
                                 className={cn(showDomainError && "border-red-500 focus-visible:ring-red-500")}
@@ -162,7 +166,7 @@ export function AddDomainDialog() {
                             {showDomainError && (
                                 <p className="text-xs text-red-500 flex items-center gap-1">
                                     <AlertCircle className="h-3 w-3" />
-                                    Invalid domain format
+                                    {t("domainForm.invalidDomain")}
                                 </p>
                             )}
                         </div>
@@ -172,10 +176,11 @@ export function AddDomainDialog() {
                         <Label>ALPN</Label>
                         <Input
                             placeholder="h2,http/1.1"
+                            dir="ltr"
                             value={alpn}
                             onChange={(e) => setAlpn(e.target.value)}
                         />
-                        <p className="text-xs text-muted-foreground">Comma-separated ALPN protocols. Default: h2,http/1.1</p>
+                        <p className="text-xs text-muted-foreground">{t("addDomain.alpnHint")}</p>
                     </div>
                 </div>
 
@@ -184,26 +189,26 @@ export function AddDomainDialog() {
                     <TabsList className="grid w-full grid-cols-4">
                         <TabsTrigger value="paste" className="gap-1.5 text-xs sm:text-sm">
                             <FileText className="h-3.5 w-3.5" />
-                            Paste PEM
+                            {t("addDomain.tabPaste")}
                         </TabsTrigger>
                         <TabsTrigger value="upload" className="gap-1.5 text-xs sm:text-sm">
                             <Upload className="h-3.5 w-3.5" />
-                            Upload Files
+                            {t("addDomain.tabUpload")}
                         </TabsTrigger>
                         <TabsTrigger value="paths" className="gap-1.5 text-xs sm:text-sm">
                             <FolderOpen className="h-3.5 w-3.5" />
-                            File Paths
+                            {t("addDomain.tabPaths")}
                         </TabsTrigger>
                         <TabsTrigger value="acme" className="gap-1.5 text-xs sm:text-sm">
                             <ShieldCheck className="h-3.5 w-3.5" />
-                            Let's Encrypt
+                            {t("addDomain.tabAcme")}
                         </TabsTrigger>
                     </TabsList>
 
                     <TabsContent value="paste" className="space-y-4 mt-4">
                         <div className="space-y-2">
                             <div className="flex items-center justify-between">
-                                <Label>Certificate (PEM)</Label>
+                                <Label>{t("addDomain.certPem")}</Label>
                                 {certificate.trim() && (
                                     <Button
                                         variant="ghost"
@@ -212,8 +217,8 @@ export function AddDomainDialog() {
                                         onClick={() => handleValidateCert(certificate)}
                                         disabled={validateMutation.isPending}
                                     >
-                                        {validateMutation.isPending ? <RefreshCw className="h-3 w-3 animate-spin mr-1" /> : null}
-                                        Validate
+                                        {validateMutation.isPending ? <RefreshCw className="h-3 w-3 animate-spin me-1" /> : null}
+                                        {t("domainForm.validate")}
                                     </Button>
                                 )}
                             </div>
@@ -226,11 +231,12 @@ export function AddDomainDialog() {
                                     setCertExpiry(null)
                                 }}
                                 className="font-mono text-xs min-h-[120px]"
+                                dir="ltr"
                             />
                             {certValidated && certExpiry && (
                                 <p className="text-xs text-emerald-500 flex items-center gap-1">
                                     <CheckCircle2 className="h-3 w-3" />
-                                    Valid certificate, expires {new Date(certExpiry).toLocaleDateString()}
+                                    {t("domainForm.validCert", { date: new Date(certExpiry).toLocaleDateString(isFarsi() ? intlLocale() : undefined) })}
                                 </p>
                             )}
                             {sanWarning && (
@@ -241,19 +247,20 @@ export function AddDomainDialog() {
                             )}
                         </div>
                         <div className="space-y-2">
-                            <Label>Private Key (PEM)</Label>
+                            <Label>{t("addDomain.keyPem")}</Label>
                             <Textarea
                                 placeholder="-----BEGIN PRIVATE KEY-----&#10;...&#10;-----END PRIVATE KEY-----"
                                 value={privateKey}
                                 onChange={(e) => setPrivateKey(e.target.value)}
                                 className="font-mono text-xs min-h-[120px]"
+                                dir="ltr"
                             />
                         </div>
                     </TabsContent>
 
                     <TabsContent value="upload" className="space-y-4 mt-4">
                         <div className="space-y-2">
-                            <Label>Certificate File (.crt, .pem)</Label>
+                            <Label>{t("addDomain.certFile")}</Label>
                             <Input
                                 type="file"
                                 accept=".crt,.pem,.cer"
@@ -266,15 +273,15 @@ export function AddDomainDialog() {
                             {certValidated && certExpiry && (
                                 <p className="text-xs text-emerald-500 flex items-center gap-1">
                                     <CheckCircle2 className="h-3 w-3" />
-                                    Valid certificate, expires {new Date(certExpiry).toLocaleDateString()}
+                                    {t("domainForm.validCert", { date: new Date(certExpiry).toLocaleDateString(isFarsi() ? intlLocale() : undefined) })}
                                 </p>
                             )}
                             {certificate && !certValidated && !validateMutation.isPending && (
-                                <p className="text-xs text-muted-foreground">File loaded ({certificate.length} bytes)</p>
+                                <p className="text-xs text-muted-foreground">{t("addDomain.fileLoaded", { n: certificate.length })}</p>
                             )}
                         </div>
                         <div className="space-y-2">
-                            <Label>Private Key File (.key, .pem)</Label>
+                            <Label>{t("addDomain.keyFile")}</Label>
                             <Input
                                 type="file"
                                 accept=".key,.pem"
@@ -285,31 +292,33 @@ export function AddDomainDialog() {
                                 className="cursor-pointer"
                             />
                             {privateKey && (
-                                <p className="text-xs text-muted-foreground">File loaded ({privateKey.length} bytes)</p>
+                                <p className="text-xs text-muted-foreground">{t("addDomain.fileLoaded", { n: privateKey.length })}</p>
                             )}
                         </div>
                     </TabsContent>
 
                     <TabsContent value="paths" className="space-y-4 mt-4">
                         <div className="bg-amber-50 dark:bg-amber-900/20 p-3 rounded-lg text-sm text-amber-700 dark:text-amber-300">
-                            Provide paths to certificate files on the server. The server will read them directly.
+                            {t("addDomain.pathsInfo")}
                         </div>
                         <div className="space-y-2">
-                            <Label>Certificate Path</Label>
+                            <Label>{t("addDomain.certPath")}</Label>
                             <Input
                                 placeholder="/etc/ssl/certs/example.com.crt"
                                 value={certPath}
                                 onChange={(e) => setCertPath(e.target.value)}
                                 className="font-mono text-sm"
+                                dir="ltr"
                             />
                         </div>
                         <div className="space-y-2">
-                            <Label>Private Key Path</Label>
+                            <Label>{t("addDomain.keyPath")}</Label>
                             <Input
                                 placeholder="/etc/ssl/private/example.com.key"
                                 value={keyPath}
                                 onChange={(e) => setKeyPath(e.target.value)}
                                 className="font-mono text-sm"
+                                dir="ltr"
                             />
                         </div>
                     </TabsContent>
@@ -335,15 +344,15 @@ export function AddDomainDialog() {
                         {acmeMethod === "http01" ? (
                             <div className="space-y-3">
                                 <p className="text-xs text-muted-foreground">
-                                    Issues a certificate via Let's Encrypt HTTP-01. The server must be reachable on port 80 for <code>{domain || "your domain"}</code>.
+                                    <Trans t={t} i18nKey="addDomain.http01Info" values={{ domain: domain || t("addDomain.yourDomain") }} components={{ code: <code dir="ltr" /> }} />
                                 </p>
                                 <Button
                                     onClick={() => issueHTTP01.mutate({ name: name.trim(), domain: domain.trim() }, { onSuccess: () => setOpen(false) })}
                                     disabled={!domainValid || !name.trim() || issueHTTP01.isPending}
                                     className="w-full"
                                 >
-                                    {issueHTTP01.isPending && <RefreshCw className="mr-2 h-4 w-4 animate-spin" />}
-                                    Issue Certificate (HTTP-01)
+                                    {issueHTTP01.isPending && <RefreshCw className="me-2 h-4 w-4 animate-spin" />}
+                                    {t("addDomain.issueHttp")}
                                 </Button>
                             </div>
                         ) : (
@@ -351,31 +360,31 @@ export function AddDomainDialog() {
                                 {!dnsChallenge ? (
                                     <>
                                         <p className="text-xs text-muted-foreground">
-                                            Starts a DNS-01 challenge. You'll add a TXT record to your DNS, then complete issuance.
+                                            {t("addDomain.dnsInfo")}
                                         </p>
                                         <Button
                                             onClick={() => startDNS01.mutate(domain.trim(), { onSuccess: (data) => setDnsChallenge(data) })}
                                             disabled={!domainValid || !name.trim() || startDNS01.isPending}
                                             className="w-full"
                                         >
-                                            {startDNS01.isPending && <RefreshCw className="mr-2 h-4 w-4 animate-spin" />}
-                                            Start DNS-01 Challenge
+                                            {startDNS01.isPending && <RefreshCw className="me-2 h-4 w-4 animate-spin" />}
+                                            {t("addDomain.startDns")}
                                         </Button>
                                     </>
                                 ) : (
                                     <>
                                         <div className="rounded-md border p-3 space-y-1">
-                                            <p className="text-xs text-muted-foreground">Add this TXT record, then complete:</p>
-                                            <div><span className="text-muted-foreground text-xs">Name: </span><code className="text-xs break-all">{dnsChallenge.txt_record}</code></div>
-                                            <div><span className="text-muted-foreground text-xs">Value: </span><code className="text-xs break-all">{dnsChallenge.txt_value}</code></div>
+                                            <p className="text-xs text-muted-foreground">{t("addDomain.addRecord")}</p>
+                                            <div><span className="text-muted-foreground text-xs">{t("addDomain.recordName")}</span><code dir="ltr" className="text-xs break-all">{dnsChallenge.txt_record}</code></div>
+                                            <div><span className="text-muted-foreground text-xs">{t("addDomain.recordValue")}</span><code dir="ltr" className="text-xs break-all">{dnsChallenge.txt_value}</code></div>
                                         </div>
                                         <Button
                                             onClick={() => completeDNS01.mutate({ name: name.trim(), domain: domain.trim() }, { onSuccess: () => setOpen(false) })}
                                             disabled={completeDNS01.isPending}
                                             className="w-full"
                                         >
-                                            {completeDNS01.isPending && <RefreshCw className="mr-2 h-4 w-4 animate-spin" />}
-                                            I've added the record — Complete
+                                            {completeDNS01.isPending && <RefreshCw className="me-2 h-4 w-4 animate-spin" />}
+                                            {t("addDomain.complete")}
                                         </Button>
                                     </>
                                 )}
@@ -391,8 +400,8 @@ export function AddDomainDialog() {
                             disabled={isPending || (mode === "paths" ? !canSubmitPaths : !canSubmitPaste)}
                             className="w-full sm:w-auto"
                         >
-                            {isPending && <RefreshCw className="mr-2 h-4 w-4 animate-spin" />}
-                            Add Domain
+                            {isPending && <RefreshCw className="me-2 h-4 w-4 animate-spin" />}
+                            {t("addDomain.addDomain")}
                         </Button>
                     </DialogFooter>
                 )}

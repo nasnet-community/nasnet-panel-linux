@@ -2,6 +2,7 @@ import { useMutation, useQueryClient } from "@tanstack/react-query"
 import { cleanupDatabase } from "@/lib/api/backup"
 import type { CleanupResult } from "@/lib/api/backup"
 import { toast } from "@/lib/toast"
+import i18n from "@/i18n"
 
 export function useDatabaseCleanup() {
     const queryClient = useQueryClient()
@@ -18,7 +19,7 @@ export function useDatabaseCleanup() {
                 data.users_deleted +
                 data.audit_logs_deleted +
                 data.notification_logs_deleted
-            toast.success(`Database cleaned. ${total} records removed.`, { duration: 10000 })
+            toast.success(i18n.t("lib:toast.cleanup.done", { total }), { duration: 10000 })
             queryClient.invalidateQueries()
         },
         onError: (error: Error) => {

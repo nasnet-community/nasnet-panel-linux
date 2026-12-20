@@ -4,6 +4,7 @@ import { getApiBaseUrl } from "@/lib/config"
 import { AuthGuard } from "@/components/guards/auth-guard"
 import { GuestGuard } from "@/components/guards/guest-guard"
 import { DashboardLayout } from "@/components/layouts/dashboard-layout"
+import { LogsLayout } from "@/components/layouts/logs-layout"
 import { RouteErrorBoundary } from "@/components/ui/route-error-boundary"
 import { LocalNodeRedirect } from "@/components/node/local-node-redirect"
 
@@ -14,14 +15,11 @@ const RouterFlow = lazy(() => import("@/pages/router/flow"))
 const Users = lazy(() => import("@/pages/users"))
 const UserDetail = lazy(() => import("@/pages/users/[id]"))
 const Subscriptions = lazy(() => import("@/pages/subscriptions"))
-const Accounts = lazy(() => import("@/pages/accounts"))
 const Nodes = lazy(() => import("@/pages/nodes"))
 const NodeDetail = lazy(() => import("@/pages/nodes/[id]"))
 const Settings = lazy(() => import("@/pages/settings"))
 const Certificates = lazy(() => import("@/pages/certificates"))
-const Domains = lazy(() => import("@/pages/domains"))
 const Hosts = lazy(() => import("@/pages/hosts"))
-const Tunnels = lazy(() => import("@/pages/tunnels"))
 const AccessLogs = lazy(() => import("@/pages/access-logs"))
 const AccessHistory = lazy(() => import("@/pages/access-history"))
 const Audit = lazy(() => import("@/pages/audit"))
@@ -71,18 +69,24 @@ export const router = createBrowserRouter([
         { path: "/network", element: <RedirectWithSearch to="/router" /> },
         { path: "/network/flow", element: <RedirectWithSearch to="/router/flow" /> },
         { path: "/subscriptions", element: r(<Subscriptions />) },
-        { path: "/accounts", element: r(<Accounts />) },
+        { path: "/accounts", element: <Navigate to="/subscriptions" replace /> },
         // { path: "/chats", element: r(<Chats />) },
         // one route, so moving between the section list and a section keeps unsaved edits
         { path: "/settings/:section?", element: r(<Settings />) },
         { path: "/certificates", element: r(<Certificates />) },
-        { path: "/domains", element: r(<Domains />) },
+        { path: "/domains", element: <Navigate to="/certificates" replace /> },
         { path: "/hosts", element: r(<Hosts />) },
-        { path: "/tunnels", element: r(<Tunnels />) },
-        { path: "/access-logs", element: r(<AccessLogs />) },
-        { path: "/access-history", element: r(<AccessHistory />) },
+        { path: "/tunnels", element: <Navigate to="/nodes" replace /> },
+        {
+          element: <LogsLayout />,
+          children: [
+            { path: "/access-logs", element: r(<AccessLogs />) },
+            { path: "/access-history", element: r(<AccessHistory />) },
+            { path: "/audit", element: r(<Audit />) },
+          ],
+        },
+        { path: "/logs", element: <Navigate to="/access-logs" replace /> },
         { path: "/access-history-search", element: <RedirectWithSearch to="/access-history" /> },
-        { path: "/audit", element: r(<Audit />) },
         { path: "/backup", element: r(<Backup />) },
         { path: "/alerts", element: r(<Alerts />) },
       ],

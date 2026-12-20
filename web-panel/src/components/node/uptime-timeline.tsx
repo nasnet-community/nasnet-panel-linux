@@ -5,6 +5,8 @@ import { SegmentedControl, T } from "./node-ui"
 import { OverviewCard } from "./overview/overview-card"
 import { useHubGaps, useNodeUptimeEvents } from "@/lib/queries/use-nodes"
 import type { NodeTransitionReason, NodeUptimeEvent } from "@/lib/types"
+import { useTranslation } from "react-i18next"
+import { intlLocale } from "@/i18n/format"
 
 interface UptimeTimelineProps {
     nodeId: number
@@ -67,6 +69,7 @@ const SEGMENT_CLASSES: Record<SegmentKind, string> = {
 }
 
 export function UptimeTimeline({ nodeId, isOnline, enabled = true, local = false, createdAt }: UptimeTimelineProps) {
+    const { t } = useTranslation("node")
     const [hours, setHours] = useState<24 | 168 | 720>(168)
     const { data: events, isLoading } = useNodeUptimeEvents(nodeId, hours, enabled)
     // Windows where the panel wasn't running: shown as unknown rather than
@@ -227,10 +230,10 @@ export function UptimeTimeline({ nodeId, isOnline, enabled = true, local = false
         if (hours === 24) {
             // Every 4 hours
             for (let i = 0; i <= 24; i += 4) {
-                const t = new Date(start.getTime() + i * 60 * 60 * 1000)
+                const at = new Date(start.getTime() + i * 60 * 60 * 1000)
                 labels.push({
                     pct: (i / 24) * 100,
-                    label: t.toLocaleTimeString("en-US", { hour: "2-digit", minute: "2-digit", hour12: false }),
+                    label: at.toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit", hour12: false }),
                 })
             }
         } else {
@@ -238,38 +241,38 @@ export function UptimeTimeline({ nodeId, isOnline, enabled = true, local = false
             const days = hours / 24
             const every = days > 7 ? 5 : 1
             for (let i = 0; i <= days; i += every) {
-                const t = new Date(start.getTime() + i * 24 * 60 * 60 * 1000)
+                const at = new Date(start.getTime() + i * 24 * 60 * 60 * 1000)
                 labels.push({
                     pct: (i / days) * 100,
-                    label: t.toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+                    label: at.toLocaleDateString(intlLocale(), { month: "short", day: "numeric" }),
                 })
             }
         }
-        labels[labels.length - 1].label = "Now"
+        labels[labels.length - 1].label = t("uptime.now")
         return labels
-    }, [hours])
+    }, [hours, t])
 
     const formatDuration = useCallback((ms: number) => {
         const totalSec = Math.floor(ms / 1000)
-        if (totalSec < 60) return `${totalSec}s`
+        if (totalSec < 60) return t("duration.s", { s: totalSec })
         const totalMin = Math.floor(totalSec / 60)
-        if (totalMin < 60) return `${totalMin}m`
+        if (totalMin < 60) return t("duration.m", { m: totalMin })
         const h = Math.floor(totalMin / 60)
         const m = totalMin % 60
-        if (h < 24) return `${h}h ${m}m`
+        if (h < 24) return t("duration.hm", { h, m })
         const d = Math.floor(h / 24)
         const rh = h % 24
-        return `${d}d ${rh}h`
-    }, [])
+        return t("duration.dh", { d, h: rh })
+    }, [t])
 
     const [hoveredSeg, setHoveredSeg] = useState<number | null>(null)
 
     const hovered = hoveredSeg !== null ? segments[hoveredSeg] : undefined
-    const when = (d: Date) => d.toLocaleString("en-US", { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })
+    const when = (d: Date) => d.toLocaleString(intlLocale(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })
 
     return (
         <OverviewCard
-            title="Uptime"
+            title={t("uptime.title")}
             aside={
                 <div className="flex items-center gap-3">
                     {isLoading && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground/50" aria-hidden />}
@@ -278,7 +281,7 @@ export function UptimeTimeline({ nodeId, isOnline, enabled = true, local = false
                     </span>
                     <SegmentedControl
                         value={String(hours)}
-                        options={[{ value: "24", label: "24h" }, { value: "168", label: "7d" }, { value: "720", label: "30d" }]}
+                        options={[{ value: "24", label: t("disconnections.window.24h") }, { value: "168", label: t("disconnections.window.7d") }, { value: "720", label: t("disconnections.window.30d") }]}
                         onChange={(v) => setHours(Number(v) as 24 | 168 | 720)}
                     />
                 </div>
@@ -298,19 +301,19 @@ export function UptimeTimeline({ nodeId, isOnline, enabled = true, local = false
                             <div className="flex items-center justify-between gap-4 text-xs font-semibold">
                                 <span className="flex items-center gap-1.5">
                                     <span className={cn("h-1.5 w-1.5 rounded-full", DOT_CLASSES[hovered.status])} />
-                                    {hovered.status === "unknown" ? "Panel not running" : hovered.reason === "panel_down" ? "Panel down" : hovered.status === "planned" ? "Planned" : hovered.status === "online" ? "Online" : "Offline"}
+                                    {hovered.status === "unknown" ? t("uptime.panelNotRunning") : hovered.reason === "panel_down" ? t("uptime.reasons.panel_down") : hovered.status === "planned" ? t("uptime.planned") : hovered.status === "online" ? t("uptime.online") : t("uptime.offline")}
                                 </span>
                                 <span className="tabular-nums">{formatDuration(hovered.durationMs)}</span>
                             </div>
                             <p className={cn(T.meta, "mt-0.5")}>
-                                {hovered.reason && hovered.status !== "online" && hovered.reason !== "panel_down" ? `${REASON_LABELS[hovered.reason] ?? hovered.reason}, ` : ""}
-                                {when(hovered.startTime)} to {hovered.endTime.getTime() >= Date.now() - 60_000 ? "now" : when(hovered.endTime)}
+                                {hovered.reason && hovered.status !== "online" && hovered.reason !== "panel_down" ? `${t(`uptime.reasons.${hovered.reason}`, { defaultValue: REASON_LABELS[hovered.reason] ?? hovered.reason })}${t("uptime.comma")}` : ""}
+                                {t("uptime.range", { from: when(hovered.startTime), to: hovered.endTime.getTime() >= Date.now() - 60_000 ? t("uptime.nowLower") : when(hovered.endTime) })}
                             </p>
                         </div>
                     </div>
                 )}
 
-                <div className="relative h-6 overflow-hidden rounded-lg bg-muted/20 md:h-7" onMouseLeave={() => setHoveredSeg(null)}>
+                <div dir="ltr" className="relative h-6 overflow-hidden rounded-lg bg-muted/20 md:h-7" onMouseLeave={() => setHoveredSeg(null)}>
                     {segments.map((seg, i) => (
                         <div
                             key={i}
@@ -325,7 +328,7 @@ export function UptimeTimeline({ nodeId, isOnline, enabled = true, local = false
                     ))}
                 </div>
 
-                <div className="relative mt-1.5 h-4">
+                <div dir="ltr" className="relative mt-1.5 h-4">
                     {timeLabels.map((tl, i) => (
                         <span
                             key={i}
@@ -348,12 +351,12 @@ export function UptimeTimeline({ nodeId, isOnline, enabled = true, local = false
 
             <div className={cn(T.meta, "flex flex-wrap gap-x-4 gap-y-1")}>
                 {(local
-                    ? [["online", "Online"], ["offline", "Offline or panel down"], ["planned", "Planned"]] as const
-                    : [["online", "Online"], ["offline", "Offline"], ["planned", "Planned"], ["unknown", "Panel not running"]] as const
+                    ? [["online", "online"], ["offline", "offlineOrPanelDown"], ["planned", "planned"]] as const
+                    : [["online", "online"], ["offline", "offline"], ["planned", "planned"], ["unknown", "panelNotRunning"]] as const
                 ).map(([k, label]) => (
                     <span key={k} className="inline-flex items-center gap-1.5">
                         <span className={cn("h-2.5 w-2.5 rounded-[3px]", SEGMENT_CLASSES[k].split(" ")[0])} aria-hidden />
-                        {label}
+                        {t(`uptime.${label}`)}
                     </span>
                 ))}
             </div>

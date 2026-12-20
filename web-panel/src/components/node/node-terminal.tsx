@@ -9,6 +9,28 @@ import { cn, copyToClipboard } from "@/lib/utils"
 import { useTerminal } from "./terminal/use-terminal"
 import { needsPasteReview, readTerminalPreferences, saveTerminalPreferences, terminalCommands, terminalOutput } from "./terminal/terminal-utils"
 import "./terminal/terminal.css"
+import { useTranslation } from "react-i18next"
+import i18n from "@/i18n"
+
+// Messages the connection reports in English (and compares in code); shown translated.
+const STATE_MESSAGES: Record<string, string> = {
+    "Unable to connect to the terminal.": "unableToConnect",
+    "The terminal connection timed out. Start a new shell to try again.": "timedOut",
+    "The shell did not become ready. Start a new shell to try again.": "notReady",
+    "The terminal connection failed. Start a new shell to try again.": "failed",
+    "Output is preserved. Start a new shell to reconnect.": "outputPreservedReconnect",
+    "Your last input may not have reached the shell.": "lastInput",
+    "The shell reported an error.": "shellError",
+    "The terminal stopped responding. Output is preserved. Start a new shell to reconnect.": "stoppedResponding",
+    "Unable to load terminal. Try again.": "loadFailed",
+    "Node is offline. Previous output is preserved.": "offlinePreserved",
+    "Node is offline": "offline",
+}
+const stateMessage = (message: string) => STATE_MESSAGES[message] ? i18n.t(`node:terminal.messages.${STATE_MESSAGES[message]}`) : message
+
+const COMMAND_KEYS: Record<string, string> = {
+    "df -h": "disk", "free -h": "memory", "uptime": "uptime", "ss -tuln": "ports", "pwd": "pwd",
+}
 
 interface NodeTerminalProps {
     nodeId: number
@@ -25,17 +47,18 @@ function TerminalDialog({ open, onOpenChange, title, description, children, onRe
         <DialogPrimitive.Portal>
             <DialogPrimitive.Overlay className="terminal-dialog-overlay" />
             <DialogPrimitive.Content className="terminal-dialog" onCloseAutoFocus={event => { event.preventDefault(); onRestoreFocus() }}>
-                <DialogPrimitive.Title className="pr-8 text-lg font-medium">{title}</DialogPrimitive.Title>
+                <DialogPrimitive.Title className="pe-8 text-lg font-medium">{title}</DialogPrimitive.Title>
                 <DialogPrimitive.Description className="mt-2 text-sm text-muted-foreground">{description}</DialogPrimitive.Description>
                 {children}
-                <DialogPrimitive.Close className="terminal-dialog-close" aria-label="Close dialog"><X size={18} /></DialogPrimitive.Close>
+                <DialogPrimitive.Close className="terminal-dialog-close" aria-label={i18n.t("node:terminal.closeDialog")}><X size={18} /></DialogPrimitive.Close>
             </DialogPrimitive.Content>
         </DialogPrimitive.Portal>
     </DialogPrimitive.Root>
 }
 
 export function NodeTerminal({ nodeId, nodeName, nodeAddress, isOnline, isActive = true }: NodeTerminalProps) {
-    const name = nodeName || `Node ${nodeId}`
+    const { t } = useTranslation("node")
+    const name = nodeName || t("terminal.nodeFallback", { id: nodeId })
     const { resolvedTheme } = useTheme()
     const [preferences, setPreferences] = useState(readTerminalPreferences)
     const [focused, setFocused] = useState(false)
@@ -63,9 +86,9 @@ export function NodeTerminal({ nodeId, nodeName, nodeAddress, isOnline, isActive
     const busy = state.status === "connecting" || state.status === "starting"
     const canStart = isOnline && !ready && !busy
     const command = terminalCommands[selectedCommand]
-    const statusLabel = !isOnline ? "Node offline" : ({ connecting: "Connecting", starting: "Starting shell", ready: "Connected", disconnected: "Disconnected", exited: "Shell exited", error: "Connection error" }[state.status])
-    const stateTitle = !isOnline ? "Node is offline" : state.status === "exited" ? `Shell exited${state.exitCode === undefined ? "" : ` · code ${state.exitCode}`}` : state.status === "error" ? "Unable to use this shell" : state.status === "disconnected" ? (state.message === "Session ended" ? "Session ended" : "Connection lost") : statusLabel
-    const stateDescription = !isOnline ? "Reconnect the node to start a shell. Previous output stays available." : busy ? `Opening an interactive shell on ${name}.` : state.message === "Session ended" ? "Output is preserved. Start a new shell when you're ready." : state.message?.replace(/^Connection lost\.\s*/, "") || "Previous output is preserved. Start a new shell to continue."
+    const statusLabel = !isOnline ? t("terminal.status.nodeOffline") : t(`terminal.status.${state.status}`)
+    const stateTitle = !isOnline ? t("terminal.nodeIsOffline") : state.status === "exited" ? (state.exitCode === undefined ? t("terminal.status.exited") : t("terminal.exitedCode", { code: state.exitCode })) : state.status === "error" ? t("terminal.unableToUse") : state.status === "disconnected" ? (state.message === "Session ended" ? t("terminal.sessionEnded") : t("terminal.connectionLost")) : statusLabel
+    const stateDescription = !isOnline ? t("terminal.reconnectHint") : busy ? t("terminal.opening", { name }) : state.message === "Session ended" ? t("terminal.endedHint") : (state.message ? stateMessage(state.message.replace(/^Connection lost\.\s*/, "")) : "") || t("terminal.preservedHint")
 
     useEffect(() => { saveTerminalPreferences(preferences) }, [preferences])
     useEffect(() => {
@@ -125,7 +148,7 @@ export function NodeTerminal({ nodeId, nodeName, nodeAddress, isOnline, isActive
             setCopied(true)
             if (copyTimerRef.current) clearTimeout(copyTimerRef.current)
             copyTimerRef.current = setTimeout(() => setCopied(false), 1800)
-        } catch { toast.error("Couldn't copy. Use your browser's copy shortcut on the selected text.") }
+        } catch { toast.error(t("terminal.copyFailed")) }
     }
 
     function downloadOutput() {
@@ -143,10 +166,10 @@ export function NodeTerminal({ nodeId, nodeName, nodeAddress, isOnline, isActive
 
     const connectionNotice = <div className="node-terminal-notice" data-error={state.status === "error"}>
         <div><strong>{stateTitle}</strong><p>{stateDescription}</p></div>
-        {canStart && <Button size="sm" variant="outline" onClick={() => { setPasteText(""); terminal.startSession() }}>Start new shell</Button>}
+        {canStart && <Button size="sm" variant="outline" onClick={() => { setPasteText(""); terminal.startSession() }}>{t("terminal.startNew")}</Button>}
     </div>
 
-    return <section ref={rootRef} aria-label={`Terminal for ${name}`} className={cn("node-terminal", focused && "node-terminal-focused")}
+    return <section ref={rootRef} aria-label={t("terminal.aria", { name })} className={cn("node-terminal", focused && "node-terminal-focused")}
         onKeyDown={event => {
             if (!focused || event.key !== "Tab" || event.target === terminal.terminalRef.current?.textarea) return
             const controls = Array.from(rootRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), textarea:not([disabled]), [href]') ?? []).filter(element => element.getClientRects().length > 0)
@@ -155,78 +178,78 @@ export function NodeTerminal({ nodeId, nodeName, nodeAddress, isOnline, isActive
             else if (!event.shiftKey && target === controls.at(-1)) { event.preventDefault(); controls[0]?.focus() }
         }}>
         <header className="node-terminal-header">
-            <div className="node-terminal-identity"><SquareTerminal size={18} aria-hidden="true" /><div className="min-w-0"><h2 className="truncate text-sm font-medium">{name}</h2><span className="node-terminal-address">{nodeAddress || `Node ${nodeId}`}<span aria-hidden="true"> · </span>Local shell</span></div></div>
+            <div className="node-terminal-identity"><SquareTerminal size={18} aria-hidden="true" /><div className="min-w-0"><h2 className="truncate text-sm font-medium">{name}</h2><span className="node-terminal-address"><span dir="ltr">{nodeAddress || t("terminal.nodeFallback", { id: nodeId })}</span><span aria-hidden="true"> · </span>{t("terminal.localShell")}</span></div></div>
             <span className="node-terminal-status" data-ready={ready && isOnline} data-error={state.status === "error"} role="status" aria-live="polite">{busy && isOnline ? <Loader2 size={12} className="animate-spin motion-reduce:animate-none" aria-hidden="true" /> : <span className="node-terminal-dot" aria-hidden="true" />}{statusLabel}</span>
-            <div className="node-terminal-tools" role="group" aria-label="Terminal tools">
-                <Button ref={searchButtonRef} size="sm" variant="ghost" onClick={() => searchOpen ? closeSearch() : openSearch()} aria-expanded={searchOpen} aria-controls={searchId} title="Find in output (Ctrl/⌘ Shift F)"><Search size={15} />Find</Button>
-                <Button ref={commandsButtonRef} size="sm" variant="ghost" onClick={() => commandsOpen ? closeCommands() : setCommandsOpen(true)} aria-expanded={commandsOpen} aria-controls={commandsId}><Terminal size={15} />Commands</Button>
-                <Button size="sm" variant="ghost" onClick={() => { setFocused(value => !value); requestAnimationFrame(restoreFocus) }} aria-pressed={focused}>{focused ? <Minimize2 size={15} /> : <Maximize2 size={15} />}<span>{focused ? "Exit focus" : "Focus"}</span></Button>
+            <div className="node-terminal-tools" role="group" aria-label={t("terminal.tools")}>
+                <Button ref={searchButtonRef} size="sm" variant="ghost" onClick={() => searchOpen ? closeSearch() : openSearch()} aria-expanded={searchOpen} aria-controls={searchId} title={t("terminal.findTitle")}><Search size={15} />{t("terminal.find")}</Button>
+                <Button ref={commandsButtonRef} size="sm" variant="ghost" onClick={() => commandsOpen ? closeCommands() : setCommandsOpen(true)} aria-expanded={commandsOpen} aria-controls={commandsId}><Terminal size={15} />{t("terminal.commandsTitle")}</Button>
+                <Button size="sm" variant="ghost" onClick={() => { setFocused(value => !value); requestAnimationFrame(restoreFocus) }} aria-pressed={focused}>{focused ? <Minimize2 size={15} /> : <Maximize2 size={15} />}<span>{focused ? t("terminal.exitFocus") : t("terminal.focus")}</span></Button>
                 <DropdownMenu>
-                    <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="h-9 w-9" aria-label="More terminal options"><MoreHorizontal size={18} /></Button></DropdownMenuTrigger>
+                    <DropdownMenuTrigger asChild><Button size="icon" variant="ghost" className="h-9 w-9" aria-label={t("terminal.more")}><MoreHorizontal size={18} /></Button></DropdownMenuTrigger>
                     <DropdownMenuContent align="end" className="z-[90] w-52" onCloseAutoFocus={event => { if (modal) event.preventDefault() }}>
-                        <DropdownMenuItem disabled={!terminal.hasSelection} onSelect={() => void copySelection()}><Copy className="mr-2 h-4 w-4" />Copy selection</DropdownMenuItem>
-                        <DropdownMenuItem disabled={!terminal.hasOutput} onSelect={downloadOutput}><Download className="mr-2 h-4 w-4" />Download output</DropdownMenuItem>
-                        <DropdownMenuItem disabled={!terminal.hasOutput} onSelect={() => { terminal.clear(); if (query) terminal.find(query, false, true) }}><Eraser className="mr-2 h-4 w-4" />Clear output</DropdownMenuItem>
+                        <DropdownMenuItem disabled={!terminal.hasSelection} onSelect={() => void copySelection()}><Copy className="me-2 h-4 w-4" />{t("terminal.copySelection")}</DropdownMenuItem>
+                        <DropdownMenuItem disabled={!terminal.hasOutput} onSelect={downloadOutput}><Download className="me-2 h-4 w-4" />{t("terminal.downloadOutput")}</DropdownMenuItem>
+                        <DropdownMenuItem disabled={!terminal.hasOutput} onSelect={() => { terminal.clear(); if (query) terminal.find(query, false, true) }}><Eraser className="me-2 h-4 w-4" />{t("terminal.clearOutput")}</DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem onSelect={() => setModal("settings")}><Settings2 className="mr-2 h-4 w-4" />Terminal settings</DropdownMenuItem>
+                        <DropdownMenuItem onSelect={() => setModal("settings")}><Settings2 className="me-2 h-4 w-4" />{t("terminal.settings")}</DropdownMenuItem>
                         <DropdownMenuSeparator />
-                        <DropdownMenuItem disabled={!ready && !busy} className="text-destructive focus:text-destructive" onSelect={() => setModal("end")}><Power className="mr-2 h-4 w-4" />End session…</DropdownMenuItem>
+                        <DropdownMenuItem disabled={!ready && !busy} className="text-destructive focus:text-destructive" onSelect={() => setModal("end")}><Power className="me-2 h-4 w-4" />{t("terminal.endSessionEllipsis")}</DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>
             </div>
         </header>
-        {searchOpen && <div className="node-terminal-search" id={searchId} role="search" aria-label="Find in terminal output" onKeyDown={event => {
+        {searchOpen && <div className="node-terminal-search" id={searchId} role="search" aria-label={t("terminal.findInTerminal")} onKeyDown={event => {
             if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeSearch() }
         }}>
             <Search size={15} className="shrink-0 text-muted-foreground" aria-hidden="true" />
-            <input ref={searchInputRef} aria-label="Find in output" placeholder="Find in output…" value={query} onChange={event => updateQuery(event.target.value)} onKeyDown={event => {
+            <input ref={searchInputRef} aria-label={t("terminal.findInOutput")} placeholder={t("terminal.findPlaceholder")} value={query} onChange={event => updateQuery(event.target.value)} onKeyDown={event => {
                 if (event.key === "Enter") { event.preventDefault(); terminal.find(query, event.shiftKey) }
                 if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeSearch() }
             }} />
-            <span className="node-terminal-match-count" role="status">{query ? terminal.searchResults.resultCount ? `${terminal.searchResults.resultIndex < 0 ? "–" : terminal.searchResults.resultIndex + 1} / ${terminal.searchResults.resultCount}` : "No matches" : ""}</span>
-            <Button size="icon" variant="ghost" aria-label="Previous match" disabled={!query || !terminal.searchResults.resultCount} onClick={() => terminal.find(query, true)}><ChevronUp size={17} /></Button>
-            <Button size="icon" variant="ghost" aria-label="Next match" disabled={!query || !terminal.searchResults.resultCount} onClick={() => terminal.find(query)}><ChevronDown size={17} /></Button>
-            <Button size="icon" variant="ghost" aria-label="Close search" onClick={closeSearch}><X size={16} /></Button>
+            <span className="node-terminal-match-count" role="status">{query ? terminal.searchResults.resultCount ? `${terminal.searchResults.resultIndex < 0 ? "–" : terminal.searchResults.resultIndex + 1} / ${terminal.searchResults.resultCount}` : t("terminal.noMatches") : ""}</span>
+            <Button size="icon" variant="ghost" aria-label={t("terminal.prevMatch")} disabled={!query || !terminal.searchResults.resultCount} onClick={() => terminal.find(query, true)}><ChevronUp size={17} /></Button>
+            <Button size="icon" variant="ghost" aria-label={t("terminal.nextMatch")} disabled={!query || !terminal.searchResults.resultCount} onClick={() => terminal.find(query)}><ChevronDown size={17} /></Button>
+            <Button size="icon" variant="ghost" aria-label={t("terminal.closeSearch")} onClick={closeSearch}><X size={16} /></Button>
         </div>}
         {!ready && terminal.hasOutput && connectionNotice}
         <div className="node-terminal-content">
             <div className="node-terminal-screen">
-                <div ref={terminal.containerRef} className="node-terminal-emulator" data-testid="terminal-emulator" onPasteCapture={event => {
+                <div ref={terminal.containerRef} className="node-terminal-emulator" dir="ltr" data-testid="terminal-emulator" onPasteCapture={event => {
                     const text = event.clipboardData.getData("text/plain")
                     if (!ready) { event.preventDefault(); event.stopPropagation(); return }
                     if (needsPasteReview(text)) { event.preventDefault(); event.stopPropagation(); setPasteText(text); setModal("paste") }
                 }} />
                 {!ready && !terminal.hasOutput && <div className="node-terminal-empty">{busy && isOnline ? <Loader2 size={26} className="animate-spin motion-reduce:animate-none text-muted-foreground" aria-hidden="true" /> : <SquareTerminal size={30} className="text-muted-foreground" aria-hidden="true" />}{connectionNotice}</div>}
-                {!terminal.atBottom && <Button className="node-terminal-latest" variant="secondary" size="sm" onClick={terminal.jumpToLatest}><ArrowDown size={14} />Jump to latest</Button>}
-                {terminal.hasSelection && <Button className="node-terminal-copy" variant="secondary" size="sm" onClick={() => void copySelection()}>{copied ? <Check size={14} /> : <Copy size={14} />}{copied ? "Copied" : "Copy selection"}</Button>}
+                {!terminal.atBottom && <Button className="node-terminal-latest" variant="secondary" size="sm" onClick={terminal.jumpToLatest}><ArrowDown size={14} />{t("terminal.jumpLatest")}</Button>}
+                {terminal.hasSelection && <Button className="node-terminal-copy" variant="secondary" size="sm" onClick={() => void copySelection()}>{copied ? <Check size={14} /> : <Copy size={14} />}{copied ? t("terminal.copied") : t("terminal.copySelection")}</Button>}
             </div>
-            {commandsOpen && <aside id={commandsId} className="node-terminal-commands" aria-label="Command library" onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeCommands() } }}>
-                <div className="flex items-center justify-between"><h3 className="text-sm font-medium">Commands</h3><Button size="icon" variant="ghost" aria-label="Close command library" onClick={closeCommands}><X size={16} /></Button></div>
-                <p className="mb-4 text-xs text-muted-foreground">Useful diagnostics, ready to review.</p>
-                <div className="space-y-1" role="group" aria-label="Diagnostic commands">{terminalCommands.map((item, index) => <button ref={index === 0 ? firstCommandRef : undefined} key={item.name} type="button" className="node-terminal-command" aria-pressed={selectedCommand === index} onClick={() => setSelectedCommand(index)}><span>{item.name}</span><span>{item.category}</span></button>)}</div>
-                <div className="node-terminal-command-preview"><span className="text-xs text-muted-foreground">Command preview</span><code>{command.command}</code><p>{command.description}</p><Button variant="outline" className="w-full" disabled={!ready} onClick={() => { terminal.paste(command.command); setCommandsOpen(false) }}>Insert at cursor</Button><p className="text-xs">Inserts without pressing Enter. Check any existing input before running.</p></div>
+            {commandsOpen && <aside id={commandsId} className="node-terminal-commands" aria-label={t("terminal.library")} onKeyDown={event => { if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); closeCommands() } }}>
+                <div className="flex items-center justify-between"><h3 className="text-sm font-medium">{t("terminal.commandsTitle")}</h3><Button size="icon" variant="ghost" aria-label={t("terminal.closeLibrary")} onClick={closeCommands}><X size={16} /></Button></div>
+                <p className="mb-4 text-xs text-muted-foreground">{t("terminal.libraryHint")}</p>
+                <div className="space-y-1" role="group" aria-label={t("terminal.diagnostic")}>{terminalCommands.map((item, index) => <button ref={index === 0 ? firstCommandRef : undefined} key={item.name} type="button" className="node-terminal-command" aria-pressed={selectedCommand === index} onClick={() => setSelectedCommand(index)}><span>{t(`terminal.commands.${COMMAND_KEYS[item.command]}.name`)}</span><span>{t(`terminal.categories.${item.category}`)}</span></button>)}</div>
+                <div className="node-terminal-command-preview"><span className="text-xs text-muted-foreground">{t("terminal.preview")}</span><code dir="ltr">{command.command}</code><p>{t(`terminal.commands.${COMMAND_KEYS[command.command]}.description`)}</p><Button variant="outline" className="w-full" disabled={!ready} onClick={() => { terminal.paste(command.command); setCommandsOpen(false) }}>{t("terminal.insert")}</Button><p className="text-xs">{t("terminal.insertHint")}</p></div>
             </aside>}
         </div>
-        {preferences.touchKeys && <div className="node-terminal-touch" role="group" aria-label="Terminal keys">
+        {preferences.touchKeys && <div className="node-terminal-touch" role="group" aria-label={t("terminal.keys")} dir="ltr">
             {[{ label: "Esc", value: "\x1b" }, { label: "Tab", value: "\t" }, { label: "Ctrl+C", value: "\x03" }].map(key => <button key={key.label} disabled={!ready} type="button" onClick={() => terminal.sendKey(key.value)}>{key.label}</button>)}
-            {[{ label: "Arrow up", value: "\x1b[A", icon: ArrowUp }, { label: "Arrow down", value: "\x1b[B", icon: ArrowDown }, { label: "Arrow left", value: "\x1b[D", icon: ArrowLeft }, { label: "Arrow right", value: "\x1b[C", icon: ArrowRight }].map(key => <button key={key.label} disabled={!ready} type="button" aria-label={key.label} onClick={() => terminal.sendKey(key.value)}><key.icon size={16} /></button>)}
+            {[{ label: "arrowUp", value: "\x1b[A", icon: ArrowUp }, { label: "arrowDown", value: "\x1b[B", icon: ArrowDown }, { label: "arrowLeft", value: "\x1b[D", icon: ArrowLeft }, { label: "arrowRight", value: "\x1b[C", icon: ArrowRight }].map(key => <button key={key.label} disabled={!ready} type="button" aria-label={t(`terminal.${key.label}`)} onClick={() => terminal.sendKey(key.value)}><key.icon size={16} /></button>)}
         </div>}
-        <footer className="node-terminal-footer"><div><span>{terminal.dimensions.cols > 0 ? `${terminal.dimensions.cols} × ${terminal.dimensions.rows}` : "Terminal"}</span><button type="button" onClick={() => setModal("settings")} aria-label="Change terminal text size">{preferences.fontSize}px</button><span className="node-terminal-shortcut">Ctrl/⌘ Shift M → toolbar</span></div><button type="button" onClick={() => setModal("settings")} aria-label="Keyboard and accessibility settings"><Keyboard size={14} /><span>Keyboard & access</span></button></footer>
-        <TerminalDialog open={modal === "settings"} onOpenChange={open => { if (!open) setModal(null) }} title="Terminal settings" description="Your preferences apply to terminals on this browser." onRestoreFocus={restoreFocus}>
+        <footer className="node-terminal-footer"><div><span>{terminal.dimensions.cols > 0 ? `${terminal.dimensions.cols} × ${terminal.dimensions.rows}` : t("terminal.terminal")}</span><button type="button" onClick={() => setModal("settings")} aria-label={t("terminal.changeSize")}>{preferences.fontSize}px</button><span className="node-terminal-shortcut">{t("terminal.shortcutToolbar")}</span></div><button type="button" onClick={() => setModal("settings")} aria-label={t("terminal.keyboardSettings")}><Keyboard size={14} /><span>{t("terminal.keyboardAccess")}</span></button></footer>
+        <TerminalDialog open={modal === "settings"} onOpenChange={open => { if (!open) setModal(null) }} title={t("terminal.settings")} description={t("terminal.settingsDescription")} onRestoreFocus={restoreFocus}>
             <div className="my-5 space-y-5">
-                <div><label htmlFor={`${settingsId}-font`} className="flex justify-between text-sm">Text size <span>{preferences.fontSize}px</span></label><input id={`${settingsId}-font`} className="mt-3 w-full accent-emerald-600" type="range" min={12} max={20} step={1} value={preferences.fontSize} onChange={event => setPreferences(value => ({ ...value, fontSize: Number(event.target.value) }))} /></div>
-                <label className="flex cursor-pointer items-start gap-3"><input className="mt-1 h-4 w-4 accent-emerald-600" type="checkbox" checked={preferences.screenReaderMode} onChange={event => setPreferences(value => ({ ...value, screenReaderMode: event.target.checked }))} /><span className="text-sm">Screen reader support<span className="mt-1 block text-xs text-muted-foreground">Expose terminal output to VoiceOver and NVDA.</span></span></label>
-                <label className="flex cursor-pointer items-start gap-3"><input className="mt-1 h-4 w-4 accent-emerald-600" type="checkbox" checked={preferences.touchKeys} onChange={event => setPreferences(value => ({ ...value, touchKeys: event.target.checked }))} /><span className="text-sm">Show terminal keys<span className="mt-1 block text-xs text-muted-foreground">Esc, Tab, interrupt, and arrows for touch keyboards.</span></span></label>
-                <dl className="node-terminal-keyboard-help"><div><dt>Find output</dt><dd>Ctrl/⌘ Shift F</dd></div><div><dt>Focus toolbar</dt><dd>Ctrl/⌘ Shift M</dd></div><div><dt>Interrupt process</dt><dd>Ctrl C</dd></div><div><dt>Shell history</dt><dd>Ctrl R</dd></div><div><dt>Complete command</dt><dd>Tab</dd></div></dl>
-                <p className="text-xs text-muted-foreground">Escape stays available to terminal programs. Clear output removes the buffer and keeps your shell running.</p>
-            </div><Button className="w-full" onClick={() => setModal(null)}>Done</Button>
+                <div><label htmlFor={`${settingsId}-font`} className="flex justify-between text-sm">{t("terminal.textSize")} <span>{preferences.fontSize}px</span></label><input id={`${settingsId}-font`} className="mt-3 w-full accent-emerald-600" type="range" min={12} max={20} step={1} value={preferences.fontSize} onChange={event => setPreferences(value => ({ ...value, fontSize: Number(event.target.value) }))} /></div>
+                <label className="flex cursor-pointer items-start gap-3"><input className="mt-1 h-4 w-4 accent-emerald-600" type="checkbox" checked={preferences.screenReaderMode} onChange={event => setPreferences(value => ({ ...value, screenReaderMode: event.target.checked }))} /><span className="text-sm">{t("terminal.screenReader")}<span className="mt-1 block text-xs text-muted-foreground">{t("terminal.screenReaderHint")}</span></span></label>
+                <label className="flex cursor-pointer items-start gap-3"><input className="mt-1 h-4 w-4 accent-emerald-600" type="checkbox" checked={preferences.touchKeys} onChange={event => setPreferences(value => ({ ...value, touchKeys: event.target.checked }))} /><span className="text-sm">{t("terminal.showKeys")}<span className="mt-1 block text-xs text-muted-foreground">{t("terminal.showKeysHint")}</span></span></label>
+                <dl className="node-terminal-keyboard-help"><div><dt>{t("terminal.help.find")}</dt><dd dir="ltr">Ctrl/⌘ Shift F</dd></div><div><dt>{t("terminal.help.toolbar")}</dt><dd dir="ltr">Ctrl/⌘ Shift M</dd></div><div><dt>{t("terminal.help.interrupt")}</dt><dd dir="ltr">Ctrl C</dd></div><div><dt>{t("terminal.help.history")}</dt><dd dir="ltr">Ctrl R</dd></div><div><dt>{t("terminal.help.complete")}</dt><dd dir="ltr">Tab</dd></div></dl>
+                <p className="text-xs text-muted-foreground">{t("terminal.escapeHint")}</p>
+            </div><Button className="w-full" onClick={() => setModal(null)}>{t("agentMoves.done")}</Button>
         </TerminalDialog>
-        <TerminalDialog open={modal === "paste"} onOpenChange={open => { if (!open) { setModal(null); setPasteText("") } }} title="Review pasted text" description="This text contains line breaks or control characters. Pasting it can run commands immediately. Review it before sending it to this shell." onRestoreFocus={restoreFocus}>
-            <label className="sr-only" htmlFor={`${settingsId}-paste`}>Text to paste</label><textarea id={`${settingsId}-paste`} className="node-terminal-paste" value={pasteText} onChange={event => setPasteText(event.target.value)} spellCheck={false} />
-            <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => { setModal(null); setPasteText("") }}>Cancel</Button><Button disabled={!ready || !pasteText} onClick={() => { terminal.paste(pasteText); setModal(null); setPasteText("") }}>Paste to {name}</Button></div>
+        <TerminalDialog open={modal === "paste"} onOpenChange={open => { if (!open) { setModal(null); setPasteText("") } }} title={t("terminal.reviewTitle")} description={t("terminal.reviewDescription")} onRestoreFocus={restoreFocus}>
+            <label className="sr-only" htmlFor={`${settingsId}-paste`}>{t("terminal.textToPaste")}</label><textarea id={`${settingsId}-paste`} dir="ltr" className="node-terminal-paste" value={pasteText} onChange={event => setPasteText(event.target.value)} spellCheck={false} />
+            <div className="flex justify-end gap-2"><Button variant="outline" onClick={() => { setModal(null); setPasteText("") }}>{t("dangerZone.cancel")}</Button><Button disabled={!ready || !pasteText} onClick={() => { terminal.paste(pasteText); setModal(null); setPasteText("") }}>{t("terminal.pasteTo", { name })}</Button></div>
         </TerminalDialog>
-        <TerminalDialog open={modal === "end"} onOpenChange={open => { if (!open) setModal(null) }} title={`End shell on ${name}?`} description="This closes the shell and may stop commands running inside it. The output will remain available to copy or download." onRestoreFocus={restoreFocus}>
-            <div className="mt-5 flex justify-end gap-2"><Button variant="outline" onClick={() => setModal(null)}>Keep open</Button><Button variant="destructive" onClick={() => { terminal.endSession(); setModal(null) }}>End session</Button></div>
+        <TerminalDialog open={modal === "end"} onOpenChange={open => { if (!open) setModal(null) }} title={t("terminal.endTitle", { name })} description={t("terminal.endDescription")} onRestoreFocus={restoreFocus}>
+            <div className="mt-5 flex justify-end gap-2"><Button variant="outline" onClick={() => setModal(null)}>{t("terminal.keepOpen")}</Button><Button variant="destructive" onClick={() => { terminal.endSession(); setModal(null) }}>{t("terminal.endSession")}</Button></div>
         </TerminalDialog>
     </section>
 }

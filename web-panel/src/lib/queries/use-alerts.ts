@@ -10,6 +10,7 @@ import {
     type AlertThreshold,
 } from "@/lib/api/alerts"
 import { toast } from "@/lib/toast"
+import i18n from "@/i18n"
 
 export const alertKeys = {
     all: ["alerts"] as const,
@@ -50,7 +51,7 @@ export function useSetAlertRuleEnabled() {
         },
         onSuccess: (_d, vars) => {
             qc.invalidateQueries({ queryKey: alertKeys.rules() })
-            toast.success(vars.enabled ? "Rule enabled" : "Rule disabled")
+            toast.success(vars.enabled ? i18n.t("lib:toast.alerts.ruleEnabled") : i18n.t("lib:toast.alerts.ruleDisabled"))
         },
         onError: (e: Error) => toast.error(e.message),
     })
@@ -65,7 +66,7 @@ export function useSetAlertRuleThreshold() {
         },
         onSuccess: () => {
             qc.invalidateQueries({ queryKey: alertKeys.rules() })
-            toast.success("Threshold updated")
+            toast.success(i18n.t("lib:toast.alerts.thresholdUpdated"))
         },
         onError: (e: Error) => toast.error(e.message),
     })
@@ -77,7 +78,7 @@ export function useTestAlertRule() {
             const res = await testAlertRule(id)
             if (!res.success) throw new Error(res.error || "Test failed")
         },
-        onSuccess: () => toast.success("Test alert dispatched — check your Telegram"),
+        onSuccess: () => toast.success(i18n.t("lib:toast.alerts.testDispatched")),
         onError: (e: Error) => toast.error(e.message),
     })
 }

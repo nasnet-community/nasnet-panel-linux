@@ -1,4 +1,5 @@
 import type { FieldErrors } from "react-hook-form"
+import i18n from "@/i18n"
 
 export interface FlatError {
     /** Dotted path, e.g. "reality_settings.privateKey" or "wireguard_settings.endpoint.0". */
@@ -34,39 +35,39 @@ export function flattenErrors(errors: FieldErrors | undefined, prefix = ""): Fla
 
 // Human labels for the paths the schemas can produce. Anything unlisted falls
 // back to the last path segment, title-cased.
-const FIELD_LABELS: Record<string, string> = {
-    tag: "Tag",
-    port: "Port",
-    address: "Address",
-    network: "Network",
-    security: "Security",
-    "tls_settings.certificates": "TLS certificate",
-    "reality_settings.serverNames": "Reality server names",
-    "reality_settings.dest": "Reality destination",
-    "reality_settings.privateKey": "Reality private key",
-    "reality_settings.publicKey": "Reality public key",
-    "reality_settings.shortId": "Reality short ID",
-    "vless_settings.flow": "VLESS flow",
-    "vless_settings.uuid": "VLESS UUID",
-    "vmess_settings.uuid": "VMess UUID",
-    "trojan_settings.password": "Trojan password",
-    "shadowsocks_settings.method": "Shadowsocks method",
-    "shadowsocks_settings.password": "Shadowsocks key",
-    "wireguard_settings.secretKey": "WireGuard secret key",
-    "wireguard_settings.peers": "WireGuard peers",
-    "loopback_settings.inboundTag": "Loopback inbound tag",
-    "hysteria_settings.auth": "Hysteria2 auth",
-}
+const FIELD_LABELS = new Set([
+    "tag",
+    "port",
+    "address",
+    "network",
+    "security",
+    "tls_settings.certificates",
+    "reality_settings.serverNames",
+    "reality_settings.dest",
+    "reality_settings.privateKey",
+    "reality_settings.publicKey",
+    "reality_settings.shortId",
+    "vless_settings.flow",
+    "vless_settings.uuid",
+    "vmess_settings.uuid",
+    "trojan_settings.password",
+    "shadowsocks_settings.method",
+    "shadowsocks_settings.password",
+    "wireguard_settings.secretKey",
+    "wireguard_settings.peers",
+    "loopback_settings.inboundTag",
+    "hysteria_settings.auth",
+])
 
 export function labelForPath(path: string): string {
-    if (FIELD_LABELS[path]) return FIELD_LABELS[path]
+    if (FIELD_LABELS.has(path)) return i18n.t(`lib:formErrors.field.${path.replace(/\./g, "_")}`)
     // wireguard_settings.endpoint.0 → "WireGuard address #1"
     const m = path.match(/^wireguard_settings\.endpoint\.(\d+)$/)
-    if (m) return `WireGuard address #${Number(m[1]) + 1}`
+    if (m) return i18n.t("lib:formErrors.wgAddress", { n: Number(m[1]) + 1 })
     const fb = path.match(/^(vless|trojan)_settings\.fallbacks\.(\d+)\.(\w+)$/)
-    if (fb) return `Fallback #${Number(fb[2]) + 1} ${fb[3]}`
+    if (fb) return i18n.t("lib:formErrors.fallback", { n: Number(fb[2]) + 1, field: fb[3] })
     const peer = path.match(/^wireguard_settings\.peers\.(\d+)\.publicKey$/)
-    if (peer) return `Peer #${Number(peer[1]) + 1} public key`
+    if (peer) return i18n.t("lib:formErrors.peerKey", { n: Number(peer[1]) + 1 })
     const last = path.split(".").pop() ?? path
     return last.replace(/([a-z])([A-Z])/g, "$1 $2").replace(/^./, (c) => c.toUpperCase())
 }

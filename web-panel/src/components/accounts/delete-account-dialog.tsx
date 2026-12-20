@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { Trans, useTranslation } from "react-i18next"
 import {
     Dialog,
     DialogContent,
@@ -17,6 +18,7 @@ import { toast } from "@/lib/toast"
 import { HiExclamationTriangle } from "react-icons/hi2"
 
 export function DeleteAccountDialog() {
+    const { t } = useTranslation("subscriptions")
     const { deleteDialog, closeDeleteDialog } = useAccountsStore()
     const { open, account } = deleteDialog
     const deleteMutation = useDeleteAccountMutation()
@@ -33,9 +35,9 @@ export function DeleteAccountDialog() {
             setIsRevoking(true)
             try {
                 await revokeSubscription(account.subscription_id)
-                toast.success(`Subscription #${account.subscription_id} revoked`)
+                toast.success(t("deleteAccount.subRevoked", { id: account.subscription_id }))
             } catch {
-                toast.error("Failed to revoke subscription")
+                toast.error(t("deleteAccount.revokeFailed"))
             } finally {
                 setIsRevoking(false)
             }
@@ -52,17 +54,21 @@ export function DeleteAccountDialog() {
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2 text-destructive">
                         <HiExclamationTriangle className="w-5 h-5" />
-                        Delete Account
+                        {t("accounts.deleteAccount")}
                     </DialogTitle>
                     <DialogDescription>
-                        Are you sure you want to delete the account <strong>{account.email}</strong>?
-                        This action cannot be undone.
+                        <Trans
+                            t={t}
+                            i18nKey="deleteAccount.description"
+                            values={{ email: account.email }}
+                            components={{ strong: <strong /> }}
+                        />
                     </DialogDescription>
                 </DialogHeader>
 
                 {hasSubscription && (
                     <div className="bg-yellow-50/50 dark:bg-yellow-900/10 border border-yellow-200 dark:border-yellow-900/50 p-4 rounded-md">
-                        <div className="flex items-start space-x-3">
+                        <div className="flex items-start gap-3">
                             <Checkbox
                                 id="delete_sub"
                                 checked={deleteSub}
@@ -73,10 +79,10 @@ export function DeleteAccountDialog() {
                                     htmlFor="delete_sub"
                                     className="text-sm font-medium leading-none peer-disabled:cursor-not-allowed peer-disabled:opacity-70"
                                 >
-                                    Also revoke Subscription #{account.subscription_id}
+                                    {t("deleteAccount.alsoRevoke", { id: account.subscription_id })}
                                 </Label>
                                 <p className="text-sm text-muted-foreground">
-                                    This account is part of a subscription. Unchecking this will delete the account record but leave the subscription active (potentially in an inconsistent state).
+                                    {t("deleteAccount.subscriptionHint")}
                                 </p>
                             </div>
                         </div>
@@ -85,10 +91,10 @@ export function DeleteAccountDialog() {
 
                 <DialogFooter>
                     <Button variant="outline" onClick={closeDeleteDialog} disabled={isLoading}>
-                        Cancel
+                        {t("actions.cancel")}
                     </Button>
                     <Button variant="destructive" onClick={handleDelete} disabled={isLoading}>
-                        {isLoading ? "Deleting..." : "Delete Account"}
+                        {isLoading ? t("deleteAccount.deleting") : t("accounts.deleteAccount")}
                     </Button>
                 </DialogFooter>
             </DialogContent>

@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback } from "react"
+import { useTranslation } from "react-i18next"
 import { Loader2, Plus, Minus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -40,6 +41,7 @@ export function BulkManageInboundsDialog({
     selectedSubscriptionIds,
     onSuccess,
 }: BulkManageInboundsDialogProps) {
+    const { t } = useTranslation("subscriptions")
     const confirm = useConfirm()
     const [activeTab, setActiveTab] = useState<"add" | "remove">("add")
     const [addSelectedIds, setAddSelectedIds] = useState<Set<number>>(new Set())
@@ -89,10 +91,10 @@ export function BulkManageInboundsDialog({
     const removeAnnotations = useMemo(() => {
         const map = new Map<number, string>()
         for (const [id, count] of Object.entries(inboundCounts)) {
-            map.set(Number(id), `on ${count}/${totalSubs} selected`)
+            map.set(Number(id), t("bulkInbounds.onSelected", { count, total: totalSubs }))
         }
         return map
-    }, [inboundCounts, totalSubs])
+    }, [inboundCounts, totalSubs, t])
 
     // ---- Add tab toggle handlers ----
     const handleToggleAddInbound = useCallback((inboundId: number) => {
@@ -178,22 +180,22 @@ export function BulkManageInboundsDialog({
     const summaryText = useMemo(() => {
         const parts: string[] = []
         if (addSelectedIds.size > 0) {
-            parts.push(`add ${addSelectedIds.size} inbound${addSelectedIds.size !== 1 ? "s" : ""}`)
+            parts.push(t("bulkInbounds.addPart", { count: addSelectedIds.size }))
         }
         if (removeSelectedIds.size > 0) {
-            parts.push(`remove ${removeSelectedIds.size} inbound${removeSelectedIds.size !== 1 ? "s" : ""}`)
+            parts.push(t("bulkInbounds.removePart", { count: removeSelectedIds.size }))
         }
         if (parts.length === 0) {
-            return `Select inbounds to add or remove across ${selectedSubscriptionIds.length} subscription${selectedSubscriptionIds.length !== 1 ? "s" : ""}`
+            return t("bulkInbounds.summaryNone", { count: selectedSubscriptionIds.length })
         }
-        return `Will ${parts.join(" and ")} across ${selectedSubscriptionIds.length} subscription${selectedSubscriptionIds.length !== 1 ? "s" : ""}`
-    }, [addSelectedIds.size, removeSelectedIds.size, selectedSubscriptionIds.length])
+        return t("bulkInbounds.summary", { parts: parts.join(t("bulkInbounds.and")), count: selectedSubscriptionIds.length })
+    }, [addSelectedIds.size, removeSelectedIds.size, selectedSubscriptionIds.length, t])
 
     const handleApply = useCallback(async () => {
         const confirmed = await confirm({
-            title: "Apply Inbound Changes",
+            title: t("bulkInbounds.confirmTitle"),
             description: summaryText,
-            confirmLabel: "Apply",
+            confirmLabel: t("actions.apply"),
         })
         if (!confirmed) return
 
@@ -212,6 +214,7 @@ export function BulkManageInboundsDialog({
             }
         )
     }, [
+        t,
         confirm,
         summaryText,
         bulkManage,
@@ -229,9 +232,9 @@ export function BulkManageInboundsDialog({
         <Dialog open={open} onOpenChange={handleClose}>
             <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col">
                 <DialogHeader>
-                    <DialogTitle>Manage Inbounds</DialogTitle>
+                    <DialogTitle>{t("bulkInbounds.title")}</DialogTitle>
                     <DialogDescription>
-                        Add or remove inbounds across {selectedSubscriptionIds.length} selected subscription{selectedSubscriptionIds.length !== 1 ? "s" : ""}
+                        {t("bulkInbounds.description", { count: selectedSubscriptionIds.length })}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -248,18 +251,18 @@ export function BulkManageInboundsDialog({
                         <TabsList className="w-full shrink-0">
                             <TabsTrigger value="add" className="flex-1 gap-1.5">
                                 <Plus className="h-3.5 w-3.5" />
-                                Add Inbounds
+                                {t("bulkInbounds.addTab")}
                                 {addSelectedIds.size > 0 && (
-                                    <Badge variant="secondary" className="ml-1 h-4 px-1.5 text-xs">
+                                    <Badge variant="secondary" className="ms-1 h-4 px-1.5 text-xs">
                                         {addSelectedIds.size}
                                     </Badge>
                                 )}
                             </TabsTrigger>
                             <TabsTrigger value="remove" className="flex-1 gap-1.5">
                                 <Minus className="h-3.5 w-3.5" />
-                                Remove Inbounds
+                                {t("bulkInbounds.removeTab")}
                                 {removeSelectedIds.size > 0 && (
-                                    <Badge variant="secondary" className="ml-1 h-4 px-1.5 text-xs">
+                                    <Badge variant="secondary" className="ms-1 h-4 px-1.5 text-xs">
                                         {removeSelectedIds.size}
                                     </Badge>
                                 )}
@@ -273,7 +276,7 @@ export function BulkManageInboundsDialog({
                                 onToggleInbound={handleToggleAddInbound}
                                 onToggleNode={handleToggleAddNode}
                                 disabledInboundIds={fullyAssignedIds}
-                                disabledLabel="Already on all selected"
+                                disabledLabel={t("bulkInbounds.alreadyOnAll")}
                             />
                         </TabsContent>
 
@@ -298,16 +301,16 @@ export function BulkManageInboundsDialog({
                             onClick={() => handleClose(false)}
                             disabled={bulkManage.isPending}
                         >
-                            Cancel
+                            {t("actions.cancel")}
                         </Button>
                         <Button
                             onClick={handleApply}
                             disabled={!canApply || bulkManage.isPending}
                         >
                             {bulkManage.isPending && (
-                                <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                                <Loader2 className="me-2 h-4 w-4 animate-spin" />
                             )}
-                            Apply
+                            {t("actions.apply")}
                         </Button>
                     </div>
                 </DialogFooter>

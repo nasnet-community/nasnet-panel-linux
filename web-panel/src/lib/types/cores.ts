@@ -5,6 +5,7 @@
 
 import type { LucideIcon } from "lucide-react"
 import { TerminalSquare, Send } from "lucide-react"
+import i18n from "@/i18n"
 
 export type CoreProtocol = "ssh" | "mtproto"
 
@@ -229,8 +230,8 @@ export const CORE_PROTOCOLS: CoreProtocolMeta[] = [
         label: "SSH",
         icon: TerminalSquare,
         accent: "teal",
-        family: "Userspace tunnel",
-        oneLiner: "Built-in SSH tunnel — no daemon, no certificate.",
+        get family() { return i18n.t("lib:cores.family.userspace") },
+        get oneLiner() { return i18n.t("lib:cores.oneLiner.ssh") },
         needsBinary: false,
         settingsKey: "ssh_settings",
     },
@@ -239,8 +240,8 @@ export const CORE_PROTOCOLS: CoreProtocolMeta[] = [
         label: "MTProto",
         icon: Send,
         accent: "blue",
-        family: "Userspace tunnel",
-        oneLiner: "Telegram proxy with FakeTLS camouflage.",
+        get family() { return i18n.t("lib:cores.family.userspace") },
+        get oneLiner() { return i18n.t("lib:cores.oneLiner.mtproto") },
         needsBinary: true,
         settingsKey: "mtproto_settings",
     },

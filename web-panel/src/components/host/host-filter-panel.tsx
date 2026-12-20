@@ -1,18 +1,11 @@
-import { useState } from "react"
-import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
+import { useEffect, useState } from "react"
+import { useTranslation } from "react-i18next"
+import { Search, X } from "lucide-react"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { AnimatePresence, motion } from "framer-motion"
-import {
-    HiOutlineSearch,
-    HiOutlineX,
-    HiOutlineAdjustments,
-    HiOutlineInformationCircle,
-} from "react-icons/hi"
+import { FilterChoice, FilterGroup, FiltersMenu } from "@/components/shared/filters-menu"
 import { useHostsStore } from "@/store/hosts-store"
-import type { Node } from "@/lib/types"
-import type { Inbound } from "@/lib/types"
+import type { Inbound, Node } from "@/lib/types"
 
 interface HostFilterPanelProps {
     nodes?: Node[]
@@ -20,7 +13,9 @@ interface HostFilterPanelProps {
     hostTags: string[]
 }
 
+/** The Hosts search box and one Filters dropdown with every filter. */
 export function HostFilterPanel({ nodes, inbounds, hostTags }: HostFilterPanelProps) {
+    const { t } = useTranslation("nodes")
     const {
         statusFilter, setStatusFilter,
         hostType, setHostType,
@@ -28,225 +23,90 @@ export function HostFilterPanel({ nodes, inbounds, hostTags }: HostFilterPanelPr
         nodeFilter, setNodeFilter,
         inboundFilter, setInboundFilter,
         tagFilter, setTagFilter,
-        mobileFiltersOpen, setMobileFiltersOpen,
     } = useHostsStore()
 
+    // Search as you type, a moment after the last key.
     const [searchInput, setSearchInput] = useState(search)
+    useEffect(() => {
+        if (searchInput === search) return
+        const id = setTimeout(() => setSearch(searchInput), 300)
+        return () => clearTimeout(id)
+    }, [searchInput, search, setSearch])
 
-    function handleSearch() {
-        setSearch(searchInput)
-    }
-
-    function handleClearSearch() {
-        setSearchInput("")
-        setSearch("")
-    }
-
-    // Count active filters (excluding search and host type)
-    const activeFilterCount = [
+    const active = [
+        hostType !== "all",
         nodeFilter !== "all",
         inboundFilter !== "all",
         tagFilter !== "all",
         statusFilter !== "all",
     ].filter(Boolean).length
 
-    // Active filter chips
-    type Chip = { label: string; onClear: () => void }
-    const chips: Chip[] = []
-    if (hostType !== "all") {
-        chips.push({
-            label: hostType === "server" ? "Server" : "Info",
-            onClear: () => setHostType("all"),
-        })
-    }
-    if (nodeFilter !== "all") {
-        const node = nodes?.find(n => String(n.id) === nodeFilter)
-        chips.push({
-            label: node?.name || `Node ${nodeFilter}`,
-            onClear: () => setNodeFilter("all"),
-        })
-    }
-    if (inboundFilter !== "all") {
-        const inbound = inbounds?.find(ib => String(ib.id) === inboundFilter)
-        chips.push({
-            label: inbound?.tag || `Inbound ${inboundFilter}`,
-            onClear: () => setInboundFilter("all"),
-        })
-    }
-    if (tagFilter !== "all") {
-        chips.push({
-            label: `#${tagFilter}`,
-            onClear: () => setTagFilter("all"),
-        })
-    }
-    if (statusFilter !== "all") {
-        chips.push({
-            label: statusFilter === "enabled" ? "Enabled" : "Disabled",
-            onClear: () => setStatusFilter("all"),
-        })
+    const clearFilters = () => {
+        setHostType("all")
+        setNodeFilter("all")
+        setInboundFilter("all")
+        setTagFilter("all")
+        setStatusFilter("all")
     }
 
-    const filterControls = (
-        <>
-            {/* Host Type */}
-            <div className="flex items-center gap-1 rounded-lg border p-0.5 w-fit">
-                {(["all", "server", "info"] as const).map((t) => (
-                    <button
-                        key={t}
-                        onClick={() => setHostType(t)}
-                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors flex items-center gap-1 ${
-                            hostType === t
-                                ? "bg-primary text-primary-foreground"
-                                : "text-muted-foreground hover:text-foreground"
-                        }`}
-                    >
-                        {t === "info" && <HiOutlineInformationCircle className="h-3 w-3" />}
-                        {t.charAt(0).toUpperCase() + t.slice(1)}
-                    </button>
-                ))}
-            </div>
-
-            {/* Node */}
-            <Select value={nodeFilter} onValueChange={setNodeFilter}>
-                <SelectTrigger className="h-9 text-sm w-full sm:w-[160px]">
-                    <SelectValue placeholder="All Nodes" />
+    const pick = (label: string, value: string, onChange: (v: string) => void, allLabel: string, options: { value: string; label: string }[]) => (
+        <FilterGroup label={label}>
+            <Select value={value} onValueChange={onChange}>
+                <SelectTrigger aria-label={label} className="h-8 w-full text-sm">
+                    <SelectValue placeholder={allLabel} />
                 </SelectTrigger>
                 <SelectContent>
-                    <SelectItem value="all">All Nodes</SelectItem>
-                    {nodes?.map((n) => (
-                        <SelectItem key={n.id} value={String(n.id)}>{n.name}</SelectItem>
-                    ))}
+                    <SelectItem value="all">{allLabel}</SelectItem>
+                    {options.map((o) => <SelectItem key={o.value} value={o.value}>{o.label}</SelectItem>)}
                 </SelectContent>
             </Select>
-
-            {/* Inbound */}
-            <Select value={inboundFilter} onValueChange={setInboundFilter}>
-                <SelectTrigger className="h-9 text-sm w-full sm:w-[160px]">
-                    <SelectValue placeholder="All Inbounds" />
-                </SelectTrigger>
-                <SelectContent>
-                    <SelectItem value="all">All Inbounds</SelectItem>
-                    {inbounds?.map((ib) => (
-                        <SelectItem key={ib.id} value={String(ib.id)}>{ib.tag} (:{ib.port})</SelectItem>
-                    ))}
-                </SelectContent>
-            </Select>
-
-            {/* Tag */}
-            {hostTags.length > 0 && (
-                <Select value={tagFilter} onValueChange={setTagFilter}>
-                    <SelectTrigger className="h-9 text-sm w-full sm:w-[140px]">
-                        <SelectValue placeholder="All Tags" />
-                    </SelectTrigger>
-                    <SelectContent>
-                        <SelectItem value="all">All Tags</SelectItem>
-                        {hostTags.map((t) => (
-                            <SelectItem key={t} value={t}>{t}</SelectItem>
-                        ))}
-                    </SelectContent>
-                </Select>
-            )}
-
-            {/* Status */}
-            <div className="flex items-center gap-1 rounded-lg border p-0.5 w-fit">
-                {(["all", "enabled", "disabled"] as const).map((s) => (
-                    <button
-                        key={s}
-                        onClick={() => setStatusFilter(s)}
-                        className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${
-                            statusFilter === s
-                                ? "bg-primary text-primary-foreground"
-                                : "text-muted-foreground hover:text-foreground"
-                        }`}
-                    >
-                        {s.charAt(0).toUpperCase() + s.slice(1)}
-                    </button>
-                ))}
-            </div>
-        </>
+        </FilterGroup>
     )
 
     return (
-        <div className="space-y-2">
-            {/* Search + Mobile filter toggle */}
-            <div className="flex items-center gap-2">
-                <div className="relative flex-1 max-w-sm">
-                    <HiOutlineSearch className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                    <Input
-                        value={searchInput}
-                        onChange={(e) => setSearchInput(e.target.value)}
-                        onKeyDown={(e) => e.key === "Enter" && handleSearch()}
-                        placeholder="Search remark or address..."
-                        className="pl-9 pr-8 h-9 text-sm"
-                    />
-                    {searchInput && (
-                        <button
-                            onClick={handleClearSearch}
-                            className="absolute right-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-                        >
-                            <HiOutlineX className="h-4 w-4" />
-                        </button>
-                    )}
-                </div>
-
-                {/* Mobile filter button */}
-                <div className="md:hidden">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        className="h-9 gap-1.5 relative"
-                        onClick={() => setMobileFiltersOpen(!mobileFiltersOpen)}
+        <div className="flex flex-wrap items-center gap-2">
+            <div className="relative w-full sm:w-80">
+                <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                    value={searchInput}
+                    onChange={(e) => setSearchInput(e.target.value)}
+                    onKeyDown={(e) => e.key === "Enter" && setSearch(searchInput)}
+                    placeholder={t("filters.searchPlaceholder")}
+                    aria-label={t("filters.searchPlaceholder")}
+                    className="h-9 ps-9 pe-8"
+                />
+                {searchInput && (
+                    <button
+                        type="button"
+                        onClick={() => { setSearchInput(""); setSearch("") }}
+                        aria-label={t("filters.clearSearch")}
+                        className="absolute end-2 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
                     >
-                        <HiOutlineAdjustments className="h-4 w-4" />
-                        Filters
-                        {activeFilterCount > 0 && (
-                            <Badge className="h-4 w-4 p-0 flex items-center justify-center text-[10px] absolute -top-1.5 -right-1.5">
-                                {activeFilterCount}
-                            </Badge>
-                        )}
-                    </Button>
-                </div>
-            </div>
-
-            {/* Active filter chips */}
-            {chips.length > 0 && (
-                <div className="flex flex-wrap gap-1.5">
-                    {chips.map((chip) => (
-                        <Badge
-                            key={chip.label}
-                            variant="secondary"
-                            className="text-xs h-6 px-2 gap-1 cursor-pointer hover:bg-secondary/80"
-                            onClick={chip.onClear}
-                        >
-                            {chip.label}
-                            <HiOutlineX className="h-3 w-3" />
-                        </Badge>
-                    ))}
-                </div>
-            )}
-
-            {/* Desktop: all filters inline */}
-            <div className="hidden md:flex md:flex-wrap md:items-center gap-2">
-                {filterControls}
-            </div>
-
-            {/* Mobile: collapsible panel */}
-            <AnimatePresence initial={false}>
-                {mobileFiltersOpen && (
-                    <motion.div
-                        key="mobile-filters"
-                        initial={{ height: 0, opacity: 0 }}
-                        animate={{ height: "auto", opacity: 1 }}
-                        exit={{ height: 0, opacity: 0 }}
-                        transition={{ duration: 0.2 }}
-                        className="md:hidden overflow-hidden"
-                    >
-                        <div className="flex flex-col gap-2 p-3 rounded-lg border bg-muted/30">
-                            {filterControls}
-                        </div>
-                    </motion.div>
+                        <X className="h-4 w-4" />
+                    </button>
                 )}
-            </AnimatePresence>
+            </div>
+
+            <FiltersMenu label={t("filters.filters")} active={active} clearLabel={t("filters.clearFilters")} onClear={clearFilters} contentClassName="w-80">
+                <FilterChoice
+                    label={t("filters.typeLabel")}
+                    value={hostType}
+                    onChange={(v) => setHostType(v as typeof hostType)}
+                    options={(["all", "server", "info"] as const).map((v) => ({ value: v, label: t(`filters.type.${v}`) }))}
+                />
+                <FilterChoice
+                    label={t("filters.statusLabel")}
+                    value={statusFilter}
+                    onChange={(v) => setStatusFilter(v as typeof statusFilter)}
+                    options={(["all", "enabled", "disabled"] as const).map((v) => ({ value: v, label: t(`filters.status.${v}`) }))}
+                />
+                {pick(t("filters.nodeLabel"), nodeFilter, setNodeFilter, t("filters.allNodes"),
+                    (nodes ?? []).map((n) => ({ value: String(n.id), label: n.name })))}
+                {pick(t("filters.inboundLabel"), inboundFilter, setInboundFilter, t("filters.allInbounds"),
+                    (inbounds ?? []).map((ib) => ({ value: String(ib.id), label: `${ib.tag} (:${ib.port})` })))}
+                {hostTags.length > 0 && pick(t("filters.tagLabel"), tagFilter, setTagFilter, t("filters.allTags"),
+                    hostTags.map((tag) => ({ value: tag, label: `#${tag}` })))}
+            </FiltersMenu>
         </div>
     )
 }

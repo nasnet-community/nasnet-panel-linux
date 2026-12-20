@@ -1,4 +1,5 @@
 import { type UseFormReturn } from "react-hook-form"
+import { useTranslation } from "react-i18next"
 import { type InboundFormData } from "@/lib/validations/inbound-schema"
 import { INBOUND_PRESETS } from "@/lib/presets/inbound-presets"
 import { INBOUND_PROTOCOLS } from "@/lib/types"
@@ -15,14 +16,18 @@ import {
 import { TemplatePicker, type TemplateItem } from "@/components/connection-dialog/template-picker"
 import { Callout, FormSection } from "@/components/connection-dialog/section"
 
-const TEMPLATE_ITEMS: TemplateItem[] = INBOUND_PRESETS.map((p) => ({
+// Built when shown, so preset names follow the current language.
+const templateItems = (): TemplateItem[] => INBOUND_PRESETS.map((p) => ({
     id: p.id,
     name: p.name,
     tokens: p.tokens,
     description: p.description,
 }))
 
-const Optional = () => <span className="text-xs font-normal text-text-tertiary">optional</span>
+const Optional = () => {
+    const { t } = useTranslation("nodeNet")
+    return <span className="text-xs font-normal text-text-tertiary">{t("form.optional")}</span>
+}
 
 interface GeneralTabProps {
     form: UseFormReturn<InboundFormData>
@@ -32,34 +37,35 @@ interface GeneralTabProps {
 }
 
 export function GeneralTab({ form, mode, appliedPresetId, onApplyPreset }: GeneralTabProps) {
+    const { t } = useTranslation("nodeNet")
     const protocol = form.watch("protocol")
 
     return (
         <div className="space-y-6">
             {mode === "create" && (
                 <TemplatePicker
-                    items={TEMPLATE_ITEMS}
+                    items={templateItems()}
                     appliedId={appliedPresetId}
                     onApply={onApplyPreset}
                     visibleCount={8}
-                    sourceHint="from XTLS/Xray-examples"
+                    sourceHint={t("form.sourceHint")}
                 />
             )}
 
-            <FormSection title="Identity">
+            <FormSection title={t("form.identity")}>
                 <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
                     <FormField
                         control={form.control}
                         name="tag"
                         render={({ field }) => (
                             <FormItem>
-                                <FormLabel>Tag <span className="text-text-tertiary">*</span></FormLabel>
+                                <FormLabel>{t("form.tag")} <span className="text-text-tertiary">*</span></FormLabel>
                                 <FormControl>
-                                    <Input placeholder="vless-de-fra" {...field} />
+                                    <Input dir="ltr" placeholder="vless-de-fra" {...field} />
                                 </FormControl>
                                 <FormMessage />
                                 <FormDescription className="text-xs">
-                                    Unique on this node. Used in routing rules and client links.
+                                    {t("inboundGeneral.tagHint")}
                                 </FormDescription>
                             </FormItem>
                         )}
@@ -69,12 +75,12 @@ export function GeneralTab({ form, mode, appliedPresetId, onApplyPreset }: Gener
                         name="remark"
                         render={({ field }) => (
                             <FormItem>
-                                <FormLabel>Remark</FormLabel>
+                                <FormLabel>{t("inboundPanel.remark")}</FormLabel>
                                 <FormControl>
                                     <Input placeholder="Frankfurt · Hetzner" {...field} value={field.value || ""} />
                                 </FormControl>
                                 <FormDescription className="text-xs">
-                                    Shown to you in lists. Clients never see it.
+                                    {t("form.remarkHint")}
                                 </FormDescription>
                             </FormItem>
                         )}
@@ -82,13 +88,13 @@ export function GeneralTab({ form, mode, appliedPresetId, onApplyPreset }: Gener
                 </div>
             </FormSection>
 
-            <FormSection title="Protocol">
+            <FormSection title={t("form.tabs.protocol")}>
                 <FormField
                     control={form.control}
                     name="protocol"
                     render={({ field }) => (
                         <FormItem>
-                            <FormLabel>Protocol</FormLabel>
+                            <FormLabel>{t("form.tabs.protocol")}</FormLabel>
                             <Select value={field.value} onValueChange={field.onChange}>
                                 <FormControl>
                                     <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
@@ -100,25 +106,25 @@ export function GeneralTab({ form, mode, appliedPresetId, onApplyPreset }: Gener
                                 </SelectContent>
                             </Select>
                             <FormDescription className="text-xs">
-                                Changes which settings appear under Protocol and Transport.
+                                {t("inboundGeneral.protocolHint")}
                             </FormDescription>
                         </FormItem>
                     )}
                 />
             </FormSection>
 
-            <FormSection title="Listener">
+            <FormSection title={t("inboundGeneral.listener")}>
                 <div className="grid grid-cols-2 items-start gap-4 md:grid-cols-[minmax(0,1fr)_148px_minmax(0,1.4fr)]">
                     <FormField
                         control={form.control}
                         name="listen"
                         render={({ field }) => (
                             <FormItem>
-                                <FormLabel>Listen</FormLabel>
+                                <FormLabel>{t("inboundPanel.listen")}</FormLabel>
                                 <FormControl>
-                                    <Input placeholder="0.0.0.0" {...field} value={field.value || ""} />
+                                    <Input dir="ltr" placeholder="0.0.0.0" {...field} value={field.value || ""} />
                                 </FormControl>
-                                <FormDescription className="text-xs">IP or unix socket path.</FormDescription>
+                                <FormDescription className="text-xs">{t("inboundGeneral.listenHint")}</FormDescription>
                             </FormItem>
                         )}
                     />
@@ -127,9 +133,10 @@ export function GeneralTab({ form, mode, appliedPresetId, onApplyPreset }: Gener
                         name="port"
                         render={({ field }) => (
                             <FormItem>
-                                <FormLabel>Port <span className="text-text-tertiary">*</span></FormLabel>
+                                <FormLabel>{t("form.port")} <span className="text-text-tertiary">*</span></FormLabel>
                                 <FormControl>
                                     <Input
+                                        dir="ltr"
                                         type="number"
                                         placeholder="443"
                                         {...field}
@@ -151,12 +158,12 @@ export function GeneralTab({ form, mode, appliedPresetId, onApplyPreset }: Gener
                         name="port_range"
                         render={({ field }) => (
                             <FormItem className="col-span-2 md:col-span-1">
-                                <FormLabel>Port range <Optional /></FormLabel>
+                                <FormLabel>{t("inboundPanel.portRange")} <Optional /></FormLabel>
                                 <FormControl>
-                                    <Input placeholder="1000-2000 or 80,443,8080" {...field} value={field.value || ""} />
+                                    <Input dir="ltr" placeholder={t("inboundGeneral.portRangePlaceholder")} {...field} value={field.value || ""} />
                                 </FormControl>
                                 <FormDescription className="text-xs">
-                                    Binds this range too; Port above stays in client links.
+                                    {t("inboundGeneral.portRangeHint")}
                                 </FormDescription>
                                 <FormMessage />
                             </FormItem>
@@ -167,7 +174,7 @@ export function GeneralTab({ form, mode, appliedPresetId, onApplyPreset }: Gener
 
             {["vless", "vmess", "trojan"].includes(protocol) && (
                 <Callout>
-                    {protocol.toUpperCase()} clients are managed by the subscription system. There is nothing to add here.
+                    {t("inboundGeneral.managedClients", { protocol: protocol.toUpperCase() })}
                 </Callout>
             )}
         </div>

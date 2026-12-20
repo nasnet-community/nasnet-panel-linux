@@ -4,16 +4,18 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { cn, formatBytes, parseDateLocal } from "@/lib/utils"
 import { AlertCircle, AlertTriangle, Activity } from "lucide-react"
 import type { ReactNode } from "react"
+import { useTranslation } from "react-i18next"
 import type { SubPanelData } from "@/lib/types/sub-panel"
 import { hasEndDate, hasEnded, isCancelled, shortDate, TREND_STYLE } from "./plan-state"
 
 function ForecastFrame({ children }: { children: ReactNode }) {
+    const { t } = useTranslation("customer")
     return (
-        <Card className="border-border/50 bg-card/60 backdrop-blur-md py-0 gap-0">
+        <Card className="border-border/50 bg-card py-0 gap-0">
             <CardContent className="p-3.5 sm:p-4 md:p-5 space-y-3">
                 <div className="flex items-center gap-2">
                     <Activity className="w-4 h-4 text-emerald-400" />
-                    <h2 className="text-sm font-medium text-muted-foreground">Data forecast</h2>
+                    <h2 className="text-sm font-medium text-muted-foreground">{t("forecast.title")}</h2>
                 </div>
                 {children}
             </CardContent>
@@ -36,11 +38,12 @@ interface DataForecastProps {
 }
 
 export function DataForecast({ data: sub, uuid }: DataForecastProps) {
+    const { t } = useTranslation("customer")
     const { data, isLoading, isError } = useSubExhaustionPrediction(uuid)
 
     if (isLoading) {
         return (
-            <Card className="border-border/50 bg-card/60 backdrop-blur-md py-0 gap-0">
+            <Card className="border-border/50 bg-card py-0 gap-0">
                 <CardContent className="p-3.5 sm:p-4 md:p-5 space-y-3">
                     <Skeleton className="h-4 w-32" />
                     <div className="grid grid-cols-2 gap-3">
@@ -62,8 +65,10 @@ export function DataForecast({ data: sub, uuid }: DataForecastProps) {
                     <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                     <span>
                         {isCancelled(sub)
-                            ? "Your plan was cancelled."
-                            : `Your plan ended${sub.end_date ? ` on ${shortDate(new Date(sub.end_date))}` : ""}. Once it's renewed, your remaining ${sub.data_remaining_display} works again.`}
+                            ? t("forecast.cancelled")
+                            : sub.end_date
+                            ? t("forecast.endedOn", { date: shortDate(new Date(sub.end_date)), remaining: sub.data_remaining_display })
+                            : t("forecast.ended", { remaining: sub.data_remaining_display })}
                     </span>
                 </div>
             </ForecastFrame>
@@ -71,10 +76,10 @@ export function DataForecast({ data: sub, uuid }: DataForecastProps) {
     }
 
     if (isError) {
-        return <ForecastFrame><p className="text-xs text-muted-foreground">Forecast unavailable right now. It will appear once usage data syncs.</p></ForecastFrame>
+        return <ForecastFrame><p className="text-xs text-muted-foreground">{t("forecast.unavailable")}</p></ForecastFrame>
     }
     if (!data || data.confidence === 0 || data.daily_avg_bytes === 0) {
-        return <ForecastFrame><p className="text-xs text-muted-foreground">Not enough usage history yet. Check back after a day or two of activity.</p></ForecastFrame>
+        return <ForecastFrame><p className="text-xs text-muted-foreground">{t("forecast.notEnough")}</p></ForecastFrame>
     }
 
     const trend = TREND_STYLE[data.usage_trend]
@@ -85,18 +90,18 @@ export function DataForecast({ data: sub, uuid }: DataForecastProps) {
     return (
         <ForecastFrame>
             <div className="grid grid-cols-2 gap-3">
-                <Figure label="Daily use">{formatBytes(data.daily_avg_bytes, 1)}</Figure>
-                <Figure label="Trend" className={trend.color}>
+                <Figure label={t("forecast.dailyUse")}>{formatBytes(data.daily_avg_bytes, 1)}</Figure>
+                <Figure label={t("forecast.trend")} className={trend.color}>
                     <TrendIcon className="w-3.5 h-3.5" />
                     {trend.label}
                 </Figure>
-                <Figure label="Data lasts until">
+                <Figure label={t("forecast.dataLastsUntil")}>
                     {data.exhaustion_date ? `~${shortDate(parseDateLocal(data.exhaustion_date))}` : "—"}
                 </Figure>
                 {hasEndDate(sub) && sub.end_date ? (
-                    <Figure label="Plan ends">{shortDate(new Date(sub.end_date))}</Figure>
+                    <Figure label={t("forecast.planEnds")}>{shortDate(new Date(sub.end_date))}</Figure>
                 ) : (
-                    <Figure label="Days of data left">{data.days_remaining} days</Figure>
+                    <Figure label={t("forecast.daysOfDataLeft")}>{t("forecast.daysValue", { count: data.days_remaining })}</Figure>
                 )}
             </div>
 
@@ -105,8 +110,8 @@ export function DataForecast({ data: sub, uuid }: DataForecastProps) {
                     <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                     <span>
                         {daysShort > 0
-                            ? `At this pace your data runs out ${daysShort} ${daysShort === 1 ? "day" : "days"} before your plan ends.`
-                            : "At this pace your data runs out before your plan ends."}
+                            ? t("forecast.runsOutDaysBefore", { count: daysShort })
+                            : t("forecast.runsOutBefore")}
                     </span>
                 </div>
             )}

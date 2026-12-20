@@ -10,6 +10,7 @@ import { toast } from "@/lib/toast";
 import { generateVLESSKeys } from "@/lib/api/nodes"
 import { cn } from "@/lib/utils";
 import { FallbacksForm } from "./fallbacks-form";
+import { useTranslation } from "react-i18next";
 
 interface VLESSKeyPair {
     label: string;
@@ -26,6 +27,7 @@ interface VLESSFormProps {
 }
 
 export function VLESSForm({ data, onChange, mode, network, security }: VLESSFormProps) {
+    const { t } = useTranslation("common");
     const [generatedKeys, setGeneratedKeys] = useState<VLESSKeyPair[]>([]);
     const [selectedKeyIndex, setSelectedKeyIndex] = useState<number>(0);
     const [generating, setGenerating] = useState(false);
@@ -48,12 +50,12 @@ export function VLESSForm({ data, onChange, mode, network, security }: VLESSForm
                     decryption: key.decryption,
                     encryption: key.encryption,
                 });
-                toast.success("Keys generated successfully");
+                toast.success(t("protocol.keysGenerated"));
             } else {
-                toast.error("Failed to generate keys");
+                toast.error(t("protocol.keysFailed"));
             }
         } catch {
-            toast.error("Error generating keys");
+            toast.error(t("protocol.keysError"));
         } finally {
             setGenerating(false);
         }
@@ -89,7 +91,7 @@ export function VLESSForm({ data, onChange, mode, network, security }: VLESSForm
 
             <div className="space-y-2">
                 <div className="flex items-center gap-2">
-                    <Label>Flow</Label>
+                    <Label>{t("protocol.flow")}</Label>
                     <TooltipProvider>
                         <Tooltip>
                             <TooltipTrigger>
@@ -97,8 +99,8 @@ export function VLESSForm({ data, onChange, mode, network, security }: VLESSForm
                             </TooltipTrigger>
                             <TooltipContent>
                                 {mode === 'inbound'
-                                    ? "Default flow setting for users on this inbound. If a user has no specific flow set, this value will be used."
-                                    : "Flow setting for this outbound connection (e.g., to a remote server)."
+                                    ? t("protocol.flowHelpInbound")
+                                    : t("protocol.flowHelpOutbound")
                                 }
                             </TooltipContent>
                         </Tooltip>
@@ -106,7 +108,7 @@ export function VLESSForm({ data, onChange, mode, network, security }: VLESSForm
                     {!canUseVision && (data.flow === 'xtls-rprx-vision' || data.flow === 'xtls-rprx-vision-udp443') && (
                         <span className="flex items-center gap-1 text-[11px] text-amber-500 font-medium bg-amber-500/10 px-1.5 py-0.5 rounded">
                             <AlertTriangle className="w-3 h-3" />
-                            Incompatible Network/Security
+                            {t("protocol.incompatible")}
                         </span>
                     )}
                 </div>
@@ -115,14 +117,14 @@ export function VLESSForm({ data, onChange, mode, network, security }: VLESSForm
                     onValueChange={handleFlowChange}
                 >
                     <SelectTrigger className="w-full">
-                        <SelectValue placeholder="Select flow..." />
+                        <SelectValue placeholder={t("protocol.selectFlow")} />
                     </SelectTrigger>
                     <SelectContent>
-                        <SelectItem value="none">None</SelectItem>
+                        <SelectItem value="none">{t("protocol.none")}</SelectItem>
                         <SelectItem value="xtls-rprx-vision" disabled={!canUseVision}>
                             <div className="flex items-center justify-between w-full">
                                 <span>xtls-rprx-vision</span>
-                                {!canUseVision && <span className="text-xs text-muted-foreground ml-2">(Requires TCP + TLS/Reality or XHTTP)</span>}
+                                {!canUseVision && <span className="text-xs text-muted-foreground ms-2">{t("protocol.requiresVision")}</span>}
                             </div>
                         </SelectItem>
                         {/* vision-udp443 is outbound-only; inbounds reject it */}
@@ -130,7 +132,7 @@ export function VLESSForm({ data, onChange, mode, network, security }: VLESSForm
                             <SelectItem value="xtls-rprx-vision-udp443" disabled={!canUseVision}>
                                 <div className="flex items-center justify-between w-full">
                                     <span>xtls-rprx-vision-udp443</span>
-                                    {!canUseVision && <span className="text-xs text-muted-foreground ml-2">(Requires TCP + TLS/Reality or XHTTP)</span>}
+                                    {!canUseVision && <span className="text-xs text-muted-foreground ms-2">{t("protocol.requiresVision")}</span>}
                                 </div>
                             </SelectItem>
                         )}
@@ -140,7 +142,7 @@ export function VLESSForm({ data, onChange, mode, network, security }: VLESSForm
 
             <div className="space-y-4 col-span-1 md:col-span-2 border rounded-md p-4 bg-muted/20">
                 <div className="flex items-center justify-between">
-                    <h4 className="text-sm font-medium">Encryption & Decryption (Authentication)</h4>
+                    <h4 className="text-sm font-medium">{t("protocol.encDec")}</h4>
                     <Button
                         type="button"
                         variant="outline"
@@ -149,18 +151,18 @@ export function VLESSForm({ data, onChange, mode, network, security }: VLESSForm
                         onClick={handleGenerateKeys}
                     >
                         {generating ? (
-                            <Loader2 className="h-3.5 w-3.5 mr-1.5 animate-spin" />
+                            <Loader2 className="h-3.5 w-3.5 me-1.5 animate-spin" />
                         ) : (
-                            <KeyRound className="h-3.5 w-3.5 mr-1.5" />
+                            <KeyRound className="h-3.5 w-3.5 me-1.5" />
                         )}
-                        Generate Keys
+                        {t("protocol.generateKeys")}
                     </Button>
                 </div>
 
                 {/* Key type selector - shown after generation */}
                 {generatedKeys.length > 1 && (
                     <div className="space-y-2">
-                        <Label className="text-xs text-muted-foreground">Authentication Type</Label>
+                        <Label className="text-xs text-muted-foreground">{t("protocol.authType")}</Label>
                         <div className="grid grid-cols-2 gap-2">
                             {generatedKeys.map((key, index) => {
                                 const labelLower = key.label.toLowerCase();
@@ -172,7 +174,7 @@ export function VLESSForm({ data, onChange, mode, network, security }: VLESSForm
                                         type="button"
                                         onClick={() => handleKeyTypeSelect(index)}
                                         className={cn(
-                                            "relative flex flex-col items-start gap-1 rounded-lg border p-3 text-left text-sm transition-all",
+                                            "relative flex flex-col items-start gap-1 rounded-lg border p-3 text-start text-sm transition-all",
                                             isSelected
                                                 ? "border-primary bg-primary/5 ring-1 ring-primary/30"
                                                 : "border-border hover:border-muted-foreground/30 hover:bg-accent/50"
@@ -188,9 +190,9 @@ export function VLESSForm({ data, onChange, mode, network, security }: VLESSForm
                                             </span>
                                         </div>
                                         {isPostQuantum ? (
-                                            <span className="text-[11px] font-medium text-emerald-500">Post-Quantum Safe</span>
+                                            <span className="text-[11px] font-medium text-emerald-500">{t("protocol.postQuantum")}</span>
                                         ) : (
-                                            <span className="text-[11px] text-muted-foreground">Classic</span>
+                                            <span className="text-[11px] text-muted-foreground">{t("protocol.classic")}</span>
                                         )}
                                     </button>
                                 );
@@ -201,7 +203,7 @@ export function VLESSForm({ data, onChange, mode, network, security }: VLESSForm
 
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
-                        <Label>Decryption</Label>
+                        <Label>{t("protocol.decryption")}</Label>
                         <Input
                             value={data.decryption || ""}
                             onChange={(e) => onChange({ ...data, decryption: e.target.value })}
@@ -209,12 +211,12 @@ export function VLESSForm({ data, onChange, mode, network, security }: VLESSForm
                         />
                         <p className="text-xs text-muted-foreground">
                             {mode === 'inbound'
-                                ? "Server side. Private key or ID; `none` disables VLESS encryption."
-                                : "Only used if this node also serves this VLESS config; usually leave `none`."}
+                                ? t("protocol.decryptionHelpInbound")
+                                : t("protocol.decryptionHelpOutbound")}
                         </p>
                     </div>
                     <div className="space-y-2">
-                        <Label>Encryption</Label>
+                        <Label>{t("protocol.encryption")}</Label>
                         <Input
                             value={data.encryption || ""}
                             onChange={(e) => onChange({ ...data, encryption: e.target.value })}
@@ -222,8 +224,8 @@ export function VLESSForm({ data, onChange, mode, network, security }: VLESSForm
                         />
                         <p className="text-xs text-muted-foreground">
                             {mode === 'inbound'
-                                ? "Client side. Public key or ID that goes into subscription links."
-                                : "Must match the remote server's decryption; `none` unless it uses VLESS encryption."}
+                                ? t("protocol.encryptionHelpInbound")
+                                : t("protocol.encryptionHelpOutbound")}
                         </p>
                     </div>
                 </div>

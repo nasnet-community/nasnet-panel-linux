@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { Trans, useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -35,6 +36,7 @@ export function NumberDialog({
     pending?: boolean
     onSubmit: (value: number) => void
 }) {
+    const { t } = useTranslation("users")
     const [value, setValue] = useState(initial)
     useEffect(() => {
         if (open) setValue(initial)
@@ -58,12 +60,12 @@ export function NumberDialog({
                     <div className="space-y-2">
                         <Label htmlFor="number-dialog-value">{label}</Label>
                         <div className="relative">
-                            <Input id="number-dialog-value" type="number" inputMode="numeric" min={min} value={value} onChange={(e) => setValue(e.target.value)} autoFocus className={cn(suffix && "pr-14")} />
-                            {suffix && <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-xs text-muted-foreground">{suffix}</span>}
+                            <Input id="number-dialog-value" type="number" inputMode="numeric" min={min} value={value} onChange={(e) => setValue(e.target.value)} autoFocus className={cn(suffix && "pe-14")} />
+                            {suffix && <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 font-mono text-xs text-muted-foreground">{suffix}</span>}
                         </div>
                     </div>
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{t("dialogs.cancel")}</Button>
                         <Button type="submit" disabled={!valid || pending}>{valid ? confirmLabel(n) : confirmLabel(0)}</Button>
                     </DialogFooter>
                 </form>
@@ -88,6 +90,7 @@ export function AddDataDialog({
     pending?: boolean
     onSubmit: (amountGb: number) => void
 }) {
+    const { t } = useTranslation("users")
     const [preset, setPreset] = useState<number | null>(50)
     const [custom, setCustom] = useState("")
     useEffect(() => {
@@ -110,8 +113,8 @@ export function AddDataDialog({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>Add data</DialogTitle>
-                    <DialogDescription>Raises the data limit of #{subscription.id}. Usage so far stays counted.</DialogDescription>
+                    <DialogTitle>{t("panel.addData")}</DialogTitle>
+                    <DialogDescription>{t("dialogs.addDataBody", { id: String(subscription.id) })}</DialogDescription>
                 </DialogHeader>
                 <form
                     className="space-y-5"
@@ -121,7 +124,7 @@ export function AddDataDialog({
                     }}
                 >
                     <div className="space-y-2">
-                        <FieldLabel>Amount</FieldLabel>
+                        <FieldLabel>{t("dialogs.amount")}</FieldLabel>
                         <div className="grid grid-cols-4 gap-1.5">
                             {PRESETS.map(gb => (
                                 <button
@@ -138,27 +141,27 @@ export function AddDataDialog({
                                 </button>
                             ))}
                         </div>
-                        <Label htmlFor="add-data-custom" className="pt-1 text-xs font-normal text-muted-foreground">Or a custom amount</Label>
+                        <Label htmlFor="add-data-custom" className="pt-1 text-xs font-normal text-muted-foreground">{t("dialogs.customAmount")}</Label>
                         <div className="relative">
-                            <Input id="add-data-custom" type="number" inputMode="decimal" min={0} step="any" placeholder="GB" value={custom} onChange={(e) => setCustom(e.target.value)} className="pr-12" />
-                            <span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 font-mono text-xs text-muted-foreground">GB</span>
+                            <Input id="add-data-custom" type="number" inputMode="decimal" min={0} step="any" placeholder="GB" value={custom} onChange={(e) => setCustom(e.target.value)} className="pe-12" />
+                            <span className="pointer-events-none absolute end-3 top-1/2 -translate-y-1/2 font-mono text-xs text-muted-foreground">GB</span>
                         </div>
                     </div>
                     <dl className="grid grid-cols-[96px_minmax(0,1fr)] gap-y-2 rounded-lg bg-muted/40 p-3.5 text-[13px]">
-                        <dt className="self-center"><FieldLabel>Limit</FieldLabel></dt>
-                        <dd className="font-mono">{fmtSize(limit)} <span className="text-muted-foreground">to</span> {fmtSize(newLimit)}</dd>
-                        <dt className="self-center"><FieldLabel>Left</FieldLabel></dt>
-                        <dd className="font-mono">{fmtSize(left)} <span className="text-muted-foreground">to</span> {fmtSize(newLeft)}</dd>
+                        <dt className="self-center"><FieldLabel>{t("dialogs.limit")}</FieldLabel></dt>
+                        <dd className="font-mono">{fmtSize(limit)} <span className="text-muted-foreground">{t("timeline.to")}</span> {fmtSize(newLimit)}</dd>
+                        <dt className="self-center"><FieldLabel>{t("dialogs.left")}</FieldLabel></dt>
+                        <dd className="font-mono">{fmtSize(left)} <span className="text-muted-foreground">{t("timeline.to")}</span> {fmtSize(newLeft)}</dd>
                         {reactivates && (
                             <>
-                                <dt className="self-center"><FieldLabel>Status</FieldLabel></dt>
-                                <dd>Back to <span className="text-emerald-600 dark:text-emerald-400">Active</span></dd>
+                                <dt className="self-center"><FieldLabel>{t("panel.statusLabel")}</FieldLabel></dt>
+                                <dd><Trans t={t} i18nKey="dialogs.backToActive" components={{ ok: <span className="text-emerald-600 dark:text-emerald-400" /> }} /></dd>
                             </>
                         )}
                     </dl>
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
-                        <Button type="submit" disabled={!valid || pending}>{valid ? `Add ${+amount.toFixed(2)} GB` : "Add data"}</Button>
+                        <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>{t("dialogs.cancel")}</Button>
+                        <Button type="submit" disabled={!valid || pending}>{valid ? t("dialogs.addAmount", { amount: String(+amount.toFixed(2)) }) : t("panel.addData")}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

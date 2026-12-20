@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { toast } from "@/lib/toast"
+import i18n from "@/i18n"
 import {
     listCoreInbounds,
     listAllCoreInbounds,
@@ -32,8 +33,8 @@ function surfaceReconcileWarning(warning?: string) {
         // node's Tunnels tab — point the operator there instead of a dead end.
         const missingDep = /not installed on this node|executable file not found/i.test(warning)
         const detail = warning.trim().replace(/\.$/, "")
-        toast.warning("Saved, but the node push failed", {
-            description: missingDep ? `${detail}. Install it under Dependencies on the Tunnels tab.` : detail,
+        toast.warning(i18n.t("lib:toast.cores.savedButTheNodePushFailed"), {
+            description: missingDep ? i18n.t("lib:toast.cores.installDependency", { detail }) : detail,
         })
     }
 }
@@ -150,7 +151,7 @@ export function useToggleNodeProtocol(nodeId: number) {
             return res.data!
         },
         onSuccess: (data) => {
-            toast.success(data.enabled ? "Protocol enabled" : "Protocol disabled")
+            toast.success(data.enabled ? i18n.t("lib:toast.cores.protocolEnabled") : i18n.t("lib:toast.cores.protocolDisabled"))
             surfaceReconcileWarning(data.reconcile_warning)
             qc.invalidateQueries({ queryKey: queryKeys.coreNodeProtocols(nodeId) })
             invalidateInboundLists(qc, nodeId)
@@ -170,7 +171,7 @@ export function useCreateCoreInbound(nodeId: number) {
             return res.data!
         },
         onSuccess: (data) => {
-            toast.success("Tunnel created")
+            toast.success(i18n.t("lib:toast.cores.tunnelCreated"))
             surfaceReconcileWarning(data.reconcile_warning)
             invalidateInboundLists(qc, nodeId)
         },
@@ -187,7 +188,7 @@ export function useUpdateCoreInbound(nodeId: number) {
             return res.data!
         },
         onSuccess: (data) => {
-            toast.success("Tunnel updated")
+            toast.success(i18n.t("lib:toast.cores.tunnelUpdated"))
             surfaceReconcileWarning(data.reconcile_warning)
             invalidateInboundLists(qc, nodeId)
         },
@@ -204,7 +205,7 @@ export function useDeleteCoreInbound(nodeId: number) {
             return res.data!
         },
         onSuccess: (data) => {
-            toast.success("Tunnel deleted")
+            toast.success(i18n.t("lib:toast.cores.tunnelDeleted"))
             surfaceReconcileWarning(data.reconcile_warning)
             invalidateInboundLists(qc, nodeId)
         },
@@ -223,7 +224,7 @@ export function useCreateCoreUser(inboundId: number, nodeId?: number) {
             return res.data!
         },
         onSuccess: (data) => {
-            toast.success("User added")
+            toast.success(i18n.t("lib:toast.cores.userAdded"))
             surfaceReconcileWarning(data.reconcile_warning)
             qc.invalidateQueries({ queryKey: queryKeys.coreUsers(inboundId) })
             invalidateInboundLists(qc, nodeId)
@@ -241,7 +242,7 @@ export function useUpdateCoreUser(inboundId: number) {
             return res.data!
         },
         onSuccess: (data) => {
-            toast.success("User updated")
+            toast.success(i18n.t("lib:toast.cores.userUpdated"))
             surfaceReconcileWarning(data.reconcile_warning)
             qc.invalidateQueries({ queryKey: queryKeys.coreUsers(inboundId) })
         },
@@ -258,7 +259,7 @@ export function useToggleCoreUser(inboundId: number) {
             return res.data!
         },
         onSuccess: (data) => {
-            toast.success(data.user.enabled ? "User enabled" : "User disabled")
+            toast.success(data.user.enabled ? i18n.t("lib:toast.cores.userEnabled") : i18n.t("lib:toast.cores.userDisabled"))
             surfaceReconcileWarning(data.reconcile_warning)
             qc.invalidateQueries({ queryKey: queryKeys.coreUsers(inboundId) })
         },
@@ -275,7 +276,7 @@ export function useDeleteCoreUser(inboundId: number, nodeId?: number) {
             return res.data!
         },
         onSuccess: (data) => {
-            toast.success("User deleted")
+            toast.success(i18n.t("lib:toast.cores.userDeleted"))
             surfaceReconcileWarning(data.reconcile_warning)
             qc.invalidateQueries({ queryKey: queryKeys.coreUsers(inboundId) })
             invalidateInboundLists(qc, nodeId)

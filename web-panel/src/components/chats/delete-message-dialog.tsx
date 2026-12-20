@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { ResponsiveDialog } from "@/components/ui/responsive-dialog"
 
 interface Props {
@@ -9,19 +10,20 @@ interface Props {
 }
 
 export function DeleteMessageDialog({ open, onOpenChange, messageId, onConfirm, isPending }: Props) {
+    const { t } = useTranslation("chats")
     return (
         <ResponsiveDialog
             open={open}
             onOpenChange={onOpenChange}
-            title="Delete message?"
-            description="The message will be removed from the conversation. This cannot be undone."
-            saveLabel={isPending ? "Deleting..." : "Delete"}
+            title={t("deleteDialog.title")}
+            description={t("deleteDialog.description")}
+            saveLabel={isPending ? t("deleteDialog.deleting") : t("deleteDialog.delete")}
             saveVariant="destructive"
             saveDisabled={isPending}
             onSave={() => onConfirm(messageId)}
         >
             <div className="text-sm text-muted-foreground">
-                Are you sure you want to delete this message?
+                {t("deleteDialog.confirm")}
             </div>
         </ResponsiveDialog>
     )

@@ -1,5 +1,7 @@
 import type { NodeStats, NodeStatsSeries, StatsRange } from "@/lib/types"
 import { chart } from "@/lib/design/palette"
+import i18n from "@/i18n"
+import { intlLocale, isFarsi } from "@/i18n/format"
 
 /** CPU, memory and disk keep one hue each across cards, gauges and charts. */
 export const HOST_COLORS = { cpu: chart.blue, memory: chart.violet, disk: chart.teal } as const
@@ -15,17 +17,17 @@ export function isLiveReading(stats: NodeStats | undefined, now: number): boolea
 
 /** 24-hour clock time, e.g. "14:29". */
 export function clockTime(value: string | number): string {
-    return new Date(value).toLocaleTimeString("en-GB", { hour: "2-digit", minute: "2-digit" })
+    return new Date(value).toLocaleTimeString(isFarsi() ? intlLocale() : "en-GB", { hour: "2-digit", minute: "2-digit", hour12: false })
 }
 
 /** "Last reading 14:29", or "yesterday 14:29" / "Sep 23, 14:29" when older. */
 export function lastReadingLabel(stats: NodeStats | undefined): string {
     const when = stats?.received_at ?? (stats?.sampled_at ? Date.parse(stats.sampled_at) : undefined)
-    if (when === undefined) return "No reading yet"
+    if (when === undefined) return i18n.t("node:reading.none")
     const at = new Date(when)
     const today = new Date()
-    if (at.toDateString() === today.toDateString()) return `Last reading ${clockTime(at.getTime())}`
-    return `Last reading ${at.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${clockTime(at.getTime())}`
+    if (at.toDateString() === today.toDateString()) return i18n.t("node:reading.last", { time: clockTime(at.getTime()) })
+    return i18n.t("node:reading.lastOn", { date: at.toLocaleDateString(intlLocale(), { month: "short", day: "numeric" }), time: clockTime(at.getTime()) })
 }
 
 export type Tone = "ok" | "warn" | "crit"
@@ -104,15 +106,15 @@ export function rowsFromLive(points: LivePoint[]): ChartRow[] {
 
 export function formatTick(t: number, range: ChartRange): string {
     if (range === "7d" || range === "30d") {
-        return new Date(t).toLocaleDateString("en-US", { month: "short", day: "numeric" })
+        return new Date(t).toLocaleDateString(intlLocale(), { month: "short", day: "numeric" })
     }
     return clockTime(t)
 }
 
 export function formatTooltipTime(t: number, range: ChartRange): string {
     const d = new Date(t)
-    if (range === "live" || range === "1h") return d.toLocaleTimeString("en-GB")
-    return `${d.toLocaleDateString("en-US", { month: "short", day: "numeric" })}, ${clockTime(t)}`
+    if (range === "live" || range === "1h") return d.toLocaleTimeString(isFarsi() ? intlLocale() : "en-GB", { hour12: false })
+    return `${d.toLocaleDateString(intlLocale(), { month: "short", day: "numeric" })}${isFarsi() ? "، " : ", "}${clockTime(t)}`
 }
 
 /** Compact count: 4215 → "4.2K". */

@@ -1,4 +1,5 @@
 import { AlertCircle } from "lucide-react"
+import { useTranslation } from "react-i18next"
 import type { FieldErrors } from "react-hook-form"
 import { flattenErrors } from "@/lib/form-errors"
 
@@ -16,6 +17,7 @@ interface ErrorSummaryProps {
 // which, each a link to the tab that holds it. Replaces the "Please fix
 // validation errors" toast, which said neither.
 export function ErrorSummary({ errors, onJump }: ErrorSummaryProps) {
+    const { t } = useTranslation("cores")
     if (errors.length === 0) return null
     const seen = new Set<string>()
     const unique = errors.filter((e) => {
@@ -29,10 +31,10 @@ export function ErrorSummary({ errors, onJump }: ErrorSummaryProps) {
         <div className="flex items-center gap-2 text-status-danger">
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span className="truncate">
-                {errors.length} {errors.length === 1 ? "field needs" : "fields need"} attention:{" "}
+                {t("connection.needAttention", { count: errors.length })}{" "}
                 {shown.map((e, i) => (
                     <span key={e.label}>
-                        {i > 0 && ", "}
+                        {i > 0 && t("connection.listSeparator")}
                         <button
                             type="button"
                             onClick={() => onJump(e.tab)}
@@ -42,7 +44,7 @@ export function ErrorSummary({ errors, onJump }: ErrorSummaryProps) {
                         </button>
                     </span>
                 ))}
-                {more > 0 && ` and ${more} more`}
+                {more > 0 && t("connection.andMore", { count: more })}
             </span>
         </div>
     )
@@ -66,10 +68,11 @@ export function NestedErrors({ errors }: { errors: unknown }) {
 }
 
 export function UnsavedIndicator() {
+    const { t } = useTranslation("cores")
     return (
         <div className="flex items-center gap-2 text-text-tertiary">
             <span className="h-1.5 w-1.5 rounded-full bg-status-warning" />
-            Unsaved changes
+            {t("connection.unsaved")}
         </div>
     )
 }

@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react"
+import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Switch } from "@/components/ui/switch"
@@ -25,6 +26,7 @@ interface HostListProps {
 }
 
 export function HostList({ inboundId, initialHosts, inbound, showHeader = true }: HostListProps) {
+    const { t } = useTranslation("nodes")
     const queryClient = useQueryClient()
     const [hosts, setHosts] = useState<Host[]>(initialHosts || [])
     const [loading, setLoading] = useState(!initialHosts)
@@ -39,14 +41,14 @@ export function HostList({ inboundId, initialHosts, inbound, showHeader = true }
             if (result.success && result.data) {
                 setHosts(result.data)
             } else {
-                toast.error(result.error || "Failed to fetch hosts")
+                toast.error(result.error || t("hostList.fetchFailed"))
             }
         } catch (err: any) {
-            toast.error(err.message || "Failed to fetch hosts")
+            toast.error(err.message || t("hostList.fetchFailed"))
         } finally {
             setLoading(false)
         }
-    }, [inboundId])
+    }, [inboundId, t])
 
     useEffect(() => {
         if (!initialHosts) {
@@ -62,9 +64,9 @@ export function HostList({ inboundId, initialHosts, inbound, showHeader = true }
                 prev.map((h) => (h.id === host.id ? { ...h, is_disabled: !h.is_disabled } : h))
             )
             queryClient.invalidateQueries({ queryKey: queryKeys.hosts })
-            toast.success(host.is_disabled ? "Host enabled" : "Host disabled")
+            toast.success(host.is_disabled ? t("hostList.enabled") : t("hostList.disabled"))
         } catch (err: any) {
-            toast.error(err.message || "Failed to toggle host")
+            toast.error(err.message || t("hostList.toggleFailed"))
         }
     }
 
@@ -75,9 +77,9 @@ export function HostList({ inboundId, initialHosts, inbound, showHeader = true }
             setHosts((prev) => prev.filter((h) => h.id !== id))
             setDeleteConfirm(null)
             queryClient.invalidateQueries({ queryKey: queryKeys.hosts })
-            toast.success("Host deleted")
+            toast.success(t("hostList.deleted"))
         } catch (err: any) {
-            toast.error(err.message || "Failed to delete host")
+            toast.error(err.message || t("hostList.deleteFailed"))
         }
     }
 
@@ -99,7 +101,7 @@ export function HostList({ inboundId, initialHosts, inbound, showHeader = true }
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                         <span className="text-xs font-medium text-muted-foreground uppercase tracking-wide">
-                            Hosts
+                            {t("hosts.title")}
                         </span>
                         <Badge variant="secondary" className="text-[11px] h-4 px-1.5">
                             {hosts.length}
@@ -112,18 +114,18 @@ export function HostList({ inboundId, initialHosts, inbound, showHeader = true }
                         onClick={openCreate}
                     >
                         <HiOutlinePlus className="h-3.5 w-3.5" />
-                        Add Host
+                        {t("hosts.addHost")}
                     </Button>
                 </div>
             )}
 
             {loading && hosts.length === 0 && (
-                <div className="text-xs text-muted-foreground py-2 text-center">Loading...</div>
+                <div className="text-xs text-muted-foreground py-2 text-center">{t("hostList.loading")}</div>
             )}
 
             {!loading && hosts.length === 0 && (
                 <div className="text-xs text-muted-foreground py-3 text-center border border-dashed rounded-md">
-                    No hosts configured. The inbound will produce a single default config link.
+                    {t("hostList.empty")}
                 </div>
             )}
 
@@ -147,10 +149,10 @@ export function HostList({ inboundId, initialHosts, inbound, showHeader = true }
                     <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2">
                             <span className="font-medium text-xs truncate">
-                                {host.remark || (host.address || "Default")}
+                                {host.remark || (host.address || t("hostList.default"))}
                             </span>
                             <Badge variant="outline" className="text-[11px] h-4 px-1 shrink-0">
-                                P:{host.priority}
+                                {t("hostList.priority", { priority: host.priority })}
                             </Badge>
                         </div>
                         <div className="flex items-center gap-2 text-[12px] text-muted-foreground mt-0.5">
@@ -178,6 +180,7 @@ export function HostList({ inboundId, initialHosts, inbound, showHeader = true }
                             size="icon"
                             className="h-7 w-7"
                             onClick={() => openEdit(host)}
+                            aria-label={t("hosts.edit")}
                         >
                             <HiOutlinePencil className="h-3.5 w-3.5" />
                         </Button>
@@ -189,7 +192,7 @@ export function HostList({ inboundId, initialHosts, inbound, showHeader = true }
                                     className="h-7 text-[11px] px-2"
                                     onClick={() => handleDelete(host.id)}
                                 >
-                                    Confirm
+                                    {t("hostList.confirm")}
                                 </Button>
                                 <Button
                                     variant="ghost"
@@ -197,7 +200,7 @@ export function HostList({ inboundId, initialHosts, inbound, showHeader = true }
                                     className="h-7 text-[11px] px-2"
                                     onClick={() => setDeleteConfirm(null)}
                                 >
-                                    Cancel
+                                    {t("page.cancel")}
                                 </Button>
                             </div>
                         ) : (
@@ -206,6 +209,7 @@ export function HostList({ inboundId, initialHosts, inbound, showHeader = true }
                                 size="icon"
                                 className="h-7 w-7 text-destructive hover:text-destructive"
                                 onClick={() => setDeleteConfirm(host.id)}
+                                aria-label={t("page.delete.confirm")}
                             >
                                 <HiOutlineTrash className="h-3.5 w-3.5" />
                             </Button>
@@ -215,9 +219,9 @@ export function HostList({ inboundId, initialHosts, inbound, showHeader = true }
             ))}
 
             {!showHeader && (
-                <Button variant="outline" size="sm" className="gap-1.5" onClick={openCreate}>
+                <Button variant="success" size="sm" className="gap-1.5" onClick={openCreate}>
                     <HiOutlinePlus className="h-3.5 w-3.5" />
-                    Add Host
+                    {t("hosts.addHost")}
                 </Button>
             )}
 

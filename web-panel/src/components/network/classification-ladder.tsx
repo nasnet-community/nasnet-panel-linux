@@ -1,5 +1,6 @@
-import { useState } from "react"
-import { ChevronDown } from "lucide-react"
+import { useTranslation } from "react-i18next"
+import i18n from "@/i18n"
+import { intlLocale } from "@/i18n/format"
 import { cn } from "@/lib/utils"
 
 interface Props {
@@ -27,11 +28,11 @@ interface Rung {
 
 /** Plain-language age, so staleness is legible without arithmetic. */
 function freshness(iso: string | null): string {
-    if (!iso) return "Built in"
+    if (!iso) return i18n.t("router:ladder.builtIn")
     const days = Math.floor((Date.now() - new Date(iso).getTime()) / 86_400_000)
-    if (days < 1) return "Updated today"
-    if (days === 1) return "Updated yesterday"
-    return `Updated ${days} days ago`
+    if (days < 1) return i18n.t("router:ladder.today")
+    if (days === 1) return i18n.t("router:ladder.yesterday")
+    return i18n.t("router:ladder.daysAgo", { count: days })
 }
 
 function buildRungs({
@@ -44,31 +45,34 @@ function buildRungs({
     return [
         {
             marker: "1",
-            title: "Address is a known domestic range",
-            short: "known domestic range",
-            detail: `${freshness(rangesFetchedAt)}. Catches addresses nothing resolved — hardcoded IPs, DNS-over-HTTPS, cached answers.`,
+            title: i18n.t("router:ladder.r1Title"),
+            short: i18n.t("router:ladder.r1Short"),
+            detail: i18n.t("router:ladder.r1Detail", { freshness: freshness(rangesFetchedAt) }),
             egress: domesticLabel,
-            state: `${geoipPrefixes.toLocaleString()} prefixes`,
+            state: i18n.t("router:ladder.prefixes", {
+                count: geoipPrefixes,
+                formatted: geoipPrefixes.toLocaleString(intlLocale()),
+            }),
             live: true,
         },
         {
             marker: "2",
-            title: "Name resolved to a .ir domain",
-            short: ".ir names",
+            title: i18n.t("router:ladder.r2Title"),
+            short: i18n.t("router:ladder.r2Short"),
             detail: domainLayer
-                ? "This box's dnsmasq writes every address it resolves under .ir into the set as it answers."
-                : "This box's dnsmasq was built without --nftset, so names are not matched. Layer 1 still covers the traffic.",
+                ? i18n.t("router:ladder.r2Active")
+                : i18n.t("router:ladder.r2Missing"),
             egress: domesticLabel,
-            state: domainLayer ? "Active" : "Unavailable",
+            state: domainLayer ? i18n.t("router:ladder.active") : i18n.t("router:ladder.unavailable"),
             live: domainLayer,
         },
         {
             marker: "→",
-            title: "Everything else",
-            short: "everything else",
-            detail: "Anything unmatched goes abroad. An unrecognised address must never leave through the domestic ISP.",
+            title: i18n.t("router:ladder.r3Title"),
+            short: i18n.t("router:ladder.r3Short"),
+            detail: i18n.t("router:ladder.r3Detail"),
             egress: foreignLabel,
-            state: "Always last",
+            state: i18n.t("router:ladder.alwaysLast"),
             live: true,
         },
     ]
@@ -77,12 +81,13 @@ function buildRungs({
 /** What happens to a LAN packet, in the order the kernel tries it. Numbered
  *  because it is a sequence: domestic first, foreign catch-all last. */
 export function ClassificationLadder(props: Props) {
+    const { t } = useTranslation("router")
     const { lanCidr } = props
     const rungs = buildRungs(props)
 
     return (
         <div>
-            <p className="text-text-tertiary font-mono text-xs">{lanCidr || "LAN"}</p>
+            <p className="text-text-tertiary font-mono text-xs">{lanCidr || t("roles.lan")}</p>
 
             <ol className="mt-3 space-y-0">
                 {rungs.map((r, i) => (
@@ -91,13 +96,14 @@ export function ClassificationLadder(props: Props) {
                         {i < rungs.length - 1 && (
                             <span
                                 aria-hidden
-                                className="bg-border-subtle absolute top-6 bottom-0 left-[11px] w-px"
+                                className="bg-border-subtle absolute top-6 bottom-0 start-[11px] w-px"
                             />
                         )}
                         <span
                             aria-hidden
                             className={cn(
                                 "relative z-10 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border font-mono text-[12px]",
+                                r.marker === "→" && "rtl:-scale-x-100",
                                 r.live
                                     ? "border-border-strong bg-surface-1 text-text-secondary"
                                     : "border-border-subtle bg-surface-2 text-text-disabled",
@@ -134,7 +140,7 @@ export function ClassificationLadder(props: Props) {
                                 {r.detail}
                             </p>
                             <p className="text-text-tertiary mt-1 text-xs">
-                                Leaves via{" "}
+                                {t("ladder.leavesVia")}{" "}
                                 <span className="text-text-secondary font-medium">{r.egress}</span>
                             </p>
                         </div>
@@ -143,71 +149,8 @@ export function ClassificationLadder(props: Props) {
             </ol>
 
             <p className="text-text-tertiary border-border-subtle mt-4 border-t pt-3 text-xs">
-                LAN devices are sorted by destination address. Domain and geosite routing rules
-                apply to VPN clients only.
+                {t("ladder.footer")}
             </p>
-        </div>
-    )
-}
-
-/** The ladder folded into one quiet band: enough to know where traffic goes,
- *  expandable when the why matters. */
-export function ClassificationStrip(props: Props) {
-    const [open, setOpen] = useState(false)
-    const rungs = buildRungs(props)
-
-    return (
-        <div className="border-border bg-surface-2 rounded-lg border px-4 py-3">
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
-                <p className="text-text-tertiary text-xs font-medium whitespace-nowrap">
-                    How traffic is sorted
-                </p>
-                {rungs.map((r) => (
-                    <span
-                        key={r.marker}
-                        className="flex items-center gap-1.5 text-xs whitespace-nowrap"
-                    >
-                        <span
-                            aria-hidden
-                            className={cn(
-                                "flex h-4 w-4 items-center justify-center rounded-full border font-mono text-[11px]",
-                                r.live
-                                    ? "border-border-strong text-text-tertiary"
-                                    : "border-border-subtle text-text-disabled",
-                            )}
-                        >
-                            {r.marker}
-                        </span>
-                        <span className={r.live ? "text-text-secondary" : "text-text-disabled"}>
-                            {r.short}
-                        </span>
-                        {r.live ? (
-                            <span className="text-text-tertiary">
-                                → <span className="text-text-secondary">{r.egress}</span>
-                            </span>
-                        ) : (
-                            <span className="text-status-warning">off</span>
-                        )}
-                    </span>
-                ))}
-                <button
-                    type="button"
-                    onClick={() => setOpen((v) => !v)}
-                    aria-expanded={open}
-                    className="text-text-tertiary hover:text-text-secondary ml-auto flex items-center gap-1 text-xs transition-colors"
-                >
-                    Details
-                    <ChevronDown
-                        aria-hidden
-                        className={cn("h-3.5 w-3.5 transition-transform", open && "rotate-180")}
-                    />
-                </button>
-            </div>
-            {open && (
-                <div className="border-border-subtle mt-3 border-t pt-4">
-                    <ClassificationLadder {...props} />
-                </div>
-            )}
         </div>
     )
 }

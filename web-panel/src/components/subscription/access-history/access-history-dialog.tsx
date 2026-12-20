@@ -43,6 +43,10 @@ import { AccessHistorySearchPanel } from "./search-panel"
 import { cn } from "@/lib/utils"
 import type { AccessHistoryGranularity } from "@/lib/types"
 import { csvCell } from "@/lib/csv"
+import { useTranslation } from "react-i18next"
+import i18n from "@/i18n"
+import { intlLocale } from "@/i18n/format"
+import { dateLoc } from "@/components/access-history/format"
 
 interface AccessHistoryDialogProps {
     subId: number | undefined
@@ -53,11 +57,11 @@ interface AccessHistoryDialogProps {
 type RangePreset = "24h" | "7d" | "14d" | "30d" | "custom"
 
 const PRESETS: { key: RangePreset; label: string; ms: number | null }[] = [
-    { key: "24h", label: "24h", ms: 24 * 60 * 60 * 1000 },
-    { key: "7d", label: "7d", ms: 7 * 24 * 60 * 60 * 1000 },
-    { key: "14d", label: "14d", ms: 14 * 24 * 60 * 60 * 1000 },
-    { key: "30d", label: "30d", ms: 30 * 24 * 60 * 60 * 1000 },
-    { key: "custom", label: "Custom", ms: null },
+    { key: "24h", label: "accessHistory.presets.24h", ms: 24 * 60 * 60 * 1000 },
+    { key: "7d", label: "accessHistory.presets.7d", ms: 7 * 24 * 60 * 60 * 1000 },
+    { key: "14d", label: "accessHistory.presets.14d", ms: 14 * 24 * 60 * 60 * 1000 },
+    { key: "30d", label: "accessHistory.presets.30d", ms: 30 * 24 * 60 * 60 * 1000 },
+    { key: "custom", label: "dialog.custom", ms: null },
 ]
 
 function startOfDay(d: Date): Date {
@@ -75,18 +79,20 @@ function endOfDay(d: Date): Date {
 function formatBucket(iso: string, granularity: AccessHistoryGranularity): string {
     const d = new Date(iso)
     if (granularity === "day") {
-        return d.toLocaleDateString([], { month: "short", day: "numeric" })
+        return d.toLocaleDateString(dateLoc(), { month: "short", day: "numeric" })
     }
-    return d.toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
+    return d.toLocaleString(dateLoc(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit" })
 }
 
 function formatLargeNumber(n: number): string {
-    if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1)}M`
-    if (n >= 1_000) return `${(n / 1_000).toFixed(1)}k`
-    return n.toLocaleString()
+    const one = (v: number) => v.toLocaleString(intlLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1, useGrouping: false })
+    if (n >= 1_000_000) return i18n.t("logs:format.millions", { n: one(n / 1_000_000) })
+    if (n >= 1_000) return i18n.t("logs:format.thousands", { n: one(n / 1_000) })
+    return n.toLocaleString(intlLocale())
 }
 
 export function AccessHistoryDialog({ subId, open, onOpenChange }: AccessHistoryDialogProps) {
+    const { t } = useTranslation("logs")
     const [preset, setPreset] = useState<RangePreset>("24h")
     const [customRange, setCustomRange] = useState<DateRange | undefined>(undefined)
     const [granularity, setGranularity] = useState<AccessHistoryGranularity | "auto">("auto")
@@ -145,9 +151,9 @@ export function AccessHistoryDialog({ subId, open, onOpenChange }: AccessHistory
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-4xl p-0 gap-0 max-h-[92vh] overflow-hidden flex flex-col">
                 <DialogHeader className="px-5 pt-4 pb-3 border-b shrink-0">
-                    <DialogTitle className="text-sm font-semibold">Access History</DialogTitle>
+                    <DialogTitle className="text-sm font-semibold">{t("dialog.title")}</DialogTitle>
                     <DialogDescription className="text-xs text-muted-foreground">
-                        Hourly summaries persisted on the hub. Retained for {retentionDays} day{retentionDays === 1 ? "" : "s"}.
+                        {t("dialog.description", { count: retentionDays })}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -166,7 +172,7 @@ export function AccessHistoryDialog({ subId, open, onOpenChange }: AccessHistory
                                         preset === p.key ? "bg-foreground text-background" : "text-muted-foreground hover:text-foreground"
                                     )}
                                 >
-                                    {p.label}
+                                    {t(p.label)}
                                 </button>
                             ))}
                         </div>
@@ -185,9 +191,9 @@ export function AccessHistoryDialog({ subId, open, onOpenChange }: AccessHistory
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="auto">Auto</SelectItem>
-                                <SelectItem value="hour">Hourly</SelectItem>
-                                <SelectItem value="day">Daily</SelectItem>
+                                <SelectItem value="auto">{t("dialog.auto")}</SelectItem>
+                                <SelectItem value="hour">{t("dialog.hourly")}</SelectItem>
+                                <SelectItem value="day">{t("dialog.daily")}</SelectItem>
                             </SelectContent>
                         </Select>
 
@@ -199,7 +205,7 @@ export function AccessHistoryDialog({ subId, open, onOpenChange }: AccessHistory
                             aria-pressed={includeIPs}
                         >
                             {includeIPs ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}
-                            Source IPs
+                            {t("dialog.sourceIps")}
                         </Button>
 
                         <div className="grow" />
@@ -210,7 +216,7 @@ export function AccessHistoryDialog({ subId, open, onOpenChange }: AccessHistory
                             className="h-8 gap-1.5 text-xs"
                             onClick={onExport}
                             disabled={!data}
-                            title="Download CSV"
+                            title={t("dialog.downloadCsv")}
                         >
                             <Download className="w-3.5 h-3.5" />
                             CSV
@@ -230,13 +236,13 @@ export function AccessHistoryDialog({ subId, open, onOpenChange }: AccessHistory
                     {/* Body */}
                     <div className="px-5 py-4 space-y-4">
                         {!params ? (
-                            <EmptyMessage text="Select a custom date range to load history." />
+                            <EmptyMessage text={t("dialog.selectRange")} />
                         ) : isError ? (
-                            <ErrorState message={error instanceof Error ? error.message : "Failed to load access history"} onRetry={() => refetch()} />
+                            <ErrorState message={error instanceof Error ? error.message : t("dialog.loadFailed")} onRetry={() => refetch()} />
                         ) : isLoading ? (
                             <LoadingState />
                         ) : !data || (totals && totals.hour_buckets === 0) ? (
-                            <EmptyMessage text="No activity in the selected range." />
+                            <EmptyMessage text={t("dialog.noActivity")} />
                         ) : (
                             <>
                                 <AccessHistorySearchPanel
@@ -248,8 +254,8 @@ export function AccessHistoryDialog({ subId, open, onOpenChange }: AccessHistory
                                 <TotalsRow totals={totals!} />
                                 <ChartCard series={series} granularity={resolvedGranularity} />
                                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                                    <DomainTable title="Top Domains" rows={topDomains} accent="emerald" />
-                                    <DomainTable title="Rejected Domains" rows={topRejected} accent="red" />
+                                    <DomainTable title={t("dialog.topDomains")} rows={topDomains} accent="emerald" />
+                                    <DomainTable title={t("dialog.rejectedDomains")} rows={topRejected} accent="red" />
                                 </div>
                                 {includeIPs && (
                                     <IPTable rows={topIPs} />
@@ -266,9 +272,10 @@ export function AccessHistoryDialog({ subId, open, onOpenChange }: AccessHistory
 // ─── Sub-components ─────────────────────────────────────────────────
 
 function TotalsRow({ totals }: { totals: NonNullable<ReturnType<typeof useSubscriptionAccessHistory>["data"]>["totals"] }) {
+    const { t } = useTranslation("logs")
     const items = [
-        { label: "Accepted", value: totals.accepted_count, color: "text-emerald-400" },
-        { label: "Rejected", value: totals.rejected_count, color: "text-red-400" },
+        { label: t("accessHistory.overview.accepted"), value: totals.accepted_count, color: "text-emerald-400" },
+        { label: t("accessHistory.overview.rejected"), value: totals.rejected_count, color: "text-red-400" },
         { label: "TCP", value: totals.tcp_count, color: "text-blue-400" },
         { label: "UDP", value: totals.udp_count, color: "text-amber-400" },
     ]
@@ -292,6 +299,7 @@ function ChartCard({
     granularity: AccessHistoryGranularity
 }) {
     const c = useChartPalette()
+    const { t } = useTranslation("logs")
     const data = (series ?? []).map(b => ({
         time: formatBucket(b.bucket, granularity),
         accepted: b.accepted_count,
@@ -300,7 +308,7 @@ function ChartCard({
     return (
         <Card className="p-4">
             <p className="text-xs uppercase font-bold text-muted-foreground/70 tracking-wider mb-3">
-                Requests over time · {granularity === "day" ? "daily" : "hourly"}
+                {t("dialog.requestsOverTime", { granularity: granularity === "day" ? t("dialog.granularityDaily") : t("dialog.granularityHourly") })}
             </p>
             <div className="h-[260px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
@@ -322,8 +330,8 @@ function ChartCard({
                             contentStyle={{ ...tooltipContentStyle(c), fontSize: 13 }}
                             labelStyle={{ color: c.tooltipLabel, fontSize: 12 }}
                         />
-                        <Area type="monotone" dataKey="accepted" stroke={c.success} strokeWidth={2} fill="url(#ah-acc)" dot={false} />
-                        <Area type="monotone" dataKey="rejected" stroke={c.danger} strokeWidth={2} fill="url(#ah-rej)" dot={false} />
+                        <Area type="monotone" dataKey="accepted" name={t("dialog.seriesAccepted")} stroke={c.success} strokeWidth={2} fill="url(#ah-acc)" dot={false} />
+                        <Area type="monotone" dataKey="rejected" name={t("dialog.seriesRejected")} stroke={c.danger} strokeWidth={2} fill="url(#ah-rej)" dot={false} />
                     </AreaChart>
                 </ResponsiveContainer>
             </div>
@@ -340,11 +348,12 @@ function DomainTable({
     rows: { domain: string; count: number }[]
     accent: "emerald" | "red"
 }) {
+    const { t } = useTranslation("logs")
     if (!rows || rows.length === 0) {
         return (
             <Card className="p-4">
                 <p className="text-xs uppercase font-bold text-muted-foreground/70 tracking-wider mb-2">{title}</p>
-                <p className="text-xs text-muted-foreground">None</p>
+                <p className="text-xs text-muted-foreground">{t("dialog.none")}</p>
             </Card>
         )
     }
@@ -358,15 +367,15 @@ function DomainTable({
                 <Table>
                     <TableHeader>
                         <TableRow>
-                            <TableHead>Domain</TableHead>
-                            <TableHead className="text-right">Hits</TableHead>
+                            <TableHead>{t("dialog.domain")}</TableHead>
+                            <TableHead className="text-end">{t("accessHistory.results.hits")}</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {rows.map(r => (
                             <TableRow key={r.domain}>
                                 <TableCell className="font-mono text-xs truncate max-w-[260px]">{r.domain}</TableCell>
-                                <TableCell className={cn("text-right font-mono font-semibold tabular-nums", accentClass)}>
+                                <TableCell className={cn("text-end font-mono font-semibold tabular-nums", accentClass)}>
                                     {formatLargeNumber(r.count)}
                                 </TableCell>
                             </TableRow>
@@ -379,32 +388,33 @@ function DomainTable({
 }
 
 function IPTable({ rows }: { rows: { ip: string; count: number }[] }) {
+    const { t } = useTranslation("logs")
     if (!rows || rows.length === 0) {
         return (
             <Card className="p-4">
-                <p className="text-xs uppercase font-bold text-muted-foreground/70 tracking-wider mb-2">Source IPs</p>
-                <p className="text-xs text-muted-foreground">No source IPs in window.</p>
+                <p className="text-xs uppercase font-bold text-muted-foreground/70 tracking-wider mb-2">{t("dialog.sourceIps")}</p>
+                <p className="text-xs text-muted-foreground">{t("dialog.noSourceIps")}</p>
             </Card>
         )
     }
     return (
         <Card className="p-0 overflow-hidden">
             <div className="px-4 pt-3 pb-2">
-                <p className="text-xs uppercase font-bold text-muted-foreground/70 tracking-wider">Top Source IPs</p>
+                <p className="text-xs uppercase font-bold text-muted-foreground/70 tracking-wider">{t("dialog.topSourceIps")}</p>
             </div>
             <div className="max-h-[260px] overflow-y-auto">
                 <Table>
                     <TableHeader>
                         <TableRow>
-                            <TableHead>IP</TableHead>
-                            <TableHead className="text-right">Connections</TableHead>
+                            <TableHead>{t("dialog.ip")}</TableHead>
+                            <TableHead className="text-end">{t("dialog.connections")}</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
                         {rows.map(r => (
                             <TableRow key={r.ip}>
                                 <TableCell className="font-mono text-xs">{r.ip}</TableCell>
-                                <TableCell className="text-right font-mono font-semibold tabular-nums">{formatLargeNumber(r.count)}</TableCell>
+                                <TableCell className="text-end font-mono font-semibold tabular-nums">{formatLargeNumber(r.count)}</TableCell>
                             </TableRow>
                         ))}
                     </TableBody>
@@ -430,12 +440,13 @@ function LoadingState() {
 }
 
 function ErrorState({ message, onRetry }: { message: string; onRetry: () => void }) {
+    const { t } = useTranslation("logs")
     return (
         <div className="flex flex-col items-center justify-center py-12 px-4 text-center bg-red-500/5 rounded-md border-2 border-dashed border-red-500/20">
             <AlertCircle className="w-10 h-10 text-red-400/70 mb-3" />
-            <p className="text-sm font-medium text-red-300">Failed to load access history</p>
+            <p className="text-sm font-medium text-red-300">{t("dialog.loadFailed")}</p>
             <p className="text-xs text-muted-foreground mt-1 max-w-md">{message}</p>
-            <Button size="sm" variant="outline" className="mt-4 h-8 text-xs" onClick={onRetry}>Retry</Button>
+            <Button size="sm" variant="outline" className="mt-4 h-8 text-xs" onClick={onRetry}>{t("dialog.retry")}</Button>
         </div>
     )
 }

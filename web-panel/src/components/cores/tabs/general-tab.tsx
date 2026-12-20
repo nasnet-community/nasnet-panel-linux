@@ -1,4 +1,5 @@
 import type { UseFormReturn } from "react-hook-form"
+import { useTranslation } from "react-i18next"
 import { Server, ArrowRightLeft } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { Input } from "@/components/ui/input"
@@ -21,6 +22,7 @@ export function GeneralTab({
     /** the tunnel lives on the panel's built-in node */
     builtIn: boolean
 }) {
+    const { t } = useTranslation("cores")
     const egress = form.watch("egress_mode") ?? "direct"
     const egressError = form.formState.errors.egress_mode?.message
 
@@ -28,7 +30,7 @@ export function GeneralTab({
         <div className="space-y-4">
             {/* Node (read-only — set by the route) */}
             <div className="space-y-1.5">
-                <span className="text-sm font-medium">Node</span>
+                <span className="text-sm font-medium">{t("general.node")}</span>
                 <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm">
                     <Server className="size-4 text-muted-foreground" />
                     <span className="font-medium">{nodeName}</span>
@@ -41,7 +43,7 @@ export function GeneralTab({
                     name="port"
                     render={({ field }) => (
                         <FormItem>
-                            <FormLabel>Port</FormLabel>
+                            <FormLabel>{t("general.port")}</FormLabel>
                             <FormControl>
                                 <Input
                                     type="number"
@@ -61,7 +63,7 @@ export function GeneralTab({
                     name="listen"
                     render={({ field }) => (
                         <FormItem>
-                            <FormLabel>Listen address</FormLabel>
+                            <FormLabel>{t("general.listen")}</FormLabel>
                             <FormControl>
                                 <Input
                                     value={field.value ?? ""}
@@ -81,12 +83,12 @@ export function GeneralTab({
                 name="remark"
                 render={({ field }) => (
                     <FormItem>
-                        <FormLabel>Remark</FormLabel>
+                        <FormLabel>{t("general.remark")}</FormLabel>
                         <FormControl>
                             <Input
                                 value={field.value ?? ""}
                                 onChange={field.onChange}
-                                placeholder="A label to recognise this tunnel"
+                                placeholder={t("general.remarkPlaceholder")}
                             />
                         </FormControl>
                         <FormMessage />
@@ -96,29 +98,29 @@ export function GeneralTab({
 
             {/* Egress */}
             <div className="space-y-1.5">
-                <span className="text-sm font-medium">Egress</span>
+                <span className="text-sm font-medium">{t("general.egress")}</span>
                 <div className="grid grid-cols-2 gap-2">
                     <EgressOption
                         active={egress === "direct"}
                         onClick={() => form.setValue("egress_mode", "direct", { shouldDirty: true })}
-                        title="Direct"
-                        subtitle={builtIn ? "From this box" : "Straight out of the node"}
+                        title={t("general.direct")}
+                        subtitle={builtIn ? t("general.directBuiltIn") : t("general.directNode")}
                     />
                     <EgressOption
                         active={egress === "xray"}
                         onClick={() => form.setValue("egress_mode", "xray", { shouldDirty: true })}
-                        title="Through Xray"
-                        subtitle="Route via the node's Xray rules and outbounds"
+                        title={t("general.throughXray")}
+                        subtitle={t("general.throughXraySubtitle")}
                     />
                 </div>
                 <div className="flex items-start gap-2 rounded-md border bg-muted/40 px-3 py-2 text-sm text-muted-foreground">
                     <ArrowRightLeft className="mt-0.5 size-4 shrink-0" />
                     <span>
                         {egress === "xray"
-                            ? "Connections leave through the node's Xray routing rules and outbounds. Addresses on the node and its networks are still refused, and the tunnel still counts its users' traffic."
+                            ? t("general.xrayNote")
                             : builtIn
-                                ? "From this box, through the VPN pool when router mode is on. Addresses on the box and its networks are refused."
-                                : "Straight out of the node. Addresses on the node and its networks are refused."}
+                                ? t("general.builtInNote")
+                                : t("general.directNote")}
                     </span>
                 </div>
                 {egressError && <p className="text-sm font-medium text-destructive">{egressError}</p>}
@@ -143,7 +145,7 @@ function EgressOption({
             type="button"
             onClick={onClick}
             className={cn(
-                "rounded-lg border p-3 text-left transition-colors",
+                "rounded-lg border p-3 text-start transition-colors",
                 active
                     ? "border-primary bg-primary/5 ring-1 ring-primary/30"
                     : "hover:border-foreground/20 hover:bg-accent",

@@ -1,6 +1,7 @@
 import type { UplinkHealth } from "@/lib/types/health"
 import type { UplinkSlot } from "@/lib/types/network"
 import { isDomesticSlot } from "@/lib/network-labels"
+import i18n from "@/i18n"
 
 /** Plain words for one rung, given what the rung says and what it dials.
  *  The ladder's own strings are "up" / "down" / "unknown", which say which
@@ -13,27 +14,32 @@ export function rungMeaning(
     if (rung === "carrier") {
         if (status === "up") {
             return hasSpeed(ctx.speedMbit)
-                ? `Cable connected · ${speedLabel(ctx.speedMbit!)}`
-                : "Cable connected"
+                ? i18n.t("lib:uplink.rung.cableSpeed", { speed: speedLabel(ctx.speedMbit!) })
+                : i18n.t("lib:uplink.rung.cable")
         }
-        if (status === "down") return "No cable detected"
-        return "Not checked yet"
+        if (status === "down") return i18n.t("lib:uplink.rung.noCable")
+        return i18n.t("lib:uplink.rung.notChecked")
     }
     if (rung === "gateway") {
-        const who = ctx.gatewayIP ? `${ctx.gatewayIP} answers` : "The upstream router answers"
-        if (status === "up") return who
-        if (status === "down") {
-            return ctx.gatewayIP ? `${ctx.gatewayIP} is not answering` : "The upstream router is not answering"
+        if (status === "up") {
+            return ctx.gatewayIP
+                ? i18n.t("lib:uplink.rung.ipAnswers", { ip: ctx.gatewayIP })
+                : i18n.t("lib:uplink.rung.upstreamAnswers")
         }
-        return "Looking for the upstream router"
+        if (status === "down") {
+            return ctx.gatewayIP
+                ? i18n.t("lib:uplink.rung.ipNotAnswering", { ip: ctx.gatewayIP })
+                : i18n.t("lib:uplink.rung.upstreamNotAnswering")
+        }
+        return i18n.t("lib:uplink.rung.lookingForUpstream")
     }
-    if (status === "up") return `Internet reachable · ${ctx.okTargets} of ${ctx.totalTargets} checks answered`
+    if (status === "up") return i18n.t("lib:uplink.rung.reachable", { ok: ctx.okTargets, total: ctx.totalTargets })
     if (status === "down") {
         return ctx.okTargets === 0
-            ? "Not reachable · nothing answered"
-            : `Not reachable · only ${ctx.okTargets} of ${ctx.totalTargets} checks answered`
+            ? i18n.t("lib:uplink.rung.nothingAnswered")
+            : i18n.t("lib:uplink.rung.partlyAnswered", { ok: ctx.okTargets, total: ctx.totalTargets })
     }
-    return "Not checked yet"
+    return i18n.t("lib:uplink.rung.notChecked")
 }
 
 /** A link that cannot report its speed says -1, not 0. */
@@ -51,20 +57,16 @@ export function sinceLabel(up: UplinkHealth, now = Date.now()): string | null {
     if (!up.since_unix) return null
     const working = up.verdict === "up" || up.verdict === "degraded"
     const secs = Math.max(0, Math.round(now / 1000 - up.since_unix))
-    return `${working ? "up" : "down"} for ${duration(secs)}`
+    return i18n.t(working ? "lib:uplink.upFor" : "lib:uplink.downFor", { duration: duration(secs) })
 }
 
 export function duration(secs: number): string {
-    if (secs < 60) return `${secs} seconds`
+    if (secs < 60) return i18n.t("lib:uplink.duration.seconds", { n: secs })
     const mins = Math.round(secs / 60)
-    if (mins < 60) return plural(mins, "minute")
+    if (mins < 60) return i18n.t("lib:uplink.duration.minutes", { count: mins })
     const hours = Math.round(mins / 60)
-    if (hours < 48) return plural(hours, "hour")
-    return plural(Math.round(hours / 24), "day")
-}
-
-function plural(n: number, unit: string): string {
-    return `${n} ${unit}${n === 1 ? "" : "s"}`
+    if (hours < 48) return i18n.t("lib:uplink.duration.hours", { count: hours })
+    return i18n.t("lib:uplink.duration.days", { count: Math.round(hours / 24) })
 }
 
 /** Cumulative counters, so the unit has to stretch a long way. */
@@ -90,20 +92,20 @@ function trim(v: number, unitIndex: number): string {
 /** How the group carries this line, in one sentence per member row. */
 export function memberRole(self: UplinkHealth, member: UplinkHealth, carrierLabel: string | null): string {
     if (member.if_name === self.if_name) {
-        if (member.via === "pool") return "Sending its traffic through the VPN"
-        if (member.via) return `Sending its traffic through ${carrierLabel ?? member.via}`
-        return "Carrying traffic now"
+        if (member.via === "pool") return i18n.t("lib:uplink.member.selfViaVpn")
+        if (member.via) return i18n.t("lib:uplink.member.selfVia", { carrier: carrierLabel ?? member.via })
+        return i18n.t("lib:uplink.member.carrying")
     }
-    if (member.verdict === "no-carrier") return "No cable or SIM detected"
-    if (member.verdict === "forced-down") return "Held down by you"
-    if (member.via === "pool") return "Using the VPN"
-    if (member.via) return "Using another line"
+    if (member.verdict === "no-carrier") return i18n.t("lib:uplink.member.noCarrier")
+    if (member.verdict === "forced-down") return i18n.t("lib:uplink.member.forcedDown")
+    if (member.via === "pool") return i18n.t("lib:uplink.member.usingVpn")
+    if (member.via) return i18n.t("lib:uplink.member.usingOther")
     if (member.verdict === "up" || member.verdict === "degraded") {
         return self.via && self.via === member.if_name
-            ? `Carrying traffic now, including ${labelOr(self)}'s`
-            : "Ready to take over"
+            ? i18n.t("lib:uplink.member.carryingIncluding", { name: labelOr(self) })
+            : i18n.t("lib:uplink.member.ready")
     }
-    return "Not usable right now"
+    return i18n.t("lib:uplink.member.notUsable")
 }
 
 function labelOr(up: UplinkHealth): string {
@@ -117,14 +119,19 @@ export function slotPosition(slot: UplinkSlot): number {
 }
 
 export function lineKind(slot: UplinkSlot): string {
-    return isDomesticSlot(slot) ? "Domestic" : "Foreign"
+    return isDomesticSlot(slot) ? i18n.t("lib:uplink.domestic") : i18n.t("lib:uplink.foreign")
 }
 
 /** The header subtitle: what this line is for and where it sits in the order. */
 export function lineSubtitle(slot: UplinkSlot, siblingCount: number): string {
-    if (!isDomesticSlot(slot)) return "Foreign internet line · carries the VPN tunnels"
+    if (!isDomesticSlot(slot)) return i18n.t("lib:uplink.subtitle.foreign")
     const pos = slotPosition(slot)
-    if (siblingCount === 0) return "Internet line"
-    const ordinal = pos === 1 ? "used first" : pos === 2 ? "used second" : `used ${pos}th`
-    return `${pos === 1 ? "Main" : "Backup"} internet line · ${ordinal}`
+    if (siblingCount === 0) return i18n.t("lib:uplink.subtitle.single")
+    const ordinal =
+        pos === 1
+            ? i18n.t("lib:uplink.subtitle.usedFirst")
+            : pos === 2
+              ? i18n.t("lib:uplink.subtitle.usedSecond")
+              : i18n.t("lib:uplink.subtitle.usedNth", { n: pos })
+    return i18n.t(pos === 1 ? "lib:uplink.subtitle.main" : "lib:uplink.subtitle.backup", { ordinal })
 }

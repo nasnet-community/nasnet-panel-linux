@@ -1,4 +1,5 @@
 import { useState, useEffect } from "react"
+import { useTranslation } from "react-i18next"
 import { ResponsiveDialog } from "@/components/ui/responsive-dialog"
 
 interface Props {
@@ -11,6 +12,7 @@ interface Props {
 }
 
 export function EditMessageDialog({ open, onOpenChange, messageId, initialContent, onSave, isPending }: Props) {
+    const { t } = useTranslation("chats")
     const [content, setContent] = useState(initialContent)
     useEffect(() => {
         if (open) setContent(initialContent)
@@ -31,8 +33,8 @@ export function EditMessageDialog({ open, onOpenChange, messageId, initialConten
         <ResponsiveDialog
             open={open}
             onOpenChange={onOpenChange}
-            title="Edit message"
-            saveLabel={isPending ? "Saving..." : "Save"}
+            title={t("editDialog.title")}
+            saveLabel={isPending ? t("editDialog.saving") : t("editDialog.save")}
             saveDisabled={!trimmed || unchanged || isPending}
             onSave={handleSave}
         >
@@ -40,11 +42,12 @@ export function EditMessageDialog({ open, onOpenChange, messageId, initialConten
                 <textarea
                     value={content}
                     onChange={(e) => setContent(e.target.value.slice(0, 2000))}
-                    className="w-full min-h-[140px] resize-none rounded-md border border-input bg-background px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    className="w-full min-h-[140px] resize-none rounded-md border border-border bg-surface-alt px-3 py-2 text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                    dir="auto"
                     autoFocus
                 />
                 {content.length > 1800 && (
-                    <div className="text-[11px] text-muted-foreground text-right">{content.length}/2000</div>
+                    <div className="text-[11px] text-muted-foreground text-end">{content.length}/2000</div>
                 )}
             </div>
         </ResponsiveDialog>

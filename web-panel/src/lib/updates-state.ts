@@ -1,4 +1,7 @@
 import type { PanelUpdate, UpdateStatus } from "@/lib/api/updates"
+import type { TOptions } from "i18next"
+import i18n from "@/i18n"
+import { intlLocale, isFarsi } from "@/i18n/format"
 
 export type UpdateTone = "ok" | "warn" | "danger" | "off"
 
@@ -19,32 +22,33 @@ export const isPrerelease = (v: string) => /^v?\d+\.\d+\.\d+-/.test(v)
 
 /** "12 Oct, 04:00" in the browser's time. */
 export function dateTime(iso: string) {
-    return new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })
+    return new Date(iso).toLocaleString(isFarsi() ? intlLocale() : undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })
 }
 
 /** "Tue 4 Nov, 04:00": a scheduled time, where the weekday matters. */
 export function weekdayTime(iso: string) {
-    return new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })
+    return new Date(iso).toLocaleString(isFarsi() ? intlLocale() : undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })
 }
 
 export function took(row: Pick<PanelUpdate, "started_at" | "finished_at">) {
     const s = Math.max(0, Math.round((Date.parse(row.finished_at) - Date.parse(row.started_at)) / 1000))
-    return s < 90 ? `${s} s` : `${Math.round(s / 60)} min`
+    return s < 90 ? i18n.t("lib:updates.seconds", { n: s }) : i18n.t("lib:updates.minutes", { n: Math.round(s / 60) })
 }
 
 export const mb = (bytes: number) => `${Math.max(1, Math.round(bytes / (1 << 20)))} MB`
 
 /** How a check or download got through. */
 export function routeLabel(route: string | undefined, mirror: string) {
-    if (route === "proxy") return "the outbound proxy"
+    if (route === "proxy") return i18n.t("lib:updates.route.proxy")
     if (route === "mirror") {
-        try { return new URL(mirror).host } catch { return "the mirror" }
+        try { return new URL(mirror).host } catch { return i18n.t("lib:updates.route.mirror") }
     }
     return "github.com"
 }
 
 /** What the Panel version card leads with: the one thing that matters now. */
 export function panelLine(st: UpdateStatus, now = Date.now()): PanelLine {
+    const t = (key: string, vars?: TOptions) => i18n.t(`lib:updates.line.${key}`, vars ?? {}) as string
     const job = st.job && st.job.phase !== "done" ? st.job : undefined
     const last = st.history[0]
     const offer = st.available
@@ -52,49 +56,49 @@ export function panelLine(st: UpdateStatus, now = Date.now()): PanelLine {
 
     if (job) {
         return job.kind === "rollback"
-            ? { state: "running", tone: "warn", text: `Rolling back to ${job.to}`, hint: `Started ${dateTime(job.started_at)}.` }
-            : { state: "running", tone: "warn", text: `Updating to ${job.to}`, hint: `Started ${dateTime(job.started_at)}.` }
+            ? { state: "running", tone: "warn", text: t("rollingBack", { version: job.to }), hint: t("started", { at: dateTime(job.started_at) }) }
+            : { state: "running", tone: "warn", text: t("updating", { version: job.to }), hint: t("started", { at: dateTime(job.started_at) }) }
     }
     if (st.schedule) {
-        return { state: "scheduled", tone: "warn", text: `${st.schedule.version} installs ${weekdayTime(st.schedule.at)}`, hint: "This server's users drop for about a minute then." }
+        return { state: "scheduled", tone: "warn", text: t("scheduled", { version: st.schedule.version, at: weekdayTime(st.schedule.at) }), hint: t("scheduledHint") }
     }
     if (last && last.kind === "update" && last.result !== "ok" && offer?.version === last.to) {
         return {
             state: "failed", tone: "danger",
-            text: last.result === "rolled_back" ? `The update to ${last.to} was rolled back` : `The update to ${last.to} failed`,
+            text: last.result === "rolled_back" ? t("rolledBackFailed", { version: last.to }) : t("failed", { version: last.to }),
             hint: last.reason,
         }
     }
     if (offer) {
         return {
-            state: "available", tone: "warn", text: `${offer.version} is available`,
+            state: "available", tone: "warn", text: t("available", { version: offer.version }),
             // not-root installs say why in the card's notice
-            hint: st.kind.name === "docker" || st.kind.name === "source" ? st.kind.why : `You run ${st.current}, on the ${st.channel} channel.`,
+            hint: st.kind.name === "docker" || st.kind.name === "source" ? st.kind.why : t("youRun", { version: st.current, channel: st.channel }),
         }
     }
     if (check?.blocked && check.latest) {
-        return { state: "blocked", tone: "warn", text: `${check.latest.version} is available`, hint: check.blocked }
+        return { state: "blocked", tone: "warn", text: t("available", { version: check.latest.version }), hint: check.blocked }
     }
     if (last && last.result === "ok" && last.to === st.current && now - Date.parse(last.finished_at) < 7 * DAY) {
         return last.kind === "rollback"
-            ? { state: "updated", tone: "ok", text: `Rolled back to ${last.to}`, hint: `${dateTime(last.finished_at)}. The database stays as it is.` }
-            : { state: "updated", tone: "ok", text: `Updated to ${last.to}`, hint: `${dateTime(last.finished_at)} · took ${took(last)}. The database was backed up first.` }
+            ? { state: "updated", tone: "ok", text: t("rolledBack", { version: last.to }), hint: t("rolledBackHint", { at: dateTime(last.finished_at) }) }
+            : { state: "updated", tone: "ok", text: t("updated", { version: last.to }), hint: t("updatedHint", { at: dateTime(last.finished_at), took: took(last) }) }
     }
     if (check?.error) {
-        return { state: "check_failed", tone: "off", text: "Couldn't check for updates", hint: check.error }
+        return { state: "check_failed", tone: "off", text: t("checkFailed"), hint: check.error }
     }
     if (isPrerelease(st.current) && st.channel === "stable") {
-        return { state: "beta_waiting", tone: "off", text: "No stable release is newer yet", hint: "You run a beta. The next stable is offered when it ships." }
+        return { state: "beta_waiting", tone: "off", text: t("betaWaiting"), hint: t("betaWaitingHint") }
     }
     if (!st.check_enabled) {
-        return { state: "off", tone: "off", text: "Automatic checks are off", hint: check ? "The last check found nothing new." : "Check now looks once." }
+        return { state: "off", tone: "off", text: t("checksOff"), hint: check ? t("checksOffLast") : t("checksOffNow") }
     }
     if (!check) {
-        return { state: "unchecked", tone: "off", text: "Not checked yet", hint: "The first check runs a few minutes after the panel starts." }
+        return { state: "unchecked", tone: "off", text: t("unchecked"), hint: t("uncheckedHint") }
     }
     return {
-        state: "up_to_date", tone: "ok", text: "Up to date",
-        hint: check.latest ? `${check.latest.version} is the newest ${check.channel} release.` : undefined,
+        state: "up_to_date", tone: "ok", text: t("upToDate"),
+        hint: check.latest ? t("newest", { version: check.latest.version, channel: check.channel }) : undefined,
     }
 }
 

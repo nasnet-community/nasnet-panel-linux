@@ -1,4 +1,5 @@
 import { QRCodeSVG } from "qrcode.react"
+import { useTranslation } from "react-i18next"
 import {
     Dialog,
     DialogContent,
@@ -18,13 +19,14 @@ export function CoreConfigQrDialog({
     value: string
     label?: string
 }) {
+    const { t } = useTranslation("cores")
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-sm">
                 <DialogHeader>
-                    <DialogTitle>Scan to connect</DialogTitle>
+                    <DialogTitle>{t("qr.title")}</DialogTitle>
                     <DialogDescription>
-                        {label || "Scan this code with the client app to import the connection."}
+                        {label || t("qr.description")}
                     </DialogDescription>
                 </DialogHeader>
                 <div className="flex justify-center py-4">
@@ -33,7 +35,7 @@ export function CoreConfigQrDialog({
                     </div>
                 </div>
                 {/* Text alternative for accessibility / copy-paste */}
-                <p className="break-all rounded-md bg-muted px-3 py-2 text-center font-mono text-xs text-muted-foreground">
+                <p dir="ltr" className="break-all rounded-md bg-muted px-3 py-2 text-center font-mono text-xs text-muted-foreground">
                     {value}
                 </p>
             </DialogContent>

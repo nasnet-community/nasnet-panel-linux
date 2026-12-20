@@ -7,7 +7,7 @@ import { ConfirmDialogProvider } from "@/components/ui/confirm-dialog"
 import { getCertificateOverview } from "@/lib/api/certificates"
 import { listSNIs } from "@/lib/api/domains"
 import type { CertOverview, SNI } from "@/lib/types"
-import DomainsPage from "../domains"
+import { CertDomainsSection } from "@/components/certificates/cert-domains-section"
 import CertificatesPage from "../certificates"
 
 const { mobile } = vi.hoisted(() => ({ mobile: { value: false } }))
@@ -64,7 +64,7 @@ beforeEach(() => {
 describe("domain query recovery", () => {
     it("shows a retryable error instead of an empty list, then recovers", async () => {
         vi.mocked(listSNIs).mockResolvedValueOnce({ success: false, error: "Offline" })
-        renderPage(<DomainsPage />)
+        renderPage(<CertDomainsSection overviewDomains={[]} />)
 
         expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load domains")
         expect(screen.queryByText("No domains found")).not.toBeInTheDocument()
@@ -76,7 +76,7 @@ describe("domain query recovery", () => {
     })
 
     it("keeps loaded domains visible and warns after a failed refresh", async () => {
-        const qc = renderPage(<DomainsPage />)
+        const qc = renderPage(<CertDomainsSection overviewDomains={[]} />)
         await screen.findByText("edge.example.com")
         vi.mocked(listSNIs).mockRejectedValueOnce(new Error("Offline"))
 
@@ -90,7 +90,7 @@ describe("domain query recovery", () => {
 
     it("still shows an empty state for a successful empty response", async () => {
         vi.mocked(listSNIs).mockResolvedValueOnce({ success: true, data: [] })
-        renderPage(<DomainsPage />)
+        renderPage(<CertDomainsSection overviewDomains={[]} />)
 
         expect(await screen.findByText("No domains found")).toBeInTheDocument()
         expect(screen.queryByRole("alert")).not.toBeInTheDocument()
@@ -104,7 +104,7 @@ describe("certificate query recovery", () => {
         renderPage(<CertificatesPage />)
 
         expect(await screen.findByRole("alert")).toHaveTextContent("Couldn't load certificates")
-        expect(screen.queryByText("Not initialized")).not.toBeInTheDocument()
+        expect(screen.queryByText(/Not initialized/)).not.toBeInTheDocument()
         expect(screen.queryByText(/No nodes yet/)).not.toBeInTheDocument()
     })
 
@@ -115,21 +115,22 @@ describe("certificate query recovery", () => {
 
         await userEvent.click(screen.getByRole("button", { name: "Try again" }))
 
-        expect(await screen.findByText("Proxy CA")).toBeInTheDocument()
-        expect(screen.getByText("Active")).toBeInTheDocument()
+        // A loaded CA: the strict mode button is there and nothing asks to set the CA up.
+        expect(await screen.findByRole("button", { name: /Strict mode/ })).toBeInTheDocument()
+        expect(screen.queryByRole("button", { name: "Initialize CA" })).not.toBeInTheDocument()
         expect(screen.queryByRole("alert")).not.toBeInTheDocument()
     })
 
     it("keeps the last certificates and CA status on a failed refresh", async () => {
         const qc = renderPage(<CertificatesPage />)
-        await screen.findByText("Proxy CA")
+        await screen.findByRole("button", { name: /Strict mode/ })
         vi.mocked(getCertificateOverview).mockRejectedValueOnce(new Error("Offline"))
 
         await act(async () => { await qc.invalidateQueries({ queryKey: ["certificates"] }) })
 
         expect(await screen.findByRole("alert")).toHaveTextContent("These may be out of date")
-        expect(screen.getByText("Proxy CA")).toBeInTheDocument()
-        expect(screen.getByText("Active")).toBeInTheDocument()
+        expect(screen.getByRole("button", { name: /Strict mode/ })).toBeInTheDocument()
+        expect(screen.queryByRole("button", { name: "Initialize CA" })).not.toBeInTheDocument()
         await userEvent.click(screen.getByRole("button", { name: "Try again" }))
         await waitFor(() => expect(screen.queryByRole("alert")).not.toBeInTheDocument())
     })
@@ -139,14 +140,15 @@ describe("certificate query recovery", () => {
         renderPage(<CertificatesPage />)
 
         expect(screen.getByRole("status")).toHaveTextContent("Loading certificates")
-        expect(screen.queryByText("Not initialized")).not.toBeInTheDocument()
+        expect(screen.queryByText(/Not initialized/)).not.toBeInTheDocument()
     })
 
     it("still reports an uninitialized CA after a successful empty response", async () => {
         vi.mocked(getCertificateOverview).mockResolvedValueOnce({ success: true, data: emptyOverview })
         renderPage(<CertificatesPage />)
 
-        expect(await screen.findByText("Not initialized")).toBeInTheDocument()
+        expect(await screen.findByRole("button", { name: "Initialize CA" })).toBeInTheDocument()
+        expect(screen.getByText(/Not initialized/)).toBeInTheDocument()
         expect(screen.getByText(/No nodes yet/)).toBeInTheDocument()
         expect(screen.queryByRole("alert")).not.toBeInTheDocument()
     })

@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button"
 import { Calendar } from "@/components/ui/calendar"
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
+import { useTranslation } from "react-i18next"
+import { dateLoc } from "@/components/access-history/format"
 
 export interface DateRangePickerProps {
     value: DateRange | undefined
@@ -18,7 +20,7 @@ export interface DateRangePickerProps {
 }
 
 function fmt(d: Date): string {
-    return d.toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" })
+    return d.toLocaleDateString(dateLoc(), { year: "numeric", month: "short", day: "numeric" })
 }
 
 export function DateRangePicker({
@@ -26,14 +28,15 @@ export function DateRangePicker({
     onChange,
     maxDate,
     minDate,
-    placeholder = "Select date range",
+    placeholder,
     className,
 }: DateRangePickerProps) {
+    const { t } = useTranslation("logs")
     const label = useMemo(() => {
-        if (!value?.from) return placeholder
+        if (!value?.from) return placeholder ?? t("dateRange.placeholder")
         if (!value.to) return fmt(value.from)
         return `${fmt(value.from)} – ${fmt(value.to)}`
-    }, [value, placeholder])
+    }, [value, placeholder, t])
 
     return (
         <Popover>

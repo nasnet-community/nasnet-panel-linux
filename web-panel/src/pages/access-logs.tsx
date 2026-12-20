@@ -18,12 +18,13 @@ import {
     type SortingState,
     type ColumnFiltersState,
 } from "@tanstack/react-table"
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover"
+import { Skeleton } from "@/components/ui/skeleton"
+import { FilterChoice, FilterGroup, FilterMultiChoice, FiltersMenu } from "@/components/shared/filters-menu"
 import { DropdownMenu, DropdownMenuCheckboxItem, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu"
 import {
     Table,
@@ -34,14 +35,11 @@ import {
     TableRow,
 } from "@/components/ui/table"
 import {
-    HiOutlineRefresh,
-    HiOutlineServer,
     HiOutlineExclamationCircle,
-    HiOutlineCheck,
     HiOutlineChevronLeft,
     HiOutlineChevronRight,
 } from "react-icons/hi"
-import { Search, Copy, Download, Columns3, ArrowUpDown, ArrowUp, ArrowDown, Pause, Play, X, Globe } from "lucide-react"
+import { Search, Copy, Download, Columns3, ArrowUpDown, ArrowUp, ArrowDown } from "lucide-react"
 import { useAggregatedAccessLogs, useNodes } from "@/lib/queries"
 import { PageHeader } from "@/components/shared/page-header"
 import { cn, copyToClipboard } from "@/lib/utils"
@@ -50,6 +48,8 @@ import { formatDistanceToNowStrict } from "date-fns"
 import { SubscriptionAutocomplete } from "@/components/ui/subscription-autocomplete"
 import type { AggregatedAccessLogEntry, Node } from "@/lib/types"
 import { csvCell } from "@/lib/csv"
+import { useTranslation } from "react-i18next"
+import { dateLocale, intlLocale } from "@/i18n/format"
 
 // --- Column Helper ---
 const features = tableFeatures({
@@ -69,13 +69,13 @@ const columnHelper = createColumnHelper<typeof features, AggregatedAccessLogEntr
 
 function RelativeTime({ ts }: { ts: number }) {
     const d = new Date(ts * 1000)
-    const abs = d.toLocaleString("en-US", {
+    const abs = d.toLocaleString(intlLocale(), {
         month: "short", day: "numeric",
         hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
     })
     let relative: string
     try {
-        relative = formatDistanceToNowStrict(d, { addSuffix: true })
+        relative = formatDistanceToNowStrict(d, { addSuffix: true, locale: dateLocale() })
     } catch {
         relative = abs
     }
@@ -90,14 +90,17 @@ function countryFlag(code: string) {
     return String.fromCodePoint(...[...upper].map(c => 0x1F1E6 + c.charCodeAt(0) - 65))
 }
 
+// The newest entries across the picked nodes, read again every 10 seconds.
+const LIMIT = 500
+const REFRESH_MS = 10_000
+
 // --- Page ---
 export default function AccessLogsPage() {
+    const { t } = useTranslation("logs")
     // --- State ---
     const [selectedNodeIds, setSelectedNodeIds] = useState<number[]>([])
     const [emailFilter, setEmailFilter] = useState("")
     const [debouncedEmail, setDebouncedEmail] = useState("")
-    const [limit, setLimit] = useState(500)
-    const [refreshInterval, setRefreshInterval] = useState(10_000)
     const [sorting, setSorting] = useState<SortingState>([{ id: "timestamp", desc: true }])
     const [columnFilters, setColumnFilters] = useState<ColumnFiltersState>([])
     const [columnVisibility, setColumnVisibility] = useState<Record<string, boolean>>({
@@ -106,7 +109,6 @@ export default function AccessLogsPage() {
         outbound_tag: false,
     })
     const [globalFilter, setGlobalFilter] = useState("")
-    const [nodePopoverOpen, setNodePopoverOpen] = useState(false)
 
     // Debounce email
     const emailTimeout = useMemo(() => {
@@ -123,13 +125,13 @@ export default function AccessLogsPage() {
 
     // --- Data ---
     const { data: nodes = [] } = useNodes()
-    const accessLogNodes = useMemo(() => nodes.filter((n: Node) => n.enable_access_log && n.is_online), [nodes])
+    const accessLogNodes = useMemo(() => nodes.filter((n: Node) => n.enable_access_log), [nodes])
 
     const { data: entries = [], isLoading, isFetching } = useAggregatedAccessLogs({
         nodeIds: selectedNodeIds,
         email: debouncedEmail || undefined,
-        limit,
-        refreshInterval,
+        limit: LIMIT,
+        refreshInterval: REFRESH_MS,
     })
 
     // --- Summary stats ---
@@ -148,7 +150,7 @@ export default function AccessLogsPage() {
     const columns = useMemo(() => columnHelper.columns([
         columnHelper.accessor("timestamp", {
             header: ({ column }) => (
-                <SortButton column={column}>Time</SortButton>
+                <SortButton column={column}>{t("accessLogs.columns.time")}</SortButton>
             ),
             cell: info => (
                 <span className="font-mono text-xs text-muted-foreground whitespace-nowrap">
@@ -160,7 +162,7 @@ export default function AccessLogsPage() {
         columnHelper.accessor("node_name", {
             id: "node",
             header: ({ column }) => (
-                <SortButton column={column}>Node</SortButton>
+                <SortButton column={column}>{t("accessLogs.columns.node")}</SortButton>
             ),
             cell: info => {
                 const row = info.row.original
@@ -175,26 +177,18 @@ export default function AccessLogsPage() {
         }),
         columnHelper.accessor("status", {
             header: ({ column }) => (
-                <SortButton column={column}>Status</SortButton>
+                <SortButton column={column}>{t("accessLogs.columns.status")}</SortButton>
             ),
             cell: info => (
-                <Badge
-                    variant="outline"
-                    className={cn(
-                        "text-[12px] font-medium",
-                        info.getValue() === "accepted"
-                            ? "text-emerald-600 border-emerald-600/30"
-                            : "text-red-500 border-red-500/30"
-                    )}
-                >
-                    {info.getValue() === "accepted" ? "ACC" : "REJ"}
+                <Badge variant={info.getValue() === "accepted" ? "success" : "danger"} className="text-[12px] font-medium">
+                    {info.getValue() === "accepted" ? t("accessLogs.statusShort.accepted") : t("accessLogs.statusShort.rejected")}
                 </Badge>
             ),
             filterFn: "equals",
             size: 80,
         }),
         columnHelper.accessor("network", {
-            header: "Net",
+            header: () => t("accessLogs.columns.net"),
             cell: info => (
                 <span className="text-xs text-muted-foreground uppercase">{info.getValue()}</span>
             ),
@@ -203,7 +197,7 @@ export default function AccessLogsPage() {
         }),
         columnHelper.accessor("email", {
             header: ({ column }) => (
-                <SortButton column={column}>Subscription</SortButton>
+                <SortButton column={column}>{t("accessLogs.columns.subscription")}</SortButton>
             ),
             cell: info => (
                 <ClickToCopy value={info.getValue()}>
@@ -214,7 +208,7 @@ export default function AccessLogsPage() {
         }),
         columnHelper.accessor("source_ip", {
             header: ({ column }) => (
-                <SortButton column={column}>Source IP</SortButton>
+                <SortButton column={column}>{t("accessLogs.columns.sourceIp")}</SortButton>
             ),
             cell: info => (
                 <ClickToCopy value={info.getValue()}>
@@ -225,7 +219,7 @@ export default function AccessLogsPage() {
         }),
         columnHelper.accessor("domain", {
             header: ({ column }) => (
-                <SortButton column={column}>Domain</SortButton>
+                <SortButton column={column}>{t("accessLogs.columns.domain")}</SortButton>
             ),
             cell: info => (
                 <ClickToCopy value={info.getValue()}>
@@ -235,7 +229,7 @@ export default function AccessLogsPage() {
             size: 200,
         }),
         columnHelper.accessor("port", {
-            header: "Port",
+            header: () => t("accessLogs.columns.port"),
             cell: info => (
                 <span className="font-mono text-xs text-muted-foreground">{info.getValue()}</span>
             ),
@@ -243,7 +237,7 @@ export default function AccessLogsPage() {
         }),
         columnHelper.accessor(row => `${row.inbound_tag} → ${row.outbound_tag}`, {
             id: "route",
-            header: "Route",
+            header: () => t("accessLogs.columns.route"),
             cell: info => {
                 const row = info.row.original
                 return (
@@ -255,16 +249,16 @@ export default function AccessLogsPage() {
             size: 160,
         }),
         columnHelper.accessor("inbound_tag", {
-            header: "Inbound",
+            header: () => t("accessLogs.columns.inbound"),
             cell: info => <span className="font-mono text-xs text-muted-foreground">{info.getValue()}</span>,
             size: 100,
         }),
         columnHelper.accessor("outbound_tag", {
-            header: "Outbound",
+            header: () => t("accessLogs.columns.outbound"),
             cell: info => <span className="font-mono text-xs text-muted-foreground">{info.getValue()}</span>,
             size: 100,
         }),
-    ]), [])
+    ]), [t])
 
     // --- Table ---
     const table = useTable({
@@ -281,25 +275,19 @@ export default function AccessLogsPage() {
         },
     })
 
-    // --- Faceted filter values ---
-    const statusValues = useMemo(() => {
-        const s = new Set(entries.map(e => e.status))
-        return [...s]
-    }, [entries])
-    const networkValues = useMemo(() => {
-        const s = new Set(entries.map(e => e.network))
-        return [...s]
-    }, [entries])
+    // --- Filters ---
+    const networkValues = useMemo(() => [...new Set(entries.map(e => e.network))].sort(), [entries])
+    const activeStatusFilter = (columnFilters.find(f => f.id === "status")?.value as string) || "all"
+    const activeNetworkFilter = (columnFilters.find(f => f.id === "network")?.value as string) || "all"
+    const setColumnFilter = (id: string, value: string) =>
+        setColumnFilters(prev => [...prev.filter(f => f.id !== id), ...(value === "all" ? [] : [{ id, value }])])
 
-    const activeStatusFilter = (columnFilters.find(f => f.id === "status")?.value as string) || ""
-    const activeNetworkFilter = (columnFilters.find(f => f.id === "network")?.value as string) || ""
-
+    // The search box is not counted: it shows its own text.
     const activeFilterCount = [
         selectedNodeIds.length > 0,
         emailFilter,
-        activeStatusFilter,
-        activeNetworkFilter,
-        globalFilter,
+        activeStatusFilter !== "all",
+        activeNetworkFilter !== "all",
     ].filter(Boolean).length
 
     const clearFilters = () => {
@@ -308,13 +296,6 @@ export default function AccessLogsPage() {
         setDebouncedEmail("")
         setColumnFilters([])
         setGlobalFilter("")
-    }
-
-    // --- Node multi-select helpers ---
-    const toggleNode = (id: number) => {
-        setSelectedNodeIds(prev =>
-            prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
-        )
     }
 
     // --- CSV Export ---
@@ -344,232 +325,121 @@ export default function AccessLogsPage() {
         a.download = `access-logs-${new Date().toISOString().slice(0, 10)}.csv`
         a.click()
         URL.revokeObjectURL(url)
-        toast.success(`Exported ${rows.length} entries`)
+        toast.success(t("accessLogs.exported", { count: rows.length }))
     }
 
     return (
         <div className="space-y-6 animate-in fade-in duration-500">
             <PageHeader
-                title="Access Logs"
-                description="Real-time traffic monitoring across all nodes"
+                title={t("accessLogs.title")}
+                description={t("accessLogs.description")}
             />
 
-            <div className="space-y-2">
-                    {/* Toolbar */}
-                    <div className="flex flex-wrap items-center gap-2">
-                        {/* Node multi-select */}
-                        <Popover open={nodePopoverOpen} onOpenChange={setNodePopoverOpen}>
-                            <PopoverTrigger asChild>
-                                <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs">
-                                    <HiOutlineServer className="w-3.5 h-3.5" />
-                                    {selectedNodeIds.length === 0
-                                        ? "All Nodes"
-                                        : `${selectedNodeIds.length} Node${selectedNodeIds.length > 1 ? "s" : ""}`}
+            <div className="space-y-3">
+                    <Card>
+                        <CardHeader>
+                            <CardTitle>{t("accessLogs.tableTitle")}</CardTitle>
+                            <CardDescription className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                                <StatBadge label={t("accessLogs.stats.total")} value={stats.total} />
+                                <StatBadge label={t("accessLogs.stats.accepted")} value={stats.accepted} className="text-success-text" />
+                                <StatBadge label={t("accessLogs.stats.rejected")} value={stats.rejected} className="text-destructive-text" />
+                                <StatBadge label={t("accessLogs.stats.users")} value={stats.uniqueEmails} />
+                                <StatBadge label={t("accessLogs.stats.domains")} value={stats.uniqueDomains} />
+                            </CardDescription>
+                            <CardAction className="flex items-center gap-2">
+                                {/* Columns */}
+                                <DropdownMenu>
+                                    <DropdownMenuTrigger asChild>
+                                        <Button variant="outline" size="sm" className="h-9 gap-2">
+                                            <Columns3 className="h-4 w-4" />
+                                            {t("accessLogs.columnsMenu")}
+                                        </Button>
+                                    </DropdownMenuTrigger>
+                                    <DropdownMenuContent align="end" className="w-48">
+                                        {table.getAllLeafColumns()
+                                            .filter(c => c.getCanHide())
+                                            .map(column => (
+                                                <DropdownMenuCheckboxItem
+                                                    key={column.id}
+                                                    checked={column.getIsVisible()}
+                                                    onCheckedChange={v => column.toggleVisibility(!!v)}
+                                                    className="capitalize"
+                                                >
+                                                    {t(`accessLogs.columnNames.${column.id}`, { defaultValue: column.id.replace(/_/g, " ") })}
+                                                </DropdownMenuCheckboxItem>
+                                            ))}
+                                    </DropdownMenuContent>
+                                </DropdownMenu>
+
+                                <Button variant="outline" size="sm" className="h-9 gap-2" onClick={exportCSV} disabled={entries.length === 0}>
+                                    <Download className="h-4 w-4" />
+                                    {t("accessLogs.export")}
                                 </Button>
-                            </PopoverTrigger>
-                            <PopoverContent className="w-56 p-2" align="start">
-                                <div className="space-y-1 max-h-60 overflow-y-auto">
-                                    {accessLogNodes.length === 0 ? (
-                                        <p className="text-xs text-muted-foreground p-2">No nodes with access logs enabled</p>
-                                    ) : (
-                                        accessLogNodes.map((n: Node) => (
-                                            <button
-                                                key={n.id}
-                                                onClick={() => toggleNode(n.id)}
-                                                className={cn(
-                                                    "w-full flex items-center gap-2 rounded-md px-2 py-1.5 text-sm transition-colors",
-                                                    selectedNodeIds.includes(n.id)
-                                                        ? "bg-primary/10 text-primary"
-                                                        : "hover:bg-muted"
-                                                )}
-                                            >
-                                                <div className={cn(
-                                                    "w-3.5 h-3.5 rounded border flex items-center justify-center flex-shrink-0",
-                                                    selectedNodeIds.includes(n.id)
-                                                        ? "bg-primary border-primary"
-                                                        : "border-muted-foreground/30"
-                                                )}>
-                                                    {selectedNodeIds.includes(n.id) && (
-                                                        <HiOutlineCheck className="w-2.5 h-2.5 text-primary-foreground" />
-                                                    )}
-                                                </div>
-                                                <span className="text-xs">{countryFlag(n.country_code)} {n.name}</span>
-                                            </button>
-                                        ))
-                                    )}
-                                </div>
-                                {selectedNodeIds.length > 0 && (
-                                    <Button variant="ghost" size="sm" className="w-full mt-1 h-7 text-xs" onClick={() => setSelectedNodeIds([])}>
-                                        Clear selection
-                                    </Button>
-                                )}
-                            </PopoverContent>
-                        </Popover>
+                            </CardAction>
+                        </CardHeader>
+                        <CardContent>
+                        {/* Toolbar */}
+                        <div className="mb-4 flex flex-wrap items-center gap-2">
+                            <div className="relative w-full sm:w-80">
+                                <Search className="absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                                <Input
+                                    placeholder={t("accessLogs.searchPlaceholder")}
+                                    value={globalFilter}
+                                    onChange={e => setGlobalFilter(e.target.value)}
+                                    className="h-9 ps-9"
+                                />
+                            </div>
 
-                        {/* Subscription / email filter */}
-                        <SubscriptionAutocomplete
-                            value={emailFilter}
-                            onChange={handleEmailChange}
-                            onSelect={(email) => { setEmailFilter(email); setDebouncedEmail(email) }}
-                            localEmails={localEmails}
-                            placeholder="Subscription..."
-                            className="h-8 w-[200px] text-xs"
-                        />
+                            <FiltersMenu
+                                label={t("accessLogs.filters")}
+                                active={activeFilterCount}
+                                clearLabel={t("accessLogs.clearFilters")}
+                                onClear={clearFilters}
+                            >
+                                <FilterGroup label={t("accessLogs.columns.subscription")}>
+                                    <SubscriptionAutocomplete
+                                        value={emailFilter}
+                                        onChange={handleEmailChange}
+                                        onSelect={(email) => { setEmailFilter(email); setDebouncedEmail(email) }}
+                                        localEmails={localEmails}
+                                        placeholder={t("accessLogs.subscriptionPlaceholder")}
+                                        className="h-8 w-full text-xs"
+                                    />
+                                </FilterGroup>
+                                <FilterMultiChoice
+                                    label={t("accessLogs.columns.node")}
+                                    value={selectedNodeIds.map(String)}
+                                    onChange={v => setSelectedNodeIds(v.map(Number))}
+                                    options={accessLogNodes.map((n: Node) => ({ value: String(n.id), label: `${countryFlag(n.country_code)} ${n.name}`.trim() }))}
+                                />
+                                {accessLogNodes.length === 0 && <p className="text-xs text-muted-foreground">{t("accessLogs.noNodes")}</p>}
+                                <FilterChoice
+                                    label={t("accessLogs.columns.status")}
+                                    value={activeStatusFilter}
+                                    onChange={v => setColumnFilter("status", v)}
+                                    options={[
+                                        { value: "all", label: t("accessLogs.all") },
+                                        { value: "accepted", label: t("accessLogs.status.accepted"), n: stats.accepted },
+                                        { value: "rejected", label: t("accessLogs.status.rejected"), n: stats.rejected },
+                                    ]}
+                                />
+                                <FilterChoice
+                                    label={t("accessLogs.network")}
+                                    value={activeNetworkFilter}
+                                    onChange={v => setColumnFilter("network", v)}
+                                    options={[
+                                        { value: "all", label: t("accessLogs.all") },
+                                        ...networkValues.map(n => ({ value: n, label: n.toUpperCase() })),
+                                    ]}
+                                />
+                            </FiltersMenu>
 
-                        {/* Status */}
-                        <Select
-                            value={activeStatusFilter || "__all__"}
-                            onValueChange={v => {
-                                if (v === "__all__") {
-                                    setColumnFilters(prev => prev.filter(f => f.id !== "status"))
-                                } else {
-                                    setColumnFilters(prev => [
-                                        ...prev.filter(f => f.id !== "status"),
-                                        { id: "status", value: v },
-                                    ])
-                                }
-                            }}
-                        >
-                            <SelectTrigger className="h-8 w-[110px] text-xs">
-                                <SelectValue placeholder="Status" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="__all__">All Status</SelectItem>
-                                {statusValues.map(s => (
-                                    <SelectItem key={s} value={s}>
-                                        {s === "accepted" ? "Accepted" : "Rejected"}
-                                    </SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-
-                        {/* Network */}
-                        <Select
-                            value={activeNetworkFilter || "__all__"}
-                            onValueChange={v => {
-                                if (v === "__all__") {
-                                    setColumnFilters(prev => prev.filter(f => f.id !== "network"))
-                                } else {
-                                    setColumnFilters(prev => [
-                                        ...prev.filter(f => f.id !== "network"),
-                                        { id: "network", value: v },
-                                    ])
-                                }
-                            }}
-                        >
-                            <SelectTrigger className="h-8 w-[100px] text-xs">
-                                <SelectValue placeholder="Network" />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="__all__">All Net</SelectItem>
-                                {networkValues.map(n => (
-                                    <SelectItem key={n} value={n}>{n.toUpperCase()}</SelectItem>
-                                ))}
-                            </SelectContent>
-                        </Select>
-
-                        {/* Global search */}
-                        <div className="relative flex-1 min-w-[140px]">
-                            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
-                            <Input
-                                placeholder="Search domain, IP, port..."
-                                value={globalFilter}
-                                onChange={e => setGlobalFilter(e.target.value)}
-                                className="h-8 pl-8 text-xs"
-                            />
+                            <Badge variant="secondary" className="ms-auto h-7 gap-1.5 px-2.5 text-xs" title={t("accessLogs.liveHint")}>
+                                <span className={cn("size-1.5 rounded-full bg-success", isFetching && "animate-pulse")} />
+                                {t("accessLogs.live")}
+                            </Badge>
                         </div>
 
-                        {/* Clear filters */}
-                        {activeFilterCount > 0 && (
-                            <Button variant="ghost" size="sm" className="h-8 gap-1 text-xs text-muted-foreground" onClick={clearFilters}>
-                                <X className="w-3.5 h-3.5" />
-                                Clear ({activeFilterCount})
-                            </Button>
-                        )}
-
-                        {/* Separator */}
-                        <div className="h-5 w-px bg-border hidden sm:block" />
-
-                        {/* Limit */}
-                        <Select value={limit.toString()} onValueChange={v => setLimit(Number(v))}>
-                            <SelectTrigger className="h-8 w-[80px] text-xs">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="200">200</SelectItem>
-                                <SelectItem value="500">500</SelectItem>
-                                <SelectItem value="1000">1000</SelectItem>
-                            </SelectContent>
-                        </Select>
-
-                        {/* Columns */}
-                        <DropdownMenu>
-                            <DropdownMenuTrigger asChild>
-                                <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs">
-                                    <Columns3 className="w-3.5 h-3.5" />
-                                    Columns
-                                </Button>
-                            </DropdownMenuTrigger>
-                            <DropdownMenuContent align="end" className="w-48">
-                                {table.getAllLeafColumns()
-                                    .filter(c => c.getCanHide())
-                                    .map(column => (
-                                        <DropdownMenuCheckboxItem
-                                            key={column.id}
-                                            checked={column.getIsVisible()}
-                                            onCheckedChange={v => column.toggleVisibility(!!v)}
-                                            className="capitalize"
-                                        >
-                                            {column.id === "node" ? "Node" : column.id.replace(/_/g, " ")}
-                                        </DropdownMenuCheckboxItem>
-                                    ))}
-                            </DropdownMenuContent>
-                        </DropdownMenu>
-
-                        {/* Export */}
-                        <Button variant="outline" size="sm" className="h-8 gap-1.5 text-xs" onClick={exportCSV} disabled={entries.length === 0}>
-                            <Download className="w-3.5 h-3.5" />
-                            Export
-                        </Button>
-
-                        {/* Refresh controls */}
-                        <Select value={refreshInterval.toString()} onValueChange={v => setRefreshInterval(Number(v))}>
-                            <SelectTrigger className="w-[110px] h-8 text-xs">
-                                <SelectValue />
-                            </SelectTrigger>
-                            <SelectContent>
-                                <SelectItem value="0">
-                                    <span className="flex items-center gap-1.5"><Pause className="w-3 h-3" /> Paused</span>
-                                </SelectItem>
-                                <SelectItem value="5000">
-                                    <span className="flex items-center gap-1.5"><Play className="w-3 h-3" /> 5s</span>
-                                </SelectItem>
-                                <SelectItem value="10000">
-                                    <span className="flex items-center gap-1.5"><Play className="w-3 h-3" /> 10s</span>
-                                </SelectItem>
-                                <SelectItem value="30000">
-                                    <span className="flex items-center gap-1.5"><Play className="w-3 h-3" /> 30s</span>
-                                </SelectItem>
-                            </SelectContent>
-                        </Select>
-                    </div>
-
-                    {/* Compact stats bar */}
-                    {entries.length > 0 && (
-                        <div className="flex items-center gap-3 text-xs px-0.5">
-                            <StatBadge label="Total" value={stats.total} />
-                            <span className="text-border">|</span>
-                            <StatBadge label="Accepted" value={stats.accepted} className="text-emerald-600" />
-                            <StatBadge label="Rejected" value={stats.rejected} className="text-red-500" />
-                            <span className="text-border">|</span>
-                            <StatBadge label="Users" value={stats.uniqueEmails} />
-                            <StatBadge label="Domains" value={stats.uniqueDomains} />
-                            {isFetching && <span className="text-muted-foreground animate-pulse ml-1">Refreshing...</span>}
-                        </div>
-                    )}
-
-                    {/* Data Table */}
-                    <div className="rounded-lg border">
                         <Table>
                             <TableHeader>
                                 {table.getHeaderGroups().map(headerGroup => (
@@ -590,14 +460,16 @@ export default function AccessLogsPage() {
                             </TableHeader>
                             <TableBody>
                                 {isLoading ? (
-                                    <TableRow>
-                                        <TableCell colSpan={columns.length} className="h-32 text-center text-muted-foreground">
-                                            <div className="flex items-center justify-center gap-2">
-                                                <HiOutlineRefresh className="w-5 h-5 animate-spin" />
-                                                Loading access logs...
-                                            </div>
-                                        </TableCell>
-                                    </TableRow>
+                                    Array.from({ length: 8 }, (_, i) => (
+                                        <TableRow key={i} aria-hidden={i > 0}>
+                                            {table.getVisibleLeafColumns().map((c, ci) => (
+                                                <TableCell key={c.id} className="py-2.5">
+                                                    {i === 0 && ci === 0 && <span className="sr-only">{t("accessLogs.loading")}</span>}
+                                                    <Skeleton className="h-4 w-full max-w-24" />
+                                                </TableCell>
+                                            ))}
+                                        </TableRow>
+                                    ))
                                 ) : table.getRowModel().rows.length === 0 ? (
                                     <TableRow>
                                         <TableCell colSpan={columns.length} className="h-32 text-center">
@@ -606,13 +478,13 @@ export default function AccessLogsPage() {
                                                 {entries.length === 0
                                                     ? (
                                                         <>
-                                                            <span>No access logs available</span>
-                                                            <span className="text-xs">Enable access log capture in node Settings &rarr; Xray</span>
+                                                            <span>{t("accessLogs.empty.title")}</span>
+                                                            <span className="text-xs">{t("accessLogs.empty.hint")}</span>
                                                         </>
                                                     ) : (
                                                         <>
-                                                            <span>No matching entries</span>
-                                                            <Button variant="ghost" size="sm" onClick={clearFilters}>Clear filters</Button>
+                                                            <span>{t("accessLogs.empty.noMatch")}</span>
+                                                            <Button variant="ghost" size="sm" onClick={clearFilters}>{t("accessLogs.empty.clearFilters")}</Button>
                                                         </>
                                                     )}
                                             </div>
@@ -634,49 +506,51 @@ export default function AccessLogsPage() {
 
                         {/* Pagination */}
                         {table.getPageCount() > 1 && (
-                            <div className="flex items-center justify-between px-4 py-2 border-t">
+                            <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
                                 <div className="text-xs text-muted-foreground">
-                                    Page {table.state.pagination.pageIndex + 1} of {table.getPageCount()}
-                                    {" "}({table.getFilteredRowModel().rows.length} entries)
+                                    {t("accessLogs.pagination.page", { page: table.state.pagination.pageIndex + 1, total: table.getPageCount() })}
+                                    {" "}{t("accessLogs.pagination.entries", { count: table.getFilteredRowModel().rows.length })}
                                 </div>
                                 <div className="flex items-center gap-1">
+                                    <span id="al-per-page" className="me-1 text-xs text-muted-foreground">{t("accessLogs.pagination.perPage")}</span>
                                     <Select
                                         value={table.state.pagination.pageSize.toString()}
                                         onValueChange={v => table.setPageSize(Number(v))}
                                     >
-                                        <SelectTrigger className="h-7 w-[75px] text-xs">
+                                        <SelectTrigger aria-labelledby="al-per-page" className="me-2 h-9 w-[76px] text-xs">
                                             <SelectValue />
                                         </SelectTrigger>
                                         <SelectContent>
                                             {[50, 100, 200].map(size => (
-                                                <SelectItem key={size} value={size.toString()}>{size}/page</SelectItem>
+                                                <SelectItem key={size} value={size.toString()}>{size}</SelectItem>
                                             ))}
                                         </SelectContent>
                                     </Select>
                                     <Button
                                         variant="outline"
                                         size="icon"
-                                        className="h-7 w-7"
-                                        aria-label="Previous page"
+                                        className="h-9 w-9"
+                                        aria-label={t("accessLogs.pagination.previous")}
                                         onClick={() => table.previousPage()}
                                         disabled={!table.getCanPreviousPage()}
                                     >
-                                        <HiOutlineChevronLeft className="w-3.5 h-3.5" />
+                                        <HiOutlineChevronLeft className="h-4 w-4 rtl:rotate-180" />
                                     </Button>
                                     <Button
                                         variant="outline"
                                         size="icon"
-                                        className="h-7 w-7"
-                                        aria-label="Next page"
+                                        className="h-9 w-9"
+                                        aria-label={t("accessLogs.pagination.next")}
                                         onClick={() => table.nextPage()}
                                         disabled={!table.getCanNextPage()}
                                     >
-                                        <HiOutlineChevronRight className="w-3.5 h-3.5" />
+                                        <HiOutlineChevronRight className="h-4 w-4 rtl:rotate-180" />
                                     </Button>
                                 </div>
                             </div>
                         )}
-                    </div>
+                        </CardContent>
+                    </Card>
             </div>
         </div>
     )
@@ -689,7 +563,7 @@ function SortButton({ column, children }: { column: { getIsSorted: () => false |
     return (
         <button
             type="button"
-            className="flex items-center gap-1 hover:text-foreground transition-colors -ml-1 px-1"
+            className="flex items-center gap-1 hover:text-foreground transition-colors -ms-1 px-1"
             onClick={() => column.toggleSorting(sorted === "asc")}
         >
             {children}
@@ -705,12 +579,13 @@ function SortButton({ column, children }: { column: { getIsSorted: () => false |
 }
 
 function ClickToCopy({ value, children }: { value: string; children: React.ReactNode }) {
+    const { t } = useTranslation("logs")
     return (
         <button
             type="button"
-            className="flex items-center gap-1 group cursor-pointer bg-transparent border-none p-0 text-left"
+            className="flex items-center gap-1 group cursor-pointer bg-transparent border-none p-0 text-start"
             onClick={() => {
-                void copyToClipboard(value).then((ok) => (ok ? toast.success(`Copied: ${value}`) : toast.error("Couldn't copy")))
+                void copyToClipboard(value).then((ok) => (ok ? toast.success(t("accessLogs.copied", { value })) : toast.error(t("accessLogs.copyFailed"))))
             }}
         >
             {children}
@@ -722,8 +597,8 @@ function ClickToCopy({ value, children }: { value: string; children: React.React
 function StatBadge({ label, value, className }: { label: string; value: number; className?: string }) {
     return (
         <div className="flex items-center gap-1.5 text-muted-foreground">
-            <span className="text-xs">{label}</span>
-            <span className={cn("font-semibold tabular-nums text-foreground", className)}>{value.toLocaleString()}</span>
+            <span>{label}</span>
+            <span className={cn("font-semibold tabular-nums text-foreground", className)}>{value.toLocaleString(intlLocale())}</span>
         </div>
     )
 }

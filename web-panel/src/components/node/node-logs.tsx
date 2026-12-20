@@ -28,6 +28,9 @@ import { cn } from "@/lib/utils"
 import type { LogEntry } from "@/lib/types"
 import { LEVEL_LABELS, formatTimestamp, type LogLevel } from "./log-format"
 import { LogLine } from "./log-view"
+import { useTranslation } from "react-i18next"
+import i18n from "@/i18n"
+import { intlLocale } from "@/i18n/format"
 
 interface NodeLogsProps {
     nodeId: number
@@ -36,25 +39,19 @@ interface NodeLogsProps {
 
 type ConnectionStatus = "connecting" | "connected" | "disconnected" | "error"
 
-const LINE_COUNT_OPTIONS = [
-    { value: "50", label: "50 lines" },
-    { value: "100", label: "100 lines" },
-    { value: "200", label: "200 lines" },
-    { value: "500", label: "500 lines" },
-    { value: "1000", label: "1,000 lines" },
-    { value: "2000", label: "2,000 lines" },
-]
+const LINE_COUNT_OPTIONS = ["50", "100", "200", "500", "1000", "2000"]
 
 const TIME_FILTER_OPTIONS = [
-    { value: "0", label: "All time" },
-    { value: "60000", label: "Last 1m" },
-    { value: "300000", label: "Last 5m" },
-    { value: "900000", label: "Last 15m" },
-    { value: "1800000", label: "Last 30m" },
-    { value: "3600000", label: "Last 1h" },
+    { value: "0", label: "allTime" },
+    { value: "60000", label: "last1m" },
+    { value: "300000", label: "last5m" },
+    { value: "900000", label: "last15m" },
+    { value: "1800000", label: "last30m" },
+    { value: "3600000", label: "last1h" },
 ]
 
 export function NodeLogs({ nodeId, isOnline }: NodeLogsProps) {
+    const { t } = useTranslation("node")
     const [logs, setLogs] = useState<LogEntry[]>([])
     const [status, setStatus] = useState<ConnectionStatus>("disconnected")
     const [isPaused, setIsPaused] = useState(false)
@@ -153,7 +150,7 @@ export function NodeLogs({ nodeId, isOnline }: NodeLogsProps) {
                         timestamp: Date.now(),
                         level: "error",
                         log_type: "error",
-                        message: `--- ${event.data || "Stream error"} ---`,
+                        message: `--- ${event.data || i18n.t("node:logs.streamError")} ---`,
                         source: "system",
                     }])
                 }
@@ -234,7 +231,7 @@ export function NodeLogs({ nodeId, isOnline }: NodeLogsProps) {
     return (
         <Card
             className={cn(
-                "flex flex-col bg-card/50 backdrop-blur-sm border-white/5 transition-all duration-200",
+                "flex flex-col bg-card border-white/5 transition-all duration-200",
                 isFullscreen
                     ? "fixed inset-0 z-50 h-screen rounded-none bg-background/95 backdrop-blur-xl"
                     : "h-[600px]"
@@ -246,7 +243,7 @@ export function NodeLogs({ nodeId, isOnline }: NodeLogsProps) {
                     <div className="flex items-center gap-3">
                         <CardTitle className="flex items-center gap-2 text-base">
                             <HiOutlineTerminal className="w-5 h-5" />
-                            Live Logs
+                            {t("logs.title")}
                         </CardTitle>
                         <Badge
                             variant="outline"
@@ -261,7 +258,7 @@ export function NodeLogs({ nodeId, isOnline }: NodeLogsProps) {
                         >
                             <span
                                 className={cn(
-                                    "w-1.5 h-1.5 rounded-full mr-1.5",
+                                    "w-1.5 h-1.5 rounded-full me-1.5",
                                     status === "connected"
                                         ? "bg-green-500 animate-pulse"
                                         : status === "connecting"
@@ -269,11 +266,11 @@ export function NodeLogs({ nodeId, isOnline }: NodeLogsProps) {
                                           : "bg-red-500"
                                 )}
                             />
-                            {status}
+                            {t(`logs.status.${status}`)}
                         </Badge>
                         {isPaused && (
                             <Badge variant="outline" className="bg-yellow-500/10 text-yellow-500 border-yellow-500/20 text-xs">
-                                {bufferRef.current.length > 0 ? `Paused (${bufferRef.current.length} buffered)` : "Paused"}
+                                {bufferRef.current.length > 0 ? t("logs.pausedBuffered", { count: bufferRef.current.length }) : t("logs.paused")}
                             </Badge>
                         )}
                     </div>
@@ -282,7 +279,7 @@ export function NodeLogs({ nodeId, isOnline }: NodeLogsProps) {
                         size="sm"
                         onClick={toggleFullscreen}
                         className="h-8 w-8 p-0"
-                        title={isFullscreen ? "Exit Fullscreen" : "Fullscreen"}
+                        title={isFullscreen ? t("logs.exitFullscreen") : t("logs.fullscreen")}
                     >
                         {isFullscreen ? <HiOutlineX className="w-4 h-4" /> : <HiOutlineArrowsExpand className="w-4 h-4" />}
                     </Button>
@@ -292,15 +289,15 @@ export function NodeLogs({ nodeId, isOnline }: NodeLogsProps) {
                 <div className="flex flex-wrap items-center gap-3 text-sm">
                     {/* Line count */}
                     <div className="flex items-center gap-1.5">
-                        <Label className="text-xs text-muted-foreground whitespace-nowrap">Lines:</Label>
+                        <Label className="text-xs text-muted-foreground whitespace-nowrap">{t("logs.lines")}</Label>
                         <Select value={tailCount} onValueChange={setTailCount}>
                             <SelectTrigger className="h-7 w-[112px] text-xs">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
                                 {LINE_COUNT_OPTIONS.map((o) => (
-                                    <SelectItem key={o.value} value={o.value}>
-                                        {o.label}
+                                    <SelectItem key={o} value={o}>
+                                        {t("logs.lineCount", { count: Number(o), n: Number(o).toLocaleString(intlLocale()) })}
                                     </SelectItem>
                                 ))}
                             </SelectContent>
@@ -309,7 +306,7 @@ export function NodeLogs({ nodeId, isOnline }: NodeLogsProps) {
 
                     {/* Time filter */}
                     <div className="flex items-center gap-1.5">
-                        <Label className="text-xs text-muted-foreground whitespace-nowrap">Since:</Label>
+                        <Label className="text-xs text-muted-foreground whitespace-nowrap">{t("logs.since")}</Label>
                         <Select value={timeFilter} onValueChange={setTimeFilter}>
                             <SelectTrigger className="h-7 w-[120px] text-xs">
                                 <SelectValue />
@@ -317,7 +314,7 @@ export function NodeLogs({ nodeId, isOnline }: NodeLogsProps) {
                             <SelectContent>
                                 {TIME_FILTER_OPTIONS.map((o) => (
                                     <SelectItem key={o.value} value={o.value}>
-                                        {o.label}
+                                        {t(`logs.time.${o.label}`)}
                                     </SelectItem>
                                 ))}
                             </SelectContent>
@@ -328,35 +325,35 @@ export function NodeLogs({ nodeId, isOnline }: NodeLogsProps) {
                     <div className="flex items-center gap-1.5">
                         <Switch id="timestamps" checked={showTimestamps} onCheckedChange={setShowTimestamps} className="scale-75" />
                         <Label htmlFor="timestamps" className="text-xs text-muted-foreground cursor-pointer">
-                            Timestamps
+                            {t("logs.timestamps")}
                         </Label>
                     </div>
 
                     {/* Level filter */}
                     <div className="flex items-center gap-1.5">
-                        <Label className="text-xs text-muted-foreground whitespace-nowrap">Level:</Label>
+                        <Label className="text-xs text-muted-foreground whitespace-nowrap">{t("logs.level")}</Label>
                         <Select value={levelFilter} onValueChange={setLevelFilter}>
                             <SelectTrigger className="h-7 w-[100px] text-xs">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="all">All</SelectItem>
-                                <SelectItem value="info">Info</SelectItem>
-                                <SelectItem value="warning">Warning</SelectItem>
-                                <SelectItem value="error">Error</SelectItem>
-                                <SelectItem value="debug">Debug</SelectItem>
+                                <SelectItem value="all">{t("cores.all")}</SelectItem>
+                                <SelectItem value="info">{t("settings.levels.info")}</SelectItem>
+                                <SelectItem value="warning">{t("settings.levels.warning")}</SelectItem>
+                                <SelectItem value="error">{t("settings.levels.error")}</SelectItem>
+                                <SelectItem value="debug">{t("settings.levels.debug")}</SelectItem>
                             </SelectContent>
                         </Select>
                     </div>
 
                     {/* Search */}
                     <div className="relative flex-1 min-w-[150px]">
-                        <HiOutlineSearch className="absolute left-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
+                        <HiOutlineSearch className="absolute start-2 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground" />
                         <Input
-                            placeholder="Search logs..."
+                            placeholder={t("logs.search")}
                             value={searchQuery}
                             onChange={(e) => setSearchQuery(e.target.value)}
-                            className="h-7 pl-7 text-xs"
+                            className="h-7 ps-7 text-xs"
                         />
                     </div>
 
@@ -370,11 +367,11 @@ export function NodeLogs({ nodeId, isOnline }: NodeLogsProps) {
                         >
                             {isPaused ? (
                                 <>
-                                    <HiOutlinePlay className="w-3.5 h-3.5" /> Resume
+                                    <HiOutlinePlay className="w-3.5 h-3.5 rtl:-scale-x-100" /> {t("logs.resume")}
                                 </>
                             ) : (
                                 <>
-                                    <HiOutlinePause className="w-3.5 h-3.5" /> Pause
+                                    <HiOutlinePause className="w-3.5 h-3.5" /> {t("logs.pause")}
                                 </>
                             )}
                         </Button>
@@ -385,7 +382,7 @@ export function NodeLogs({ nodeId, isOnline }: NodeLogsProps) {
                             className="h-7 gap-1.5 text-xs px-2.5"
                             disabled={filteredLogs.length === 0}
                         >
-                            <HiOutlineDownload className="w-3.5 h-3.5" /> Download
+                            <HiOutlineDownload className="w-3.5 h-3.5" /> {t("logs.download")}
                         </Button>
                     </div>
                 </div>
@@ -393,18 +390,18 @@ export function NodeLogs({ nodeId, isOnline }: NodeLogsProps) {
 
             <CardContent className="p-0 flex-1 bg-black/95 font-mono text-xs text-green-400 overflow-hidden relative">
                 <ScrollArea className="h-full w-full">
-                    <div className="p-3 space-y-0">
+                    <div className="p-3 space-y-0" dir="ltr">
                         {filteredLogs.length === 0 && status === "connected" && (
                             <div className="flex flex-col items-center justify-center text-muted-foreground opacity-50 space-y-2 py-12">
                                 <div className="animate-pulse">
                                     {searchQuery || levelFilter !== "all" || timeFilter !== "0"
-                                        ? "No logs match filters"
-                                        : "Waiting for logs..."}
+                                        ? t("logs.noMatch")
+                                        : t("logs.waiting")}
                                 </div>
                             </div>
                         )}
                         {filteredLogs.length === 0 && status === "disconnected" && (
-                            <p className="text-gray-500 italic py-12 text-center">Node offline — logs unavailable.</p>
+                            <p className="text-gray-500 italic py-12 text-center" dir="auto">{t("logs.offline")}</p>
                         )}
                         {filteredLogs.map((log, i) => (
                             <LogLine
@@ -420,7 +417,7 @@ export function NodeLogs({ nodeId, isOnline }: NodeLogsProps) {
                 </ScrollArea>
                 {isPaused && (
                     <div className="absolute bottom-4 left-1/2 -translate-x-1/2 bg-yellow-500/90 text-black px-4 py-1.5 rounded-full text-xs font-bold shadow-lg">
-                        PAUSED {bufferRef.current.length > 0 && `\u00B7 ${bufferRef.current.length} buffered`}
+                        {t("logs.pausedOverlay")} {bufferRef.current.length > 0 && t("logs.bufferedOverlay", { count: bufferRef.current.length })}
                     </div>
                 )}
             </CardContent>

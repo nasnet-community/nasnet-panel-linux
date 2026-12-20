@@ -1,0 +1,471 @@
+{
+  "alerts": {
+    "title": "Alerts",
+    "rules": {
+      "title": "Rules",
+      "description": "Toggle rules on after confirming Telegram bot token is set. Disabled by default to prevent surprise notifications.",
+      "empty": "No rules yet. Defaults seed automatically on next server restart."
+    },
+    "events": {
+      "title": "Recent Events",
+      "description": "Last 100 fires + resolutions. Refreshes every 15s.",
+      "empty": "No events yet. Enable a rule above and wait for it to fire."
+    },
+    "ruleTypes": {
+      "nodeOffline": {
+        "label": "Node Offline",
+        "summary": "Fires when a node stops heartbeating."
+      },
+      "crashLoop": {
+        "label": "Crash Loop",
+        "summary": "{{count}} crashes in {{window}}s"
+      },
+      "highCpu": {
+        "label": "High CPU",
+        "summary": "CPU > {{value}}% for {{duration}}s"
+      },
+      "highDisk": {
+        "label": "High Disk",
+        "summary": "Disk > {{value}}%"
+      },
+      "reverseTunnelDown": {
+        "label": "Reverse Tunnel Down",
+        "summary": "Bridge disconnected for {{duration}}s"
+      }
+    },
+    "rule": {
+      "lastFired": "last fired {{time}}",
+      "cooldown": "cooldown {{seconds}}s",
+      "threshold": "Threshold",
+      "test": "Test",
+      "testTitle": "Send a test alert to verify delivery",
+      "toggle": "Toggle {{name}}"
+    },
+    "threshold": {
+      "title": "Edit threshold: {{name}}",
+      "description": "Adjust when this rule fires. Changes apply on the next evaluation tick (within ~30s).",
+      "value": "Threshold (%)",
+      "valueHint": "Fires when the metric stays above this percentage.",
+      "count": "Count",
+      "countHint": "Number of events within the window before firing.",
+      "window": "Window (seconds)",
+      "windowHint": "Sliding window over which events are counted.",
+      "duration": "Duration (seconds)",
+      "durationHint": "How long the condition must persist before firing. 0 = fire immediately.",
+      "cooldown": "Cooldown (seconds)",
+      "cooldownHint": "Minimum time between repeat notifications once the rule is firing.",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saving": "Saving…"
+    },
+    "status": {
+      "fired": "fired",
+      "resolved": "resolved"
+    },
+    "markAllRead": "Mark all as read",
+    "markRead": "Mark as read",
+    "unreadDot": "Unread",
+    "unread_one": "{{count}} unread alert still firing.",
+    "unread_other": "{{count}} unread alerts still firing."
+  },
+  "audit": {
+    "title": "Audit Log",
+    "description": "Track administrative actions and system changes",
+    "entityType": "Entity Type",
+    "allEntities": "All entities",
+    "entityTypes": {
+      "user": "User",
+      "plan": "Plan",
+      "subscription": "Subscription",
+      "payment": "Payment",
+      "node": "Node",
+      "setting": "Settings"
+    },
+    "entityValue": {
+      "user": "user",
+      "plan": "plan",
+      "subscription": "subscription",
+      "payment": "payment",
+      "node": "node",
+      "setting": "setting"
+    },
+    "action": "Action",
+    "filterByAction": "Filter by action...",
+    "activityHistory": "Activity History",
+    "totalEntries_one": "{{count}} total entries",
+    "totalEntries_other": "{{count}} total entries",
+    "allRecorded": "All recorded administrative actions",
+    "columns": {
+      "time": "Time",
+      "actor": "Actor",
+      "action": "Action",
+      "entity": "Entity",
+      "ip": "IP",
+      "source": "Source"
+    },
+    "userId": "User #{{id}}",
+    "empty": {
+      "title": "No audit logs found",
+      "filtered": "Try adjusting your filters",
+      "description": "Actions will appear here once recorded"
+    },
+    "mobile": {
+      "entity": "Entity:",
+      "ip": "IP:",
+      "source": "Source:"
+    },
+    "filters": "Filters",
+    "clearFilters": "Clear filters"
+  },
+  "accessLogs": {
+    "title": "Access Logs",
+    "description": "Real-time traffic monitoring across all nodes",
+    "columns": {
+      "time": "Time",
+      "node": "Node",
+      "status": "Status",
+      "net": "Net",
+      "subscription": "Subscription",
+      "sourceIp": "Source IP",
+      "domain": "Domain",
+      "port": "Port",
+      "route": "Route",
+      "inbound": "Inbound",
+      "outbound": "Outbound"
+    },
+    "columnNames": {
+      "timestamp": "timestamp",
+      "node": "Node",
+      "status": "status",
+      "network": "network",
+      "email": "email",
+      "source_ip": "source ip",
+      "domain": "domain",
+      "port": "port",
+      "route": "route",
+      "inbound_tag": "inbound tag",
+      "outbound_tag": "outbound tag"
+    },
+    "statusShort": {
+      "accepted": "ACC",
+      "rejected": "REJ"
+    },
+    "status": {
+      "accepted": "Accepted",
+      "rejected": "Rejected"
+    },
+    "exported_one": "Exported {{count}} entries",
+    "exported_other": "Exported {{count}} entries",
+    "noNodes": "No nodes with access logs enabled",
+    "subscriptionPlaceholder": "Subscription...",
+    "searchPlaceholder": "Search domain, IP, port...",
+    "columnsMenu": "Columns",
+    "export": "Export",
+    "stats": {
+      "total": "Total",
+      "accepted": "Accepted",
+      "rejected": "Rejected",
+      "users": "Users",
+      "domains": "Domains"
+    },
+    "refreshing": "Refreshing...",
+    "loading": "Loading access logs...",
+    "empty": {
+      "title": "No access logs available",
+      "hint": "Enable access log capture in node Settings → Xray",
+      "noMatch": "No matching entries",
+      "clearFilters": "Clear filters"
+    },
+    "pagination": {
+      "page": "Page {{page}} of {{total}}",
+      "entries_one": "({{count}} entries)",
+      "entries_other": "({{count}} entries)",
+      "perPage": "Per page",
+      "previous": "Previous page",
+      "next": "Next page"
+    },
+    "copied": "Copied: {{value}}",
+    "copyFailed": "Couldn't copy",
+    "filters": "Filters",
+    "clearFilters": "Clear filters",
+    "all": "All",
+    "network": "Network",
+    "live": "Live",
+    "liveHint": "The newest 500 entries, updated every 10 seconds",
+    "tableTitle": "Recent traffic"
+  },
+  "accessHistory": {
+    "searchPlaceholder": "Search a domain, IP or part of a name",
+    "clearSearch": "Clear search",
+    "kindsLabel": "Kinds",
+    "matchLabel": "Match",
+    "kinds": {
+      "accepted": "Accepted",
+      "rejected": "Rejected",
+      "sourceIp": "Source IP"
+    },
+    "match": {
+      "contains": "Contains",
+      "containsTitle": "Finds the text anywhere in a name",
+      "domain": "Domain",
+      "domainTitle": "Finds the name and its subdomains; IPs must match exactly"
+    },
+    "presets": {
+      "24h": "24h",
+      "7d": "7d",
+      "14d": "14d",
+      "30d": "30d"
+    },
+    "rail": {
+      "filters": "Filters",
+      "clearAll": "Clear all",
+      "range": "Range",
+      "customRange": "Custom range",
+      "who": "Who",
+      "clear": "Clear",
+      "everyone": "Everyone. Pick someone to narrow the search or open their profile.",
+      "nodes": "Nodes",
+      "noNodes": "No node collects access logs."
+    },
+    "who": {
+      "loadFailed": "Couldn't load {{name}}'s subscriptions",
+      "addPlaceholder": "Add a subscription, user or email",
+      "placeholder": "Subscription, user or client email",
+      "subscriptions": "Subscriptions",
+      "users": "Users",
+      "userId": "User #{{id}}",
+      "subscriptionCount_one": "{{count}} subscription",
+      "subscriptionCount_other": "{{count}} subscriptions",
+      "matchEmail": "Match client email exactly:",
+      "remove": "Remove {{name}}"
+    },
+    "empty": {
+      "trySearch": "Try a search",
+      "examples": {
+        "instagram": "Who used Instagram, subdomains included",
+        "telegram": "Anything with telegram in the name",
+        "blocked": "Who was blocked from the filtered DNS address",
+        "sourceIp": "Who connected from this address"
+      },
+      "ranges": {
+        "24h": "last 24 hours",
+        "7d": "last 7 days",
+        "14d": "last 14 days",
+        "30d": "last 30 days",
+        "custom": "custom range"
+      },
+      "containsHelp": "<b>Contains</b> finds the text anywhere: google also finds googleapis.com.",
+      "domainHelp": "<b>Domain</b> finds the name and its subdomains: google.com finds mail.google.com, not googleapis.com.",
+      "shortcut": "Press <kbd>/</kbd> to search from anywhere on this page and <kbd>Esc</kbd> to clear.",
+      "recent": "Recent",
+      "clearHistory": "Clear history",
+      "searches": "Searches",
+      "comma": ", ",
+      "subscriptions": "Subscriptions",
+      "keptLocal": "Kept in this browser only."
+    },
+    "summary": {
+      "firstSeen": "First seen",
+      "lastSeen": "Last seen",
+      "approximate": "Approximate",
+      "approximateTitle": "More than 50,000 records matched. The figures cover the newest 50,000; narrow the range or the search for exact numbers.",
+      "subscriptions": "Subscriptions",
+      "values": "Values",
+      "hits": "Hits",
+      "hitsPerHour": "Hits per hour",
+      "clickDay": "Click a day to zoom in",
+      "activeHours": "Active hours",
+      "ofHours": "of {{total}}",
+      "emails": "Emails",
+      "sourceIps": "Source IPs",
+      "nodes": "Nodes"
+    },
+    "sync": {
+      "neverSyncedNote": "never synced",
+      "noDataSince": "no data since {{date}}",
+      "online": "Online",
+      "offline": "Offline",
+      "titleOff": "{{base}}, access log off",
+      "titleNever": "{{base}}, never synced",
+      "titleLast": "{{base}}, last synced {{time}}",
+      "synced": "Synced",
+      "oneBehind": "{{name}} behind",
+      "nodesBehind_one": "{{count}} nodes behind",
+      "nodesBehind_other": "{{count}} nodes behind",
+      "howFresh": "How fresh the data is",
+      "neverSynced": "Never synced",
+      "syncedAgo": "Synced {{ago}}",
+      "lastSynced": "Last synced {{time}}",
+      "missingOne": "Nothing from {{name}} after its last sync is in these results.",
+      "missingMany": "Nothing from these nodes after their last sync is in these results."
+    },
+    "results": {
+      "tagRejected": "rejected",
+      "tagSourceIp": "source IP",
+      "unattached": "Unattached",
+      "subId": "Sub #{{id}}",
+      "nodeId": "Node {{id}}",
+      "listSep": ", ",
+      "noSubscription": "No subscription matched",
+      "noSubscriptionHint": "Try a wider range, another match mode or fewer filters.",
+      "subscription": "Subscription",
+      "subscriptions": "Subscriptions",
+      "matchedValues": "Matched values",
+      "hits": "Hits",
+      "active": "Active",
+      "lastSeen": "Last seen",
+      "firstSeen": "First seen",
+      "more": "+{{n}} more",
+      "hoursShort": "{{n}} h",
+      "phoneActive": "{{n}} h active, last seen {{ago}}",
+      "topValues": "Top matched values",
+      "showAllValues_one": "Show all {{n}} values",
+      "showAllValues_other": "Show all {{n}} values",
+      "activeOf": "{{n}} of {{total}} hours",
+      "clientEmails": "Client emails",
+      "nodes": "Nodes",
+      "openProfile": "Open profile",
+      "searchWithin": "Search within",
+      "user": "User",
+      "noValue": "No value matched",
+      "noValueHint": "Try a wider range or another match mode.",
+      "value": "Value",
+      "searchFor": "Search for {{value}}",
+      "showingTop": "Showing the top {{n}} of {{total}} values. Click a value to search for it.",
+      "show50More": "Show 50 more",
+      "noRecords": "No records",
+      "noRecordsHint": "Try a wider range or fewer filters.",
+      "recordExplain": "Each record is one client's count for one value in one hour.",
+      "newestFirst": "Newest first",
+      "hour": "Hour",
+      "node": "Node",
+      "count": "Count",
+      "showingNewest": "Showing the newest {{n}} of {{total}} records. Totals above count all of them.",
+      "recordsCount_one": "{{n}} records.",
+      "recordsCount_other": "{{n}} records.",
+      "showUpTo": "Show up to {{n}}"
+    },
+    "overview": {
+      "loadFailed": "Couldn't load this subscription's history: {{error}}",
+      "noActivity": "No activity in this window",
+      "noActivityHint": "Try a wider range, or check that the subscription's nodes have access logs on.",
+      "accepted": "Accepted",
+      "rejected": "Rejected",
+      "ofRequests": "{{share}} of requests",
+      "ofTraffic": "{{share}} of traffic",
+      "requestsOverTime": "Requests over time",
+      "daily": "Daily, {{zone}}",
+      "hourly": "Hourly, {{zone}}",
+      "topDestinations": "Top destinations",
+      "rejectedDestinations": "Rejected destinations",
+      "rejectedSubtitle": "Connections the node blocked.",
+      "connectedFrom": "Connected from",
+      "sourceIpsTop": "{{n}} source IPs, top {{top}}",
+      "typeAria": "{{title}} type",
+      "domains": "Domains",
+      "ips": "IPs",
+      "none": "None in this window.",
+      "searchWithin": "Search for {{value}} within {{label}}"
+    },
+    "charts": {
+      "hits": "{{n}} hits",
+      "accepted": "Accepted",
+      "rejected": "Rejected",
+      "sourceIp": "Source IP",
+      "hoursWithRejections": "Hours with rejections",
+      "rejectedCount": "{{n}} rejected",
+      "rejectedTip": "{{time}}: {{n}} rejected"
+    },
+    "timeline": {
+      "tipHits": "{{name}}, {{hour}}, {{n}} hits",
+      "tipNoHits": "{{name}}, {{hour}}, no hits",
+      "tipOutside": "{{name}}, {{hour}}, outside the window",
+      "whenInDay": "When in the day",
+      "byNodeHelp": "Hits by hour of day and node, all days combined. Hover a cell for the count.",
+      "byDayHelp": "Hits by hour and day. Hover a cell for the count.",
+      "fewer": "Fewer",
+      "more": "More",
+      "heatmapRows": "Heatmap rows",
+      "nodes": "Nodes",
+      "days": "Days"
+    },
+    "page": {
+      "title": "Access History",
+      "description": "Find who reached a domain or IP, or review one subscription's traffic.",
+      "openFailed": "Couldn't open the subscription",
+      "allSubscriptions": "All subscriptions",
+      "backToProfile": "Back to {{label}}'s profile",
+      "searchFailed": "Search failed: {{error}}",
+      "tabs": {
+        "subscriptions": "Subscriptions",
+        "values": "Values",
+        "timeline": "Timeline",
+        "records": "Records"
+      },
+      "picked": "{{n}} picked",
+      "pickedHint": "Type a search to look across them, or keep just one subscription to see its profile.",
+      "searchInside": "Search inside {{label}}'s history: a domain, IP or part of a name",
+      "retention": "<b>{{n}} days</b> <m>kept</m>"
+    }
+  },
+  "format": {
+    "millions": "{{n}}M",
+    "thousands": "{{n}}k",
+    "local": "local",
+    "utc": "{{time}} UTC, {{date}}",
+    "window": "{{from}} to {{to}} {{zone}}",
+    "justNow": "just now",
+    "minAgo_one": "{{count}} min ago",
+    "minAgo_other": "{{count}} min ago",
+    "hoursAgo_one": "{{count}}h ago",
+    "hoursAgo_other": "{{count}}h ago",
+    "yesterday": "yesterday",
+    "daysAgo_one": "{{count}} days ago",
+    "daysAgo_other": "{{count}} days ago"
+  },
+  "dateRange": {
+    "placeholder": "Select date range"
+  },
+  "searchPanel": {
+    "placeholder": "Search domain or IP across this window…",
+    "clear": "Clear",
+    "hint": "Type at least 2 characters. Matches are limited to the top-100 domains/IPs the agent persisted per hour, so very long-tail keys may not appear.",
+    "failed": "Search failed",
+    "all": "All",
+    "noMatches": "No matches in this window.",
+    "matches_one": "<b>{{count}}</b> match",
+    "matches_other": "<b>{{count}}</b> matches",
+    "hits": "<b>{{n}}</b> hits",
+    "truncated": "truncated — narrow query or range",
+    "kind": "Kind",
+    "hours": "Hours"
+  },
+  "dialog": {
+    "title": "Access History",
+    "description_one": "Hourly summaries persisted on the hub. Retained for {{count}} day.",
+    "description_other": "Hourly summaries persisted on the hub. Retained for {{count}} days.",
+    "custom": "Custom",
+    "auto": "Auto",
+    "hourly": "Hourly",
+    "daily": "Daily",
+    "sourceIps": "Source IPs",
+    "downloadCsv": "Download CSV",
+    "selectRange": "Select a custom date range to load history.",
+    "loadFailed": "Failed to load access history",
+    "noActivity": "No activity in the selected range.",
+    "topDomains": "Top Domains",
+    "rejectedDomains": "Rejected Domains",
+    "requestsOverTime": "Requests over time · {{granularity}}",
+    "granularityDaily": "daily",
+    "granularityHourly": "hourly",
+    "seriesAccepted": "accepted",
+    "seriesRejected": "rejected",
+    "none": "None",
+    "domain": "Domain",
+    "noSourceIps": "No source IPs in window.",
+    "topSourceIps": "Top Source IPs",
+    "ip": "IP",
+    "connections": "Connections",
+    "retry": "Retry"
+  }
+}

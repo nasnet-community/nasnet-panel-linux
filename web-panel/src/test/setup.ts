@@ -21,3 +21,6 @@ if (typeof window !== "undefined") {
     Element.prototype.releasePointerCapture ??= () => {}
     Element.prototype.scrollIntoView ??= () => {}
 }
+
+// Translations, so components read in English as they do by default.
+import "@/i18n"

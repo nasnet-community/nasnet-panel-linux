@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from "react"
+import { useTranslation } from "react-i18next"
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Layers, Loader2, Plus } from "lucide-react"
 import { Button } from "@/components/ui/button"
@@ -10,11 +11,12 @@ import { poolAPI, type OutboundPool, type PoolSettings } from "@/lib/api/outboun
 import { queryKeys } from "@/lib/queries/keys"
 import { PoolForm } from "./pool-form"
 import { PoolCard } from "./pool-card"
-import { relativeTime } from "./pool-display"
+import { num, relativeTime } from "./pool-display"
 import type { BalancingRule, Outbound, ReverseTunnelTarget } from "@/lib/types"
 import { toast } from "@/lib/toast"
 
 export function NodePools({ nodeId, outbounds, balancers, tunnels, local = false }: { nodeId: number, outbounds: Outbound[], balancers: BalancingRule[], tunnels?: ReverseTunnelTarget[], local?: boolean }) {
+    const { t } = useTranslation("cores")
     const queryClient = useQueryClient()
     const confirm = useConfirm()
     const key = ["outbound-pools", nodeId]
@@ -44,30 +46,30 @@ export function NodePools({ nodeId, outbounds, balancers, tunnels, local = false
     const save = async (settings: PoolSettings) => {
         try {
             await mutation.mutateAsync(() => poolAPI.save(nodeId, editing && editing !== "new" ? editing.id : undefined, settings))
-            setEditing(null); toast.success(settings.enabled ? "Subscription pool saved. Scheduled scanning is enabled." : "Subscription pool saved with its schedule paused.")
+            setEditing(null); toast.success(settings.enabled ? t("pools.node.savedEnabled") : t("pools.node.savedPaused"))
         } catch { /* The mutation displays the error. */ }
     }
     const remove = async (pool: OutboundPool) => {
-        if (await confirm({ title: `Delete ${pool.name}?`, description: "This removes its pool members. The balancer, fallback and routing rules remain.", confirmLabel: "Delete subscription pool", variant: "destructive" })) mutation.mutate(() => poolAPI.remove(nodeId, pool.id))
+        if (await confirm({ title: t("pools.node.deleteTitle", { name: pool.name }), description: t("pools.node.deleteDescription"), confirmLabel: t("pools.card.delete"), variant: "destructive" })) mutation.mutate(() => poolAPI.remove(nodeId, pool.id))
     }
     return <TooltipProvider delayDuration={200}>
         <div className="space-y-4">
             <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 space-y-1.5">
-                    <h3 className="text-lg font-semibold leading-tight">Subscription pools</h3>
+                    <h3 className="text-lg font-semibold leading-tight">{t("pools.node.title")}</h3>
                     {pools.length > 0 ? <div className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 text-sm">
-                        <Stat value={String(pools.length)} label={pools.length === 1 ? "subscription pool" : "subscription pools"} />
-                        <Stat value={String(summary.members)} label={summary.members === 1 ? "active member" : "active members"} tone={summary.members ? undefined : "muted"} />
-                        {summary.onFallback > 0 && <Stat value={String(summary.onFallback)} label="on fallback" tone="warn" />}
-                        {summary.scanning > 0 && <Stat value={String(summary.scanning)} label="scanning" />}
-                        {(summary.lastScan || !summary.scanning) && <span className="text-muted-foreground whitespace-nowrap">{summary.lastScan ? `scanned ${relativeTime(summary.lastScan).toLowerCase()}` : "never scanned"}</span>}
-                    </div> : <p className="text-sm text-muted-foreground">Scanned upstream configs that feed a balancer.</p>}
+                        <Stat value={num(pools.length)} label={t("pools.node.statPools", { count: pools.length })} />
+                        <Stat value={num(summary.members)} label={t("pools.node.statMembers", { count: summary.members })} tone={summary.members ? undefined : "muted"} />
+                        {summary.onFallback > 0 && <Stat value={num(summary.onFallback)} label={t("pools.node.statFallback")} tone="warn" />}
+                        {summary.scanning > 0 && <Stat value={num(summary.scanning)} label={t("pools.node.statScanning")} />}
+                        {(summary.lastScan || !summary.scanning) && <span className="text-muted-foreground whitespace-nowrap">{summary.lastScan ? t("pools.node.scanned", { when: relativeTime(summary.lastScan).toLowerCase() }) : t("pools.node.neverScanned")}</span>}
+                    </div> : <p className="text-sm text-muted-foreground">{t("pools.node.subtitle")}</p>}
                 </div>
-                <Button size="sm" className="self-start" onClick={() => setEditing("new")}><Plus className="w-4 h-4 mr-2" />Create subscription pool</Button>
+                <Button variant="success" size="sm" className="self-start" onClick={() => setEditing("new")}><Plus className="w-4 h-4 me-2" />{t("pools.form.createTitle")}</Button>
             </div>
-            {query.isLoading && <Card className="p-8 flex gap-2 items-center justify-center text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />Loading subscription pools…</Card>}
-            {query.isError && <Card className="p-5 border-destructive/30"><p className="text-sm text-destructive">{query.error.message}</p><Button variant="outline" size="sm" className="mt-3" onClick={() => void query.refetch()}>Try again</Button></Card>}
-            {!query.isLoading && !query.isError && !pools.length && <Card className="py-12 px-6 text-center border-dashed"><div className="mx-auto mb-4 grid size-12 place-items-center rounded-xl bg-muted"><Layers className="size-6 text-muted-foreground" /></div><h3 className="font-medium">Build your first subscription pool</h3><p className="text-sm text-muted-foreground mt-2 max-w-sm mx-auto">Combine subscription URLs and config lists, scan them from this node, and send healthy members to a balancer.</p><Button className="mt-5" onClick={() => setEditing("new")}>Add sources</Button></Card>}
+            {query.isLoading && <Card className="p-8 flex gap-2 items-center justify-center text-sm text-muted-foreground"><Loader2 className="size-4 animate-spin" />{t("pools.node.loading")}</Card>}
+            {query.isError && <Card className="p-5 border-destructive/30"><p className="text-sm text-destructive">{query.error.message}</p><Button variant="outline" size="sm" className="mt-3" onClick={() => void query.refetch()}>{t("pools.node.tryAgain")}</Button></Card>}
+            {!query.isLoading && !query.isError && !pools.length && <Card className="py-12 px-6 text-center border-dashed"><div className="mx-auto mb-4 grid size-12 place-items-center rounded-xl bg-muted"><Layers className="size-6 text-muted-foreground" /></div><h3 className="font-medium">{t("pools.node.emptyTitle")}</h3><p className="text-sm text-muted-foreground mt-2 max-w-sm mx-auto">{t("pools.node.emptyDescription")}</p><Button className="mt-5" onClick={() => setEditing("new")}>{t("pools.node.addSources")}</Button></Card>}
             {pools.map((pool, index) => <PoolCard
                 key={pool.id}
                 nodeId={nodeId}

@@ -6,6 +6,7 @@ import { Badge } from "@/components/ui/badge"
 import { toast } from "@/lib/toast"
 import { copyToClipboard } from "@/lib/utils"
 import { QRDialog } from "./qr-dialog"
+import { useTranslation } from "react-i18next"
 
 interface CoreConfigCardProps {
     /** "ssh" | "mtproto" */
@@ -18,7 +19,7 @@ interface CoreConfigCardProps {
     dataUsedDisplay?: string
 }
 
-const TITLES: Record<string, string> = { ssh: "SSH tunnel", mtproto: "Telegram proxy" }
+const TITLED = new Set(["ssh", "mtproto"])
 
 interface SshFields {
     host: string
@@ -48,14 +49,15 @@ function parseSshLink(link: string): SshFields | null {
  * links open straight in Telegram.
  */
 export function CoreConfigCard({ protocol, content, nodeName, dataUsedDisplay }: CoreConfigCardProps) {
+    const { t } = useTranslation("customer")
     const [copied, setCopied] = useState<string | null>(null)
     const [qrValue, setQrValue] = useState<string | null>(null)
 
-    const copy = async (text: string, key: string, msg = "Copied") => {
+    const copy = async (text: string, key: string, msg = t("core.copied")) => {
         try {
             if (!(await copyToClipboard(text))) throw new Error("copy failed")
         } catch {
-            toast.error("Couldn’t copy — select and copy manually")
+            toast.error(t("core.copyFailed"))
             return
         }
         setCopied(key)
@@ -69,35 +71,35 @@ export function CoreConfigCard({ protocol, content, nodeName, dataUsedDisplay }:
         copied === key ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />
 
     return (
-        <Card className="border-border/50 bg-card/60 backdrop-blur-md py-0 gap-0">
+        <Card className="border-border/50 bg-card py-0 gap-0">
             <CardContent className="p-3.5 sm:p-4 md:p-5 space-y-3">
                 <div className="flex items-center gap-2">
                     <LinkIcon className="w-4 h-4 text-primary" />
                     <h2 className="text-sm font-medium text-muted-foreground">
-                        {TITLES[protocol] ?? protocol}
+                        {TITLED.has(protocol) ? t(`core.title.${protocol}`) : protocol}
                     </h2>
                     {nodeName && (
                         <span className="flex items-center gap-1 text-xs text-muted-foreground">
                             <Server className="w-3 h-3" />
-                            {nodeName}
+                            <span dir="auto">{nodeName}</span>
                         </span>
                     )}
-                    <Badge variant="outline" className="ml-auto text-xs">
-                        {links.length > 1 ? `${links.length} links` : "link"}
+                    <Badge variant="outline" className="ms-auto text-xs">
+                        {links.length > 1 ? t("core.links", { count: links.length }) : t("core.link")}
                     </Badge>
                 </div>
 
                 {dataUsedDisplay && (
                     <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <Gauge className="w-3.5 h-3.5" />
-                        <span>Used</span>
-                        <span className="ml-auto font-medium tabular-nums text-foreground">{dataUsedDisplay}</span>
+                        <span>{t("stats.used")}</span>
+                        <span className="ms-auto font-medium tabular-nums text-foreground">{dataUsedDisplay}</span>
                     </div>
                 )}
 
                 {links.length === 0 ? (
                     <p className="text-sm text-muted-foreground">
-                        No config available yet. It appears once the subscription is active.
+                        {t("core.noConfig")}
                     </p>
                 ) : (
                     <>
@@ -105,35 +107,38 @@ export function CoreConfigCard({ protocol, content, nodeName, dataUsedDisplay }:
                             <dl className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1 rounded-md border bg-muted/40 px-3 py-1.5 text-xs">
                                 {(
                                     [
-                                        ["Host", ssh.host],
-                                        ["Port", ssh.port],
-                                        ["Username", ssh.username],
-                                        ["Password", ssh.password],
+                                        ["host", ssh.host],
+                                        ["port", ssh.port],
+                                        ["username", ssh.username],
+                                        ["password", ssh.password],
                                     ] as const
-                                ).map(([label, value]) => (
-                                    <div key={label} className="contents">
+                                ).map(([field, value]) => {
+                                    const label = t(`core.ssh.${field}`)
+                                    return (
+                                    <div key={field} className="contents">
                                         <dt className="text-muted-foreground">{label}</dt>
-                                        <dd className="truncate font-mono">{value}</dd>
+                                        <dd className="truncate font-mono" dir="ltr">{value}</dd>
                                         <Button
                                             size="icon"
                                             variant="ghost"
                                             className="size-9 shrink-0"
-                                            onClick={() => copy(value, label, `${label} copied`)}
-                                            aria-label={`Copy ${label.toLowerCase()}`}
+                                            onClick={() => copy(value, field, t("core.fieldCopied", { field: label }))}
+                                            aria-label={t("core.copyField", { field: label.toLowerCase() })}
                                         >
-                                            {copyIcon(label)}
+                                            {copyIcon(field)}
                                         </Button>
                                     </div>
-                                ))}
+                                    )
+                                })}
                             </dl>
                         )}
                         <div className="space-y-2">
                             {links.map((link, i) => (
                                 <div key={i} className="flex items-center gap-2 rounded-md border bg-muted/40 p-2">
-                                    <span className="flex-1 truncate font-mono text-xs">{link}</span>
+                                    <span className="flex-1 truncate font-mono text-xs" dir="ltr">{link}</span>
                                     {link.startsWith("tg://") && (
                                         <Button asChild size="icon" variant="ghost" className="size-11 shrink-0">
-                                            <a href={link} aria-label="Open in Telegram">
+                                            <a href={link} aria-label={t("core.openTelegram")}>
                                                 <Send className="w-3.5 h-3.5" />
                                             </a>
                                         </Button>
@@ -142,8 +147,8 @@ export function CoreConfigCard({ protocol, content, nodeName, dataUsedDisplay }:
                                         size="icon"
                                         variant="ghost"
                                         className="size-11 shrink-0"
-                                        onClick={() => copy(link, `l${i}`, "Link copied")}
-                                        aria-label="Copy link"
+                                        onClick={() => copy(link, `l${i}`, t("core.linkCopied"))}
+                                        aria-label={t("core.copyLink")}
                                     >
                                         {copyIcon(`l${i}`)}
                                     </Button>
@@ -152,7 +157,7 @@ export function CoreConfigCard({ protocol, content, nodeName, dataUsedDisplay }:
                                         variant="ghost"
                                         className="size-11 shrink-0"
                                         onClick={() => setQrValue(link)}
-                                        aria-label="Show QR code"
+                                        aria-label={t("core.showQr")}
                                     >
                                         <QrCode className="w-3.5 h-3.5" />
                                     </Button>
@@ -166,11 +171,11 @@ export function CoreConfigCard({ protocol, content, nodeName, dataUsedDisplay }:
                 open={qrValue !== null}
                 onOpenChange={(o) => !o && setQrValue(null)}
                 value={qrValue || ""}
-                title={protocol === "mtproto" ? "Telegram proxy" : "SSH tunnel"}
+                title={protocol === "mtproto" ? t("core.title.mtproto") : t("core.title.ssh")}
                 description={
                     protocol === "mtproto"
-                        ? "Scan with your phone's camera to open this proxy in Telegram."
-                        : "Scan with an SSH-tunnel app that imports ssh:// links."
+                        ? t("core.qrMtproto")
+                        : t("core.qrSsh")
                 }
             />
         </Card>

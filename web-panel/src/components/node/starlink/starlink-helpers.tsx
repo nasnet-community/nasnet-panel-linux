@@ -1,3 +1,4 @@
+import i18n from "@/i18n"
 import { ApiError } from "@/lib/api"
 import type { StarlinkStatus, StarlinkDataPoint } from "@/lib/types"
 
@@ -43,25 +44,25 @@ export function formatUptime(seconds: number): string {
     const days = Math.floor(seconds / 86400)
     const hours = Math.floor((seconds % 86400) / 3600)
     const mins = Math.floor((seconds % 3600) / 60)
-    if (days > 0) return `${days}d ${hours}h ${mins}m`
-    if (hours > 0) return `${hours}h ${mins}m`
-    return `${mins}m`
+    if (days > 0) return i18n.t("starlink:duration.dhm", { d: days, h: hours, m: mins })
+    if (hours > 0) return i18n.t("starlink:duration.hm", { h: hours, m: mins })
+    return i18n.t("starlink:duration.m", { m: mins })
 }
 
 // formatDurationSecs renders a span the way an operator reads it. The raw
 // seconds the dish reports are fine for a machine and useless in a panel —
 // "Avg prolonged interval 43200.0s" is 12h.
 export function formatDurationSecs(seconds: number): string {
-    if (!Number.isFinite(seconds) || seconds <= 0) return "0s"
-    if (seconds < 60) return `${seconds.toFixed(seconds < 10 ? 1 : 0)}s`
+    if (!Number.isFinite(seconds) || seconds <= 0) return i18n.t("starlink:duration.s", { s: 0 })
+    if (seconds < 60) return i18n.t("starlink:duration.s", { s: seconds < 10 ? seconds.toFixed(1) : Math.round(seconds) })
     const mins = Math.floor(seconds / 60)
-    if (mins < 60) return `${mins}m`
+    if (mins < 60) return i18n.t("starlink:duration.m", { m: mins })
     const hours = Math.floor(mins / 60)
     const remMins = mins % 60
-    if (hours < 24) return remMins > 0 ? `${hours}h ${remMins}m` : `${hours}h`
+    if (hours < 24) return remMins > 0 ? i18n.t("starlink:duration.hm", { h: hours, m: remMins }) : i18n.t("starlink:duration.h", { h: hours })
     const days = Math.floor(hours / 24)
     const remHours = hours % 24
-    return remHours > 0 ? `${days}d ${remHours}h` : `${days}d`
+    return remHours > 0 ? i18n.t("starlink:duration.dh", { d: days, h: remHours }) : i18n.t("starlink:duration.d", { d: days })
 }
 
 // ─── Trend Helpers ──────────────────────────────────────────────────
@@ -220,12 +221,12 @@ export function hasAlignmentTelemetry(status: { attitude_estimation_state?: stri
 
 export function attitudeStateLabel(state: string | undefined): string {
     switch (state) {
-        case "FILTER_CONVERGED": return "Converged"
-        case "FILTER_UNCONVERGED": return "Converging"
-        case "FILTER_RESET": return "Reset"
-        case "FILTER_FAULTED": return "Faulted"
-        case "FILTER_INVALID": return "Invalid"
-        default: return "Unknown"
+        case "FILTER_CONVERGED": return i18n.t("starlink:attitude.converged")
+        case "FILTER_UNCONVERGED": return i18n.t("starlink:attitude.converging")
+        case "FILTER_RESET": return i18n.t("starlink:attitude.reset")
+        case "FILTER_FAULTED": return i18n.t("starlink:attitude.faulted")
+        case "FILTER_INVALID": return i18n.t("starlink:attitude.invalid")
+        default: return i18n.t("starlink:unknown")
     }
 }
 
@@ -240,7 +241,7 @@ export function attitudeStateTone(state: string | undefined): "emerald" | "amber
 
 // ACTUATOR_STATE_IDLE → "Idle"
 export function actuatorStateLabel(state: string | undefined): string {
-    if (!state) return "Unknown"
+    if (!state) return i18n.t("starlink:unknown")
     const bare = state.replace(/^ACTUATOR_STATE_/, "").replace(/_/g, " ").toLowerCase()
     return bare.charAt(0).toUpperCase() + bare.slice(1)
 }
@@ -260,22 +261,22 @@ export function bearingToCardinal(deg: number): string {
 
 export function getActiveAlerts(status: StarlinkStatus): AlertInfo[] {
     const alerts: AlertInfo[] = []
-    if (status.alert_thermal_shutdown) alerts.push({ label: "Thermal Shutdown", severity: "critical" })
-    if (status.alert_motors_stuck) alerts.push({ label: "Motors Stuck", severity: "critical" })
-    if (status.alert_no_ethernet_link) alerts.push({ label: "No Ethernet Link", severity: "critical" })
-    if (status.alert_thermal_throttle) alerts.push({ label: "Thermal Throttle", severity: "warning" })
-    if (status.alert_is_heating) alerts.push({ label: "Heating", severity: "warning" })
-    if (status.alert_slow_ethernet) alerts.push({ label: "Slow Ethernet", severity: "warning" })
-    if (status.alert_power_save_idle) alerts.push({ label: "Power Save", severity: "warning" })
-    if (status.alert_mast_not_near_vertical) alerts.push({ label: "Mast Misaligned", severity: "warning" })
-    if (status.alert_roaming) alerts.push({ label: "Roaming", severity: "info" })
-    if (status.alert_unexpected_location) alerts.push({ label: "Unexpected Location", severity: "info" })
-    if (status.alert_install_pending) alerts.push({ label: "Install Pending", severity: "info" })
-    if (status.alert_dish_water_detected) alerts.push({ label: "Water Detected", severity: "critical" })
-    if (status.alert_power_supply_thermal_throttle) alerts.push({ label: "PSU Thermal Throttle", severity: "warning" })
-    if (status.alert_lower_signal_than_predicted) alerts.push({ label: "Signal Below Predicted", severity: "warning" })
-    if (status.alert_slow_ethernet_100) alerts.push({ label: "Ethernet at 100 Mbps", severity: "warning" })
-    if (status.alert_obstruction_map_reset) alerts.push({ label: "Obstruction Map Reset", severity: "info" })
+    if (status.alert_thermal_shutdown) alerts.push({ label: i18n.t("starlink:alert.thermalShutdown"), severity: "critical" })
+    if (status.alert_motors_stuck) alerts.push({ label: i18n.t("starlink:alert.motorsStuck"), severity: "critical" })
+    if (status.alert_no_ethernet_link) alerts.push({ label: i18n.t("starlink:alert.noEthernetLink"), severity: "critical" })
+    if (status.alert_thermal_throttle) alerts.push({ label: i18n.t("starlink:alert.thermalThrottle"), severity: "warning" })
+    if (status.alert_is_heating) alerts.push({ label: i18n.t("starlink:alert.heating"), severity: "warning" })
+    if (status.alert_slow_ethernet) alerts.push({ label: i18n.t("starlink:alert.slowEthernet"), severity: "warning" })
+    if (status.alert_power_save_idle) alerts.push({ label: i18n.t("starlink:alert.powerSave"), severity: "warning" })
+    if (status.alert_mast_not_near_vertical) alerts.push({ label: i18n.t("starlink:alert.mastMisaligned"), severity: "warning" })
+    if (status.alert_roaming) alerts.push({ label: i18n.t("starlink:alert.roaming"), severity: "info" })
+    if (status.alert_unexpected_location) alerts.push({ label: i18n.t("starlink:alert.unexpectedLocation"), severity: "info" })
+    if (status.alert_install_pending) alerts.push({ label: i18n.t("starlink:alert.installPending"), severity: "info" })
+    if (status.alert_dish_water_detected) alerts.push({ label: i18n.t("starlink:alert.waterDetected"), severity: "critical" })
+    if (status.alert_power_supply_thermal_throttle) alerts.push({ label: i18n.t("starlink:alert.psuThermalThrottle"), severity: "warning" })
+    if (status.alert_lower_signal_than_predicted) alerts.push({ label: i18n.t("starlink:alert.signalBelowPredicted"), severity: "warning" })
+    if (status.alert_slow_ethernet_100) alerts.push({ label: i18n.t("starlink:alert.ethernet100"), severity: "warning" })
+    if (status.alert_obstruction_map_reset) alerts.push({ label: i18n.t("starlink:alert.obstructionMapReset"), severity: "info" })
     return alerts
 }
 
@@ -289,9 +290,9 @@ export function alertBadgeVariant(severity: "critical" | "warning" | "info") {
 
 // Alert bitmask names in order (bit 0 = index 0)
 const ALERT_NAMES = [
-    "Thermal Shutdown", "Thermal Throttle", "Motors Stuck", "No Ethernet Link",
-    "Heating", "Slow Ethernet", "Power Save", "Mast Misaligned",
-    "Roaming", "Unexpected Location", "Install Pending",
+    "thermalShutdown", "thermalThrottle", "motorsStuck", "noEthernetLink",
+    "heating", "slowEthernet", "powerSave", "mastMisaligned",
+    "roaming", "unexpectedLocation", "installPending",
 ]
 
 export interface AlertTimelineEntry {
@@ -312,14 +313,14 @@ export function buildAlertTimeline(history: StarlinkDataPoint[]): AlertTimelineE
             if (isSet && !active.has(bit)) {
                 active.set(bit, point.created_at)
             } else if (!isSet && active.has(bit)) {
-                entries.push({ name: ALERT_NAMES[bit], startTime: active.get(bit)!, endTime: point.created_at })
+                entries.push({ name: i18n.t(`starlink:alert.${ALERT_NAMES[bit]}`), startTime: active.get(bit)!, endTime: point.created_at })
                 active.delete(bit)
             }
         }
     }
     // Still-active alerts
     for (const [bit, startTime] of active) {
-        entries.push({ name: ALERT_NAMES[bit], startTime, endTime: null })
+        entries.push({ name: i18n.t(`starlink:alert.${ALERT_NAMES[bit]}`), startTime, endTime: null })
     }
     return entries.sort((a, b) => new Date(b.startTime).getTime() - new Date(a.startTime).getTime())
 }
@@ -329,7 +330,7 @@ export function buildAlertTimeline(history: StarlinkDataPoint[]): AlertTimelineE
 
 /** SNOW_AUTO → "Auto", LOC_NONE → "None"; prefix is stripped first. */
 export function enumLabel(value: string | undefined, prefix = ""): string {
-    if (!value) return "Unknown"
+    if (!value) return i18n.t("starlink:unknown")
     const bare = value.replace(new RegExp(`^${prefix}`), "").replace(/^(SNOW|LOC|RATE_LIMIT)_/, "").replace(/_/g, " ").toLowerCase()
     return bare.charAt(0).toUpperCase() + bare.slice(1)
 }
@@ -338,41 +339,42 @@ export function enumLabel(value: string | undefined, prefix = ""): string {
 export function rateLimitLabel(reason: string | undefined): string | null {
     if (!reason || reason === "RATE_LIMIT_NO_LIMIT" || reason === "RATE_LIMIT_UNKNOWN") return null
     switch (reason) {
-        case "RATE_LIMIT_POLICY_LIMIT": return "Plan policy"
-        case "RATE_LIMIT_USER_CUSTOM_LIMIT": return "Custom limit"
-        case "RATE_LIMIT_OVERAGE_LIMIT": return "Data overage"
-        case "RATE_LIMIT_LOW_SPEED_POLICY_LIMIT": return "Low-speed policy"
+        case "RATE_LIMIT_POLICY_LIMIT": return i18n.t("starlink:rateLimit.policy")
+        case "RATE_LIMIT_USER_CUSTOM_LIMIT": return i18n.t("starlink:rateLimit.custom")
+        case "RATE_LIMIT_OVERAGE_LIMIT": return i18n.t("starlink:rateLimit.overage")
+        case "RATE_LIMIT_LOW_SPEED_POLICY_LIMIT": return i18n.t("starlink:rateLimit.lowSpeed")
         default: return enumLabel(reason)
     }
 }
 
 // ─── Events ─────────────────────────────────────────────────────────
 
-const EVENT_LABELS: Record<string, string> = {
-    OUTAGE_UNKNOWN: "Outage",
-    OUTAGE_BOOTING: "Booting",
-    OUTAGE_STOWED: "Stowed",
-    OUTAGE_THERMAL_SHUTDOWN: "Thermal shutdown",
-    OUTAGE_NO_SCHEDULE: "No schedule",
-    OUTAGE_NO_SATS: "No satellites",
-    OUTAGE_OBSTRUCTED: "Obstructed",
-    OUTAGE_NO_DOWNLINK: "No downlink",
-    OUTAGE_NO_PINGS: "No pings",
-    OUTAGE_SLEEPING: "Sleeping (power save)",
-    OUTAGE_MOVING_WHILE_NOT_ALLOWED: "Moving, not allowed",
-    OUTAGE_SKY_SEARCH: "Searching sky",
-    OUTAGE_INHIBIT_RF: "RF inhibited",
-    HIGH_DOWNLINK_PACKET_LOSS: "High downlink loss",
-    UT_ALERT_RAIN_SNR_PERSISTENTLY_LOW: "Low signal (weather)",
-    UT_ALERT_ETH_NO_LINK: "Ethernet down",
-    UT_ALERT_ETH_SLOW_LINK: "Slow ethernet",
-    UT_ALERT_ETH_SLOW_LINK_100: "Ethernet at 100 Mbps",
-    UT_ALERT_USER_REPORTED_ISSUE: "User-reported issue",
-}
+// Codes with a label under starlink:event.<code>.
+const EVENT_LABELS = new Set([
+    "OUTAGE_UNKNOWN",
+    "OUTAGE_BOOTING",
+    "OUTAGE_STOWED",
+    "OUTAGE_THERMAL_SHUTDOWN",
+    "OUTAGE_NO_SCHEDULE",
+    "OUTAGE_NO_SATS",
+    "OUTAGE_OBSTRUCTED",
+    "OUTAGE_NO_DOWNLINK",
+    "OUTAGE_NO_PINGS",
+    "OUTAGE_SLEEPING",
+    "OUTAGE_MOVING_WHILE_NOT_ALLOWED",
+    "OUTAGE_SKY_SEARCH",
+    "OUTAGE_INHIBIT_RF",
+    "HIGH_DOWNLINK_PACKET_LOSS",
+    "UT_ALERT_RAIN_SNR_PERSISTENTLY_LOW",
+    "UT_ALERT_ETH_NO_LINK",
+    "UT_ALERT_ETH_SLOW_LINK",
+    "UT_ALERT_ETH_SLOW_LINK_100",
+    "UT_ALERT_USER_REPORTED_ISSUE",
+])
 
 export function eventReasonLabel(reason: string): string {
     const bare = reason.replace(/^EVENT_REASON_/, "")
-    return EVENT_LABELS[bare] ?? enumLabel(bare)
+    return EVENT_LABELS.has(bare) ? i18n.t(`starlink:event.${bare}`) : enumLabel(bare)
 }
 
 export function isOutageReason(reason: string): boolean {
@@ -395,14 +397,14 @@ export function isAgentOutdated(err: unknown): boolean {
 export function starlinkErrorMessage(err: unknown): string {
     if (err instanceof ApiError) {
         switch (err.code) {
-            case "DISH_PERMISSION_DENIED": return "The dish refused this. SpaceX only allows it from the Starlink app."
-            case "DISH_UNSUPPORTED": return "This dish firmware does not support that action."
-            case "DISH_UNREACHABLE": return "The node could not reach the dish."
-            case "DISH_ERROR": return `The dish returned an error: ${err.message.replace(/^dish:\s*/, "")}`
-            case "STARLINK_AGENT_OUTDATED": return "Update the node agent to use dish actions."
-            case "STARLINK_CONFIRM_MISMATCH": return "The confirmation text does not match the node name."
+            case "DISH_PERMISSION_DENIED": return i18n.t("starlink:errors.permissionDenied")
+            case "DISH_UNSUPPORTED": return i18n.t("starlink:errors.unsupported")
+            case "DISH_UNREACHABLE": return i18n.t("starlink:errors.unreachable")
+            case "DISH_ERROR": return i18n.t("starlink:errors.dishError", { message: err.message.replace(/^dish:\s*/, "") })
+            case "STARLINK_AGENT_OUTDATED": return i18n.t("starlink:errors.agentOutdated")
+            case "STARLINK_CONFIRM_MISMATCH": return i18n.t("starlink:errors.confirmMismatch")
         }
         return err.message
     }
-    return err instanceof Error ? err.message : "Dish action failed"
+    return err instanceof Error ? err.message : i18n.t("starlink:errors.actionFailed")
 }

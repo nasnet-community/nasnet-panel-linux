@@ -2,6 +2,7 @@ import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
 import { listBackups, createBackup, deleteBackup, restoreBackup, restoreFromExisting } from "@/lib/api/backup"
 import { queryKeys } from "./keys"
 import { toast } from "@/lib/toast"
+import i18n from "@/i18n"
 
 // ==================== Queries ====================
 
@@ -27,7 +28,7 @@ export function useCreateBackup() {
             return res.data!
         },
         onSuccess: (data) => {
-            toast.success(`Backup created: ${data.filename} (${data.size_human})`)
+            toast.success(i18n.t("lib:toast.backup.created", { file: data.filename, size: data.size_human }))
             queryClient.invalidateQueries({ queryKey: queryKeys.backups })
         },
         onError: (error: Error) => {
@@ -44,7 +45,7 @@ export function useDeleteBackup() {
             if (!res.success) throw new Error(res.error || "Failed to delete backup")
         },
         onSuccess: () => {
-            toast.success("Backup deleted")
+            toast.success(i18n.t("lib:toast.backup.backupDeleted"))
             queryClient.invalidateQueries({ queryKey: queryKeys.backups })
         },
         onError: (error: Error) => {
@@ -63,7 +64,7 @@ export function useRestoreBackup() {
         },
         onSuccess: (data) => {
             toast.success(
-                `${data.message}. Safety backup: ${data.safety_backup}`,
+                i18n.t("lib:toast.backup.restored", { message: data.message, backup: data.safety_backup }),
                 { duration: 15000 }
             )
             queryClient.invalidateQueries()
@@ -84,7 +85,7 @@ export function useRestoreFromExisting() {
         },
         onSuccess: (data) => {
             toast.success(
-                `${data.message}. Safety backup: ${data.safety_backup}`,
+                i18n.t("lib:toast.backup.restored", { message: data.message, backup: data.safety_backup }),
                 { duration: 15000 }
             )
             queryClient.invalidateQueries()
