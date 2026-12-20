@@ -1,11 +1,16 @@
 import { z } from "zod"
+import type { TOptions } from "i18next"
+import i18n from "@/i18n"
+
+const msg = (key: string, vars?: TOptions) => i18n.t(`lib:validation.${key}`, vars ?? {}) as string
+const err = (key: string) => ({ error: () => msg(key) })
 
 export const outboundSchema = z
     .object({
         // allow any non-empty tag (≥2 chars); import/API tags can have dots/colons/spaces
-        tag: z.string().trim().min(2, "Tag must be at least 2 characters"),
+        tag: z.string().trim().min(2, err("tagMin2")),
         remark: z.string().optional().or(z.literal("")),
-        protocol: z.string().min(1, "Protocol is required"),
+        protocol: z.string().min(1, err("protocolRequired")),
         address: z.string().optional().or(z.literal("")),
         port: z.number().int().min(0).max(65535).optional(),
         network: z.string().optional(),
@@ -49,14 +54,14 @@ export const outboundSchema = z
             if (!data.address) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: "Address is required for this protocol",
+                    message: msg("addressRequired"),
                     path: ["address"],
                 })
             }
             if (!data.port || data.port <= 0) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: "Port is required for this protocol",
+                    message: msg("portRequired"),
                     path: ["port"],
                 })
             }
@@ -67,7 +72,7 @@ export const outboundSchema = z
             if (!data.vless_settings?.uuid) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: "UUID is required for VLESS outbound",
+                    message: msg("vlessUuid"),
                     path: ["vless_settings", "uuid"],
                 })
             }
@@ -78,7 +83,7 @@ export const outboundSchema = z
             if (!data.vmess_settings?.uuid) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: "UUID is required for VMess outbound",
+                    message: msg("vmessUuid"),
                     path: ["vmess_settings", "uuid"],
                 })
             }
@@ -89,7 +94,7 @@ export const outboundSchema = z
             if (!data.trojan_settings?.password) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: "Password is required for Trojan outbound",
+                    message: msg("trojanPassword"),
                     path: ["trojan_settings", "password"],
                 })
             }
@@ -100,14 +105,14 @@ export const outboundSchema = z
             if (!data.shadowsocks_settings?.method) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: "Method is required for Shadowsocks outbound",
+                    message: msg("ssMethodOutbound"),
                     path: ["shadowsocks_settings", "method"],
                 })
             }
             if (!data.shadowsocks_settings?.password) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: "Password is required for Shadowsocks outbound",
+                    message: msg("ssPassword"),
                     path: ["shadowsocks_settings", "password"],
                 })
             }
@@ -119,7 +124,7 @@ export const outboundSchema = z
             if (!reality?.publicKey) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: "Public Key is required for Reality outbound",
+                    message: msg("realityPublicKey"),
                     path: ["reality_settings", "publicKey"],
                 })
             }
@@ -130,7 +135,7 @@ export const outboundSchema = z
             if (!data.loopback_settings?.inboundTag) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: "Inbound Tag is required for Loopback outbound",
+                    message: msg("loopbackTag"),
                     path: ["loopback_settings", "inboundTag"],
                 })
             }
@@ -141,7 +146,7 @@ export const outboundSchema = z
             if (!data.hysteria_settings?.auth) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: "Auth is required for Hysteria2 outbound",
+                    message: msg("hysteriaAuth"),
                     path: ["hysteria_settings", "auth"],
                 })
             }
@@ -152,7 +157,7 @@ export const outboundSchema = z
             if (!data.wireguard_settings?.secretKey) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: "Secret Key is required for WireGuard outbound",
+                    message: msg("wgSecretKeyOutbound"),
                     path: ["wireguard_settings", "secretKey"],
                 })
             }
@@ -160,7 +165,7 @@ export const outboundSchema = z
             if (!peers || peers.length === 0) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: "At least one peer is required",
+                    message: msg("wgPeers"),
                     path: ["wireguard_settings", "peers"],
                 })
             } else {
@@ -168,7 +173,7 @@ export const outboundSchema = z
                     if (!p.publicKey) {
                         ctx.addIssue({
                             code: z.ZodIssueCode.custom,
-                            message: `Peer #${i + 1}: Public Key is required`,
+                            message: msg("wgPeerKey", { n: i + 1 }),
                             path: ["wireguard_settings", "peers", i, "publicKey"],
                         })
                     }

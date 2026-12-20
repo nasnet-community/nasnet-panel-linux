@@ -8,6 +8,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { HiOutlinePlus, HiOutlineTrash } from "react-icons/hi"
 import { SockoptSettings } from "@/lib/types"
 import { Disclosure } from "@/components/connection-dialog/section"
+import { useTranslation } from "react-i18next"
 
 interface SockoptFormProps {
     data?: SockoptSettings
@@ -17,6 +18,7 @@ interface SockoptFormProps {
 }
 
 export function SockoptForm({ data, onChange, hideDialerProxy = false }: SockoptFormProps) {
+    const { t } = useTranslation("common")
     // If data is null/undefined, treat as disabled
     const enabled = !!data
 
@@ -42,7 +44,7 @@ export function SockoptForm({ data, onChange, hideDialerProxy = false }: Sockopt
                     checked={false}
                     onCheckedChange={toggleEnabled}
                 />
-                <Label htmlFor="sockopt-enabled">Enable Socket Options</Label>
+                <Label htmlFor="sockopt-enabled">{t("sockopt.enable")}</Label>
             </div>
         )
     }
@@ -55,12 +57,12 @@ export function SockoptForm({ data, onChange, hideDialerProxy = false }: Sockopt
                     checked={true}
                     onCheckedChange={toggleEnabled}
                 />
-                <Label htmlFor="sockopt-enabled">Enable Socket Options</Label>
+                <Label htmlFor="sockopt-enabled">{t("sockopt.enable")}</Label>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                    <Label>Mark</Label>
+                    <Label>{t("sockopt.mark")}</Label>
                     <Input
                         type="number"
                         value={data.mark !== undefined ? data.mark : 0}
@@ -69,7 +71,7 @@ export function SockoptForm({ data, onChange, hideDialerProxy = false }: Sockopt
                     />
                 </div>
                 <div className="space-y-2">
-                    <Label>Interface</Label>
+                    <Label>{t("sockopt.interface")}</Label>
                     <Input
                         value={data.interface || ""}
                         onChange={(e) => update("interface", e.target.value)}
@@ -84,14 +86,14 @@ export function SockoptForm({ data, onChange, hideDialerProxy = false }: Sockopt
                     <Select value={data.tproxy || "off"} onValueChange={(v) => update("tproxy", v)}>
                         <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                         <SelectContent>
-                            <SelectItem value="off">Off</SelectItem>
-                            <SelectItem value="redirect">Redirect</SelectItem>
+                            <SelectItem value="off">{t("sockopt.off")}</SelectItem>
+                            <SelectItem value="redirect">{t("sockopt.redirect")}</SelectItem>
                             <SelectItem value="tproxy">TProxy</SelectItem>
                         </SelectContent>
                     </Select>
                 </div>
                 <div className="space-y-2">
-                    <Label>Domain Strategy</Label>
+                    <Label>{t("sockopt.domainStrategy")}</Label>
                     <Select value={data.domainStrategy || "AsIs"} onValueChange={(v) => update("domainStrategy", v)}>
                         <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                         <SelectContent>
@@ -106,7 +108,7 @@ export function SockoptForm({ data, onChange, hideDialerProxy = false }: Sockopt
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                    <Label>TCP Keep Alive (s)</Label>
+                    <Label>{t("sockopt.keepAlive")}</Label>
                     <Input
                         type="number"
                         value={data.tcpKeepAliveInterval || ""}
@@ -116,11 +118,11 @@ export function SockoptForm({ data, onChange, hideDialerProxy = false }: Sockopt
                 </div>
                 {!hideDialerProxy && (
                     <div className="space-y-2">
-                        <Label>Dialer Proxy</Label>
+                        <Label>{t("sockopt.dialerProxy")}</Label>
                         <Input
                             value={data.dialerProxy || ""}
                             onChange={(e) => update("dialerProxy", e.target.value)}
-                            placeholder="tag"
+                            placeholder={t("sockopt.tagPlaceholder")}
                         />
                     </div>
                 )}
@@ -157,16 +159,16 @@ export function SockoptForm({ data, onChange, hideDialerProxy = false }: Sockopt
                         checked={data.acceptProxyProtocol || false}
                         onCheckedChange={(c) => update("acceptProxyProtocol", c)}
                     />
-                    <Label htmlFor="acceptProxyProtocol">Accept Proxy Protocol</Label>
+                    <Label htmlFor="acceptProxyProtocol">{t("sockopt.acceptProxyProtocol")}</Label>
                 </div>
             </div>
             <p className={data.tcpMptcp ? "text-xs text-status-warning" : "text-xs text-muted-foreground"}>
-                MPTCP is off by default since Xray 26.10.31: a Linux kernel bug (CVE-2026-98432) allows remote root. Only enable it on a patched kernel.
+                {t("sockopt.mptcpWarning")}
             </p>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                    <Label>TCP Keep Alive Idle (s)</Label>
+                    <Label>{t("sockopt.keepAliveIdle")}</Label>
                     <Input
                         type="number"
                         value={data.tcpKeepAliveIdle || ""}
@@ -221,6 +223,7 @@ export function SockoptForm({ data, onChange, hideDialerProxy = false }: Sockopt
 
 // ============ Expert Socket Options ============
 function ExpertSockoptSection({ data, onChange }: { data: SockoptSettings; onChange: (d: SockoptSettings | null) => void }) {
+    const { t } = useTranslation("common")
     const [showHappyEyeballs, setShowHappyEyeballs] = useState(!!data.happyEyeballs)
 
     const update = (key: keyof SockoptSettings, value: SockoptSettings[keyof SockoptSettings]) => {
@@ -245,7 +248,7 @@ function ExpertSockoptSection({ data, onChange }: { data: SockoptSettings; onCha
     }
 
     return (
-        <Disclosure title="Expert socket options" summary="Penetrate, address strategy, Happy Eyeballs, custom sockopt">
+        <Disclosure title={t("sockopt.expert")} summary={t("sockopt.expertSummary")}>
                     <div className="flex items-center space-x-2">
                         <Switch
                             id="penetrate"
@@ -256,14 +259,14 @@ function ExpertSockoptSection({ data, onChange }: { data: SockoptSettings; onCha
                     </div>
 
                     <div className="space-y-2">
-                        <Label>Address Port Strategy</Label>
+                        <Label>{t("sockopt.addressPortStrategy")}</Label>
                         <Select
                             value={data.addressPortStrategy || "none"}
                             onValueChange={(v) => update("addressPortStrategy", v === "none" ? "" : v)}
                         >
                             <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="none">None</SelectItem>
+                                <SelectItem value="none">{t("sockopt.none")}</SelectItem>
                                 <SelectItem value="srvportonly">srvportonly</SelectItem>
                                 <SelectItem value="srvaddressonly">srvaddressonly</SelectItem>
                                 <SelectItem value="srvportandaddress">srvportandaddress</SelectItem>
@@ -282,7 +285,7 @@ function ExpertSockoptSection({ data, onChange }: { data: SockoptSettings; onCha
                             onChange={(e) => update("trustedXForwardedFor", e.target.value.split("\n").filter(Boolean))}
                             rows={3}
                         />
-                        <p className="text-xs text-muted-foreground">One trusted header name per line (e.g. X-Forwarded-For). xray reads the client IP from these headers when set by a fronting proxy.</p>
+                        <p className="text-xs text-muted-foreground">{t("sockopt.xffHelp")}</p>
                     </div>
 
                     {/* Happy Eyeballs */}
@@ -301,7 +304,7 @@ function ExpertSockoptSection({ data, onChange }: { data: SockoptSettings; onCha
                         {showHappyEyeballs && (
                             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                                 <div className="space-y-2">
-                                    <Label>Try Delay (ms)</Label>
+                                    <Label>{t("sockopt.tryDelay")}</Label>
                                     <Input
                                         type="number"
                                         placeholder="250"
@@ -310,7 +313,7 @@ function ExpertSockoptSection({ data, onChange }: { data: SockoptSettings; onCha
                                     />
                                 </div>
                                 <div className="space-y-2">
-                                    <Label>Max Concurrency</Label>
+                                    <Label>{t("sockopt.maxConcurrency")}</Label>
                                     <Input
                                         type="number"
                                         placeholder="2"
@@ -325,15 +328,15 @@ function ExpertSockoptSection({ data, onChange }: { data: SockoptSettings; onCha
                     {/* Custom Sockopt */}
                     <div className="space-y-3 border rounded-md p-3 bg-muted/20">
                         <div className="flex items-center justify-between">
-                            <Label className="text-sm font-medium">Custom Sockopt</Label>
-                            <Button type="button" size="sm" variant="outline" onClick={addCustomSockopt}>
-                                <HiOutlinePlus className="w-4 h-4 mr-1" /> Add
+                            <Label className="text-sm font-medium">{t("sockopt.custom")}</Label>
+                            <Button type="button" size="sm" variant="success" onClick={addCustomSockopt}>
+                                <HiOutlinePlus className="w-4 h-4 me-1" /> {t("actions.add")}
                             </Button>
                         </div>
                         {(data.customSockopt || []).map((opt, index) => (
                             <div key={index} className="flex gap-2 items-end">
                                 <div className="flex-1 space-y-1">
-                                    <Label className="text-xs">Level</Label>
+                                    <Label className="text-xs">{t("sockopt.level")}</Label>
                                     <Input
                                         type="number"
                                         value={opt.level ?? ""}
@@ -351,15 +354,15 @@ function ExpertSockoptSection({ data, onChange }: { data: SockoptSettings; onCha
                                     />
                                 </div>
                                 <div className="flex-1 space-y-1">
-                                    <Label className="text-xs">Value Type</Label>
+                                    <Label className="text-xs">{t("sockopt.valueType")}</Label>
                                     <Select
                                         value={opt.type || (/^-?\d+$/.test(String(opt.optValue)) ? "int" : "str")}
                                         onValueChange={(type) => updateCustomSockopt(index, { type: type as "int" | "str", optValue: String(opt.optValue ?? "") })}
                                     >
                                         <SelectTrigger><SelectValue /></SelectTrigger>
                                         <SelectContent>
-                                            <SelectItem value="int">Integer</SelectItem>
-                                            <SelectItem value="str">String</SelectItem>
+                                            <SelectItem value="int">{t("sockopt.integer")}</SelectItem>
+                                            <SelectItem value="str">{t("sockopt.string")}</SelectItem>
                                         </SelectContent>
                                     </Select>
                                 </div>
@@ -368,7 +371,7 @@ function ExpertSockoptSection({ data, onChange }: { data: SockoptSettings; onCha
                                     <Input
                                         value={String(opt.optValue ?? "")}
                                         onChange={(e) => updateCustomSockopt(index, { optValue: e.target.value })}
-                                        placeholder="value"
+                                        placeholder={t("sockopt.valuePlaceholder")}
                                     />
                                 </div>
                                 <Button type="button" size="icon" variant="ghost" className="text-red-500 h-10 w-10" onClick={() => removeCustomSockopt(index)}>

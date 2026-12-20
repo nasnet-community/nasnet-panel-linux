@@ -7,6 +7,8 @@ import { copyToClipboard, cn } from "@/lib/utils"
 import { motion, useReducedMotion } from "framer-motion"
 import { QRCodeSVG } from "qrcode.react"
 import { QRDialog } from "./qr-dialog"
+import { useTranslation } from "react-i18next"
+import i18n from "@/i18n"
 
 import v2rayngIcon from "@/assets/app-icons/v2rayng.png"
 import v2raynIcon from "@/assets/app-icons/v2rayn.png"
@@ -33,10 +35,13 @@ interface AppInfo {
     buildLink: (subscriptionUrl: string, label: string) => string
 }
 
-const PLATFORM_LABEL: Record<Platform, string> = {
-    ios: "iOS",
-    android: "Android",
-    desktop: "Desktop",
+function platformLabel(p: Platform): string {
+    return i18n.t(`customer:importSheet.platform.${p}`)
+}
+
+/** "Free" is a word; prices like "$2.99" stay as they are. */
+function priceLabel(price: string): string {
+    return price === "Free" ? i18n.t("customer:importSheet.free") : price
 }
 
 const PLATFORM_ORDER: Platform[] = ["ios", "android", "desktop"]
@@ -179,10 +184,10 @@ const RECOMMENDED: Record<Platform, string> = {
 
 function getAppLabel(app: AppInfo): string {
     return app.platform === "ios"
-        ? "Get on App Store"
+        ? i18n.t("customer:importSheet.getAppStore")
         : app.platform === "android"
-          ? "Download APK"
-          : "Download app"
+          ? i18n.t("customer:importSheet.downloadApk")
+          : i18n.t("customer:importSheet.downloadApp")
 }
 
 const FOCUS_RING =
@@ -239,11 +244,12 @@ function ImportFallback({
     onCopy: () => void
     copied: boolean
 }) {
+    const { t } = useTranslation("customer")
     const url = app.getUrl?.()
     return (
         <div className="rounded-xl border border-amber-500/25 bg-amber-500/[0.07] px-3 py-2.5">
             <p className="text-[14px] leading-snug text-foreground/85">
-                Nothing opened. {app.name} may not be installed on this device.
+                {t("importSheet.nothingOpened", { app: app.name })}
             </p>
             <div className="mt-2 flex flex-wrap items-center gap-2">
                 {url && (
@@ -269,7 +275,7 @@ function ImportFallback({
                     )}
                 >
                     {copied ? <Check className="w-3.5 h-3.5 text-emerald-500" /> : <Copy className="w-3.5 h-3.5" />}
-                    {copied ? "Copied" : "Copy link instead"}
+                    {copied ? t("core.copied") : t("importSheet.copyInstead")}
                 </button>
             </div>
         </div>
@@ -285,6 +291,7 @@ function HeroCard({
     onImport: (app: AppInfo) => void
     reduceMotion: boolean
 }) {
+    const { t } = useTranslation("customer")
     const url = app.getUrl?.()
 
     return (
@@ -300,11 +307,11 @@ function HeroCard({
                     <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-[15px] font-semibold text-foreground">{app.name}</span>
                         <span className="text-xs font-medium bg-emerald-500/15 text-emerald-700 dark:text-emerald-400 px-2 py-0.5 rounded-md">
-                            Best for {PLATFORM_LABEL[app.platform]}
+                            {t("importSheet.bestFor", { platform: platformLabel(app.platform) })}
                         </span>
                     </div>
                     <div className="text-xs text-muted-foreground mt-1">
-                        {app.price} · {app.store}
+                        {priceLabel(app.price)} · {app.store}
                     </div>
                 </div>
             </div>
@@ -318,7 +325,7 @@ function HeroCard({
                     FOCUS_RING
                 )}
             >
-                Import to {app.name}
+                {t("importSheet.importTo", { app: app.name })}
             </motion.button>
 
             {url && (
@@ -332,7 +339,7 @@ function HeroCard({
                     )}
                 >
                     <Download className="w-3.5 h-3.5" />
-                    Don't have it? {getAppLabel(app)}
+                    {t("importSheet.dontHaveIt", { action: getAppLabel(app) })}
                 </a>
             )}
         </div>
@@ -354,7 +361,7 @@ function AppRow({
             onClick={() => onImport(app)}
             whileTap={reduceMotion ? undefined : { scale: 0.99 }}
             className={cn(
-                "w-full flex items-center gap-3 min-h-14 px-3 py-2.5 text-left hover:bg-white/[0.035] transition-colors",
+                "w-full flex items-center gap-3 min-h-14 px-3 py-2.5 text-start hover:bg-white/[0.035] transition-colors",
                 FOCUS_RING
             )}
         >
@@ -365,8 +372,8 @@ function AppRow({
                 </span>
                 <span className="block text-xs text-muted-foreground truncate">{app.store}</span>
             </span>
-            <span className="text-xs text-muted-foreground shrink-0">{app.price}</span>
-            <ChevronRight className="w-4 h-4 text-muted-foreground/70 shrink-0" />
+            <span className="text-xs text-muted-foreground shrink-0">{priceLabel(app.price)}</span>
+            <ChevronRight className="w-4 h-4 text-muted-foreground/70 shrink-0 rtl:rotate-180" />
         </motion.button>
     )
 }
@@ -380,12 +387,14 @@ function PlatformSwitcher({
     onChange: (p: Platform) => void
     reduceMotion: boolean
 }) {
+    const { t } = useTranslation("customer")
     const refs = useRef<Array<HTMLButtonElement | null>>([])
 
     const handleKeyDown = (e: ReactKeyboardEvent, index: number) => {
         if (e.key !== "ArrowRight" && e.key !== "ArrowLeft") return
         e.preventDefault()
-        const dir = e.key === "ArrowRight" ? 1 : -1
+        const forward = document.documentElement.dir === "rtl" ? "ArrowLeft" : "ArrowRight"
+        const dir = e.key === forward ? 1 : -1
         const next = (index + dir + PLATFORM_ORDER.length) % PLATFORM_ORDER.length
         onChange(PLATFORM_ORDER[next])
         refs.current[next]?.focus()
@@ -394,7 +403,7 @@ function PlatformSwitcher({
     return (
         <div
             role="tablist"
-            aria-label="Device platform"
+            aria-label={t("importSheet.platformLabel")}
             className="grid grid-cols-3 gap-1 p-1 rounded-xl bg-white/[0.04] border border-border/40"
         >
             {PLATFORM_ORDER.map((p, i) => {
@@ -424,7 +433,7 @@ function PlatformSwitcher({
                                 className="absolute inset-0 rounded-lg bg-emerald-500/15 border border-emerald-500/25"
                             />
                         )}
-                        <span className="relative">{PLATFORM_LABEL[p]}</span>
+                        <span className="relative">{platformLabel(p)}</span>
                     </button>
                 )
             })}
@@ -447,6 +456,7 @@ export function ImportToAppSheet({
     subscriptionUrl,
     label,
 }: ImportToAppSheetProps) {
+    const { t } = useTranslation("customer")
     const reduceMotion = useReducedMotion() ?? false
 
     const [platform, setPlatform] = useState<Platform>(
@@ -511,13 +521,13 @@ export function ImportToAppSheet({
     const handleCopyLink = useCallback(async () => {
         const ok = await copyToClipboard(subscriptionUrl)
         if (!ok) {
-            toast.error("Couldn't copy the link. Select it and copy manually.")
+            toast.error(t("importSheet.copyFailed"))
             return
         }
         setCopied(true)
-        toast.success("Subscription link copied")
+        toast.success(t("importSheet.linkCopied"))
         setTimeout(() => setCopied(false), 2000)
-    }, [subscriptionUrl])
+    }, [subscriptionUrl, t])
 
     const handleImport = useCallback(
         (app: AppInfo) => {
@@ -552,9 +562,9 @@ export function ImportToAppSheet({
                     />
 
                     <SheetHeader className="p-0 gap-1">
-                        <SheetTitle className="text-base">Add to your app</SheetTitle>
+                        <SheetTitle className="text-base">{t("importSheet.title")}</SheetTitle>
                         <SheetDescription className="text-xs">
-                            Choose the app you use, then import in one tap.
+                            {t("importSheet.description")}
                         </SheetDescription>
                     </SheetHeader>
 
@@ -584,7 +594,7 @@ export function ImportToAppSheet({
 
                         {otherApps.length > 0 && (
                             <div>
-                                <SectionLabel>Other apps</SectionLabel>
+                                <SectionLabel>{t("importSheet.otherApps")}</SectionLabel>
                                 <div className="rounded-xl border border-border/40 bg-white/[0.02] divide-y divide-border/40 overflow-hidden">
                                     {otherApps.map((app) => (
                                         <AppRow
@@ -608,12 +618,12 @@ export function ImportToAppSheet({
                         )}
 
                         <div>
-                            <SectionLabel>Set up another device</SectionLabel>
+                            <SectionLabel>{t("importSheet.anotherDevice")}</SectionLabel>
                             <div className="rounded-xl border border-border/40 bg-white/[0.02] p-3 space-y-3">
                                 <button
                                     type="button"
                                     onClick={() => setQrOpen(true)}
-                                    aria-label="Show subscription QR code full size"
+                                    aria-label={t("importSheet.showQrFull")}
                                     className={cn(
                                         "mx-auto flex flex-col items-center gap-2 rounded-xl",
                                         FOCUS_RING
@@ -629,13 +639,13 @@ export function ImportToAppSheet({
                                         />
                                     </span>
                                     <span className="text-xs text-muted-foreground">
-                                        Scan from your phone
+                                        {t("importSheet.scanFromPhone")}
                                     </span>
                                 </button>
 
                                 <div className="flex items-stretch gap-2">
                                     <div className="flex-1 min-w-0 flex items-center rounded-lg border border-border/50 bg-background/40 px-3">
-                                        <span className="text-xs font-mono text-muted-foreground truncate">
+                                        <span className="text-xs font-mono text-muted-foreground truncate" dir="ltr">
                                             {subscriptionUrl}
                                         </span>
                                     </div>
@@ -653,7 +663,7 @@ export function ImportToAppSheet({
                                         ) : (
                                             <Copy className="w-4 h-4" />
                                         )}
-                                        {copied ? "Copied" : "Copy"}
+                                        {copied ? t("core.copied") : t("importSheet.copy")}
                                     </button>
                                 </div>
                             </div>

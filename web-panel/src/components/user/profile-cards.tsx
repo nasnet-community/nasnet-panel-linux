@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
+import { useTranslation } from "react-i18next"
 import { Copy, Pencil } from "lucide-react"
 import { toast } from "@/lib/toast"
 import type { UserDetails, UserOverview } from "@/lib/types"
@@ -6,14 +7,15 @@ import { useUpdateUserNotes } from "@/lib/queries"
 import { copyToClipboard } from "@/lib/utils"
 import { FieldLabel } from "@/components/access-history/bits"
 import { fmtAgo, fmtDayTime, fmtUTC } from "@/components/access-history/format"
-import { displayName, languageName } from "./format"
+import { languageName, personName } from "./format"
 
 function CopyButton({ value, label }: { value: string; label: string }) {
+    const { t } = useTranslation("users")
     return (
         <button
             type="button"
-            aria-label={`Copy ${label}`}
-            onClick={async () => { await copyToClipboard(value); toast.success(`${label} copied`) }}
+            aria-label={t("profile.copy", { label })}
+            onClick={async () => { await copyToClipboard(value); toast.success(t("profile.copied", { label })) }}
             className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
             <Copy className="size-[13px]" />
@@ -33,29 +35,30 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 const card = "flex flex-col gap-3.5 rounded-xl border border-border bg-card p-5"
 
 export function IdentityCard({ user, overview, onEditTelegramId }: { user: UserDetails; overview?: UserOverview; onEditTelegramId: () => void }) {
-    const hasName = displayName(user) !== `@${user.username}` && !displayName(user).startsWith("User #")
+    const { t } = useTranslation("users")
+    const name = personName(user)
     const lastSeen = user.last_active_at || overview?.last_seen_at
     return (
-        <section aria-label="Identity" className={card}>
-            <h2><FieldLabel>Identity</FieldLabel></h2>
+        <section aria-label={t("profile.identity")} className={card}>
+            <h2><FieldLabel>{t("profile.identity")}</FieldLabel></h2>
             <dl className="grid grid-cols-[112px_minmax(0,1fr)] gap-x-3 gap-y-3">
-                <Row label="Telegram">
-                    {user.username ? <><span className="truncate">@{user.username}</span><CopyButton value={`@${user.username}`} label="Username" /></> : <span className="text-muted-foreground">No username</span>}
+                <Row label={t("profile.telegram")}>
+                    {user.username ? <><span dir="ltr" className="truncate">@{user.username}</span><CopyButton value={`@${user.username}`} label={t("profile.username")} /></> : <span className="text-muted-foreground">{t("profile.noUsername")}</span>}
                 </Row>
-                <Row label="Telegram ID">
-                    <span className="font-mono">{user.telegram_id > 0 ? user.telegram_id : "Not set"}</span>
-                    {user.telegram_id > 0 && <CopyButton value={String(user.telegram_id)} label="Telegram ID" />}
-                    <button type="button" aria-label="Edit Telegram ID" onClick={onEditTelegramId} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+                <Row label={t("actions.telegramId")}>
+                    <span className="font-mono">{user.telegram_id > 0 ? user.telegram_id : t("profile.notSet")}</span>
+                    {user.telegram_id > 0 && <CopyButton value={String(user.telegram_id)} label={t("actions.telegramId")} />}
+                    <button type="button" aria-label={t("header.editTelegramId")} onClick={onEditTelegramId} className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
                         <Pencil className="size-[13px]" />
                     </button>
                 </Row>
-                {hasName && <Row label="Name">{displayName(user)}</Row>}
-                <Row label="Language">{languageName(user.language)}{user.language && <span className="font-mono text-muted-foreground">{user.language}</span>}</Row>
-                <Row label="Joined"><span title={fmtUTC(user.created_at)}>{fmtDayTime(user.created_at)}</span></Row>
-                <Row label="Last seen">
-                    {lastSeen ? <span title={fmtUTC(lastSeen)}>{fmtAgo(lastSeen)}{overview?.last_seen_node && <span className="text-muted-foreground"> on {overview.last_seen_node}</span>}</span> : <span className="text-muted-foreground">Never connected</span>}
+                {name && <Row label={t("profile.name")}>{name}</Row>}
+                <Row label={t("profile.language")}>{languageName(user.language)}{user.language && <span className="font-mono text-muted-foreground">{user.language}</span>}</Row>
+                <Row label={t("columns.joined")}><span title={fmtUTC(user.created_at)}>{fmtDayTime(user.created_at)}</span></Row>
+                <Row label={t("columns.seen")}>
+                    {lastSeen ? <span title={fmtUTC(lastSeen)}>{fmtAgo(lastSeen)}{overview?.last_seen_node && <span className="text-muted-foreground"> {t("profile.onNode", { node: overview.last_seen_node })}</span>}</span> : <span className="text-muted-foreground">{t("format.neverConnected")}</span>}
                 </Row>
-                <Row label="User ID"><span className="font-mono">#{user.id}</span><CopyButton value={String(user.id)} label="User ID" /></Row>
+                <Row label={t("profile.userId")}><span className="font-mono">#{user.id}</span><CopyButton value={String(user.id)} label={t("profile.userId")} /></Row>
             </dl>
         </section>
     )
@@ -63,6 +66,7 @@ export function IdentityCard({ user, overview, onEditTelegramId }: { user: UserD
 
 /** Admin-only notes, saved 1.5s after typing stops or on blur. */
 export function NotesCard({ userId, initial }: { userId: number; initial: string }) {
+    const { t } = useTranslation("users")
     const [notes, setNotes] = useState(initial)
     const [savedAt, setSavedAt] = useState<number | null>(null)
     const saved = useRef(initial)
@@ -88,15 +92,15 @@ export function NotesCard({ userId, initial }: { userId: number; initial: string
     }
 
     return (
-        <section aria-label="Notes" className={card}>
+        <section aria-label={t("profile.notes")} className={card}>
             <div className="flex items-center justify-between">
-                <label htmlFor="user-notes"><FieldLabel>Notes</FieldLabel></label>
-                <span className="text-[12px] text-muted-foreground">Only admins see these</span>
+                <label htmlFor="user-notes"><FieldLabel>{t("profile.notes")}</FieldLabel></label>
+                <span className="text-[12px] text-muted-foreground">{t("profile.notesHint")}</span>
             </div>
             <textarea
                 id="user-notes"
                 value={notes}
-                placeholder="Add a note about this customer"
+                placeholder={t("profile.notesPlaceholder")}
                 onChange={(e) => {
                     const v = e.target.value
                     setNotes(v)
@@ -105,10 +109,10 @@ export function NotesCard({ userId, initial }: { userId: number; initial: string
                     timer.current = setTimeout(() => save(v), 1500)
                 }}
                 onBlur={() => { if (timer.current) clearTimeout(timer.current); save(notes) }}
-                className="min-h-[220px] w-full flex-1 resize-none rounded-lg border border-input bg-muted/20 px-3 py-2.5 text-sm leading-relaxed placeholder:text-muted-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                className="min-h-[220px] w-full flex-1 resize-none rounded-lg border border-border bg-surface-alt px-3 py-2.5 text-sm leading-relaxed placeholder:text-muted-foreground/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             />
             <span className="text-[12px] text-muted-foreground">
-                {update.isPending ? "Saving…" : savedAt ? `Saved ${fmtAgo(savedAt)}` : "Saves as you type"}
+                {update.isPending ? t("profile.saving") : savedAt ? t("profile.saved", { ago: fmtAgo(savedAt) }) : t("profile.savesAsYouType")}
             </span>
         </section>
     )

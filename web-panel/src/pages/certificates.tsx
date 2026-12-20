@@ -1,23 +1,20 @@
 import { useEffect, useState } from "react"
-import { RefreshCw } from "lucide-react"
+import { Skeleton } from "@/components/ui/skeleton"
+import { useTranslation } from "react-i18next"
 import { toast } from "@/lib/toast"
 import { PageHeader } from "@/components/shared/page-header"
-import { Button } from "@/components/ui/button"
 import { QueryError } from "@/components/ui/query-error"
 import { useConfirm } from "@/components/ui/confirm-dialog"
-import { CertActionsMenu } from "@/components/certificates/cert-actions-menu"
-import { CertAttentionCard } from "@/components/certificates/cert-attention-card"
-import { CertCAStrip } from "@/components/certificates/cert-ca-strip"
+import { CertAttentionAlerts, NODE_KINDS } from "@/components/certificates/cert-attention-alerts"
 import { CertDetailsDrawer } from "@/components/certificates/cert-details-drawer"
-import { CertDomainsCard } from "@/components/certificates/cert-domains-card"
+import { CertDomainsSection } from "@/components/certificates/cert-domains-section"
 import { certErrorMessage } from "@/components/certificates/cert-helpers"
 import { CertLedger } from "@/components/certificates/cert-ledger"
 import { CertNodeList } from "@/components/certificates/cert-node-list"
+import { CertAutoRotate, CertCAMissing, CertLedgerActions, CertPurgeButton, CertStrictButton } from "@/components/certificates/cert-top-cards"
 import { useCertActions } from "@/components/certificates/use-cert-actions"
 import { useCertOverview, useRotateNodeCert } from "@/lib/queries"
 import type { CertSummary, NodeCertRow } from "@/lib/types"
-import { cn } from "@/lib/utils"
-import { useCertificatesStore } from "@/store/certificates-store"
 
 interface PendingRotation {
     nodeId: number
@@ -29,12 +26,12 @@ interface PendingRotation {
 const ROTATION_WAIT_MS = 60_000
 
 export default function CertificatesPage() {
+    const { t } = useTranslation("certificates")
     const confirm = useConfirm()
     const [pending, setPending] = useState<PendingRotation | null>(null)
     const { data, isLoading, isError, isFetching, refetch } = useCertOverview(pending ? 3_000 : 30_000)
     const rotate = useRotateNodeCert()
     const actions = useCertActions(data)
-    const { setLedgerOpen, setFilter } = useCertificatesStore()
     const [viewing, setViewing] = useState<{ cert: CertSummary; row?: NodeCertRow } | null>(null)
 
     // A rotation settles once the node shows its new serial, or after a minute.
@@ -42,26 +39,26 @@ export default function CertificatesPage() {
         if (!pending || !data) return
         const row = data.nodes.find(n => n.node_id === pending.nodeId)
         if (row?.presented?.serial === pending.serial) {
-            toast.success(`${pending.name} now presents its new certificate`)
+            toast.success(t("page.rotated", { name: pending.name }))
             setPending(null)
         }
-    }, [data, pending])
+    }, [data, pending, t])
 
     // Own timer: an unchanged refetch keeps the same data object, so the
     // effect above would never run again to notice the minute is up.
     useEffect(() => {
         if (!pending) return
         const id = setTimeout(() => {
-            toast.warning(`${pending.name} hasn't shown its new certificate yet. It will be picked up on its next connection.`)
+            toast.warning(t("page.notRotatedYet", { name: pending.name }))
             setPending(null)
         }, Math.max(0, pending.until - Date.now()))
         return () => clearTimeout(id)
-    }, [pending])
+    }, [pending, t])
 
     const onRotate = (row: NodeCertRow) => void confirm({
-        title: `Rotate ${row.name}'s certificate?`,
-        description: "The node stays up. Its old certificate is revoked once it shows the new one.",
-        confirmLabel: "Rotate",
+        title: t("page.rotateTitle", { name: row.name }),
+        description: t("page.rotateDescription"),
+        confirmLabel: t("shared.rotate"),
         onConfirm: async () => {
             try {
                 const res = await rotate.mutateAsync(row.node_id)
@@ -73,60 +70,56 @@ export default function CertificatesPage() {
         },
     })
 
-    const showLegacy = () => {
-        setFilter("legacy")
-        setLedgerOpen(true)
-    }
-
     return (
         <div className="space-y-6 animate-in fade-in duration-500">
             <PageHeader
-                title="Certificates"
-                description="Node certificates, the panel's CA and domain certificates"
+                title={t("page.title")}
+                description={t("page.description")}
                 actions={
                     <>
-                        <Button variant="outline" size="sm" onClick={() => void refetch()} disabled={isFetching}>
-                            <RefreshCw className={cn("h-4 w-4 sm:mr-1.5", isFetching && "animate-spin")} />
-                            <span className="hidden sm:inline">Refresh</span>
-                        </Button>
-                        <CertActionsMenu overview={data} />
+                        {data && <CertAutoRotate overview={data} />}
+                        {data && <CertStrictButton overview={data} />}
+                        {data && <CertPurgeButton overview={data} />}
                     </>
                 }
             />
 
             {isError && (
                 <QueryError
-                    title={data ? "Couldn't refresh certificates" : "Couldn't load certificates"}
+                    title={data ? t("page.refreshError") : t("page.loadError")}
                     description={data
-                        ? "Showing the last loaded certificates. These may be out of date."
-                        : "Your certificates and CA status are unavailable. Try again to load them."}
+                        ? t("page.refreshErrorDescription")
+                        : t("page.loadErrorDescription")}
                     onRetry={() => void refetch()}
                     isRetrying={isFetching}
                 />
             )}
 
             {isLoading && !data ? (
-                <div role="status" className="py-12 text-center text-sm text-muted-foreground">Loading certificates…</div>
+                <div role="status" aria-busy="true" className="space-y-4">
+                    <span className="sr-only">{t("page.loading")}</span>
+                    {Array.from({ length: 3 }, (_, i) => (
+                        <Skeleton key={i} className="h-48 w-full rounded-lg" />
+                    ))}
+                </div>
             ) : data ? (
                 <div className="flex flex-col gap-4">
-                    <CertCAStrip ca={data.ca} strict={data.strict_mode} nodeCount={data.nodes.length} overview={data} />
+                    {!data.ca && <CertCAMissing />}
                     <CertNodeList
                         nodes={data.nodes}
                         strictOn={data.strict_mode.enabled}
                         rotatingNodeId={rotate.isPending ? (rotate.variables ?? null) : pending?.nodeId ?? null}
                         onRotate={onRotate}
                         onView={(cert, row) => setViewing({ cert, row })}
+                        alerts={<CertAttentionAlerts items={data.attention} kinds={NODE_KINDS} onRotateExpiring={actions.rotateExpiring} />}
+                        cannotRotate={new Set(data.attention.filter(a => a.kind === "cannot_rotate").flatMap(a => a.node_ids ?? []))}
                     />
-                    <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-                        <CertDomainsCard domains={data.domains} />
-                        <CertAttentionCard
-                            items={data.attention}
-                            onRevokeOrphans={actions.revokeOrphans}
-                            onRotateExpiring={actions.rotateExpiring}
-                            onShowLegacy={showLegacy}
-                        />
-                    </div>
-                    <CertLedger certificates={data.certificates} onView={cert => setViewing({ cert })} />
+                    <CertDomainsSection overviewDomains={data.domains} />
+                    <CertLedger
+                        certificates={data.certificates}
+                        onView={cert => setViewing({ cert })}
+                        actions={<CertLedgerActions overview={data} />}
+                    />
                 </div>
             ) : null}
 

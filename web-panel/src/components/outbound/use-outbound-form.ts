@@ -1,6 +1,7 @@
 import * as React from "react"
 import { useEffect, useMemo, useCallback, useState } from "react"
 import { useForm } from "react-hook-form"
+import { useTranslation } from "react-i18next"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { SlidersHorizontal, FileCode, ArrowRightLeft, Wrench } from "lucide-react"
 import { outboundSchema, type OutboundFormData } from "@/lib/validations/outbound-schema"
@@ -76,6 +77,7 @@ export function useOutboundForm(
     outbound: Outbound | null | undefined,
     open: boolean,
 ) {
+    const { t } = useTranslation("nodeNet")
     const [activeTab, setActiveTab] = useState<TabId>("general")
     const [appliedPresetId, setAppliedPresetId] = useState<string | null>(null)
 
@@ -255,7 +257,7 @@ export function useOutboundForm(
         if (protocol === "loopback" && loopbackSettings?.inboundTag) protoParts.push(loopbackSettings.inboundTag)
         if (protocol === "wireguard") {
             const peers = wireguardSettings?.peers?.length ?? 0
-            protoParts.push(peers > 0 ? `${peers} peer${peers > 1 ? "s" : ""}` : "no peers")
+            protoParts.push(peers > 0 ? t("form.peers", { count: peers }) : t("form.noPeers"))
         }
 
         let transportSummary: string
@@ -263,33 +265,33 @@ export function useOutboundForm(
         if (protocol === "hysteria2") {
             transportSummary = ["QUIC", "TLS", tlsSettings?.serverName].filter(Boolean).join(" · ")
         } else if (!usesStream) {
-            transportSummary = `Not used by ${protocolLabel}`
+            transportSummary = t("form.notUsedBy", { protocol: protocolLabel })
             transportDisabled = true
         } else {
             const parts = [shortNetworkLabel(network)]
-            parts.push(!security || security === "none" ? "no security" : labelOf(SECURITY_TYPES, security))
+            parts.push(!security || security === "none" ? t("form.noSecurity") : labelOf(SECURITY_TYPES, security))
             if (security === "tls" && tlsSettings?.serverName) parts.push(tlsSettings.serverName)
             else if (security === "reality" && realitySettings?.serverNames?.[0]) parts.push(realitySettings.serverNames[0])
             else if (transportSettings?.path && transportSettings.path !== "/") parts.push(transportSettings.path)
             transportSummary = parts.join(" · ")
         }
 
-        const advParts = [muxSettings?.enabled ? "Mux on" : "Mux off"]
-        if (sockoptSettings?.dialerProxy) advParts.push(`via ${sockoptSettings.dialerProxy}`)
+        const advParts = [muxSettings?.enabled ? t("form.muxOn") : t("form.muxOff")]
+        if (sockoptSettings?.dialerProxy) advParts.push(t("route.via", { iface: sockoptSettings.dialerProxy }))
         if (sockoptSettings && Object.keys(sockoptSettings).some((k) => k !== "dialerProxy")) advParts.push("sockopt")
-        if (sendThrough) advParts.push(`from ${sendThrough}`)
+        if (sendThrough) advParts.push(t("route.from", { address: sendThrough }))
         if (finalmask && (finalmask.tcp || finalmask.udp || finalmask.quicParams)) advParts.push("FinalMask")
 
         return [
-            { id: "general", label: "General", icon: SlidersHorizontal, summary: generalParts.join(" · "), errorCount: errorCounts.general },
-            { id: "protocol", label: "Protocol", icon: FileCode, summary: protoParts.join(" · "), errorCount: errorCounts.protocol },
-            { id: "transport", label: "Transport", icon: ArrowRightLeft, summary: transportSummary, errorCount: errorCounts.transport, disabled: transportDisabled },
-            { id: "advanced", label: "Advanced", icon: Wrench, summary: advParts.join(" · "), errorCount: errorCounts.advanced },
+            { id: "general", label: t("form.tabs.general"), icon: SlidersHorizontal, summary: generalParts.join(" · "), errorCount: errorCounts.general },
+            { id: "protocol", label: t("form.tabs.protocol"), icon: FileCode, summary: protoParts.join(" · "), errorCount: errorCounts.protocol },
+            { id: "transport", label: t("form.tabs.transport"), icon: ArrowRightLeft, summary: transportSummary, errorCount: errorCounts.transport, disabled: transportDisabled },
+            { id: "advanced", label: t("form.tabs.advanced"), icon: Wrench, summary: advParts.join(" · "), errorCount: errorCounts.advanced },
         ]
     }, [tag, address, port, needsAddress, protocol, protocolLabel, usesStream, network, security, transportSettings,
         tlsSettings, realitySettings, freedomSettings, blackholeSettings, vlessSettings, vmessSettings,
         shadowsocksSettings, loopbackSettings, wireguardSettings, sockoptSettings, muxSettings,
-        sendThrough, finalmask, errorCounts])
+        sendThrough, finalmask, errorCounts, t])
 
     const stack = useMemo<StackToken[]>(() => {
         const tokens: StackToken[] = [{ label: protocol, tab: "protocol" }]
@@ -309,9 +311,9 @@ export function useOutboundForm(
             tokens.push({ label: vlessSettings.flow.replace("xtls-rprx-", ""), tab: "protocol", dim: true })
         }
         if (needsAddress && address) tokens.push({ label: `${address}:${port || "—"}`, tab: "general", dim: true })
-        if (sockoptSettings?.dialerProxy) tokens.push({ label: `via ${sockoptSettings.dialerProxy}`, tab: "advanced", dim: true })
+        if (sockoptSettings?.dialerProxy) tokens.push({ label: t("route.via", { iface: sockoptSettings.dialerProxy }), tab: "advanced", dim: true })
         return tokens
-    }, [protocol, usesStream, network, security, freedomSettings, blackholeSettings, loopbackSettings, vlessSettings, needsAddress, address, port, sockoptSettings])
+    }, [protocol, usesStream, network, security, freedomSettings, blackholeSettings, loopbackSettings, vlessSettings, needsAddress, address, port, sockoptSettings, t])
 
     // Apply preset: reset to the preset's defaults, keeping tag/remark.
     const applyPreset = useCallback((presetId: string) => {
@@ -336,7 +338,7 @@ export function useOutboundForm(
     const importConfigLink = useCallback((link: string): { success: boolean; error?: string } => {
         const result = parseConfigLink(link)
         if (!result.success || !result.outbound) {
-            return { success: false, error: result.error || "Failed to parse link" }
+            return { success: false, error: result.error || t("form.parseLinkFailed") }
         }
 
         const currentTag = form.getValues("tag")
@@ -351,9 +353,9 @@ export function useOutboundForm(
         beginInitialization(result.outbound.protocol ?? defaultValues.protocol)
         setAppliedPresetId(null)
 
-        toast.success(`Imported ${result.outbound.protocol?.toUpperCase()} config`)
+        toast.success(t("form.imported", { protocol: result.outbound.protocol?.toUpperCase() }))
         return { success: true }
-    }, [form, reset, beginInitialization])
+    }, [form, reset, beginInitialization, t])
 
     // After a failed submit: open the first tab (in rail order) with an error
     // and try to focus its field. Reads formState live, not a stale closure.

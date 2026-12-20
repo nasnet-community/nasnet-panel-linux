@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent, type Rea
 import { Check, Copy, Loader2, TriangleAlert, X } from "lucide-react"
 import { cn, copyToClipboard } from "@/lib/utils"
 import type { ToastAction, ToastKind } from "@/lib/toast"
+import { useTranslation } from "react-i18next"
 
 export type CloseMode = "always" | "hover" | "none"
 
@@ -62,6 +63,7 @@ function Glyph({ kind }: { kind: ToastKind }) {
 }
 
 function CopyDetails({ text }: { text: string }) {
+    const { t: tr } = useTranslation("common")
     const [copied, setCopied] = useState(false)
     useEffect(() => {
         if (!copied) return
@@ -71,12 +73,13 @@ function CopyDetails({ text }: { text: string }) {
     return (
         <button type="button" className={TEXT_BUTTON} onClick={async () => setCopied(await copyToClipboard(text))}>
             {copied ? <Check className="size-3.5" aria-hidden /> : <Copy className="size-3.5" aria-hidden />}
-            {copied ? "Copied" : "Copy details"}
+            {copied ? tr("toast.copied") : tr("toast.copyDetails")}
         </button>
     )
 }
 
 export function ToastCard({ kind, title, description, icon, count = 1, copyText, action, cancel, footer, closeMode, dismiss, onResize }: ToastCardProps) {
+    const { t } = useTranslation("common")
     const detailRef = useRef<HTMLDivElement>(null)
     const [expanded, setExpanded] = useState(false)
     const [overflows, setOverflows] = useState(false)
@@ -103,10 +106,10 @@ export function ToastCard({ kind, title, description, icon, count = 1, copyText,
     return (
         <div
             className={cn(
-                "group/toast relative flex w-full items-start gap-3 py-3 pl-3 text-left",
-                closeMode === "always" && "pr-10",
-                closeMode === "hover" && "pr-10 pointer-coarse:pr-3.5",
-                closeMode === "none" && "pr-3.5",
+                "group/toast relative flex w-full items-start gap-3 py-3 ps-3 text-start",
+                closeMode === "always" && "pe-10",
+                closeMode === "hover" && "pe-10 pointer-coarse:pe-3.5",
+                closeMode === "none" && "pe-3.5",
             )}
         >
             <div className={cn("flex size-7 shrink-0 items-center justify-center rounded-full [&_svg]:size-4", CHIP[kind])}>
@@ -141,7 +144,7 @@ export function ToastCard({ kind, title, description, icon, count = 1, copyText,
                                     setExpanded((v) => !v)
                                 }}
                             >
-                                {expanded ? "Show less" : "Show more"}
+                                {expanded ? t("toast.showLess") : t("toast.showMore")}
                             </button>
                         )}
                         {copyText && <CopyDetails text={copyText} />}
@@ -166,11 +169,11 @@ export function ToastCard({ kind, title, description, icon, count = 1, copyText,
             {closeMode !== "none" && (
                 <button
                     type="button"
-                    aria-label="Dismiss"
+                    aria-label={t("toast.dismiss")}
                     data-toast-close=""
                     onClick={dismiss}
                     className={cn(
-                        "absolute top-2 right-2 flex size-6 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:top-1 pointer-coarse:right-1 pointer-coarse:size-9",
+                        "absolute top-2 end-2 flex size-6 items-center justify-center rounded-md text-muted-foreground transition-opacity hover:bg-accent hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:top-1 pointer-coarse:end-1 pointer-coarse:size-9",
                         closeMode === "hover" && "opacity-0 group-hover/toast:opacity-100 group-focus-within/toast:opacity-100 focus-visible:opacity-100 pointer-coarse:hidden",
                     )}
                 >

@@ -1,5 +1,7 @@
 import { useState } from "react"
 import { toast } from "@/lib/toast"
+import { Trans, useTranslation } from "react-i18next"
+import i18n from "@/i18n"
 import { Settings2, ShieldAlert, TriangleAlert } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -17,10 +19,7 @@ import {
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
 import { useConfirm } from "@/components/ui/confirm-dialog"
-import {
-    ClassificationLadder,
-    ClassificationStrip,
-} from "@/components/network/classification-ladder"
+import { ClassificationLadder } from "@/components/network/classification-ladder"
 import { LanDevices } from "@/components/network/lan-devices"
 import { useLAN, useUpdateLAN } from "@/lib/queries/use-network"
 import { verdictsFromError } from "@/lib/api/network"
@@ -50,18 +49,19 @@ export function uplinkLabel(state: NetworkState | undefined, want: "domestic" | 
     // The API lists uplinks by interface name, but slot order is failover order.
     matches.sort((a, b) => a.slot.localeCompare(b.slot))
     const u = matches[0]
-    if (!u) return want === "domestic" ? "the domestic uplink" : "the secondary uplink"
+    if (!u) return want === "domestic" ? i18n.t("router:lan.uplink.domestic") : i18n.t("router:lan.uplink.secondary")
     const name = u.label || u.if_name
     if (matches.length === 1) return name
-    if (want === "secondary") return `${name} and ${matches.length - 1} more`
+    if (want === "secondary") return i18n.t("router:lan.uplink.andMore", { name, count: matches.length - 1 })
     if (matches.length === 2) {
         const backup = matches[1]
-        return `${name}, or ${backup.label || backup.if_name} on failover`
+        return i18n.t("router:lan.uplink.orBackup", { name, backup: backup.label || backup.if_name })
     }
-    return `${name}, or ${matches.length - 1} backups on failover`
+    return i18n.t("router:lan.uplink.orBackups", { name, count: matches.length - 1 })
 }
 
 export function LanTab({ state, armed, onApplied }: Props) {
+    const { t } = useTranslation("router")
     const lan = useLAN()
     const save = useUpdateLAN()
     const confirm = useConfirm()
@@ -76,7 +76,7 @@ export function LanTab({ state, armed, onApplied }: Props) {
             <Alert variant="warning">
                 <TriangleAlert className="h-4 w-4" />
                 <AlertDescription>
-                    The LAN settings could not be read. {lan.error?.message}
+                    {t("lan.readError")} {lan.error?.message}
                 </AlertDescription>
             </Alert>
         )
@@ -115,12 +115,9 @@ export function LanTab({ state, armed, onApplied }: Props) {
         // The one change here that can cut the operator off.
         if (draft.input_firewall && !stored.input_firewall) {
             const ok = await confirm({
-                title: "Close the box to unsolicited traffic",
-                description:
-                    "Only the panel, your VPN inbounds and your port forwards stay reachable from the internet. " +
-                    "SSH on an uplink is not opened automatically — add a port forward for it first if that is how you reach this box. " +
-                    "You get 90 seconds to keep the change before it reverts itself.",
-                confirmLabel: "Arm the firewall",
+                title: t("lan.firewall.label"),
+                description: t("lan.firewall.confirmDescription"),
+                confirmLabel: t("lan.firewall.confirmLabel"),
                 variant: "warning",
                 typeToConfirm: "CONFIRM",
                 icon: <ShieldAlert className="h-5 w-5" />,
@@ -132,13 +129,13 @@ export function LanTab({ state, armed, onApplied }: Props) {
             await save.mutateAsync(draft)
             setEdited(null)
             setSettingsOpen(false)
-            toast.success("LAN settings applied")
+            toast.success(t("lan.applied"))
             onApplied()
         } catch (err) {
             const vs = verdictsFromError(err)
             setVerdicts(vs)
             if (vs.length === 0) {
-                toast.error(err instanceof Error ? err.message : "The LAN settings did not apply")
+                toast.error(err instanceof Error ? err.message : t("lan.applyFailed"))
             }
         }
     }
@@ -152,9 +149,11 @@ export function LanTab({ state, armed, onApplied }: Props) {
                 <Alert variant="warning">
                     <TriangleAlert className="h-4 w-4" />
                     <AlertDescription>
-                        No dnsmasq service is installed, so the LAN would have no addresses and no
-                        name lookups. Install the <code>dnsmasq</code> package on this box first —{" "}
-                        <code>dnsmasq-base</code> alone is not enough.
+                        <Trans
+                            t={t}
+                            i18nKey="lan.noDnsmasq"
+                            components={{ code: <code dir="ltr" /> }}
+                        />
                     </AlertDescription>
                 </Alert>
             )}
@@ -165,20 +164,22 @@ export function LanTab({ state, armed, onApplied }: Props) {
                 <Alert variant="warning">
                     <TriangleAlert className="h-4 w-4" />
                     <AlertDescription>
-                        dnsmasq is installed but not running, so devices on the LAN are getting
-                        neither addresses nor name lookups. Check <code>journalctl -u dnsmasq</code>{" "}
-                        on this box.
+                        <Trans
+                            t={t}
+                            i18nKey="lan.dnsmasqDown"
+                            components={{ code: <code dir="ltr" /> }}
+                        />
                     </AlertDescription>
                 </Alert>
             )}
 
             <div className="border-border-subtle flex items-center justify-between rounded-lg border p-3">
-                <div className="pr-4">
+                <div className="pe-4">
                     <Label htmlFor="lan-enabled" className="text-sm font-medium">
-                        Serve the local network
+                        {t("lan.serve")}
                     </Label>
                     <p className="text-text-secondary mt-0.5 text-xs">
-                        Creates the bridge, hands out addresses, and answers DNS on it.
+                        {t("lan.serveHint")}
                     </p>
                 </div>
                 <Switch
@@ -190,34 +191,36 @@ export function LanTab({ state, armed, onApplied }: Props) {
 
             <fieldset disabled={!draft.enabled} className="space-y-4 disabled:opacity-50">
                 <div className="space-y-1.5">
-                    <Label htmlFor="lan-cidr">Address and prefix</Label>
+                    <Label htmlFor="lan-cidr">{t("lan.cidr")}</Label>
                     <Input
                         id="lan-cidr"
+                        dir="ltr"
                         className="font-mono"
                         value={draft.cidr}
                         onChange={(e) => set("cidr", e.target.value)}
                         placeholder="10.77.0.1/24"
                     />
                     <p className="text-text-tertiary text-xs">
-                        This box's own address on the LAN. Avoid 192.168.1.0/24 — most home ISP
-                        routers already use it.
+                        {t("lan.cidrHint")}
                     </p>
                 </div>
 
                 <div className="grid gap-4 sm:grid-cols-2">
                     <div className="space-y-1.5">
-                        <Label htmlFor="lan-low">First address handed out</Label>
+                        <Label htmlFor="lan-low">{t("lan.rangeLow")}</Label>
                         <Input
                             id="lan-low"
+                            dir="ltr"
                             className="font-mono"
                             value={draft.dhcp_range_low}
                             onChange={(e) => set("dhcp_range_low", e.target.value)}
                         />
                     </div>
                     <div className="space-y-1.5">
-                        <Label htmlFor="lan-high">Last address handed out</Label>
+                        <Label htmlFor="lan-high">{t("lan.rangeHigh")}</Label>
                         <Input
                             id="lan-high"
+                            dir="ltr"
                             className="font-mono"
                             value={draft.dhcp_range_high}
                             onChange={(e) => set("dhcp_range_high", e.target.value)}
@@ -225,12 +228,11 @@ export function LanTab({ state, armed, onApplied }: Props) {
                     </div>
                 </div>
                 <p className="text-text-tertiary -mt-2 text-xs">
-                    Addresses below the range stay free for devices you address by hand and point a
-                    port forward at.
+                    {t("lan.rangeHint")}
                 </p>
 
                 <div className="space-y-1.5 sm:max-w-[12rem]">
-                    <Label htmlFor="lan-lease">Lease length (hours)</Label>
+                    <Label htmlFor="lan-lease">{t("lan.lease")}</Label>
                     <Input
                         id="lan-lease"
                         type="number"
@@ -244,13 +246,12 @@ export function LanTab({ state, armed, onApplied }: Props) {
 
             <div className="border-status-warning/40 bg-status-warning/[0.05] rounded-lg border p-3">
                 <div className="flex items-center justify-between">
-                    <div className="pr-4">
+                    <div className="pe-4">
                         <Label htmlFor="lan-fw" className="text-sm font-medium">
-                            Close the box to unsolicited traffic
+                            {t("lan.firewall.label")}
                         </Label>
                         <p className="text-text-secondary mt-0.5 text-xs">
-                            Drops anything arriving on an uplink that isn't the panel, a VPN inbound
-                            or a port forward. The panel is kept open on {domestic}.
+                            {t("lan.firewall.hint", { domestic })}
                         </p>
                     </div>
                     <Switch
@@ -261,8 +262,7 @@ export function LanTab({ state, armed, onApplied }: Props) {
                 </div>
                 {draft.input_firewall && !stored.input_firewall && (
                     <p className="text-status-warning mt-2 text-xs">
-                        This is the change that can lock you out. You'll be asked to type CONFIRM,
-                        then have 90 seconds to keep it.
+                        {t("lan.firewall.warning", { seconds: 90 })}
                     </p>
                 )}
             </div>
@@ -287,21 +287,21 @@ export function LanTab({ state, armed, onApplied }: Props) {
                 onClick={apply}
                 disabled={save.isPending || armed || (draft.enabled && !stored.resolver_ready)}
             >
-                {save.isPending ? "Applying…" : "Review and apply"}
+                {save.isPending ? t("lan.applying") : t("lan.reviewApply")}
             </Button>
             {!armed && (
                 <span className="text-text-tertiary text-xs">
-                    Reverts itself after 90 seconds unless you keep it.
+                    {t("lan.revertsHint", { seconds: 90 })}
                 </span>
             )}
             {armed && (
                 <span className="text-text-tertiary text-xs">
-                    Settle the change waiting above first.
+                    {t("lan.settleFirst")}
                 </span>
             )}
         </div>
     ) : (
-        <p className="text-text-tertiary text-xs">Nothing to apply yet — change a setting first.</p>
+        <p className="text-text-tertiary text-xs">{t("lan.nothingToApply")}</p>
     )
 
     // First run: the LAN is off, so setup is the page's whole job.
@@ -310,10 +310,9 @@ export function LanTab({ state, armed, onApplied }: Props) {
             <div className="grid gap-4 lg:grid-cols-5">
                 <Card className="lg:col-span-3">
                     <CardHeader>
-                        <CardTitle>Local network</CardTitle>
+                        <CardTitle>{t("lan.title")}</CardTitle>
                         <CardDescription>
-                            Devices plugged into the LAN ports get an address, a resolver and split
-                            routing from this box. Nothing to install on them.
+                            {t("lan.setupDescription")}
                         </CardDescription>
                     </CardHeader>
                     <CardContent className="space-y-5">
@@ -324,10 +323,9 @@ export function LanTab({ state, armed, onApplied }: Props) {
 
                 <Card className="lg:col-span-2">
                     <CardHeader>
-                        <CardTitle>How LAN traffic is sorted</CardTitle>
+                        <CardTitle>{t("lan.sortedTitle")}</CardTitle>
                         <CardDescription>
-                            Decided in the kernel, so restarting the panel never interrupts
-                            browsing. The address list refreshes itself weekly.
+                            {t("lan.sortedDescription")}
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
@@ -353,19 +351,10 @@ export function LanTab({ state, armed, onApplied }: Props) {
                 lanEnabled={stored.enabled}
                 action={
                     <Button variant="outline" size="sm" onClick={() => setSettingsOpen(true)}>
-                        <Settings2 className="mr-1.5 h-3.5 w-3.5" />
-                        Settings
+                        <Settings2 className="me-1.5 h-3.5 w-3.5" />
+                        {t("lan.settings")}
                     </Button>
                 }
-            />
-
-            <ClassificationStrip
-                geoipPrefixes={stored.geoip_prefixes}
-                domainLayer={stored.domain_layer}
-                rangesFetchedAt={stored.ranges_fetched_at ?? null}
-                lanCidr={stored.cidr}
-                domesticLabel={domestic}
-                foreignLabel={foreign}
             />
 
             <Sheet
@@ -377,10 +366,9 @@ export function LanTab({ state, armed, onApplied }: Props) {
             >
                 <SheetContent className="overflow-y-auto sm:max-w-lg">
                     <SheetHeader className="pb-0">
-                        <SheetTitle>Local network settings</SheetTitle>
+                        <SheetTitle>{t("lan.settingsTitle")}</SheetTitle>
                         <SheetDescription>
-                            Devices plugged into the LAN ports get an address, a resolver and split
-                            routing from this box.
+                            {t("lan.settingsDescription")}
                         </SheetDescription>
                     </SheetHeader>
                     <div className="space-y-5 px-4">{fields}</div>

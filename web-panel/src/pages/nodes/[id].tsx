@@ -2,12 +2,11 @@ import { useEffect, useState, useCallback, useLayoutEffect, useRef } from "react
 import { useNavigate, useParams, useSearchParams, useLocation } from "react-router"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nasnet-community/ui"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Badge } from "@/components/ui/badge"
 import {
     HiOutlineArrowLeft,
-    HiOutlineServer,
     HiOutlineChartBar,
     HiOutlineCog,
     HiOutlineTerminal,
@@ -21,6 +20,8 @@ import { useQueryClient } from "@tanstack/react-query"
 import type { Node } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { toast } from "@/lib/toast"
+import { useTranslation } from "react-i18next"
+import i18n from "@/i18n"
 
 // Import modular components
 import { NodeOverview } from "@/components/node/node-overview"
@@ -39,17 +40,18 @@ import { NodeHeaderActions } from "@/components/node/node-header-actions"
 import { isLocalNode, nodeAddress } from "@/lib/node-kind"
 
 const nodeTabs = [
-    { value: "overview", label: "Overview", description: "Stats & Health", icon: HiOutlineChartBar },
-    { value: "network", label: "Network", description: "Inbounds & Outbounds", icon: HiOutlineGlobeAlt },
-    { value: "tunnels", label: "Tunnels", description: "SSH & MTProto", icon: Cable },
-    { value: "starlink", label: "Starlink", description: "Satellite Link", icon: Satellite },
-    { value: "settings", label: "Settings", description: "Node Configuration", icon: HiOutlineCog },
-    { value: "access-logs", label: "Access Logs", description: "Destinations & Domains", icon: HiOutlineGlobeAlt },
-    { value: "logs", label: "Logs", description: "System & Activity", icon: HiOutlineTerminal },
-    { value: "terminal", label: "Terminal", description: "Interactive Shell", icon: HiOutlineTerminal },
+    { value: "overview", key: "overview", icon: HiOutlineChartBar },
+    { value: "network", key: "network", icon: HiOutlineGlobeAlt },
+    { value: "tunnels", key: "tunnels", icon: Cable },
+    { value: "starlink", key: "starlink", icon: Satellite },
+    { value: "settings", key: "settings", icon: HiOutlineCog },
+    { value: "access-logs", key: "accessLogs", icon: HiOutlineGlobeAlt },
+    { value: "logs", key: "logs", icon: HiOutlineTerminal },
+    { value: "terminal", key: "terminal", icon: HiOutlineTerminal },
 ] as const
 
 export default function NodeDetailPage() {
+    const { t } = useTranslation("node")
     const params = useParams()
     const navigate = useNavigate()
     const [searchParams] = useSearchParams()
@@ -88,8 +90,6 @@ export default function NodeDetailPage() {
     const workspaceRef = useRef<HTMLDivElement>(null)
     const tabsListRef = useRef<HTMLDivElement>(null)
     const terminalPanelRef = useRef<HTMLDivElement>(null)
-    const [hasSidebarRoom, setHasSidebarRoom] = useState(false)
-    const useNodeSidebar = hasSidebarRoom && !isTerminalWorkspace
 
     // Visit creates one shell; other sections hide it until the node workspace is left.
     useEffect(() => {
@@ -102,20 +102,9 @@ export default function NodeDetailPage() {
         }
     }, [isTerminalWorkspace, node?.id, nodeId])
 
-    // Respond to the available content width, including changes to the app sidebar.
-    useLayoutEffect(() => {
-        const workspace = workspaceRef.current
-        if (!workspace) return
-        const measure = () => setHasSidebarRoom(workspace.clientWidth >= 960)
-        measure()
-        const observer = new ResizeObserver(measure)
-        observer.observe(workspace)
-        return () => observer.disconnect()
-    }, [node?.id, nodeId])
-
     useLayoutEffect(() => {
         const tabList = tabsListRef.current
-        if (!tabList || useNodeSidebar) return
+        if (!tabList) return
         const revealActiveTab = () => {
             const selectedTab = tabList.querySelector<HTMLElement>('[data-state="active"]')
             if (!selectedTab) return
@@ -128,7 +117,7 @@ export default function NodeDetailPage() {
         const observer = new ResizeObserver(revealActiveTab)
         observer.observe(tabList)
         return () => observer.disconnect()
-    }, [activeTab, node?.id, useNodeSidebar])
+    }, [activeTab, node?.id])
 
     useLayoutEffect(() => {
         const panel = terminalPanelRef.current
@@ -137,7 +126,7 @@ export default function NodeDetailPage() {
         const viewport = window.visualViewport
         const measure = () => {
             const viewportBottom = viewport ? viewport.offsetTop + viewport.height : window.innerHeight
-            const bottomGutter = window.matchMedia("(min-width: 768px)").matches ? 24 : 72
+            const bottomGutter = 24
             const availableHeight = Math.max(160, viewportBottom - panel.getBoundingClientRect().top - bottomGutter)
             panel.style.setProperty("--terminal-workspace-height", `calc(${availableHeight}px - env(safe-area-inset-bottom, 0px))`)
         }
@@ -177,10 +166,10 @@ export default function NodeDetailPage() {
             if (nodeRes.success && nodeRes.data) {
                 setNode(nodeRes.data)
             } else {
-                toast.error("Failed to load node data")
+                toast.error(i18n.t("node:page.loadFailed"))
             }
         } catch {
-            if (generation === requestGenerationRef.current) toast.error("Failed to load node data")
+            if (generation === requestGenerationRef.current) toast.error(i18n.t("node:page.loadFailed"))
         } finally {
             if (generation === requestGenerationRef.current) setIsLoading(false)
         }
@@ -214,10 +203,10 @@ export default function NodeDetailPage() {
     if (!node || node.id !== nodeId) {
         return (
             <div className="flex flex-col items-center justify-center py-12">
-                <p className="text-muted-foreground mb-4">Node not found</p>
+                <p className="text-muted-foreground mb-4">{t("page.notFound")}</p>
                 <Button variant="outline" onClick={() => navigateFromNode("/nodes")}>
-                    <HiOutlineArrowLeft className="w-4 h-4 mr-2" />
-                    Back to Nodes
+                    <HiOutlineArrowLeft className="w-4 h-4 me-2 rtl:rotate-180" />
+                    {t("page.backToNodes")}
                 </Button>
             </div>
         )
@@ -230,30 +219,27 @@ export default function NodeDetailPage() {
             {/* Top Header / Breadcrumbs */}
             <div className={cn("flex flex-col md:flex-row md:items-center justify-between gap-4", isTerminalWorkspace ? "mb-4" : "mb-6 md:mb-8")}>
                 <div className="flex min-w-0 items-center gap-3">
-                    <Button variant="ghost" size="icon" onClick={() => navigateFromNode("/nodes")} className="text-muted-foreground hover:text-foreground" aria-label="Back to nodes">
-                        <HiOutlineArrowLeft className="w-5 h-5" />
+                    <Button variant="ghost" size="icon" onClick={() => navigateFromNode("/nodes")} className="text-muted-foreground hover:text-foreground" aria-label={t("page.backToNodesAria")}>
+                        <HiOutlineArrowLeft className="w-5 h-5 rtl:rotate-180" />
                     </Button>
                     <div className="h-8 w-px bg-border hidden md:block" />
-                    <nav className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground" aria-label="Breadcrumb">
-                        <button
-                            type="button"
-                            onClick={() => navigateFromNode("/nodes")}
-                            className="hover:text-foreground cursor-pointer transition-colors bg-transparent border-none p-0 text-sm text-muted-foreground"
-                        >
-                            Nodes
-                        </button>
-                        <span aria-hidden="true">/</span>
-                        <span className="min-w-0 font-semibold text-foreground flex items-center gap-2" aria-current="page">
+                    <div className="flex min-w-0 items-center gap-2 text-sm text-muted-foreground">
+                        <span className="min-w-0 font-semibold text-foreground flex items-center gap-2">
                             <h1 className="truncate text-lg font-bold">{node.name}</h1>
                             {local && <LocalNodeBadge />}
                             <Badge
                                 variant={node.is_online ? "success" : "danger"}
                                 className="shrink-0 px-1.5 py-0 text-[12px] uppercase font-bold tracking-wider"
                             >
-                                {node.is_online ? "Online" : "Offline"}
+                                {node.is_online ? t("page.online") : t("page.offline")}
                             </Badge>
                         </span>
-                    </nav>
+                        <span className="hidden shrink-0 sm:inline" dir="ltr">
+                            {local && nodeAddress(node) !== node.ip
+                                ? <span className="text-xs">{nodeAddress(node)}</span>
+                                : <CopyableText text={node.ip} className="font-mono text-xs" />}
+                        </span>
+                    </div>
                 </div>
 
                 <div className="flex items-center gap-2 self-end md:self-auto">
@@ -270,34 +256,13 @@ export default function NodeDetailPage() {
             <Tabs
                 value={activeTab}
                 onValueChange={handleTabChange}
-                orientation={useNodeSidebar ? "vertical" : "horizontal"}
                 activationMode="manual"
-                className={cn("min-w-0", useNodeSidebar ? "grid grid-cols-[224px_minmax(0,1fr)] gap-8" : "flex flex-col gap-4")}
+                className="min-w-0"
             >
-                <aside className="min-w-0 space-y-4" aria-label="Node sections">
-                    {useNodeSidebar && (
-                        <div className="flex items-center gap-3 p-4 rounded-xl bg-card border shadow-sm">
-                            <div className={cn(
-                                "w-10 h-10 rounded-lg flex items-center justify-center shrink-0",
-                                node.is_online ? "bg-emerald-500/10 text-emerald-500" : "bg-red-500/10 text-red-500"
-                            )}>
-                                <HiOutlineServer className="w-5 h-5" />
-                            </div>
-                            <div className="overflow-hidden">
-                                <h2 className="font-bold truncate">{node.name}</h2>
-                                {local && nodeAddress(node) !== node.ip
-                                    ? <span className="text-xs text-muted-foreground">{nodeAddress(node)}</span>
-                                    : <CopyableText text={node.ip} className="text-xs text-muted-foreground font-mono" />}
-                            </div>
-                        </div>
-                    )}
+                <div className="min-w-0">
                     <TabsList
                         ref={tabsListRef}
-                        aria-label="Node sections"
-                        className={cn(
-                            "flex h-auto w-full justify-start bg-transparent p-0",
-                            useNodeSidebar ? "flex-col gap-1" : "no-scrollbar gap-1 overflow-x-auto border-b border-border rounded-none pb-1"
-                        )}
+                        aria-label={t("page.sections")}
                     >
                         {nodeTabs.filter(tab => {
                             if (tab.value === "starlink") return node.starlink_settings?.enabled && !node.is_stealth
@@ -307,22 +272,14 @@ export default function NodeDetailPage() {
                             <TabsTrigger
                                 key={tab.value}
                                 value={tab.value}
-                                className={cn(
-                                    "shrink-0 justify-start gap-2 border border-transparent transition-colors data-[state=active]:shadow-none",
-                                    useNodeSidebar
-                                        ? "w-full h-auto rounded-lg px-4 py-3 hover:bg-muted/50 data-[state=active]:border-primary/20 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
-                                        : "min-h-11 rounded-md px-3 py-2 text-sm hover:bg-muted/70 data-[state=active]:bg-primary/10 data-[state=active]:text-primary"
-                                )}
+                                title={t(`page.tabs.${tab.key}.description`)}
                             >
-                                <tab.icon className={cn("shrink-0", useNodeSidebar ? "h-5 w-5 mr-1" : "h-4 w-4")} />
-                                <span className="text-left">
-                                    <span className={cn("block font-medium", useNodeSidebar && "text-base")}>{tab.label}</span>
-                                    {useNodeSidebar && <span className="block text-xs opacity-70 font-normal mt-0.5">{tab.description}</span>}
-                                </span>
+                                <tab.icon />
+                                {t(`page.tabs.${tab.key}.label`)}
                             </TabsTrigger>
                         ))}
                     </TabsList>
-                </aside>
+                </div>
 
                 {/* Main Content Area — only the active tab's component is mounted */}
                 <main className="min-w-0">
@@ -406,15 +363,15 @@ export default function NodeDetailPage() {
             </Tabs>
             <Dialog open={pendingSettingsNavigation !== null} onOpenChange={(open) => { if (!open) setPendingSettingsNavigation(null) }}>
                 <DialogContent>
-                    <DialogHeader><DialogTitle>Unsaved settings</DialogTitle><DialogDescription>Save your changes before leaving, or discard them to continue.</DialogDescription></DialogHeader>
+                    <DialogHeader><DialogTitle>{t("page.unsaved.title")}</DialogTitle><DialogDescription>{t("page.unsaved.description")}</DialogDescription></DialogHeader>
                     <DialogFooter>
-                        <Button variant="outline" onClick={() => setPendingSettingsNavigation(null)}>Keep editing</Button>
+                        <Button variant="outline" onClick={() => setPendingSettingsNavigation(null)}>{t("page.unsaved.keep")}</Button>
                         <Button variant="destructive" onClick={() => {
                             const destination = pendingSettingsNavigation
                             setPendingSettingsNavigation(null)
                             setSettingsDirty(false)
                             if (destination) navigate(destination)
-                        }}>Discard and leave</Button>
+                        }}>{t("page.unsaved.discard")}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>

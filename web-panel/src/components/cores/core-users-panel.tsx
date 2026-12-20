@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { Plus, Trash2, KeyRound, Users } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { Button } from "@/components/ui/button"
@@ -33,6 +34,7 @@ export function CoreUsersPanel({
     host?: string
     hostOnline: boolean
 }) {
+    const { t } = useTranslation("cores")
     const { data: users = [], isLoading } = useCoreUsers(inboundId)
     const toggle = useToggleCoreUser(inboundId)
     const del = useDeleteCoreUser(inboundId, nodeId)
@@ -43,9 +45,9 @@ export function CoreUsersPanel({
 
     const handleDelete = async (u: CoreUser) => {
         const ok = await confirm({
-            title: "Delete user",
-            description: `Remove "${u.email}" from this tunnel? Active sessions will be disconnected on the next reconcile.`,
-            confirmLabel: "Delete",
+            title: t("users.deleteTitle"),
+            description: t("users.deleteDescription", { email: u.email }),
+            confirmLabel: t("users.delete"),
             variant: "destructive",
         })
         if (ok) del.mutate(u.id)
@@ -53,7 +55,7 @@ export function CoreUsersPanel({
 
     const openConfig = (u: CoreUser) => {
         if (!hostOnline) {
-            toast.warning("Node is offline — reconnect it to fetch client configs.")
+            toast.warning(t("users.offlineToast"))
             return
         }
         setConfigUser(u)
@@ -64,14 +66,14 @@ export function CoreUsersPanel({
             <div className="flex items-center justify-between">
                 <h3 className="flex items-center gap-2 text-sm font-semibold">
                     <Users className="size-4 text-muted-foreground" />
-                    Users
+                    {t("users.title")}
                     {users.length > 0 && (
                         <span className="text-muted-foreground">({users.length})</span>
                     )}
                 </h3>
-                <Button size="sm" onClick={() => setAddOpen(true)}>
+                <Button variant="success" size="sm" onClick={() => setAddOpen(true)}>
                     <Plus className="size-4" />
-                    Add user
+                    {t("users.add")}
                 </Button>
             </div>
 
@@ -85,8 +87,8 @@ export function CoreUsersPanel({
                 <div className="rounded-lg border border-dashed">
                     <EmptyState
                         icon={Users}
-                        title="No users yet"
-                        description="Add a user to generate a client config."
+                        title={t("users.emptyTitle")}
+                        description={t("users.emptyDescription")}
                     />
                 </div>
             ) : (
@@ -105,22 +107,22 @@ export function CoreUsersPanel({
                                         "size-2 shrink-0 rounded-full",
                                         u.enabled ? "bg-emerald-500" : "bg-muted-foreground",
                                     )}
-                                    title={u.enabled ? "Enabled" : "Disabled"}
+                                    title={u.enabled ? t("users.enabled") : t("users.disabled")}
                                 />
                                 <div className="min-w-0 flex-1">
                                     <CopyableText text={u.email} className="font-medium" />
                                     <div className="flex items-center gap-2 text-xs text-muted-foreground">
                                         <CopyableText text={u.username} className="font-mono" />
                                         <span>·</span>
-                                        <span>{u.k_limit} {u.k_limit === 1 ? "device" : "devices"}</span>
+                                        <span>{t("users.deviceCount", { count: u.k_limit })}</span>
                                         {u.subscription_id ? (
                                             <>
                                                 <span>·</span>
                                                 <span
                                                     className="rounded bg-primary/10 px-1.5 py-0.5 text-[11px] font-medium text-primary"
-                                                    title="Provisioned by a subscription — managed by billing (enable/disable/delete follow the subscription lifecycle)"
+                                                    title={t("users.subTitle")}
                                                 >
-                                                    Sub #{u.subscription_id}
+                                                    {t("users.sub", { id: String(u.subscription_id) })}
                                                 </span>
                                             </>
                                         ) : null}
@@ -131,7 +133,7 @@ export function CoreUsersPanel({
                                         checked={u.enabled}
                                         disabled={toggle.isPending}
                                         onCheckedChange={() => toggle.mutate(u.id)}
-                                        aria-label={u.enabled ? "Disable user" : "Enable user"}
+                                        aria-label={u.enabled ? t("users.disableUser") : t("users.enableUser")}
                                     />
                                     <Button
                                         variant="ghost"
@@ -140,14 +142,14 @@ export function CoreUsersPanel({
                                         className="h-8"
                                     >
                                         <KeyRound className="size-4" />
-                                        Config
+                                        {t("users.config")}
                                     </Button>
                                     <Button
                                         variant="ghost"
                                         size="icon"
                                         className="size-8 text-muted-foreground hover:text-destructive"
                                         onClick={() => handleDelete(u)}
-                                        aria-label="Delete user"
+                                        aria-label={t("users.deleteUser")}
                                     >
                                         <Trash2 className="size-4" />
                                     </Button>
@@ -171,9 +173,9 @@ export function CoreUsersPanel({
             <Dialog open={!!configUser} onOpenChange={(o) => !o && setConfigUser(null)}>
                 <DialogContent className="max-w-md">
                     <DialogHeader>
-                        <DialogTitle>Client config</DialogTitle>
+                        <DialogTitle>{t("users.clientConfig")}</DialogTitle>
                         <DialogDescription>
-                            {configUser?.email} — hand this to the client to connect.
+                            {t("users.clientConfigDescription", { email: configUser?.email ?? "" })}
                         </DialogDescription>
                     </DialogHeader>
                     {configUser && (

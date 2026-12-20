@@ -5,6 +5,7 @@ import { Card } from "@/components/ui/card"
 import { CircularProgress } from "@/components/ui/circular-progress"
 import type { NodeStatBucket, NodeStats } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { useTranslation } from "react-i18next"
 import { cardShell, T } from "./node-ui"
 import { AreaSparkline } from "./overview/area-sparkline"
 import { HOST_COLORS, lastReadingLabel } from "./overview/overview-helpers"
@@ -20,10 +21,10 @@ interface HealthGaugesRowProps {
     isLoading: boolean
 }
 
-const METRICS: { key: MetricKey; label: string; ring: "blue" | "purple" | "teal"; color: string; avg: keyof NodeStatBucket; max: keyof NodeStatBucket }[] = [
-    { key: "cpu", label: "CPU", ring: "blue", color: HOST_COLORS.cpu, avg: "cpu_avg", max: "cpu_max" },
-    { key: "memory", label: "Memory", ring: "purple", color: HOST_COLORS.memory, avg: "mem_avg", max: "mem_max" },
-    { key: "disk", label: "Storage", ring: "teal", color: HOST_COLORS.disk, avg: "disk_avg", max: "disk_avg" },
+const METRICS: { key: MetricKey; label: "cpu" | "memory" | "storage"; ring: "blue" | "purple" | "teal"; color: string; avg: keyof NodeStatBucket; max: keyof NodeStatBucket }[] = [
+    { key: "cpu", label: "cpu", ring: "blue", color: HOST_COLORS.cpu, avg: "cpu_avg", max: "cpu_max" },
+    { key: "memory", label: "memory", ring: "purple", color: HOST_COLORS.memory, avg: "mem_avg", max: "mem_max" },
+    { key: "disk", label: "storage", ring: "teal", color: HOST_COLORS.disk, avg: "disk_avg", max: "disk_avg" },
 ]
 
 function gb(mb: number) {
@@ -32,6 +33,7 @@ function gb(mb: number) {
 
 /** Phone: the three resource gauges; tap one for its last hour. */
 export function HealthGaugesRow({ stats, points, live, isLoading }: HealthGaugesRowProps) {
+    const { t } = useTranslation("node")
     const [expanded, setExpanded] = useState<MetricKey | null>(null)
 
     const value: Record<MetricKey, number | undefined> = {
@@ -41,9 +43,9 @@ export function HealthGaugesRow({ stats, points, live, isLoading }: HealthGauges
     }
     const peak = (k: keyof NodeStatBucket) => points.reduce((m, p) => Math.max(m, Number(p[k]) || 0), 0)
     const sub: Record<MetricKey, string> = {
-        cpu: points.length ? `peak ${peak("cpu_max").toFixed(0)}%` : "",
-        memory: stats?.memory_total_mb ? `${gb(stats.memory_used_mb)} of ${gb(stats.memory_total_mb)} GB` : "",
-        disk: stats?.disk_total_gb ? `${Math.max(stats.disk_total_gb - stats.disk_used_gb, 0)} GB free` : "",
+        cpu: points.length ? t("gauges.peak", { value: peak("cpu_max").toFixed(0) }) : "",
+        memory: stats?.memory_total_mb ? t("gauges.memoryOf", { used: gb(stats.memory_used_mb), total: gb(stats.memory_total_mb) }) : "",
+        disk: stats?.disk_total_gb ? t("gauges.diskFree", { free: Math.max(stats.disk_total_gb - stats.disk_used_gb, 0) }) : "",
     }
     const open = METRICS.find(m => m.key === expanded)
 
@@ -64,10 +66,10 @@ export function HealthGaugesRow({ stats, points, live, isLoading }: HealthGauges
                                 <CircularProgress value={v ?? 0} size={72} strokeWidth={6} color={m.ring} showValue={false}>
                                     <span className="text-lg font-bold tracking-tight tabular-nums">{v !== undefined ? `${v.toFixed(0)}%` : "—"}</span>
                                 </CircularProgress>
-                                {isLoading && <Loader2 className="absolute -right-0.5 -top-0.5 h-3 w-3 animate-spin text-muted-foreground" />}
+                                {isLoading && <Loader2 className="absolute -end-0.5 -top-0.5 h-3 w-3 animate-spin text-muted-foreground" />}
                             </div>
                             <span className="flex items-center gap-1">
-                                <span className={T.eyebrow}>{m.label}</span>
+                                <span className={T.eyebrow}>{t(`gauges.${m.label}`)}</span>
                                 <ChevronDown className={cn("h-3 w-3 text-muted-foreground/50 transition-transform duration-200", expanded === m.key && "rotate-180")} />
                             </span>
                             <span className={cn(T.meta, "tabular-nums")}>{live ? sub[m.key] : ""}</span>
@@ -92,21 +94,21 @@ export function HealthGaugesRow({ stats, points, live, isLoading }: HealthGauges
                                 <>
                                     <div className="mb-2 flex justify-between px-2 tabular-nums">
                                         {([
-                                            ["Min", Math.min(...points.map(p => Number(p[open.avg]) || 0))],
-                                            ["Avg", points.reduce((s, p) => s + (Number(p[open.avg]) || 0), 0) / points.length],
-                                            ["Max", peak(open.max)],
+                                            ["min", Math.min(...points.map(p => Number(p[open.avg]) || 0))],
+                                            ["avg", points.reduce((s, p) => s + (Number(p[open.avg]) || 0), 0) / points.length],
+                                            ["max", peak(open.max)],
                                         ] as const).map(([label, v]) => (
                                             <div key={label} className="flex flex-col items-center">
-                                                <span className={T.meta}>{label}</span>
+                                                <span className={T.meta}>{t(`gauges.${label}`)}</span>
                                                 <span className="text-xs font-bold">{v.toFixed(1)}%</span>
                                             </div>
                                         ))}
                                     </div>
-                                    <AreaSparkline data={points.map(p => ({ t: p.t * 1000, v: Number(p[open.avg]) }))} color={open.color} height={90} label={open.label} />
-                                    <p className={cn(T.meta, "mt-1 text-center")}>Last hour, one-minute averages</p>
+                                    <AreaSparkline data={points.map(p => ({ t: p.t * 1000, v: Number(p[open.avg]) }))} color={open.color} height={90} label={t(`gauges.${open.label}`)} />
+                                    <p className={cn(T.meta, "mt-1 text-center")}>{t("gauges.lastHour")}</p>
                                 </>
                             ) : (
-                                <p className={cn(T.meta, "py-4 text-center")}>Nothing recorded in the last hour</p>
+                                <p className={cn(T.meta, "py-4 text-center")}>{t("gauges.nothingLastHour")}</p>
                             )}
                         </div>
                     </motion.div>

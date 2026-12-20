@@ -1,0 +1,754 @@
+{
+  "formErrors": {
+    "field": {
+      "tag": "Tag",
+      "port": "Port",
+      "address": "Address",
+      "network": "Network",
+      "security": "Security",
+      "tls_settings_certificates": "TLS certificate",
+      "reality_settings_serverNames": "Reality server names",
+      "reality_settings_dest": "Reality destination",
+      "reality_settings_privateKey": "Reality private key",
+      "reality_settings_publicKey": "Reality public key",
+      "reality_settings_shortId": "Reality short ID",
+      "vless_settings_flow": "VLESS flow",
+      "vless_settings_uuid": "VLESS UUID",
+      "vmess_settings_uuid": "VMess UUID",
+      "trojan_settings_password": "Trojan password",
+      "shadowsocks_settings_method": "Shadowsocks method",
+      "shadowsocks_settings_password": "Shadowsocks key",
+      "wireguard_settings_secretKey": "WireGuard secret key",
+      "wireguard_settings_peers": "WireGuard peers",
+      "loopback_settings_inboundTag": "Loopback inbound tag",
+      "hysteria_settings_auth": "Hysteria2 auth"
+    },
+    "wgAddress": "WireGuard address #{{n}}",
+    "fallback": "Fallback #{{n}} {{field}}",
+    "peerKey": "Peer #{{n}} public key"
+  },
+  "linkParser": {
+    "empty": "Empty link",
+    "missingScheme": "Invalid link format - missing ://",
+    "unsupported": "Unsupported protocol: {{scheme}}",
+    "parseError": "Parse error: {{detail}}",
+    "unknownError": "Unknown error",
+    "parseErrorShort": "Parse error",
+    "decodeError": "Base64/JSON decode error",
+    "missingCredential": "Missing UUID/password in link",
+    "ssFormat": "Invalid Shadowsocks link format",
+    "invalidLink": "Invalid {{protocol}} link: {{detail}}",
+    "wgFormat": "Invalid WireGuard link format",
+    "wgPrivateKey": "Missing private key in WireGuard link",
+    "wgPeerKey": "Missing peer public key in WireGuard link",
+    "wgEndpoint": "Missing peer endpoint in WireGuard link",
+    "hyHost": "Invalid Hysteria2 link - missing host",
+    "hyAuth": "Missing auth in Hysteria2 link"
+  },
+  "nodeKind": {
+    "thisRouter": "this router",
+    "reason": {
+      "heartbeatTimeout": "Heartbeat timed out",
+      "agentUnreachable": "Agent unreachable",
+      "healthCheckFailed": "Health check failed",
+      "hubShutdown": "Panel stopped",
+      "adminDisabled": "Disabled by operator",
+      "maintenance": "Maintenance",
+      "panelDown": "Panel down",
+      "notResponding": "Not responding"
+    }
+  },
+  "flow": {
+    "idle": "idle",
+    "verdict": {
+      "deliveredVpn": "Delivered through the VPN",
+      "deliveredDomestic": "Delivered over the domestic uplink",
+      "dropped": "Dropped — never leaves the box",
+      "unprotected": "Would leave unprotected"
+    }
+  },
+  "vpn": {
+    "never": "never",
+    "handshake": {
+      "none": "No handshake yet",
+      "justNow": "Last handshake just now",
+      "minutes": "Last handshake {{n}} min ago",
+      "hours": "Last handshake {{n}} h ago"
+    },
+    "strategy": {
+      "spread": {
+        "label": "Share evenly",
+        "blurb": "Every VPN carries a share of the traffic. One connection stays on the VPN it started on."
+      },
+      "order": {
+        "label": "In order",
+        "blurb": "The first VPN carries everything. If it stops answering the next one takes over, and hands it back when it returns."
+      },
+      "fastest": {
+        "label": "Fastest first",
+        "blurb": "The quickest VPN carries everything. The box keeps measuring and moves traffic when another is clearly faster."
+      }
+    },
+    "poolState": {
+      "carrying": "carrying",
+      "nextUp": "next up",
+      "standby": "standby",
+      "notAnswering": "not answering",
+      "checking": "checking",
+      "off": "off"
+    }
+  },
+  "network": {
+    "attachment": {
+      "loopback": "Loopback",
+      "eth_onboard": "Onboard Ethernet",
+      "eth_pci": "PCIe Ethernet",
+      "eth_usb": "USB Ethernet",
+      "eth_platform": "Built-in Ethernet",
+      "wifi_pci": "Wi-Fi (PCIe)",
+      "wifi_usb": "Wi-Fi (USB)",
+      "tether_android": "Android tether",
+      "tether_iphone": "iPhone tether",
+      "wwan_usb": "Cellular (USB)",
+      "wwan_pcie": "Cellular (PCIe)",
+      "virt_bridge": "Bridge",
+      "virt_vlan": "VLAN",
+      "virt_bond": "Bond",
+      "virt_other": "Virtual",
+      "unknown": "Unrecognised"
+    },
+    "role": {
+      "unassigned": "Unassigned",
+      "wan": "Uplink",
+      "lan": "LAN",
+      "lan_member": "LAN member",
+      "mgmt": "Management"
+    },
+    "slot": {
+      "domestic": "Domestic {{n}}",
+      "secondary": "Secondary {{n}}"
+    },
+    "link": {
+      "absent": "absent",
+      "up": "up",
+      "down": "down",
+      "degraded": "degraded",
+      "no-internet": "no internet",
+      "no-gateway": "no gateway",
+      "no-carrier": "no carrier",
+      "forced-up": "forced up",
+      "forced-down": "forced down"
+    },
+    "missingLan": "No LAN port yet — nothing can plug in. Give the port your switch or access point uses the LAN role.",
+    "provenance": {
+      "named": "You named this device.",
+      "claimed": "The device asked to be called this. Clients choose their own hostname.",
+      "vendor": "No name offered. This is who registered the MAC address prefix.",
+      "unknown": "No name and no registered vendor. A randomized MAC has no vendor."
+    },
+    "lastSeen": {
+      "never": "Not seen on the bridge",
+      "seconds": "Seconds ago",
+      "minutes_one": "{{count}} minute ago",
+      "minutes_other": "{{count}} minutes ago",
+      "hours_one": "{{count}} hour ago",
+      "hours_other": "{{count}} hours ago"
+    }
+  },
+  "presets": {
+    "inbound": {
+      "vless-xhttp": {
+        "name": "VLESS + XHTTP · behind Nginx/CDN",
+        "description": "Xray listens on localhost; Nginx, Caddy or a CDN terminates TLS in front (Xray-examples VLESS-TLS-SplitHTTP-CaddyNginx, VLESS-XHTTP3-Nginx)"
+      },
+      "vless-xhttp-tls": {
+        "description": "Multiplexed transport with TLS terminated by Xray"
+      },
+      "vless-xhttp-reality": {
+        "description": "Best anti-detection: Reality fingerprinting over XHTTP (Xray-examples VLESS-XHTTP-Reality)"
+      },
+      "vmess-ws-tls": {
+        "description": "Classic VMess over WebSocket with TLS (Xray-examples VMess-Websocket-TLS)"
+      },
+      "trojan-ws-tls": {
+        "description": "Trojan over WebSocket with TLS"
+      },
+      "shadowsocks": {
+        "description": "Shadowsocks 2022 with BLAKE3 AES-128-GCM (Xray-examples Shadowsocks-2022)"
+      },
+      "wireguard": {
+        "description": "Kernel-style WireGuard tunnel terminated by Xray"
+      },
+      "hysteria2": {
+        "description": "QUIC-based protocol with built-in TLS (Xray-examples Hysteria2)"
+      },
+      "vless-tcp-reality-vision": {
+        "description": "The standard Xray setup: raw TCP, Reality, XTLS Vision flow (Xray-examples VLESS-TCP-XTLS-Vision-REALITY)"
+      },
+      "vless-tcp-tls-vision": {
+        "description": "Raw TCP with your own certificate and XTLS Vision flow (Xray-examples VLESS-TCP-XTLS-Vision)"
+      },
+      "vless-tcp-tls": {
+        "description": "Raw TCP with TLS, no flow (Xray-examples VLESS-TCP-TLS)"
+      },
+      "vless-tcp-tls-fallbacks": {
+        "description": "Vision on 443 with fallbacks to a local web server on 80 and h2 on 8080 (Xray-examples All-in-One-fallbacks-Nginx)"
+      },
+      "vless-tcp": {
+        "description": "Plain VLESS over TCP. Only for a trusted network, a tunnel, or behind a TLS-terminating proxy (Xray-examples VLESS-TCP)"
+      },
+      "vless-ws-tls": {
+        "description": "WebSocket with TLS; CDN-friendly (Xray-examples VLESS-WSS-Nginx)"
+      },
+      "vless-grpc-tls": {
+        "description": "gRPC transport with TLS (Xray-examples VLESS-GRPC)"
+      },
+      "vless-grpc-reality": {
+        "description": "gRPC transport with Reality (Xray-examples VLESS-gRPC-REALITY)"
+      },
+      "vless-xhttp-tls-h3": {
+        "description": "XHTTP over HTTP/3 (QUIC) with TLS (Xray-examples VLESS-TLS-SplitHTTP-H3)"
+      },
+      "vless-httpupgrade-tls": {
+        "description": "Lighter WebSocket alternative; CDN-friendly (xtls.github.io transports/httpupgrade)"
+      },
+      "vless-mkcp": {
+        "description": "UDP-based mKCP transport; no TLS (Xray-examples VLESS-mKCPSeed)"
+      },
+      "vmess-tcp-tls": {
+        "description": "VMess over raw TCP with TLS (Xray-examples VMess-TCP-TLS)"
+      },
+      "vmess-tcp": {
+        "description": "Plain VMess over TCP; VMess has its own encryption (Xray-examples VMess-TCP)"
+      },
+      "vmess-ws": {
+        "name": "VMess + WS · behind CDN",
+        "description": "Plain WebSocket on localhost; a reverse proxy or CDN terminates TLS (Xray-examples VMess-Websocket)"
+      },
+      "vmess-mkcp": {
+        "description": "VMess over UDP-based mKCP (Xray-examples VMess-mKCPSeed)"
+      },
+      "trojan-tcp-tls": {
+        "description": "Trojan over raw TCP with TLS (Xray-examples Trojan-TCP-TLS)"
+      },
+      "trojan-grpc-tls": {
+        "description": "Trojan over gRPC with TLS (Xray-examples Trojan-gRPC-Caddy2/Nginx)"
+      },
+      "shadowsocks-aead": {
+        "description": "Classic Shadowsocks with AES-256-GCM (Xray-examples Shadowsocks-AEAD)"
+      },
+      "socks5-tls": {
+        "description": "Password-authenticated SOCKS5 wrapped in TLS (Xray-examples Socks5-TLS)"
+      }
+    },
+    "outbound": {
+      "freedom-direct": {
+        "name": "Freedom · Direct",
+        "description": "Send traffic directly to its destination"
+      },
+      "blackhole-block": {
+        "name": "Blackhole · Block",
+        "description": "Drop all traffic silently"
+      },
+      "vless-xhttp-tls": {
+        "description": "Multiplexed transport with TLS"
+      },
+      "vless-reality": {
+        "description": "Raw TCP, Reality and XTLS Vision flow"
+      },
+      "vmess-ws-tls": {
+        "description": "Classic VMess over WebSocket with TLS"
+      },
+      "trojan-ws-tls": {
+        "description": "Trojan over WebSocket with TLS"
+      },
+      "shadowsocks": {
+        "description": "Shadowsocks 2022 with BLAKE3 AES-128-GCM"
+      },
+      "wireguard-warp": {
+        "description": "Cloudflare WARP tunnel over WireGuard"
+      },
+      "hysteria2": {
+        "description": "QUIC-based protocol with built-in TLS"
+      },
+      "dns": {
+        "description": "Answer or forward DNS queries routed to this outbound"
+      },
+      "loopback": {
+        "description": "Re-enter routing through another inbound tag"
+      },
+      "socks-http": {
+        "name": "SOCKS5 / HTTP proxy",
+        "description": "Dial an upstream SOCKS5 proxy, optionally with username and password"
+      }
+    },
+    "groups": {
+      "builtin": "Built-in",
+      "proxy": "Proxy to a server"
+    }
+  },
+  "routerChecks": {
+    "dnsLookup": "DNS lookup",
+    "tcpConn": "TCP Conn",
+    "enterAddress": "Enter an address",
+    "numericAddress": "Use a numeric address like 10.0.0.1",
+    "portRange": "Port must be 1 to 65535"
+  },
+  "wifi": {
+    "siblingRole": "Another interface on radio {{phy}} already holds the {{role}} role. A radio is a station or an access point, never both.",
+    "oneRadio": "This box has one radio and one other port, so it can be either dual-WAN with no local network, or single-uplink with a Wi-Fi access point. Getting both needs a third interface — a USB ethernet or USB Wi-Fi adapter."
+  },
+  "wan": {
+    "error": {
+      "unicastAddress": "Enter a unicast IPv4 address.",
+      "hostAddress": "Use a host address, not the network or broadcast address.",
+      "prefix": "Use a prefix length from 1 to 32.",
+      "unicastGateway": "Enter a unicast IPv4 gateway.",
+      "gatewayDiffers": "The gateway must differ from the WAN address.",
+      "gatewayNetwork": "The gateway cannot be the network or broadcast address.",
+      "gatewayOnLink": "Enable Gateway outside this subnet in Advanced addressing if your ISP requires it.",
+      "unicastDns": "Enter a unicast IPv4 DNS server.",
+      "differentDns": "Choose a different DNS server."
+    },
+    "describe": {
+      "connection": "Connection",
+      "static": "Static IPv4",
+      "cellular": "Cellular",
+      "dhcp": "Automatic (DHCP)",
+      "address": "Address",
+      "gateway": "Gateway",
+      "automatic": "Assigned automatically",
+      "gatewayOutside": "Gateway outside subnet",
+      "onLinkEnabled": "Enabled · directly reachable",
+      "off": "Off",
+      "dns": "DNS",
+      "dnsVpn": "Managed through VPN",
+      "dnsDefault": "Router defaults"
+    }
+  },
+  "subAuth": {
+    "invalidPassword": "Invalid password",
+    "networkError": "Network error"
+  },
+  "toast": {
+    "accounts": {
+      "accountCreatedSuccessfully": "Account created successfully",
+      "createFailed": "Failed to create account: {{error}}"
+    },
+    "cores": {
+      "savedButTheNodePushFailed": "Saved, but the node push failed",
+      "tunnelCreated": "Tunnel created",
+      "tunnelUpdated": "Tunnel updated",
+      "tunnelDeleted": "Tunnel deleted",
+      "userAdded": "User added",
+      "userUpdated": "User updated",
+      "userDeleted": "User deleted",
+      "protocolEnabled": "Protocol enabled",
+      "protocolDisabled": "Protocol disabled",
+      "userEnabled": "User enabled",
+      "userDisabled": "User disabled",
+      "installDependency": "{{detail}}. Install it under Dependencies on the Tunnels tab."
+    },
+    "hosts": {
+      "hostCreated": "Host created",
+      "hostUpdated": "Host updated",
+      "hostDeleted": "Host deleted",
+      "hostDuplicated": "Host duplicated",
+      "templateCreated": "Template created",
+      "templateUpdated": "Template updated",
+      "templateDeleted": "Template deleted",
+      "hostEnabled": "Host enabled",
+      "hostDisabled": "Host disabled",
+      "bulkUpdated": "{{n}} host(s) updated",
+      "templateApplied": "Template applied to {{n}} host(s)"
+    },
+    "subscriptions": {
+      "subscriptionPaused": "Subscription paused",
+      "subscriptionResumed": "Subscription resumed",
+      "subscriptionRevoked": "Subscription revoked",
+      "dataLimitUpdated": "Data limit updated",
+      "bandwidthLimitUpdated": "Bandwidth limit updated",
+      "deviceLimitUpdated": "Device limit updated",
+      "dataUsageReset": "Data usage reset",
+      "subscriptionRenamed": "Subscription renamed",
+      "subscriptionKeyUpdated": "Subscription key updated",
+      "uuidRegenerated": "UUID regenerated",
+      "manualSubscriptionCreated": "Manual subscription created",
+      "subscriptionDeletedPermanently": "Subscription deleted permanently",
+      "panelPasswordUpdated": "Panel password updated",
+      "subscriptionAssignedToInbound": "Subscription assigned to inbound",
+      "expirySetToUnlimited": "Expiry set to unlimited",
+      "expiryDateUpdated": "Expiry date updated",
+      "userAssigned": "User assigned",
+      "userUnlinked": "User unlinked",
+      "extended": "Extended by {{days}} days",
+      "addedData": "Added {{amount}} GB",
+      "tunnelNotAttached": "A tunnel was not attached",
+      "tunnelsNotAttached": "Some tunnels were not attached",
+      "bandwidthPartial": "Bandwidth: {{succeeded}} updated, {{failed}} failed",
+      "bandwidthDone_one": "Bandwidth updated for {{count}} subscription",
+      "bandwidthDone_other": "Bandwidth updated for {{count}} subscriptions",
+      "inboundsAdded": "{{n}} added",
+      "inboundsMarked": "{{n}} marked for removal",
+      "inboundsSkipped": "{{n}} skipped",
+      "inboundsUpdated_one": "Inbounds updated for {{count}} subscription",
+      "inboundsUpdated_other": "Inbounds updated for {{count}} subscriptions",
+      "inboundsUpdatedParts": "{{head}}: {{parts}}",
+      "uuidUpdated_one": "UUID updated for {{count}} account",
+      "uuidUpdated_other": "UUID updated for {{count}} accounts"
+    },
+    "reverseTunnels": {
+      "reverseTunnelCreated": "Reverse tunnel created",
+      "reverseTunnelUpdated": "Reverse tunnel updated",
+      "reverseTunnelDeleted": "Reverse tunnel deleted",
+      "tunnelIdRotated": "Tunnel id rotated"
+    },
+    "backup": {
+      "backupDeleted": "Backup deleted",
+      "created": "Backup created: {{file}} ({{size}})",
+      "restored": "{{message}}. Safety backup: {{backup}}"
+    },
+    "accountList": {
+      "accountDeleted": "Account deleted",
+      "accountDisabled": "Account disabled",
+      "accountEnabled": "Account enabled",
+      "syncRequested": "Sync requested",
+      "subscriptionLinkCopied": "Subscription link copied",
+      "accountUpdated": "Account updated"
+    },
+    "sni": {
+      "domainAddedSuccessfully": "Domain added successfully",
+      "domainUpdated": "Domain updated",
+      "domainDeleted": "Domain deleted",
+      "certificateIssued": "Certificate issued",
+      "certificateIssuedViaDns01": "Certificate issued via DNS-01",
+      "certificateRenewedSuccessfully": "Certificate renewed successfully"
+    },
+    "nodes": {
+      "nodeCreatedSuccessfully": "Node created successfully",
+      "nodeUpdatedSuccessfully": "Node updated successfully",
+      "nodeDeleted": "Node deleted",
+      "inboundsSyncedSuccessfully": "Inbounds synced successfully",
+      "inboundAdded": "Inbound added",
+      "inboundUpdated": "Inbound updated",
+      "inboundDeleted": "Inbound deleted",
+      "outboundCreated": "Outbound created",
+      "outboundUpdated": "Outbound updated",
+      "outboundDeleted": "Outbound deleted",
+      "outboundTestSettingsSaved": "Outbound test settings saved",
+      "routingRuleCreated": "Routing rule created",
+      "routingRuleUpdated": "Routing rule updated",
+      "routingRuleDeleted": "Routing rule deleted",
+      "reverseProxyAdded": "Reverse proxy added",
+      "reverseProxyUpdated": "Reverse proxy updated",
+      "reverseProxyDeleted": "Reverse proxy deleted",
+      "inboundEnabled": "Inbound enabled",
+      "inboundDisabled": "Inbound disabled",
+      "outboundEnabled": "Outbound enabled",
+      "outboundDisabled": "Outbound disabled",
+      "healthy": "Node is healthy",
+      "unhealthy": "Node is unhealthy",
+      "bulkDone": "{{label}}: {{succeeded}}/{{total}} nodes",
+      "failed": "failed",
+      "more": "… +{{n}} more",
+      "bulkPartial": "{{label}}: {{succeeded}}/{{total}} succeeded",
+      "restartXray": "Restart Xray",
+      "pushConfig": "Push config",
+      "healthCheck": "Health check",
+      "updateXray": "Update Xray → v{{version}}",
+      "discovered": "Discovered {{n}} inbounds",
+      "migrated": "Migrated {{n}} accounts",
+      "migrateSkipped": "{{n}} skipped",
+      "migrateFailed": "{{n}} failed",
+      "plansUpdated": "{{n}} plans updated",
+      "ruleDisabled": "Rule \"{{tag}}\" disabled",
+      "ruleEnabled": "Rule \"{{tag}}\" enabled"
+    },
+    "users": {
+      "adminStatusUpdated": "Admin status updated",
+      "telegramIdUpdated": "Telegram ID updated",
+      "userCreated": "User created",
+      "unbannedResumed_one": "User unbanned, {{count}} subscription resumed",
+      "unbannedResumed_other": "User unbanned, {{count}} subscriptions resumed",
+      "unbanned": "User unbanned",
+      "bannedPaused_one": "User banned, {{count}} subscription paused",
+      "bannedPaused_other": "User banned, {{count}} subscriptions paused",
+      "banned": "User banned",
+      "resumeFailed": "Couldn't resume #{{ids}}",
+      "pauseFailed": "Couldn't pause #{{ids}}",
+      "bulkBanned_one": "{{count}} user banned",
+      "bulkBanned_other": "{{count}} users banned",
+      "bulkUnbanned_one": "{{count}} user unbanned",
+      "bulkUnbanned_other": "{{count}} users unbanned",
+      "banFailed": "Couldn't ban user #{{ids}}",
+      "unbanFailed": "Couldn't unban user #{{ids}}"
+    },
+    "alerts": {
+      "thresholdUpdated": "Threshold updated",
+      "ruleEnabled": "Rule enabled",
+      "ruleDisabled": "Rule disabled",
+      "testDispatched": "Test alert dispatched — check your Telegram"
+    },
+    "settings": {
+      "settingsSaved": "Settings saved",
+      "errorSavingSettings": "Error saving settings",
+      "settingsExported": "Settings exported",
+      "exportFailed": "Export failed",
+      "importFailed": "Import failed",
+      "passwordChanged": "Password changed",
+      "passwordChangeFailed": "Password change failed",
+      "newCertificate": "New certificate",
+      "nothingToClean": "Nothing to clean",
+      "cleanupFailed": "Cleanup failed",
+      "savedDesc": "System settings have been updated successfully.",
+      "saveFailedDesc": "Failed to save changes. Please try again.",
+      "exportedDesc": "Settings have been downloaded as a JSON file.",
+      "exportFailedDesc": "Failed to export settings. Please try again.",
+      "passwordChangedDesc": "Your admin password has been updated successfully.",
+      "nothingToCleanDesc": "All retention tables are already within their window.",
+      "cleanupFailedDesc": "Retention sweep did not complete. Check server logs.",
+      "newCertificateFailed": "Couldn't create a new certificate",
+      "imported_one": "1 setting imported",
+      "imported_other": "{{count}} settings imported",
+      "passwordChangeFailedDesc": "Please check your current password and try again.",
+      "newCertificateDesc": "Browsers ask again the next time they connect.",
+      "deletedRows": "Deleted {{rows}} rows",
+      "cleanedTables_one": "Cleaned up across {{count}} table.",
+      "cleanedTables_other": "Cleaned up across {{count}} tables."
+    },
+    "updates": {
+      "updateCheckFailed": "Update check failed",
+      "upToDate": "Up to date",
+      "scheduledUpdateCancelled": "Scheduled update cancelled",
+      "updateNotStarted": "The update didn't start",
+      "cancelFailed": "Couldn't cancel the update",
+      "rollbackNotStarted": "The rollback didn't start",
+      "available": "{{version}} is available",
+      "availableDesc": "Update from Settings → Updates.",
+      "blocked": "{{version}} needs a step first",
+      "newest": "{{version}} is the newest {{channel}} release.",
+      "newestThis": "This is the newest {{channel}} release.",
+      "scheduled": "Update scheduled for {{time}}",
+      "scheduledDesc": "{{date}}. Cancel it in Settings → Updates.",
+      "cancelledDesc": "{{version}} won't install then."
+    },
+    "bulk": {
+      "partial": "Bulk {{action}}: {{succeeded}} succeeded, {{failed}} failed",
+      "done": "Bulk {{action}}: {{succeeded}} succeeded",
+      "action": {
+        "pause": "pause",
+        "resume": "resume",
+        "revoke": "revoke",
+        "delete": "delete",
+        "sync": "sync",
+        "disable": "disable",
+        "enable": "enable"
+      }
+    },
+    "listSeparator": ", ",
+    "cleanup": {
+      "done": "Database cleaned. {{total}} records removed."
+    }
+  },
+  "options": {
+    "auto": "Auto",
+    "noneRaw": "None (raw)",
+    "httpMasquerade": "HTTP (masquerade)",
+    "none": "None",
+    "vmessNone": "none (ignored — falls back to auto)",
+    "vmessZero": "zero (ignored — falls back to auto)",
+    "defaultUuid": "Default (UUID)",
+    "hexLower": "hex (lowercase)",
+    "hexUpper": "HEX (uppercase)",
+    "mixed": "Mixed (SOCKS+HTTP)",
+    "ssRecommended": "2022-blake3-aes-128-gcm (Recommended)",
+    "ssNone": "none (No Encryption)",
+    "ssPlain": "plain (No Encryption)",
+    "browser360": "360 Browser",
+    "browserQq": "QQ Browser",
+    "random": "Random",
+    "randomized": "Randomized",
+    "freedom": "Freedom (Direct)",
+    "blackhole": "Blackhole (Block)"
+  },
+  "cores": {
+    "family": {
+      "userspace": "Userspace tunnel"
+    },
+    "oneLiner": {
+      "ssh": "Built-in SSH tunnel — no daemon, no certificate.",
+      "mtproto": "Telegram proxy with FakeTLS camouflage."
+    }
+  },
+  "updates": {
+    "seconds": "{{n}} s",
+    "minutes": "{{n}} min",
+    "route": {
+      "proxy": "the outbound proxy",
+      "mirror": "the mirror"
+    },
+    "line": {
+      "rollingBack": "Rolling back to {{version}}",
+      "updating": "Updating to {{version}}",
+      "started": "Started {{at}}.",
+      "scheduled": "{{version}} installs {{at}}",
+      "scheduledHint": "This server's users drop for about a minute then.",
+      "rolledBackFailed": "The update to {{version}} was rolled back",
+      "failed": "The update to {{version}} failed",
+      "available": "{{version}} is available",
+      "youRun": "You run {{version}}, on the {{channel}} channel.",
+      "rolledBack": "Rolled back to {{version}}",
+      "rolledBackHint": "{{at}}. The database stays as it is.",
+      "updated": "Updated to {{version}}",
+      "updatedHint": "{{at}} · took {{took}}. The database was backed up first.",
+      "checkFailed": "Couldn't check for updates",
+      "betaWaiting": "No stable release is newer yet",
+      "betaWaitingHint": "You run a beta. The next stable is offered when it ships.",
+      "checksOff": "Automatic checks are off",
+      "checksOffLast": "The last check found nothing new.",
+      "checksOffNow": "Check now looks once.",
+      "unchecked": "Not checked yet",
+      "uncheckedHint": "The first check runs a few minutes after the panel starts.",
+      "upToDate": "Up to date",
+      "newest": "{{version}} is the newest {{channel}} release."
+    }
+  },
+  "uplink": {
+    "rung": {
+      "cableSpeed": "Cable connected · {{speed}}",
+      "cable": "Cable connected",
+      "noCable": "No cable detected",
+      "notChecked": "Not checked yet",
+      "ipAnswers": "{{ip}} answers",
+      "upstreamAnswers": "The upstream router answers",
+      "ipNotAnswering": "{{ip}} is not answering",
+      "upstreamNotAnswering": "The upstream router is not answering",
+      "lookingForUpstream": "Looking for the upstream router",
+      "reachable": "Internet reachable · {{ok}} of {{total}} checks answered",
+      "nothingAnswered": "Not reachable · nothing answered",
+      "partlyAnswered": "Not reachable · only {{ok}} of {{total}} checks answered"
+    },
+    "upFor": "up for {{duration}}",
+    "downFor": "down for {{duration}}",
+    "duration": {
+      "seconds": "{{n}} seconds",
+      "minutes_one": "{{count}} minute",
+      "minutes_other": "{{count}} minutes",
+      "hours_one": "{{count}} hour",
+      "hours_other": "{{count}} hours",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days"
+    },
+    "member": {
+      "selfViaVpn": "Sending its traffic through the VPN",
+      "selfVia": "Sending its traffic through {{carrier}}",
+      "carrying": "Carrying traffic now",
+      "noCarrier": "No cable or SIM detected",
+      "forcedDown": "Held down by you",
+      "usingVpn": "Using the VPN",
+      "usingOther": "Using another line",
+      "carryingIncluding": "Carrying traffic now, including {{name}}'s",
+      "ready": "Ready to take over",
+      "notUsable": "Not usable right now"
+    },
+    "domestic": "Domestic",
+    "foreign": "Foreign",
+    "subtitle": {
+      "foreign": "Foreign internet line · carries the VPN tunnels",
+      "single": "Internet line",
+      "usedFirst": "used first",
+      "usedSecond": "used second",
+      "usedNth": "used {{n}}th",
+      "main": "Main internet line · {{ordinal}}",
+      "backup": "Backup internet line · {{ordinal}}"
+    }
+  },
+  "utils": {
+    "unlimited": "Unlimited",
+    "justNow": "just now",
+    "secondsAgo": "{{n}}s ago",
+    "minutesAgo": "{{n}}m ago",
+    "hoursAgo": "{{n}}h ago",
+    "daysAgo": "{{n}}d ago",
+    "inMinutes": "in {{n}}m",
+    "inHours": "in {{n}}h",
+    "inDays": "in {{n}}d",
+    "expired": "Expired",
+    "daysLeft": "{{n}}d left",
+    "uptime": {
+      "s": "{{s}}s",
+      "ms": "{{m}}m {{s}}s",
+      "hm": "{{h}}h {{m}}m",
+      "dh": "{{d}}d {{h}}h"
+    }
+  },
+  "validation": {
+    "currentPasswordRequired": "Current password is required",
+    "newPasswordShort": "New password must be at least 8 characters",
+    "confirmPassword": "Please confirm your new password",
+    "passwordsMismatch": "Passwords do not match",
+    "nameRequired": "Name is required",
+    "nameTooLong": "Name too long",
+    "ipRequired": "IP address is required",
+    "ipInvalid": "Invalid IP address or hostname",
+    "agentPortRequired": "Agent Port is required",
+    "max255": "Use at most 255 characters",
+    "ipv4or6": "Enter a valid IPv4 or IPv6 address",
+    "countryCode": "Use a 2-letter country code, such as DE",
+    "portBetween": "Port must be between 1 and 65535",
+    "interfaceRequired": "Interface name is required",
+    "max2000": "Use at most 2000 characters",
+    "dishAddress": "Enter a host and port, such as 192.168.100.1:9200",
+    "tagRequired": "Tag is required",
+    "bridgeInterconnection": "Interconnection outbound is required for Bridge",
+    "bridgeOutbound": "Outbound is required for Bridge",
+    "portalInterconnection": "At least one interconnection inbound is required for Portal",
+    "portalInbound": "At least one inbound is required for Portal",
+    "portRange": "Port must be 1–65535",
+    "remarkTooLong": "Remark is too long",
+    "sshPort22": "Port 22 collides with the host's own SSH daemon — pick another port.",
+    "mtprotoXrayEgress": "The middle proxy and ad tag aren't available with Xray egress.",
+    "mtprotoAdTag": "An ad tag needs the Telegram middle proxy enabled — it is ignored otherwise.",
+    "mtprotoModes": "Enable at least one camouflage mode.",
+    "fakeTlsOnlyNoDomain": "FakeTLS is the only enabled mode but has no SNI domain — clients would get no usable link.",
+    "linkModeDisabled": "Links are pinned to \"{{mode}}\", but that mode is not enabled.",
+    "fakeTlsNoDomain": "FakeTLS needs an SNI domain, or it won't be offered to clients.",
+    "portInteger": "Port must be an integer",
+    "tlsCert": "TLS requires at least one certificate",
+    "realityServerNames": "At least one Server Name is required for Reality",
+    "realityDest": "Destination is required for Reality",
+    "realityPrivateKey": "Private Key is required for Reality",
+    "realityPrivateKeyFormat": "Private Key must be a base64url-encoded 32-byte x25519 key",
+    "realityShortId": "Short ID must be hex, even length, and ≤16 characters",
+    "visionUdp443": "xtls-rprx-vision-udp443 is outbound-only; use xtls-rprx-vision on the inbound",
+    "visionTransport": "XTLS Vision requires TCP (with TLS/Reality) or XHTTP",
+    "ssMethod": "Encryption method is required",
+    "ss2022Key": "2022 methods require a base64 server key (password)",
+    "ss2022KeyLength": "Key must be base64 of exactly {{bytes}} bytes for {{method}}",
+    "wgSecretKey": "Secret key is required",
+    "wgAddressEmpty": "Address is empty",
+    "wgAddressInvalid": "Invalid IP or CIDR: {{addr}}",
+    "wgAddressHost": "Address must be /{{bits}} (single host), got {{addr}}",
+    "tcpOnly": "{{protocol}} only supports TCP transport",
+    "noReality": "{{protocol}} does not support Reality",
+    "fallbackDest": "Fallback destination is required",
+    "fallbackPath": "Fallback path must start with \"/\"",
+    "fallbackXver": "xver only accepts 0, 1, 2",
+    "unsupportedFlow": "unsupported vless flow: {{flow}}",
+    "tagMin2": "Tag must be at least 2 characters",
+    "protocolRequired": "Protocol is required",
+    "addressRequired": "Address is required for this protocol",
+    "portRequired": "Port is required for this protocol",
+    "vlessUuid": "UUID is required for VLESS outbound",
+    "vmessUuid": "UUID is required for VMess outbound",
+    "trojanPassword": "Password is required for Trojan outbound",
+    "ssMethodOutbound": "Method is required for Shadowsocks outbound",
+    "ssPassword": "Password is required for Shadowsocks outbound",
+    "realityPublicKey": "Public Key is required for Reality outbound",
+    "loopbackTag": "Inbound Tag is required for Loopback outbound",
+    "hysteriaAuth": "Auth is required for Hysteria2 outbound",
+    "wgSecretKeyOutbound": "Secret Key is required for WireGuard outbound",
+    "wgPeers": "At least one peer is required",
+    "wgPeerKey": "Peer #{{n}}: Public Key is required"
+  }
+}

@@ -1,5 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion"
 import { useEffect } from "react"
+import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
 import { HiOutlineBan, HiOutlineStatusOnline, HiOutlineTrash, HiOutlineX } from "react-icons/hi"
 import { Loader2, Power } from "lucide-react"
@@ -17,7 +18,9 @@ interface BulkActionBarProps {
     actionLoading: string | null
 }
 
-export function BulkActionBar({ count, onCancel, onDisable, onEnable, onDelete, onTest, label = "Bulk inbound actions", actionLoading }: BulkActionBarProps) {
+export function BulkActionBar({ count, onCancel, onDisable, onEnable, onDelete, onTest, label, actionLoading }: BulkActionBarProps) {
+    const { t } = useTranslation("nodeNet")
+    const toolbarLabel = label ?? t("bulkBar.inboundActions")
     useEffect(() => {
         if (count === 0) return
         const onKey = (e: KeyboardEvent) => {
@@ -43,7 +46,7 @@ export function BulkActionBar({ count, onCancel, onDisable, onEnable, onDelete, 
                         exit={{ y: 40, opacity: 0 }}
                         transition={{ type: "spring", stiffness: 400, damping: 32 }}
                         role="toolbar"
-                        aria-label={label}
+                        aria-label={toolbarLabel}
                         className="hidden md:flex fixed left-1/2 -translate-x-1/2 z-50 items-stretch rounded-2xl border border-white/10 bg-background/85 backdrop-blur-xl shadow-2xl shadow-black/40 overflow-hidden"
                         style={{ bottom: "max(2rem, env(safe-area-inset-bottom))" }}
                     >
@@ -52,20 +55,20 @@ export function BulkActionBar({ count, onCancel, onDisable, onEnable, onDelete, 
                             <div className="flex items-center justify-center w-6 h-6 rounded-full bg-primary text-primary-foreground text-xs font-bold font-mono tabular-nums">
                                 {count}
                             </div>
-                            <span className="text-[12px] font-semibold uppercase tracking-[0.15em] text-foreground/80">Selected</span>
+                            <span className="text-[12px] font-semibold uppercase tracking-[0.15em] text-foreground/80">{t("bulkBar.selected")}</span>
                             <button
                                 onClick={onCancel}
-                                aria-label="Clear selection (Esc)"
-                                className="ml-1 w-6 h-6 rounded-md hover:bg-muted/60 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                                aria-label={t("bulkBar.clearSelectionEsc")}
+                                className="ms-1 w-6 h-6 rounded-md hover:bg-muted/60 flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                             >
                                 <HiOutlineX className="w-3.5 h-3.5" />
                             </button>
                         </div>
 
                         {/* Primary actions */}
-                        <div className="flex items-center gap-1 px-2 py-2 border-l border-white/10">
+                        <div className="flex items-center gap-1 px-2 py-2 border-s border-white/10">
                             <DockAction
-                                label="Disable"
+                                label={t("bulkBar.disable")}
                                 kbd="D"
                                 icon={HiOutlineBan}
                                 onClick={onDisable}
@@ -73,7 +76,7 @@ export function BulkActionBar({ count, onCancel, onDisable, onEnable, onDelete, 
                                 color="amber"
                             />
                             <DockAction
-                                label="Enable"
+                                label={t("bulkBar.enable")}
                                 kbd="E"
                                 icon={Power}
                                 onClick={onEnable}
@@ -82,7 +85,7 @@ export function BulkActionBar({ count, onCancel, onDisable, onEnable, onDelete, 
                             />
                             {onTest && (
                                 <DockAction
-                                    label="Test"
+                                    label={t("bulkBar.test")}
                                     kbd="T"
                                     icon={HiOutlineStatusOnline}
                                     onClick={onTest}
@@ -93,9 +96,9 @@ export function BulkActionBar({ count, onCancel, onDisable, onEnable, onDelete, 
                         </div>
 
                         {/* Destructive — separated */}
-                        <div className="flex items-center px-2 py-2 border-l border-red-500/20 bg-red-500/[0.04]">
+                        <div className="flex items-center px-2 py-2 border-s border-red-500/20 bg-red-500/[0.04]">
                             <DockAction
-                                label="Delete"
+                                label={t("bulkBar.delete")}
                                 kbd="⌫"
                                 icon={HiOutlineTrash}
                                 onClick={onDelete}
@@ -113,7 +116,7 @@ export function BulkActionBar({ count, onCancel, onDisable, onEnable, onDelete, 
                         exit={{ y: "100%" }}
                         transition={{ type: "spring", stiffness: 400, damping: 32 }}
                         role="toolbar"
-                        aria-label={label}
+                        aria-label={toolbarLabel}
                         className="md:hidden fixed inset-x-0 z-50 bg-background/95 backdrop-blur-xl border-t border-white/10 shadow-2xl shadow-black/40"
                         style={{ bottom: 0, paddingBottom: "max(1rem, env(safe-area-inset-bottom))" }}
                     >
@@ -122,21 +125,21 @@ export function BulkActionBar({ count, onCancel, onDisable, onEnable, onDelete, 
                                 <div className="flex items-center justify-center w-7 h-7 rounded-full bg-primary text-primary-foreground text-sm font-bold font-mono tabular-nums">
                                     {count}
                                 </div>
-                                <span className="text-xs font-semibold uppercase tracking-[0.15em] text-foreground/80">Selected</span>
+                                <span className="text-xs font-semibold uppercase tracking-[0.15em] text-foreground/80">{t("bulkBar.selected")}</span>
                             </div>
                             <button
                                 onClick={onCancel}
-                                aria-label="Clear selection"
+                                aria-label={t("bulkBar.clearSelection")}
                                 className="text-xs text-muted-foreground hover:text-foreground px-2 py-1 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-md"
                             >
-                                Cancel
+                                {t("bulkBar.cancel")}
                             </button>
                         </div>
                         <div className={cn("grid gap-2 px-3 pb-3", onTest ? "grid-cols-4" : "grid-cols-3")}>
-                            <SheetAction label="Disable" icon={HiOutlineBan} onClick={onDisable} loading={actionLoading === "bulk-disable"} color="amber" />
-                            <SheetAction label="Enable" icon={Power} onClick={onEnable} loading={actionLoading === "bulk-enable"} color="emerald" />
-                            {onTest && <SheetAction label="Test" icon={HiOutlineStatusOnline} onClick={onTest} loading={actionLoading === "bulk-test"} color="sky" />}
-                            <SheetAction label="Delete" icon={HiOutlineTrash} onClick={onDelete} loading={actionLoading === "bulk-delete"} color="red" destructive />
+                            <SheetAction label={t("bulkBar.disable")} icon={HiOutlineBan} onClick={onDisable} loading={actionLoading === "bulk-disable"} color="amber" />
+                            <SheetAction label={t("bulkBar.enable")} icon={Power} onClick={onEnable} loading={actionLoading === "bulk-enable"} color="emerald" />
+                            {onTest && <SheetAction label={t("bulkBar.test")} icon={HiOutlineStatusOnline} onClick={onTest} loading={actionLoading === "bulk-test"} color="sky" />}
+                            <SheetAction label={t("bulkBar.delete")} icon={HiOutlineTrash} onClick={onDelete} loading={actionLoading === "bulk-delete"} color="red" destructive />
                         </div>
                     </motion.div>
                 </>
@@ -173,7 +176,7 @@ function DockAction({ label, kbd, icon: Icon, onClick, loading, color, destructi
         >
             {loading ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Icon className="w-3.5 h-3.5" />}
             <span>{label}</span>
-            <kbd className="ml-1 hidden lg:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded border border-white/15 bg-muted/30 text-[11px] font-mono text-muted-foreground">
+            <kbd className="ms-1 hidden lg:inline-flex items-center justify-center min-w-[18px] h-[18px] px-1 rounded border border-white/15 bg-muted/30 text-[11px] font-mono text-muted-foreground">
                 {kbd}
             </kbd>
         </button>

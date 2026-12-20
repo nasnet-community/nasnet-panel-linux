@@ -11,13 +11,14 @@ import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 import { AlertTriangle, Loader2 } from "lucide-react"
+import { Trans, useTranslation } from "react-i18next"
 
 interface ConfirmOptions {
     title: React.ReactNode
     description: React.ReactNode
     confirmLabel?: string
     cancelLabel?: string
-    variant?: "default" | "destructive" | "warning"
+    variant?: "default" | "destructive" | "warning" | "success"
     /** When set, user must type this exact string to enable confirm */
     typeToConfirm?: string
     /** When set, promise-based confirm runs this before resolving; button shows spinner */
@@ -37,6 +38,7 @@ export function useConfirm(): ConfirmFn {
 }
 
 export function ConfirmDialogProvider({ children }: { children: React.ReactNode }) {
+    const { t } = useTranslation("common")
     const [open, setOpen] = useState(false)
     const [options, setOptions] = useState<ConfirmOptions>({
         title: "",
@@ -110,7 +112,12 @@ export function ConfirmDialogProvider({ children }: { children: React.ReactNode 
                     {options.typeToConfirm && (
                         <div className="space-y-1.5">
                             <label className="text-xs text-muted-foreground">
-                                Type <span className="font-mono font-semibold text-foreground">{options.typeToConfirm}</span> to confirm
+                                <Trans
+                                    t={t}
+                                    i18nKey="confirm.typeToConfirm"
+                                    values={{ value: options.typeToConfirm }}
+                                    components={{ value: <span dir="ltr" className="font-mono font-semibold text-foreground" /> }}
+                                />
                             </label>
                             <Input
                                 autoFocus
@@ -125,10 +132,10 @@ export function ConfirmDialogProvider({ children }: { children: React.ReactNode 
 
                     <DialogFooter className="gap-2 sm:gap-0">
                         <Button variant="outline" onClick={handleCancel} disabled={pending}>
-                            {options.cancelLabel || "Cancel"}
+                            {options.cancelLabel || t("actions.cancel")}
                         </Button>
                         <Button
-                            variant={isDestructive ? "destructive" : "default"}
+                            variant={isDestructive ? "destructive" : options.variant === "success" ? "success" : "default"}
                             onClick={handleConfirm}
                             disabled={pending || !typeMatch}
                             className={cn(
@@ -136,8 +143,8 @@ export function ConfirmDialogProvider({ children }: { children: React.ReactNode 
                                 isWarning && "bg-amber-600 hover:bg-amber-700 text-white",
                             )}
                         >
-                            {pending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                            {options.confirmLabel || "Confirm"}
+                            {pending && <Loader2 className="w-4 h-4 me-2 animate-spin" />}
+                            {options.confirmLabel || t("actions.confirm")}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

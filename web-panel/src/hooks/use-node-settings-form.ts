@@ -2,6 +2,7 @@ import { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react
 import { useForm, type UseFormReturn } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { toast } from "@/lib/toast"
+import i18n from "@/i18n"
 import { nodeSettingsSchema, type NodeSettingsFormData } from "@/lib/validations/node-settings-schema"
 import { updateNode, getXrayConfig, updateXrayConfig, getNodeSSHStatus, updateNodeSSHConfig } from "@/lib/api/nodes"
 import { setNodeMaintenance } from "@/lib/api/maintenance"
@@ -79,7 +80,7 @@ export function nodeSettingsPatch(values: NodeSettingsFormData, fields: Field[])
 
 function parseConfig(content: string): XrayConfig {
     const parsed = JSON.parse(content)
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error("The server returned an invalid Xray configuration")
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) throw new Error(i18n.t("settings:nodeForm.invalidXray"))
     return parsed
 }
 
@@ -146,7 +147,7 @@ export function useNodeSettingsForm(node: Node, options?: { onRefresh?: () => vo
         try {
             const res = await getXrayConfig(currentNode.id)
             if (request !== xrayRequest.current || currentNode.id !== nodeRef.current.id) return
-            if (!res.success || !res.data) throw new Error(res.error || "Unable to load Xray settings")
+            if (!res.success || !res.data) throw new Error(res.error || i18n.t("settings:nodeForm.loadXrayFailed"))
             const parsed = parseConfig(res.data)
             setFullXrayConfig(parsed)
             const log = parsed.log || {}
@@ -156,7 +157,7 @@ export function useNodeSettingsForm(node: Node, options?: { onRefresh?: () => vo
                 log_error: typeof log.error === "string" ? log.error : "", dnsLog: log.dnsLog === true,
             })
         } catch (err) {
-            if (request === xrayRequest.current && currentNode.id === nodeRef.current.id) setXrayError(err instanceof Error ? err.message : "Unable to load Xray settings")
+            if (request === xrayRequest.current && currentNode.id === nodeRef.current.id) setXrayError(err instanceof Error ? err.message : i18n.t("settings:nodeForm.loadXrayFailed"))
         } finally {
             if (request === xrayRequest.current) setXrayLoading(false)
         }
@@ -171,11 +172,11 @@ export function useNodeSettingsForm(node: Node, options?: { onRefresh?: () => vo
         try {
             const res = await getNodeSSHStatus(currentNode.id)
             if (request !== sshRequest.current || currentNode.id !== nodeRef.current.id) return
-            if (!res.success || !res.data) throw new Error(res.error || "Unable to load SSH status")
+            if (!res.success || !res.data) throw new Error(res.error || i18n.t("settings:nodeForm.loadSshFailed"))
             setSshStatus(res.data)
             rebase({ ...baseline.current, ssh_enabled: res.data.enabled, ssh_port: res.data.port })
         } catch (err) {
-            if (request === sshRequest.current && currentNode.id === nodeRef.current.id) setSshError(err instanceof Error ? err.message : "Unable to load SSH status")
+            if (request === sshRequest.current && currentNode.id === nodeRef.current.id) setSshError(err instanceof Error ? err.message : i18n.t("settings:nodeForm.loadSshFailed"))
         } finally {
             if (request === sshRequest.current) setSshLoading(false)
         }
@@ -194,7 +195,7 @@ export function useNodeSettingsForm(node: Node, options?: { onRefresh?: () => vo
         form.reset(next, { keepDefaultValues: true })
     }, [form])
 
-    const save = useCallback(async (only?: Field[], label = "Settings"): Promise<SaveResult> => {
+    const save = useCallback(async (only?: Field[], label = i18n.t("settings:nodeForm.settings")): Promise<SaveResult> => {
         if (savingRef.current) return { ok: false }
         savingRef.current = true
         const scope = only ?? (Object.keys(form.getValues()) as Field[])
@@ -218,7 +219,7 @@ export function useNodeSettingsForm(node: Node, options?: { onRefresh?: () => vo
             if (!changed.length) return
             try {
                 const res = await action()
-                if (!res.success) throw new Error(res.error || `Unable to save ${label.toLowerCase()}`)
+                if (!res.success) throw new Error(res.error || i18n.t("settings:nodeForm.unableToSave", { label: label.toLowerCase() }))
                 if (res.warning) warnings.push(res.warning)
                 if (nodeId !== nodeRef.current.id) return
                 const persisted = Object.fromEntries(changed.map(f => [f, values[f]]))
@@ -226,17 +227,17 @@ export function useNodeSettingsForm(node: Node, options?: { onRefresh?: () => vo
                 rebase({ ...baseline.current, ...persisted }, acknowledged)
                 completed++
             } catch (err) {
-                failures.push(`${label}: ${err instanceof Error ? err.message : "save failed"}`)
+                failures.push(`${label}: ${err instanceof Error ? err.message : i18n.t("settings:nodeForm.saveFailed")}`)
             }
         }
         try {
             const nodeFields = fields.filter(f => ![...remoteFields, ...maintenanceFields].includes(f))
-            await run("Node configuration", nodeFields, () => updateNode(nodeId, nodeSettingsPatch(values, nodeFields)))
-            await run("Xray logging", xrayFields, async () => {
-                if (!nodeRef.current.is_online) throw new Error("Reconnect the agent before saving")
+            await run(i18n.t("settings:nodeForm.groups.node"), nodeFields, () => updateNode(nodeId, nodeSettingsPatch(values, nodeFields)))
+            await run(i18n.t("settings:nodeForm.groups.xray"), xrayFields, async () => {
+                if (!nodeRef.current.is_online) throw new Error(i18n.t("settings:nodeForm.reconnect"))
                 // Fetch at save time and modify only dirty log properties, preserving current routing and other edits.
                 const latest = await getXrayConfig(nodeId)
-                if (!latest.success || !latest.data) throw new Error(latest.error || "Unable to read the current configuration")
+                if (!latest.success || !latest.data) throw new Error(latest.error || i18n.t("settings:nodeForm.readConfigFailed"))
                 const config = parseConfig(latest.data)
                 const log = { ...config.log }
                 const mapping = { loglevel: "loglevel", log_access: "access", log_error: "error", dnsLog: "dnsLog" } as const
@@ -246,22 +247,22 @@ export function useNodeSettingsForm(node: Node, options?: { onRefresh?: () => vo
                 if (response.success && nodeId === nodeRef.current.id) setFullXrayConfig(updated)
                 return response
             })
-            await run("Maintenance", maintenanceFields, () => setNodeMaintenance(nodeId, {
+            await run(i18n.t("settings:nodeForm.groups.maintenance"), maintenanceFields, () => setNodeMaintenance(nodeId, {
                 enabled: values.maintenance_mode, message: values.maintenance_message,
             }))
             await run("SSH", sshFields, async () => {
-                if (!nodeRef.current.is_online || nodeRef.current.is_stealth) throw new Error("SSH requires an online server")
-                if (!sshStatus || sshError) throw new Error("Refresh SSH status before saving")
+                if (!nodeRef.current.is_online || nodeRef.current.is_stealth) throw new Error(i18n.t("settings:nodeForm.sshOnline"))
+                if (!sshStatus || sshError) throw new Error(i18n.t("settings:nodeForm.sshRefresh"))
                 return updateNodeSSHConfig(nodeId, values.ssh_enabled, values.ssh_port)
             })
             if (completed) onRefreshRef.current?.()
             if (failures.length) {
                 const error = failures.join(". ")
-                toast.error(`${label} wasn't saved`, { description: error, duration: 10000 })
+                toast.error(i18n.t("settings:nodeForm.notSaved", { label }), { description: error, duration: 10000 })
                 return { ok: false, error }
             }
-            if (warnings.length) toast.warning(`${label} saved`, { description: warnings.join(" "), duration: 10000 })
-            else toast.success(`${label} saved`)
+            if (warnings.length) toast.warning(i18n.t("settings:nodeForm.saved", { label }), { description: warnings.join(" "), duration: 10000 })
+            else toast.success(i18n.t("settings:nodeForm.saved", { label }))
             return { ok: true }
         } finally {
             savingRef.current = false

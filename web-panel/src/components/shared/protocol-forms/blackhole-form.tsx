@@ -1,6 +1,7 @@
 import { Label } from "@/components/ui/label"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { BlackholeSettings } from "@/lib/types"
+import { useTranslation } from "react-i18next"
 
 interface BlackholeFormProps {
     settings?: BlackholeSettings
@@ -8,12 +9,13 @@ interface BlackholeFormProps {
 }
 
 export function BlackholeForm({ settings, onChange }: BlackholeFormProps) {
+    const { t } = useTranslation("common")
     const data = settings || { responseType: "none" }
 
     return (
         <div className="space-y-4">
             <div className="space-y-2">
-                <Label>Response Type</Label>
+                <Label>{t("protocol.responseType")}</Label>
                 <Select
                     value={data.responseType || "none"}
                     onValueChange={(value) => onChange({ ...data, responseType: value })}
@@ -22,13 +24,13 @@ export function BlackholeForm({ settings, onChange }: BlackholeFormProps) {
                         <SelectValue />
                     </SelectTrigger>
                     <SelectContent>
-                        <SelectItem value="none">None (Silent Drop)</SelectItem>
-                        <SelectItem value="http">HTTP 403 Response</SelectItem>
+                        <SelectItem value="none">{t("protocol.silentDrop")}</SelectItem>
+                        <SelectItem value="http">{t("protocol.http403")}</SelectItem>
                     </SelectContent>
                 </Select>
             </div>
             <p className="text-xs text-muted-foreground">
-                Blackhole outbound blocks all traffic. Use for ad-blocking or denying specific routes.
+                {t("protocol.blackholeHelp")}
             </p>
         </div>
     )

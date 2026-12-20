@@ -1,5 +1,6 @@
 import type { UplinkSlot } from "@/lib/types/network"
 import { isDomesticSlot } from "@/lib/network-labels"
+import i18n from "@/i18n"
 
 /** One server a line is tested against. Mirrors usecase.ProbeTarget — `label`
  *  is ours, and the Go parser ignores it. */
@@ -65,7 +66,7 @@ export const DEFAULT_RTT_MS: Record<CheckGroup, number> = { domestic: 300, forei
 export const DEFAULT_LOSS_PCT = 25
 
 export function protoLabel(proto: string): string {
-    return proto === "dns" ? "DNS lookup" : "TCP Conn"
+    return proto === "dns" ? i18n.t("lib:routerChecks.dnsLookup") : i18n.t("lib:routerChecks.tcpConn")
 }
 
 /** Default port for a protocol: a lookup goes to 53, a knock to 443. */
@@ -114,13 +115,13 @@ export function serializeTargets(targets: ProbeTarget[]): string {
  *  and says nothing about it, so the form has to refuse it first. */
 export function targetError(host: string, port: string): string | null {
     const h = host.trim()
-    if (!h) return "Enter an address"
+    if (!h) return i18n.t("lib:routerChecks.enterAddress")
     const parts = h.split(".")
     if (parts.length !== 4 || !parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255)) {
-        return "Use a numeric address like 10.0.0.1"
+        return i18n.t("lib:routerChecks.numericAddress")
     }
     const n = Number(port.trim())
-    if (!/^\d+$/.test(port.trim()) || n < 1 || n > 65535) return "Port must be 1 to 65535"
+    if (!/^\d+$/.test(port.trim()) || n < 1 || n > 65535) return i18n.t("lib:routerChecks.portRange")
     return null
 }
 

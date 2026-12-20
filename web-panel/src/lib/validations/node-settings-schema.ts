@@ -1,11 +1,16 @@
 import { z } from "zod"
+import type { TOptions } from "i18next"
+import i18n from "@/i18n"
+
+const msg = (key: string, vars?: TOptions) => i18n.t(`lib:validation.${key}`, vars ?? {}) as string
+const err = (key: string) => ({ error: () => msg(key) })
 
 export const nodeGeneralSchema = z.object({
-    name: z.string().trim().min(1, "Name is required").max(255, "Use at most 255 characters"),
-    ip: z.union([z.ipv4(), z.ipv6()], { error: "Enter a valid IPv4 or IPv6 address" }),
+    name: z.string().trim().min(1, err("nameRequired")).max(255, err("max255")),
+    ip: z.union([z.ipv4(), z.ipv6()], err("ipv4or6")),
     country_code: z
         .string()
-        .regex(/^(?:[A-Za-z]{2}|-)?$/, "Use a 2-letter country code, such as DE")
+        .regex(/^(?:[A-Za-z]{2}|-)?$/, err("countryCode"))
         .optional()
         .or(z.literal("")),
     datacenter: z.string().max(255).optional().or(z.literal("")),
@@ -18,13 +23,13 @@ export const nodeAgentSchema = z.object({
     agent_port: z
         .number()
         .int()
-        .min(1, "Port must be between 1 and 65535")
-        .max(65535, "Port must be between 1 and 65535"),
+        .min(1, err("portBetween"))
+        .max(65535, err("portBetween")),
     api_port: z
         .number()
         .int()
-        .min(1, "Port must be between 1 and 65535")
-        .max(65535, "Port must be between 1 and 65535"),
+        .min(1, err("portBetween"))
+        .max(65535, err("portBetween")),
     is_stealth: z.boolean(),
     is_persistent_stealth: z.boolean(),
 })
@@ -42,7 +47,7 @@ export type NodeXrayLogFormData = z.infer<typeof nodeXrayLogSchema>
 
 export const nodeBandwidthSchema = z.object({
     bandwidth_enabled: z.boolean(),
-    bandwidth_interface: z.string().min(1, "Interface name is required").optional().or(z.literal("")),
+    bandwidth_interface: z.string().min(1, err("interfaceRequired")).optional().or(z.literal("")),
     bandwidth_total_bw: z.number().int(),
 })
 
@@ -60,8 +65,8 @@ export const nodeSSHSchema = z.object({
     ssh_port: z
         .number()
         .int()
-        .min(1, "Port must be between 1 and 65535")
-        .max(65535, "Port must be between 1 and 65535"),
+        .min(1, err("portBetween"))
+        .max(65535, err("portBetween")),
 })
 
 export type NodeSSHFormData = z.infer<typeof nodeSSHSchema>
@@ -79,7 +84,7 @@ export const nodeSettingsSchema = nodeGeneralSchema
     .merge(nodeSSHSchema)
     .extend({
         maintenance_mode: z.boolean(),
-        maintenance_message: z.string().max(2000, "Use at most 2000 characters"),
+        maintenance_message: z.string().max(2000, err("max2000")),
     })
     .superRefine((values, ctx) => {
         const issue = (field: string, message: string) => ctx.addIssue({ code: "custom", path: [field], message })
@@ -87,7 +92,7 @@ export const nodeSettingsSchema = nodeGeneralSchema
             const address = values.starlink_dish_address || ""
             const match = address.match(/^(?:\[([a-fA-F0-9:]+)\]|([a-zA-Z0-9.-]+)):(\d+)$/)
             if (!match || Number(match[3]) < 1 || Number(match[3]) > 65535) {
-                issue("starlink_dish_address", "Enter a host and port, such as 192.168.100.1:9200")
+                issue("starlink_dish_address", msg("dishAddress"))
             }
         }
     })

@@ -12,10 +12,11 @@ import { useGenerateVPNKeypair, useParseVPNInput, useSaveVPNProfile } from "@/li
 import { detectFormat } from "@/lib/vpn-labels"
 import type { Verdict, VPNProfile, WireGuardConfig } from "@/lib/types/network"
 import { toast } from "@/lib/toast"
+import { useTranslation } from "react-i18next"
 
 const FORMAT_LABEL: Record<"uri" | "conf", string> = {
-    uri: "Read as a WireGuard link",
-    conf: "Read as a WireGuard config file",
+    uri: "vpnAdd.formatUri",
+    conf: "vpnAdd.formatConf",
 }
 
 interface Props {
@@ -33,6 +34,7 @@ const EMPTY_MANUAL: WireGuardConfig = {
 }
 
 export function VpnAddDialog({ open, onOpenChange, profile }: Props) {
+    const { t } = useTranslation("router")
     const save = useSaveVPNProfile()
     const parse = useParseVPNInput()
     const keypair = useGenerateVPNKeypair()
@@ -59,7 +61,7 @@ export function VpnAddDialog({ open, onOpenChange, profile }: Props) {
             setVerdicts(res.verdicts ?? [])
             if (!name && res.config.suggested_name) setName(res.config.suggested_name)
         } catch (e) {
-            setError(e instanceof Error ? e.message : "This is not a WireGuard config")
+            setError(e instanceof Error ? e.message : t("vpnAdd.notWireguard"))
         }
     }
 
@@ -73,9 +75,9 @@ export function VpnAddDialog({ open, onOpenChange, profile }: Props) {
         try {
             const keys = await keypair.mutateAsync()
             setManual({ ...manual, private_key: keys.private_key })
-            toast.success("Key generated — give the public key to your VPN server")
+            toast.success(t("vpnAdd.keyGenerated"))
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Failed to generate a key")
+            toast.error(e instanceof Error ? e.message : t("vpnAdd.keyFailed"))
         }
     }
 
@@ -87,14 +89,14 @@ export function VpnAddDialog({ open, onOpenChange, profile }: Props) {
                 name: name.trim(),
                 ...(mode === "paste" ? { raw } : { config: manual }),
             })
-            toast.success(profile ? "VPN saved" : "VPN added")
+            toast.success(profile ? t("vpnAdd.saved") : t("vpnAdd.added"))
             onOpenChange(false)
             setRaw("")
             setPreview(null)
             setName("")
             setManual(EMPTY_MANUAL)
         } catch (e) {
-            setError(e instanceof Error ? e.message : "Failed to save the VPN")
+            setError(e instanceof Error ? e.message : t("vpnAdd.saveFailed"))
         }
     }
 
@@ -104,16 +106,16 @@ export function VpnAddDialog({ open, onOpenChange, profile }: Props) {
         <ResponsiveDialog
             open={open}
             onOpenChange={onOpenChange}
-            title={profile ? "Edit VPN" : "Add a VPN"}
-            description="Paste what your provider gave you, or fill it in by hand."
+            title={profile ? t("vpnAdd.editTitle") : t("pool.add")}
+            description={t("vpnAdd.description")}
             onSave={() => void submit()}
-            saveLabel={profile ? "Save" : "Add"}
+            saveLabel={profile ? t("vpnAdd.save") : t("vpnAdd.add")}
             saveDisabled={!ready || save.isPending}
             className="sm:max-w-2xl"
         >
             <div className="space-y-4">
                 <div className="space-y-1.5">
-                    <Label htmlFor="vpn-name">Name</Label>
+                    <Label htmlFor="vpn-name">{t("vpnAdd.name")}</Label>
                     <Input
                         id="vpn-name"
                         value={name}
@@ -124,17 +126,18 @@ export function VpnAddDialog({ open, onOpenChange, profile }: Props) {
 
                 <Tabs value={mode} onValueChange={(v) => setMode(v as "paste" | "manual")}>
                     <TabsList>
-                        <TabsTrigger value="paste">Paste or upload</TabsTrigger>
-                        <TabsTrigger value="manual">Enter by hand</TabsTrigger>
+                        <TabsTrigger value="paste">{t("vpnAdd.paste")}</TabsTrigger>
+                        <TabsTrigger value="manual">{t("vpnAdd.manual")}</TabsTrigger>
                     </TabsList>
 
                     <TabsContent value="paste" className="mt-4 space-y-3">
                         <Textarea
-                            aria-label="WireGuard link or config file"
+                            aria-label={t("vpnAdd.rawAria")}
+                            dir="ltr"
                             value={raw}
                             onChange={(e) => setRaw(e.target.value)}
                             onBlur={() => void check(raw)}
-                            placeholder={"wireguard://…\n\nor\n\n[Interface]\nPrivateKey = …"}
+                            placeholder={t("vpnAdd.rawPlaceholder")}
                             className="min-h-[10rem] font-mono text-xs"
                         />
                         <div className="flex flex-wrap items-center gap-2">
@@ -154,12 +157,12 @@ export function VpnAddDialog({ open, onOpenChange, profile }: Props) {
                                 size="sm"
                                 onClick={() => fileRef.current?.click()}
                             >
-                                <Upload className="mr-1.5 h-3.5 w-3.5" />
-                                Upload a .conf file
+                                <Upload className="me-1.5 h-3.5 w-3.5" />
+                                {t("vpnAdd.upload")}
                             </Button>
                             {format && (
                                 <span className="text-text-tertiary text-xs">
-                                    {FORMAT_LABEL[format]}
+                                    {t(FORMAT_LABEL[format])}
                                 </span>
                             )}
                         </div>
@@ -178,11 +181,13 @@ export function VpnAddDialog({ open, onOpenChange, profile }: Props) {
                         ))}
                         {preview && (
                             <div className="border-border-subtle rounded-lg border p-3 text-xs">
-                                <p className="mb-1 font-medium">This connects to</p>
-                                <p className="font-mono break-all">{preview.peer.endpoint}</p>
+                                <p className="mb-1 font-medium">{t("vpnAdd.connectsTo")}</p>
+                                <p className="font-mono break-all" dir="ltr">{preview.peer.endpoint}</p>
                                 <p className="text-text-tertiary mt-1">
-                                    as {preview.address} · carries{" "}
-                                    {preview.peer.allowed_ips.join(", ")}
+                                    {t("vpnAdd.asCarries", {
+                                        address: preview.address,
+                                        ips: preview.peer.allowed_ips.join(", "),
+                                    })}
                                 </p>
                             </div>
                         )}
@@ -190,10 +195,11 @@ export function VpnAddDialog({ open, onOpenChange, profile }: Props) {
 
                     <TabsContent value="manual" className="mt-4 space-y-3">
                         <div className="space-y-1.5">
-                            <Label htmlFor="vpn-priv">Your private key</Label>
+                            <Label htmlFor="vpn-priv">{t("vpnAdd.privateKey")}</Label>
                             <div className="flex gap-2">
                                 <Input
                                     id="vpn-priv"
+                                    dir="ltr"
                                     value={manual.private_key}
                                     onChange={(e) =>
                                         setManual({ ...manual, private_key: e.target.value })
@@ -206,8 +212,8 @@ export function VpnAddDialog({ open, onOpenChange, profile }: Props) {
                                     onClick={() => void makeKeys()}
                                     disabled={keypair.isPending}
                                 >
-                                    <KeyRound className="mr-1.5 h-3.5 w-3.5" />
-                                    Generate
+                                    <KeyRound className="me-1.5 h-3.5 w-3.5" />
+                                    {t("vpnAdd.generate")}
                                 </Button>
                             </div>
                             {/* Generating one is only useful if you can hand the other
@@ -215,7 +221,7 @@ export function VpnAddDialog({ open, onOpenChange, profile }: Props) {
                             {keypair.data && (
                                 <div className="space-y-1 pt-1">
                                     <p className="text-text-tertiary text-xs">
-                                        Give this public key to your VPN server:
+                                        {t("vpnAdd.givePublic")}
                                     </p>
                                     <CopyableText
                                         text={keypair.data.public_key}
@@ -227,9 +233,10 @@ export function VpnAddDialog({ open, onOpenChange, profile }: Props) {
 
                         <div className="grid gap-3 sm:grid-cols-2">
                             <div className="space-y-1.5">
-                                <Label htmlFor="vpn-addr">Your address in the tunnel</Label>
+                                <Label htmlFor="vpn-addr">{t("vpnAdd.address")}</Label>
                                 <Input
                                     id="vpn-addr"
+                                    dir="ltr"
                                     value={manual.address}
                                     onChange={(e) =>
                                         setManual({ ...manual, address: e.target.value })
@@ -239,9 +246,10 @@ export function VpnAddDialog({ open, onOpenChange, profile }: Props) {
                                 />
                             </div>
                             <div className="space-y-1.5">
-                                <Label htmlFor="vpn-endpoint">Server address and port</Label>
+                                <Label htmlFor="vpn-endpoint">{t("vpnAdd.endpoint")}</Label>
                                 <Input
                                     id="vpn-endpoint"
+                                    dir="ltr"
                                     value={manual.peer.endpoint}
                                     onChange={(e) =>
                                         setManual({
@@ -256,9 +264,10 @@ export function VpnAddDialog({ open, onOpenChange, profile }: Props) {
                         </div>
 
                         <div className="space-y-1.5">
-                            <Label htmlFor="vpn-pub">Server public key</Label>
+                            <Label htmlFor="vpn-pub">{t("vpnAdd.publicKey")}</Label>
                             <Input
                                 id="vpn-pub"
+                                dir="ltr"
                                 value={manual.peer.public_key}
                                 onChange={(e) =>
                                     setManual({
@@ -272,9 +281,10 @@ export function VpnAddDialog({ open, onOpenChange, profile }: Props) {
 
                         <div className="grid gap-3 sm:grid-cols-2">
                             <div className="space-y-1.5">
-                                <Label htmlFor="vpn-psk">Preshared key (optional)</Label>
+                                <Label htmlFor="vpn-psk">{t("vpnAdd.psk")}</Label>
                                 <Input
                                     id="vpn-psk"
+                                    dir="ltr"
                                     value={manual.peer.preshared_key ?? ""}
                                     onChange={(e) =>
                                         setManual({
@@ -286,9 +296,10 @@ export function VpnAddDialog({ open, onOpenChange, profile }: Props) {
                                 />
                             </div>
                             <div className="space-y-1.5">
-                                <Label htmlFor="vpn-dns">Resolver inside the tunnel (optional)</Label>
+                                <Label htmlFor="vpn-dns">{t("vpnAdd.dns")}</Label>
                                 <Input
                                     id="vpn-dns"
+                                    dir="ltr"
                                     value={manual.dns ?? ""}
                                     onChange={(e) => setManual({ ...manual, dns: e.target.value })}
                                     placeholder="1.1.1.1"

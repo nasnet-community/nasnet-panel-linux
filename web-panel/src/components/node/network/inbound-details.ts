@@ -1,3 +1,4 @@
+import i18n from "@/i18n"
 import type { Inbound } from "@/lib/types"
 import type { InboundDetail } from "./desktop-inbound-row"
 
@@ -12,13 +13,13 @@ export function buildInboundDetails(inbound: Inbound): InboundDetail[] {
         details.push({ label: "SNI", value: inbound.reality_settings.serverNames[0] })
     }
     if (inbound.transport_settings?.path) {
-        details.push({ label: "Path", value: inbound.transport_settings.path })
+        details.push({ label: i18n.t("nodeNet:details.path"), value: inbound.transport_settings.path })
     }
     if (inbound.transport_settings?.host) {
-        details.push({ label: "Host", value: inbound.transport_settings.host })
+        details.push({ label: i18n.t("nodeNet:details.host"), value: inbound.transport_settings.host })
     }
     if (inbound.transport_settings?.serviceName) {
-        details.push({ label: "Service", value: inbound.transport_settings.serviceName })
+        details.push({ label: i18n.t("nodeNet:details.service"), value: inbound.transport_settings.serviceName })
     }
     return details
 }

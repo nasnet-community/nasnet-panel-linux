@@ -1,4 +1,5 @@
 import { useState, useMemo } from "react"
+import { Trans, useTranslation } from "react-i18next"
 import {
     Dialog,
     DialogContent,
@@ -32,6 +33,7 @@ export function MigrateInboundDialog({
     allInbounds,
     accountCount,
 }: MigrateInboundDialogProps) {
+    const { t } = useTranslation("nodeNet")
     const [targetInboundId, setTargetInboundId] = useState<string>("")
     const migrateMutation = useMigrateInbound()
 
@@ -73,28 +75,28 @@ export function MigrateInboundDialog({
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>Migrate Inbound</DialogTitle>
+                    <DialogTitle>{t("migrate.title")}</DialogTitle>
                     <DialogDescription>
-                        Move all accounts from this inbound to another.
+                        {t("migrate.description")}
                     </DialogDescription>
                 </DialogHeader>
 
                 <div className="space-y-4">
                     <div className="rounded-md border p-3 space-y-1">
-                        <Label className="text-xs text-muted-foreground">Source</Label>
+                        <Label className="text-xs text-muted-foreground">{t("migrate.source")}</Label>
                         <div className="flex items-center gap-2">
-                            <span className="font-medium">{sourceInbound.tag}</span>
+                            <span dir="ltr" className="font-medium">{sourceInbound.tag}</span>
                             <Badge variant="outline">{sourceInbound.protocol}</Badge>
                             <Badge variant="secondary">:{sourceInbound.port}</Badge>
                         </div>
-                        <p className="text-xs text-muted-foreground">{accountCount} accounts</p>
+                        <p className="text-xs text-muted-foreground">{t("migrate.accounts", { n: accountCount })}</p>
                     </div>
 
                     <div className="space-y-2">
-                        <Label>Target Inbound</Label>
+                        <Label>{t("migrate.target")}</Label>
                         <Select value={targetInboundId} onValueChange={setTargetInboundId}>
                             <SelectTrigger>
-                                <SelectValue placeholder="Select target inbound..." />
+                                <SelectValue placeholder={t("migrate.selectTarget")} />
                             </SelectTrigger>
                             <SelectContent>
                                 {targetOptions.map((group) => (
@@ -121,8 +123,12 @@ export function MigrateInboundDialog({
                         <div className="flex items-start gap-2 rounded-md border border-yellow-500/30 bg-yellow-500/10 p-3 text-sm">
                             <AlertTriangle className="w-4 h-4 text-yellow-500 mt-0.5 shrink-0" />
                             <span>
-                                Protocol mismatch: <strong>{sourceInbound.protocol}</strong> →{" "}
-                                <strong>{selectedTarget?.protocol}</strong>. Flow and encryption will be adjusted.
+                                <Trans
+                                    t={t}
+                                    i18nKey="migrate.protocolMismatch"
+                                    values={{ from: sourceInbound.protocol, to: selectedTarget?.protocol }}
+                                    components={{ b: <strong /> }}
+                                />
                             </span>
                         </div>
                     )}
@@ -130,14 +136,14 @@ export function MigrateInboundDialog({
 
                 <DialogFooter>
                     <Button variant="outline" onClick={() => onOpenChange(false)}>
-                        Cancel
+                        {t("bulkBar.cancel")}
                     </Button>
                     <Button
                         onClick={handleMigrate}
                         disabled={!targetInboundId || migrateMutation.isPending}
                     >
-                        {migrateMutation.isPending && <Loader2 className="w-4 h-4 mr-2 animate-spin" />}
-                        Migrate
+                        {migrateMutation.isPending && <Loader2 className="w-4 h-4 me-2 animate-spin" />}
+                        {t("swipe.migrate")}
                     </Button>
                 </DialogFooter>
             </DialogContent>

@@ -1,9 +1,9 @@
+import { useTranslation } from "react-i18next"
 import { toast } from "@/lib/toast"
 import { useConfirm } from "@/components/ui/confirm-dialog"
-import { getCA } from "@/lib/api/certificates"
 import { usePurgeCerts, useRevokeOrphans, useRotateExpiring, useSetStrictMode } from "@/lib/queries"
 import type { CertOverview } from "@/lib/types"
-import { blockerLabel, certErrorMessage, downloadText } from "./cert-helpers"
+import { blockerLabel, certErrorMessage } from "./cert-helpers"
 
 async function withToast<T>(fn: () => Promise<T>): Promise<T> {
     try {
@@ -16,6 +16,7 @@ async function withToast<T>(fn: () => Promise<T>): Promise<T> {
 
 /** Page-level certificate actions, each behind a confirm. */
 export function useCertActions(overview?: CertOverview) {
+    const { t } = useTranslation("certificates")
     const confirm = useConfirm()
     const rotateExpiring = useRotateExpiring()
     const revokeOrphans = useRevokeOrphans()
@@ -26,65 +27,61 @@ export function useCertActions(overview?: CertOverview) {
 
     return {
         rotateExpiring: () => void confirm({
-            title: "Rotate expiring node certificates?",
-            description: `Every node whose certificate has ${days} days or fewer left gets a new one. Nodes stay up.`,
-            confirmLabel: "Rotate",
+            title: t("certActions.rotateTitle"),
+            description: t("certActions.rotateDescription", { days }),
+            confirmLabel: t("shared.rotate"),
             onConfirm: () => withToast(async () => {
                 const results = await rotateExpiring.mutateAsync()
                 const ok = results.filter(r => r.ok).length
                 const failed = results.filter(r => !r.ok)
-                if (results.length === 0) toast.info("No node certificates are due for rotation.")
-                else if (failed.length === 0) toast.success(`Rotated ${ok} certificate${ok === 1 ? "" : "s"}`)
-                else toast.warning(`Rotated ${ok}. Failed: ${failed.map(f => `${f.node_name} (${f.error})`).join(", ")}`)
+                if (results.length === 0) toast.info(t("certActions.noneDue"))
+                else if (failed.length === 0) toast.success(t("certActions.rotated", { count: ok }))
+                else toast.warning(t("certActions.rotatedPartial", { ok, list: failed.map(f => `${f.node_name} (${f.error})`).join(t("shared.listSeparator")) }))
             }),
         }),
         revokeOrphans: () => void confirm({
-            title: "Revoke orphaned certificates?",
-            description: `${overview?.counts.orphans ?? 0} valid certificates belong to nodes that no longer exist. Revoking them stops anyone from using them.`,
+            title: t("certActions.revokeOrphansTitle"),
+            description: t("certActions.revokeOrphansDescription", { n: overview?.counts.orphans ?? 0 }),
             variant: "destructive",
-            confirmLabel: "Revoke",
+            confirmLabel: t("shared.revoke"),
             onConfirm: () => withToast(async () => {
                 const r = await revokeOrphans.mutateAsync()
-                toast.success(`Revoked ${r.revoked} certificate${r.revoked === 1 ? "" : "s"}`)
+                toast.success(t("certActions.revokedCount", { count: r.revoked }))
             }),
         }),
         purge: () => void confirm({
-            title: "Purge revoked, expired certificates?",
-            description: "Deletes certificates that are both revoked and expired. They can't be used anymore, so nothing changes for your nodes.",
+            title: t("certActions.purgeTitle"),
+            description: t("certActions.purgeDescription"),
             variant: "destructive",
-            confirmLabel: "Purge",
+            confirmLabel: t("certActions.purge"),
             onConfirm: () => withToast(async () => {
                 const r = await purge.mutateAsync()
-                toast.success(`Purged ${r.purged} certificate${r.purged === 1 ? "" : "s"}`)
+                toast.success(t("certActions.purged", { count: r.purged }))
             }),
         }),
         toggleStrict: () => {
             if (!strict) return
             if (strict.enabled) {
                 void confirm({
-                    title: "Turn off strict mode?",
-                    description: "The panel will accept revoked node certificates, and certificates of another node, again.",
+                    title: t("certActions.strictOffTitle"),
+                    description: t("certActions.strictOffDescription"),
                     variant: "warning",
-                    confirmLabel: "Turn off",
-                    onConfirm: () => withToast(async () => { await setStrict.mutateAsync(false); toast.success("Strict mode is off") }),
+                    confirmLabel: t("shared.turnOff"),
+                    onConfirm: () => withToast(async () => { await setStrict.mutateAsync(false); toast.success(t("certActions.strictIsOff")) }),
                 })
                 return
             }
             if (!strict.ready) {
-                toast.error(`Not ready: ${strict.blockers.map(b => `${b.node_name} ${blockerLabel(b.reason)}`).join(", ")}`)
+                toast.error(t("shared.notReady", { list: strict.blockers.map(b => `${b.node_name} ${blockerLabel(b.reason)}`).join(t("shared.listSeparator")) }))
                 return
             }
             void confirm({
-                title: "Turn on strict mode?",
-                description: "The panel will refuse revoked node certificates and certificates that belong to another node. Every node passes right now.",
-                confirmLabel: "Turn on",
-                onConfirm: () => withToast(async () => { await setStrict.mutateAsync(true); toast.success("Strict mode is on") }),
+                title: t("certActions.strictOnTitle"),
+                description: t("certActions.strictOnDescription"),
+                confirmLabel: t("shared.turnOn"),
+                variant: "success",
+                onConfirm: () => withToast(async () => { await setStrict.mutateAsync(true); toast.success(t("certActions.strictIsOn")) }),
             })
-        },
-        downloadCA: async () => {
-            const res = await getCA().catch(() => null)
-            if (res?.success && res.data?.certificate) downloadText(res.data.certificate, "nasnet-ca.crt")
-            else toast.error("Couldn't load the CA certificate")
         },
     }
 }

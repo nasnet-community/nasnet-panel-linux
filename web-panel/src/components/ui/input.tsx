@@ -1,19 +1,17 @@
 import * as React from "react"
 import { ChevronUp, ChevronDown } from "lucide-react"
 
+import { Input as UiInput } from "@nasnet-community/ui"
 import { cn } from "@/lib/utils"
+import i18n from "@/i18n"
 
-// Shared visual chrome for the text field. For plain inputs it lives on the
-// <input> itself; for number inputs it moves to the wrapper box so the custom
-// stepper can sit flush against the field's right edge.
+// Number inputs keep their own stepper box. It wears nasnet-ui's field look
+// (fieldClasses, which the package does not export); every other type is
+// nasnet-ui's Input itself. Both are filled white (bg-surface) instead of
+// nasnet-ui's light grey, which vanishes on the grey page background and
+// does not match the white select boxes next to it.
 const FIELD_CHROME =
-  "file:text-foreground placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground dark:bg-input/30 border-input h-9 w-full min-w-0 rounded-md border bg-transparent px-3 py-1 text-base shadow-xs transition-[color,box-shadow] outline-none file:inline-flex file:h-7 file:border-0 file:bg-transparent file:text-sm file:font-medium disabled:pointer-events-none disabled:cursor-not-allowed disabled:opacity-50 md:text-sm"
-
-const FIELD_FOCUS =
-  "focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
-
-const FIELD_INVALID =
-  "aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive"
+  "w-full min-w-0 h-9 rounded-md border border-border bg-surface text-base text-foreground transition-[border-color,box-shadow] duration-(--dur-fast) outline-none placeholder:text-muted-foreground hover:border-border-strong disabled:cursor-not-allowed disabled:opacity-60 md:text-sm"
 
 function mergeRefs<T>(...refs: Array<React.Ref<T> | undefined>) {
   return (node: T | null) => {
@@ -33,15 +31,7 @@ function decimalsOf(step: string): number {
 
 function Input({ className, type, ref, ...props }: React.ComponentProps<"input">) {
   if (type !== "number") {
-    return (
-      <input
-        ref={ref}
-        type={type}
-        data-slot="input"
-        className={cn(FIELD_CHROME, FIELD_FOCUS, FIELD_INVALID, className)}
-        {...props}
-      />
-    )
+    return <UiInput ref={ref} type={type} className={cn("bg-surface md:text-sm", className)} {...props} />
   }
 
   return <NumberInput ref={ref} className={className} {...props} />
@@ -113,8 +103,8 @@ function NumberInput({
       data-slot="input"
       className={cn(
         FIELD_CHROME,
-        "relative flex items-stretch gap-0 p-0 pr-0 overflow-hidden",
-        "focus-within:border-ring focus-within:ring-ring/50 focus-within:ring-[3px]",
+        "relative flex items-stretch gap-0 p-0 pe-0 overflow-hidden",
+        "focus-within:border-ring focus-within:ring-ring/20 focus-within:ring-[3px]",
         "has-[input:disabled]:pointer-events-none has-[input:disabled]:opacity-50",
         "has-[input[aria-invalid=true]]:border-destructive has-[input[aria-invalid=true]]:ring-destructive/20 dark:has-[input[aria-invalid=true]]:ring-destructive/40",
         className,
@@ -126,12 +116,12 @@ function NumberInput({
         className="peer h-full w-full min-w-0 bg-transparent px-3 py-1 text-base outline-none placeholder:text-muted-foreground selection:bg-primary selection:text-primary-foreground disabled:cursor-not-allowed md:text-sm [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
         {...props}
       />
-      <div className="flex w-7 shrink-0 flex-col divide-y divide-border border-l border-border">
+      <div className="flex w-7 shrink-0 flex-col divide-y divide-border border-s border-border">
         <button
           type="button"
           tabIndex={-1}
-          aria-label="Increase"
-          className={cn(stepperButton, "rounded-tr-[inherit]")}
+          aria-label={i18n.t("common:actions.increase")}
+          className={cn(stepperButton, "rounded-se-[inherit]")}
           onPointerDown={(e) => {
             e.preventDefault()
             startRepeat(1)
@@ -145,8 +135,8 @@ function NumberInput({
         <button
           type="button"
           tabIndex={-1}
-          aria-label="Decrease"
-          className={cn(stepperButton, "rounded-br-[inherit]")}
+          aria-label={i18n.t("common:actions.decrease")}
+          className={cn(stepperButton, "rounded-ee-[inherit]")}
           onPointerDown={(e) => {
             e.preventDefault()
             startRepeat(-1)

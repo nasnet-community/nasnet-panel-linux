@@ -1,4 +1,5 @@
 import type { User } from "./users"
+import i18n from "@/i18n"
 
 // Subscription Types
 export type SubscriptionStatus = "active" | "expired" | "cancelled" | "paused" | "traffic_exhausted"
@@ -55,7 +56,7 @@ export interface SubscriptionIP {
 }
 
 export const BANDWIDTH_OPTIONS = [
-    { value: 0, label: "Unlimited" },
+    { value: 0, get label() { return i18n.t("lib:utils.unlimited") } },
     { value: 10, label: "10 Mbps" },
     { value: 30, label: "30 Mbps" },
     { value: 50, label: "50 Mbps" },

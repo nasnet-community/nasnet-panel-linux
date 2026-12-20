@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { Trans, useTranslation } from "react-i18next"
 import { CheckCircle2 } from "lucide-react"
 import {
     Dialog,
@@ -32,6 +33,7 @@ export function CreateCoreUserDialog({
     open: boolean
     onOpenChange: (open: boolean) => void
 }) {
+    const { t } = useTranslation("cores")
     const create = useCreateCoreUser(inboundId, nodeId)
     const [email, setEmail] = useState("")
     const [username, setUsername] = useState("")
@@ -75,38 +77,42 @@ export function CreateCoreUserDialog({
                         <DialogHeader>
                             <DialogTitle className="flex items-center gap-2">
                                 <CheckCircle2 className="size-5 text-emerald-500" />
-                                User added
+                                {t("addUser.added")}
                             </DialogTitle>
                             <DialogDescription>
-                                Hand this config to <span className="font-medium">{created.email}</span>. The
-                                secret is only delivered here — it is never shown in the user list again.
+                                <Trans
+                                    t={t}
+                                    i18nKey="addUser.addedDescription"
+                                    values={{ email: created.email }}
+                                    components={{ b: <span className="font-medium" /> }}
+                                />
                             </DialogDescription>
                         </DialogHeader>
                         {hostOnline ? (
                             <CoreConfigCard userId={created.id} host={host} protocol={protocol} />
                         ) : (
                             <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 p-3 text-sm text-amber-600 dark:text-amber-400">
-                                Node is offline — reconnect it to fetch the client config for this user.
+                                {t("addUser.offline")}
                             </p>
                         )}
                         <DialogFooter>
                             <Button variant="outline" onClick={reset}>
-                                Add another
+                                {t("addUser.another")}
                             </Button>
-                            <Button onClick={() => handleOpenChange(false)}>Done</Button>
+                            <Button onClick={() => handleOpenChange(false)}>{t("addUser.done")}</Button>
                         </DialogFooter>
                     </>
                 ) : (
                     <>
                         <DialogHeader>
-                            <DialogTitle>Add user</DialogTitle>
+                            <DialogTitle>{t("users.add")}</DialogTitle>
                             <DialogDescription>
-                                A username and secret are generated automatically when left blank.
+                                {t("addUser.description")}
                             </DialogDescription>
                         </DialogHeader>
                         <div className="space-y-4 py-2">
                             <div className="space-y-1.5">
-                                <Label htmlFor="core-user-email">Email *</Label>
+                                <Label htmlFor="core-user-email">{t("addUser.email")}</Label>
                                 <Input
                                     id="core-user-email"
                                     value={email}
@@ -115,21 +121,21 @@ export function CreateCoreUserDialog({
                                     autoFocus
                                 />
                                 <p className="text-xs text-muted-foreground">
-                                    Used for routing and accounting identity.
+                                    {t("addUser.emailHint")}
                                 </p>
                             </div>
                             <div className="grid grid-cols-2 gap-3">
                                 <div className="space-y-1.5">
-                                    <Label htmlFor="core-user-username">Username</Label>
+                                    <Label htmlFor="core-user-username">{t("addUser.username")}</Label>
                                     <Input
                                         id="core-user-username"
                                         value={username}
                                         onChange={(e) => setUsername(e.target.value)}
-                                        placeholder="auto"
+                                        placeholder={t("addUser.auto")}
                                     />
                                 </div>
                                 <div className="space-y-1.5">
-                                    <Label htmlFor="core-user-klimit">Devices (K)</Label>
+                                    <Label htmlFor="core-user-klimit">{t("addUser.devices")}</Label>
                                     <Input
                                         id="core-user-klimit"
                                         type="number"
@@ -140,21 +146,21 @@ export function CreateCoreUserDialog({
                                 </div>
                             </div>
                             <div className="space-y-1.5">
-                                <Label htmlFor="core-user-secret">Secret / password</Label>
+                                <Label htmlFor="core-user-secret">{t("addUser.secret")}</Label>
                                 <Input
                                     id="core-user-secret"
                                     value={secret}
                                     onChange={(e) => setSecret(e.target.value)}
-                                    placeholder="auto-generated"
+                                    placeholder={t("addUser.autoGenerated")}
                                 />
                             </div>
                         </div>
                         <DialogFooter>
                             <Button variant="outline" onClick={() => handleOpenChange(false)}>
-                                Cancel
+                                {t("addUser.cancel")}
                             </Button>
                             <Button onClick={submit} disabled={!email.trim() || create.isPending}>
-                                {create.isPending ? "Adding…" : "Add user"}
+                                {create.isPending ? t("addUser.adding") : t("users.add")}
                             </Button>
                         </DialogFooter>
                     </>

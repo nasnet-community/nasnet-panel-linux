@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { toast } from "@/lib/toast"
 import {
     ArrowDownToLine, ArrowUpFromLine, ChevronDown, Eraser, LocateOff, Locate,
@@ -36,6 +37,7 @@ interface ActionSpec {
 }
 
 export function StarlinkActionsMenu({ nodeId, nodeName, status, disabledReason, onStarted, className }: StarlinkActionsMenuProps) {
+    const { t } = useTranslation("starlink")
     const confirm = useConfirm()
     const mutation = useStarlinkAction(nodeId)
     const [selfTest, setSelfTest] = useState<{ passed: boolean; report: string } | null>(null)
@@ -59,7 +61,7 @@ export function StarlinkActionsMenu({ nodeId, nodeName, status, disabledReason, 
 
     const trigger = (
         <Button variant="outline" size="sm" disabled={!!disabledReason} className={cn("h-11 gap-1.5 sm:h-7", className)}>
-            Dish actions
+            {t("actions.trigger")}
             <ChevronDown className="h-3.5 w-3.5 opacity-60" aria-hidden />
         </Button>
     )
@@ -81,64 +83,64 @@ export function StarlinkActionsMenu({ nodeId, nodeName, status, disabledReason, 
             <DropdownMenu>
                 <DropdownMenuTrigger asChild>{trigger}</DropdownMenuTrigger>
                 <DropdownMenuContent align="end" className="w-72">
-                    <Item icon={RotateCcw} label="Reboot dish" hint="Link drops for 1–3 minutes"
+                    <Item icon={RotateCcw} label={t("actions.reboot.label")} hint={t("actions.reboot.hint")}
                         onSelect={() => run("reboot", {
-                            title: "Reboot the dish?",
-                            description: `${nodeName} loses its Starlink link for 1–3 minutes while the dish restarts.`,
-                            confirmLabel: "Reboot", variant: "warning",
+                            title: t("actions.reboot.title"),
+                            description: t("actions.reboot.description", { name: nodeName }),
+                            confirmLabel: t("actions.reboot.confirm"), variant: "warning",
                         })} />
                     {status.stow_requested ? (
-                        <Item icon={ArrowUpFromLine} label="Unstow" hint="Resume the link"
+                        <Item icon={ArrowUpFromLine} label={t("actions.unstow.label")} hint={t("actions.unstow.hint")}
                             onSelect={() => run("unstow", {
-                                title: "Unstow the dish?",
-                                description: "The dish resumes tracking and reconnects within a couple of minutes.",
-                                confirmLabel: "Unstow", variant: "default",
+                                title: t("actions.unstow.title"),
+                                description: t("actions.unstow.description"),
+                                confirmLabel: t("actions.unstow.confirm"), variant: "default",
                             })} />
                     ) : (
-                        <Item icon={ArrowDownToLine} label="Stow" hint={noMotors ? "Pauses the link until unstowed" : "Folds the dish flat; link stops"}
+                        <Item icon={ArrowDownToLine} label={t("actions.stow.label")} hint={noMotors ? t("actions.stow.hintNoMotors") : t("actions.stow.hint")}
                             onSelect={() => run("stow", {
-                                title: "Stow the dish?",
+                                title: t("actions.stow.title"),
                                 description: noMotors
-                                    ? "This dish has no motors, so stowing only pauses the link. It stays down until you unstow."
-                                    : "The dish tilts to its stowed position and the link stays down until you unstow.",
-                                confirmLabel: "Stow", variant: "warning",
+                                    ? t("actions.stow.descriptionNoMotors")
+                                    : t("actions.stow.description"),
+                                confirmLabel: t("actions.stow.confirm"), variant: "warning",
                             })} />
                     )}
-                    <Item icon={Eraser} label="Clear obstruction map" hint="Map rebuilds over hours"
+                    <Item icon={Eraser} label={t("actions.clearMap.label")} hint={t("actions.clearMap.hint")}
                         onSelect={() => run("clear-map", {
-                            title: "Clear the obstruction map?",
-                            description: "The dish forgets what it has mapped. The map rebuilds over the next hours; the link is not affected.",
-                            confirmLabel: "Clear map", variant: "warning",
+                            title: t("actions.clearMap.title"),
+                            description: t("actions.clearMap.description"),
+                            confirmLabel: t("actions.clearMap.confirm"), variant: "warning",
                         })} />
-                    <Item icon={Stethoscope} label="Run self-test" hint="Hardware check, shows a report"
+                    <Item icon={Stethoscope} label={t("actions.selfTest.label")} hint={t("actions.selfTest.hint")}
                         onSelect={() => run("self-test", {
-                            title: "Run a dish self-test?",
-                            description: "The dish runs its hardware self-test and returns a report.",
-                            confirmLabel: "Run test", variant: "default",
+                            title: t("actions.selfTest.title"),
+                            description: t("actions.selfTest.description"),
+                            confirmLabel: t("actions.selfTest.confirm"), variant: "default",
                         })} />
 
                     <DropdownMenuSeparator />
-                    <DropdownMenuLabel className="text-[12px] font-medium uppercase tracking-[0.08em] text-red-400/80">Danger zone</DropdownMenuLabel>
+                    <DropdownMenuLabel className="text-[12px] font-medium uppercase tracking-[0.08em] text-red-400/80">{t("actions.dangerZone")}</DropdownMenuLabel>
                     {status.gps_inhibited ? (
-                        <Item icon={Locate} label="Restore GPS" hint="Dish uses GPS again"
+                        <Item icon={Locate} label={t("actions.gpsRestore.label")} hint={t("actions.gpsRestore.hint")}
                             onSelect={() => run("gps-restore", {
-                                title: "Restore GPS?",
-                                description: "The dish goes back to using GPS for positioning.",
-                                confirmLabel: "Restore GPS", variant: "default",
+                                title: t("actions.gpsRestore.title"),
+                                description: t("actions.gpsRestore.description"),
+                                confirmLabel: t("actions.gpsRestore.label"), variant: "default",
                             })} />
                     ) : (
-                        <Item icon={LocateOff} label="Inhibit GPS" hint="Helps against spoofing; can drop service" danger
+                        <Item icon={LocateOff} label={t("actions.gpsInhibit.label")} hint={t("actions.gpsInhibit.hint")} danger
                             onSelect={() => run("gps-inhibit", {
-                                title: "Inhibit GPS?",
-                                description: "The dish stops trusting GPS and positions itself from satellites. It helps where GPS is jammed or spoofed, but if positioning fails the dish can lose service.",
-                                confirmLabel: "Inhibit GPS", variant: "destructive",
+                                title: t("actions.gpsInhibit.title"),
+                                description: t("actions.gpsInhibit.description"),
+                                confirmLabel: t("actions.gpsInhibit.label"), variant: "destructive",
                             })} />
                     )}
-                    <Item icon={TriangleAlert} label="Factory reset" hint="Erases dish settings" danger
+                    <Item icon={TriangleAlert} label={t("actions.factoryReset.label")} hint={t("actions.factoryReset.hint")} danger
                         onSelect={() => run("factory-reset", {
-                            title: "Factory reset the dish?",
-                            description: "The dish erases its settings and restarts. The link drops, and settings made in the Starlink app are lost.",
-                            confirmLabel: "Factory reset", variant: "destructive", typeToConfirm: nodeName,
+                            title: t("actions.factoryReset.title"),
+                            description: t("actions.factoryReset.description"),
+                            confirmLabel: t("actions.factoryReset.label"), variant: "destructive", typeToConfirm: nodeName,
                         })} />
                 </DropdownMenuContent>
             </DropdownMenu>
@@ -150,12 +152,12 @@ export function StarlinkActionsMenu({ nodeId, nodeName, status, disabledReason, 
                             {selfTest?.passed
                                 ? <CheckCircle2 className="h-5 w-5 text-emerald-400" aria-hidden />
                                 : <XCircle className="h-5 w-5 text-red-400" aria-hidden />}
-                            Self-test {selfTest?.passed ? "passed" : "failed"}
+                            {selfTest?.passed ? t("actions.selfTest.passed") : t("actions.selfTest.failed")}
                         </DialogTitle>
-                        <DialogDescription>Report from the dish.</DialogDescription>
+                        <DialogDescription>{t("actions.selfTest.reportFrom")}</DialogDescription>
                     </DialogHeader>
                     <pre className="max-h-[50vh] overflow-auto whitespace-pre-wrap rounded-lg bg-muted/40 p-3 font-mono text-xs">
-                        {selfTest?.report || "The dish returned no report."}
+                        {selfTest?.report || t("actions.selfTest.noReport")}
                     </pre>
                 </DialogContent>
             </Dialog>

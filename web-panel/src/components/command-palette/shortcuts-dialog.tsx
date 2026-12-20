@@ -1,32 +1,38 @@
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
-import { GO_KEYS, PALETTE_PAGES } from "@/components/layouts/nav-config"
+import { GO_KEYS, PALETTE_PAGES, navItemLabel } from "@/components/layouts/nav-config"
 import { IS_MAC, MOD_KEY } from "@/lib/platform"
 import { useCommandPalette } from "@/store/command-palette-store"
+import { useTranslation } from "react-i18next"
+import type { TFunction } from "i18next"
 
-const ROWS: { label: string; keys: string[] }[] = [
-    { label: "search or jump to", keys: [MOD_KEY.trim(), "K"] },
-    { label: "collapse or expand the sidebar", keys: ["["] },
-    ...Object.entries(GO_KEYS).map(([key, href]) => ({
-        label: `go to ${(PALETTE_PAGES.find((p) => p.href === href)?.label ?? href).toLowerCase()}`,
-        keys: ["G", key.toUpperCase()],
-    })),
-    { label: "focus notifications", keys: [IS_MAC ? "⌥" : "Alt", "T"] },
-    { label: "show this list", keys: ["?"] },
+const rows = (t: TFunction<"common">): { id: string; label: string; keys: string[] }[] => [
+    { id: "search", label: t("shortcuts.search"), keys: [MOD_KEY.trim(), "K"] },
+    ...Object.entries(GO_KEYS).map(([key, href]) => {
+        const page = PALETTE_PAGES.find((p) => p.href === href)
+        return {
+            id: `go-${key}`,
+            label: t("shortcuts.goTo", { page: (page ? navItemLabel(page) : href).toLowerCase() }),
+            keys: ["G", key.toUpperCase()],
+        }
+    }),
+    { id: "notifications", label: t("shortcuts.notifications"), keys: [IS_MAC ? "⌥" : "Alt", "T"] },
+    { id: "help", label: t("shortcuts.help"), keys: ["?"] },
 ]
 
 export function ShortcutsDialog() {
     const open = useCommandPalette((s) => s.shortcutsOpen)
     const setOpen = useCommandPalette((s) => s.setShortcutsOpen)
+    const { t } = useTranslation("common")
     return (
         <Dialog open={open} onOpenChange={setOpen}>
             <DialogContent className="max-w-sm">
                 <DialogHeader>
-                    <DialogTitle>Keyboard shortcuts</DialogTitle>
-                    <DialogDescription>Ignored while you type in a field, the config editor or the terminal.</DialogDescription>
+                    <DialogTitle>{t("shortcuts.title")}</DialogTitle>
+                    <DialogDescription>{t("shortcuts.description")}</DialogDescription>
                 </DialogHeader>
                 <ul className="space-y-2 text-sm">
-                    {ROWS.map((row) => (
-                        <li key={row.label} className="flex items-center justify-between gap-4">
+                    {rows(t).map((row) => (
+                        <li key={row.id} className="flex items-center justify-between gap-4">
                             <span>{row.label}</span>
                             <span className="flex items-center gap-1">
                                 {row.keys.map((k) => (

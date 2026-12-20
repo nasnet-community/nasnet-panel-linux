@@ -12,3 +12,10 @@ export interface Setting {
 export interface SettingsGrouped {
     [category: string]: Setting[];
 }
+
+/** Every setting's saved value by key, whatever group it sits in. */
+export function flattenSettings(grouped?: SettingsGrouped): Record<string, string> {
+    const out: Record<string, string> = {}
+    for (const list of Object.values(grouped ?? {})) for (const s of list) out[s.key] = s.value
+    return out
+}

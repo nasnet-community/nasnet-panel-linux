@@ -3,8 +3,11 @@ import { Moon, Sun, Shield } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { motion, useScroll, useMotionValueEvent } from "framer-motion"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
+import { LanguageMenu } from "@/components/layouts/language-menu"
 
 export function PanelHeader() {
+    const { t } = useTranslation("customer")
     const { theme, setTheme } = useTheme()
     const [scrolled, setScrolled] = useState(false)
     const { scrollY } = useScroll()
@@ -28,12 +31,14 @@ export function PanelHeader() {
             <div className="max-w-2xl md:max-w-3xl mx-auto px-4 md:px-6 h-14 flex items-center justify-between">
                 <div className="flex items-center gap-2">
                     <Shield className="h-5 w-5 md:h-6 md:w-6 text-primary" />
-                    <span className="font-semibold text-sm md:text-base tracking-tight">Subscription</span>
+                    <span className="font-semibold text-sm md:text-base tracking-tight">{t("panelHeader.title")}</span>
                 </div>
+                <div className="flex items-center gap-1">
+                <LanguageMenu />
                 <Button
                     variant="ghost"
                     size="icon"
-                    className="size-11 relative -mr-2"
+                    className="size-11 relative -me-2"
                     onClick={() => setTheme(theme === "dark" ? "light" : "dark")}
                 >
                     <motion.div
@@ -49,8 +54,9 @@ export function PanelHeader() {
                             <Sun className="h-4 w-4" />
                         )}
                     </motion.div>
-                    <span className="sr-only">Toggle theme</span>
+                    <span className="sr-only">{t("panelHeader.toggleTheme")}</span>
                 </Button>
+                </div>
             </div>
         </motion.header>
     )

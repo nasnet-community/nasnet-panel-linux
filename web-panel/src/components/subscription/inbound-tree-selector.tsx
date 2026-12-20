@@ -1,4 +1,5 @@
 import { useState, useMemo, useCallback } from "react"
+import { useTranslation } from "react-i18next"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -62,10 +63,11 @@ export function InboundTreeSelector({
     onToggleInbound,
     onToggleNode,
     disabledInboundIds = new Set(),
-    disabledLabel = "Already assigned",
+    disabledLabel,
     inboundAnnotations,
     filterInboundIds,
 }: InboundTreeSelectorProps) {
+    const { t } = useTranslation("subscriptions")
     const [search, setSearch] = useState("")
     const [expandedNodes, setExpandedNodes] = useState<Set<number>>(() => {
         if (nodes.length === 1) return new Set([nodes[0].id])
@@ -128,12 +130,12 @@ export function InboundTreeSelector({
             {/* Search + Count Header */}
             <div className="flex items-center gap-3 shrink-0">
                 <div className="relative flex-1">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+                    <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
                     <Input
-                        placeholder="Search nodes or protocols..."
+                        placeholder={t("tree.searchPlaceholder")}
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        className="pl-9 h-10"
+                        className="ps-9 h-10"
                     />
                 </div>
                 <Badge
@@ -143,23 +145,23 @@ export function InboundTreeSelector({
                         selectedCount > 0 && "shadow-sm shadow-primary/20"
                     )}
                 >
-                    {selectedCount} selected
+                    {t("page.selected", { count: selectedCount })}
                 </Badge>
             </div>
 
             {/* Node List */}
-            <ScrollArea className="max-h-[400px] pr-1">
+            <ScrollArea className="max-h-[400px] pe-1">
                 {filteredNodes.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
                         <div className="w-12 h-12 rounded-full bg-muted/50 flex items-center justify-center mb-3">
                             <Server className="w-5 h-5 opacity-50" />
                         </div>
                         <p className="text-sm font-medium text-foreground/70">
-                            {search ? "No nodes match your search" : "No nodes available"}
+                            {search ? t("tree.noMatch") : t("tree.noNodes")}
                         </p>
                         {search && (
                             <p className="text-xs mt-1 text-muted-foreground">
-                                Try a different search term
+                                {t("tree.tryDifferent")}
                             </p>
                         )}
                     </div>
@@ -175,7 +177,7 @@ export function InboundTreeSelector({
                                 onToggleInbound={onToggleInbound}
                                 onToggleNode={onToggleNode}
                                 disabledInboundIds={disabledInboundIds}
-                                disabledLabel={disabledLabel}
+                                disabledLabel={disabledLabel ?? t("tree.alreadyAssigned")}
                                 inboundAnnotations={inboundAnnotations}
                             />
                         ))}
@@ -211,6 +213,7 @@ function NodeRow({
     disabledLabel,
     inboundAnnotations,
 }: NodeRowProps) {
+    const { t } = useTranslation("subscriptions")
     const inbounds = node.inbounds || []
     const flag = COUNTRY_FLAGS[node.country_code.toUpperCase()] || "🌐"
 
@@ -234,13 +237,13 @@ function NodeRow({
             {/* Node Header */}
             <button
                 type="button"
-                className="w-full flex items-center gap-3 px-4 py-3.5 transition-colors text-left group hover:bg-muted/40"
+                className="w-full flex items-center gap-3 px-4 py-3.5 transition-colors text-start group hover:bg-muted/40"
                 onClick={() => onToggleExpanded(node.id)}
             >
                 <div
                     className={cn(
                         "w-5 h-5 flex items-center justify-center transition-transform duration-200",
-                        isExpanded ? "rotate-0" : "-rotate-90"
+                        isExpanded ? "rotate-0" : "-rotate-90 rtl:rotate-90"
                     )}
                 >
                     <ChevronDown className="w-4 h-4 text-muted-foreground group-hover:text-foreground transition-colors" />
@@ -272,7 +275,7 @@ function NodeRow({
                                 node.is_online ? "text-emerald-500" : "text-red-500"
                             )}
                         >
-                            {node.is_online ? "Online" : "Offline"}
+                            {node.is_online ? t("status.online") : t("status.offline")}
                         </span>
                     </div>
                 </div>
@@ -285,7 +288,7 @@ function NodeRow({
                     )}
                     {!someSelected && inbounds.length > 0 && (
                         <span className="text-[12px] text-muted-foreground hidden sm:inline">
-                            {inbounds.length} inbound{inbounds.length !== 1 ? "s" : ""}
+                            {t("tree.inboundCount", { count: inbounds.length })}
                         </span>
                     )}
                     {selectableInbounds.length > 0 && (
@@ -304,9 +307,9 @@ function NodeRow({
                             }}
                         >
                             <span className="hidden sm:inline">
-                                {allSelected ? "Deselect All" : "Select All"}
+                                {allSelected ? t("tree.deselectAll") : t("tree.selectAll")}
                             </span>
-                            <span className="sm:hidden">{allSelected ? "None" : "All"}</span>
+                            <span className="sm:hidden">{allSelected ? t("tree.none") : t("tree.all")}</span>
                         </Button>
                     )}
                 </div>
@@ -318,7 +321,7 @@ function NodeRow({
                     {inbounds.length === 0 ? (
                         <div className="flex items-center justify-center gap-2 py-6 text-muted-foreground">
                             <Server className="w-4 h-4 opacity-40" />
-                            <p className="text-xs">No inbounds configured</p>
+                            <p className="text-xs">{t("tree.noInbounds")}</p>
                         </div>
                     ) : (
                         <div className="p-2 space-y-1">

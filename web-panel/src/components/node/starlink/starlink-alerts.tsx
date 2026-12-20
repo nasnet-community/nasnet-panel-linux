@@ -1,4 +1,6 @@
+import { useTranslation } from "react-i18next"
 import { AlertTriangle, CheckCircle2 } from "lucide-react"
+import { intlLocale, isFarsi } from "@/i18n/format"
 import type { StarlinkStatus, StarlinkDataPoint, StarlinkEvent } from "@/lib/types"
 import { getActiveAlerts, buildAlertTimeline, eventReasonLabel, formatDurationSecs } from "./starlink-helpers"
 import { T } from "./starlink-ui"
@@ -10,10 +12,11 @@ interface StarlinkAlertsProps {
 }
 
 function formatTimeShort(dateStr: string): string {
-    return new Date(dateStr).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    return new Date(dateStr).toLocaleTimeString(isFarsi() ? intlLocale() : [], { hour: "2-digit", minute: "2-digit" })
 }
 
 export function StarlinkAlerts({ status, history, events }: StarlinkAlertsProps) {
+    const { t } = useTranslation("starlink")
     const alerts = getActiveAlerts(status)
     const timeline = buildAlertTimeline(history)
 
@@ -21,11 +24,11 @@ export function StarlinkAlerts({ status, history, events }: StarlinkAlertsProps)
         <div className="space-y-4">
             {/* Current Alerts */}
             <div>
-                <p className={`${T.eyebrow} mb-2`}>Current</p>
+                <p className={`${T.eyebrow} mb-2`}>{t("alerts.current")}</p>
                 {alerts.length === 0 ? (
                     <div className="flex items-center gap-2 text-sm text-emerald-400">
                         <CheckCircle2 className="w-4 h-4" />
-                        All Systems Normal
+                        {t("alerts.allNormal")}
                     </div>
                 ) : (
                     <div className="space-y-1.5">
@@ -46,13 +49,13 @@ export function StarlinkAlerts({ status, history, events }: StarlinkAlertsProps)
             {/* Alert Timeline */}
             {timeline.length > 0 && (
                 <div>
-                    <p className={`${T.eyebrow} mb-2`}>History</p>
+                    <p className={`${T.eyebrow} mb-2`}>{t("alerts.history")}</p>
                     <div className="space-y-1.5">
                         {timeline.slice(0, 20).map((entry, i) => (
                             <div key={i} className="flex items-center justify-between text-sm p-2.5 rounded-lg bg-muted/20 border border-border">
                                 <span className="text-muted-foreground font-medium">{entry.name}</span>
                                 <span className="font-mono text-xs text-muted-foreground">
-                                    {formatTimeShort(entry.startTime)} – {entry.endTime ? formatTimeShort(entry.endTime) : "now"}
+                                    {formatTimeShort(entry.startTime)} – {entry.endTime ? formatTimeShort(entry.endTime) : t("alerts.now")}
                                 </span>
                             </div>
                         ))}
@@ -62,7 +65,7 @@ export function StarlinkAlerts({ status, history, events }: StarlinkAlertsProps)
 
             {events && events.length > 0 && (
                 <div>
-                    <p className={`${T.eyebrow} mb-2`}>Recent dish events</p>
+                    <p className={`${T.eyebrow} mb-2`}>{t("alerts.recentEvents")}</p>
                     <div className="space-y-1.5">
                         {[...events]
                             .sort((a, b) => new Date(b.start_at).getTime() - new Date(a.start_at).getTime())

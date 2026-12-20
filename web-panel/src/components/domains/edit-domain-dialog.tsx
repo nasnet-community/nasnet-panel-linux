@@ -1,4 +1,5 @@
 import { useState, useEffect, useCallback } from "react"
+import { useTranslation } from "react-i18next"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -7,6 +8,7 @@ import { Textarea } from "@/components/ui/textarea"
 import { RefreshCw, AlertCircle, CheckCircle2 } from "lucide-react"
 import { useUpdateSNI, useValidateSNICert } from "@/lib/queries"
 import { cn } from "@/lib/utils"
+import { intlLocale, isFarsi } from "@/i18n/format"
 import type { SNI } from "@/lib/types"
 
 function isValidDomain(domain: string): boolean {
@@ -21,6 +23,7 @@ interface EditDomainDialogProps {
 }
 
 export function EditDomainDialog({ domain, open, onOpenChange }: EditDomainDialogProps) {
+    const { t } = useTranslation("certificates")
     const [name, setName] = useState("")
     const [domainValue, setDomainValue] = useState("")
     const [alpn, setAlpn] = useState("")
@@ -89,23 +92,23 @@ export function EditDomainDialog({ domain, open, onOpenChange }: EditDomainDialo
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto">
                 <DialogHeader>
-                    <DialogTitle>Edit Domain</DialogTitle>
+                    <DialogTitle>{t("editDomain.title")}</DialogTitle>
                     <DialogDescription>
-                        Update domain settings. Leave certificate fields empty to keep current values.
+                        {t("editDomain.description")}
                     </DialogDescription>
                 </DialogHeader>
 
                 <div className="space-y-4">
                     <div className="grid grid-cols-2 gap-4">
                         <div className="space-y-2">
-                            <Label>Display Name</Label>
+                            <Label>{t("domainForm.displayName")}</Label>
                             <Input
                                 value={name}
                                 onChange={(e) => setName(e.target.value)}
                             />
                         </div>
                         <div className="space-y-2">
-                            <Label>Domain</Label>
+                            <Label>{t("domainForm.domain")}</Label>
                             <Input
                                 value={domainValue}
                                 onChange={(e) => setDomainValue(e.target.value)}
@@ -114,7 +117,7 @@ export function EditDomainDialog({ domain, open, onOpenChange }: EditDomainDialo
                             {showDomainError && (
                                 <p className="text-xs text-red-500 flex items-center gap-1">
                                     <AlertCircle className="h-3 w-3" />
-                                    Invalid domain format
+                                    {t("domainForm.invalidDomain")}
                                 </p>
                             )}
                         </div>
@@ -133,7 +136,7 @@ export function EditDomainDialog({ domain, open, onOpenChange }: EditDomainDialo
                         <>
                             <div className="space-y-2">
                                 <div className="flex items-center justify-between">
-                                    <Label>New Certificate (PEM)</Label>
+                                    <Label>{t("editDomain.newCert")}</Label>
                                     {certificate.trim() && (
                                         <Button
                                             variant="ghost"
@@ -142,13 +145,13 @@ export function EditDomainDialog({ domain, open, onOpenChange }: EditDomainDialo
                                             onClick={() => handleValidateCert(certificate)}
                                             disabled={validateMutation.isPending}
                                         >
-                                            {validateMutation.isPending ? <RefreshCw className="h-3 w-3 animate-spin mr-1" /> : null}
-                                            Validate
+                                            {validateMutation.isPending ? <RefreshCw className="h-3 w-3 animate-spin me-1" /> : null}
+                                            {t("domainForm.validate")}
                                         </Button>
                                     )}
                                 </div>
                                 <Textarea
-                                    placeholder="Leave empty to keep current certificate"
+                                    placeholder={t("editDomain.certPlaceholder")}
                                     value={certificate}
                                     onChange={(e) => {
                                         setCertificate(e.target.value)
@@ -160,15 +163,15 @@ export function EditDomainDialog({ domain, open, onOpenChange }: EditDomainDialo
                                 {certValidated && certExpiry && (
                                     <p className="text-xs text-emerald-500 flex items-center gap-1">
                                         <CheckCircle2 className="h-3 w-3" />
-                                        Valid certificate, expires {new Date(certExpiry).toLocaleDateString()}
+                                        {t("domainForm.validCert", { date: new Date(certExpiry).toLocaleDateString(isFarsi() ? intlLocale() : undefined) })}
                                     </p>
                                 )}
                             </div>
 
                             <div className="space-y-2">
-                                <Label>New Private Key (PEM)</Label>
+                                <Label>{t("editDomain.newKey")}</Label>
                                 <Textarea
-                                    placeholder="Leave empty to keep current key"
+                                    placeholder={t("editDomain.keyPlaceholder")}
                                     value={privateKey}
                                     onChange={(e) => setPrivateKey(e.target.value)}
                                     className="font-mono text-xs min-h-[100px]"
@@ -179,13 +182,13 @@ export function EditDomainDialog({ domain, open, onOpenChange }: EditDomainDialo
                 </div>
 
                 <DialogFooter className="gap-2 sm:gap-0">
-                    <Button variant="outline" onClick={() => onOpenChange(false)}>Cancel</Button>
+                    <Button variant="outline" onClick={() => onOpenChange(false)}>{t("shared.cancel")}</Button>
                     <Button
                         onClick={handleSubmit}
                         disabled={!domainValid || !name.trim() || updateMutation.isPending}
                     >
-                        {updateMutation.isPending && <RefreshCw className="mr-2 h-4 w-4 animate-spin" />}
-                        Save Changes
+                        {updateMutation.isPending && <RefreshCw className="me-2 h-4 w-4 animate-spin" />}
+                        {t("shared.saveChanges")}
                     </Button>
                 </DialogFooter>
             </DialogContent>

@@ -2,6 +2,8 @@ import { useState, useMemo } from "react"
 import { Bar, BarChart, ResponsiveContainer, YAxis, Tooltip, XAxis, CartesianGrid } from "recharts"
 import { formatBytes } from "@/lib/utils"
 import { Loader2 } from "lucide-react"
+import { useTranslation } from "react-i18next"
+import { intlLocale } from "@/i18n/format"
 import { useNodeDailyTraffic } from "@/lib/queries/use-nodes"
 import { useChartPalette, tooltipContentStyle } from "@/lib/design/palette"
 
@@ -11,6 +13,7 @@ interface TrafficSummaryChartProps {
 }
 
 export function TrafficSummaryChart({ nodeId, enabled = true }: TrafficSummaryChartProps) {
+    const { t } = useTranslation("node")
     const c = useChartPalette()
     const [period, setPeriod] = useState<7 | 30>(7)
     const { data: rawData, isLoading } = useNodeDailyTraffic(nodeId, period, enabled)
@@ -18,7 +21,7 @@ export function TrafficSummaryChart({ nodeId, enabled = true }: TrafficSummaryCh
     const chartData = useMemo(() => {
         if (!rawData) return []
         return rawData.map((d) => ({
-            date: new Date(d.date).toLocaleDateString("en-US", { month: "short", day: "numeric" }),
+            date: new Date(d.date).toLocaleDateString(intlLocale(), { month: "short", day: "numeric" }),
             uplink: d.uplink,
             downlink: d.downlink,
             total: d.uplink + d.downlink,
@@ -56,7 +59,7 @@ export function TrafficSummaryChart({ nodeId, enabled = true }: TrafficSummaryCh
                                         : "text-muted-foreground hover:text-foreground"
                                 }`}
                             >
-                                {p}D
+                                {t("trafficChart.days", { count: p })}
                             </button>
                         ))}
                     </div>
@@ -65,11 +68,11 @@ export function TrafficSummaryChart({ nodeId, enabled = true }: TrafficSummaryCh
                 <div className="flex items-center gap-4 text-[12px]">
                     <div className="flex items-center gap-1.5">
                         <div className="w-2 h-2 rounded-full bg-blue-500" />
-                        <span className="text-muted-foreground font-bold uppercase tracking-wider">Up</span>
+                        <span className="text-muted-foreground font-bold uppercase tracking-wider">{t("statCards.up")}</span>
                     </div>
                     <div className="flex items-center gap-1.5">
                         <div className="w-2 h-2 rounded-full bg-emerald-500" />
-                        <span className="text-muted-foreground font-bold uppercase tracking-wider">Down</span>
+                        <span className="text-muted-foreground font-bold uppercase tracking-wider">{t("statCards.down")}</span>
                     </div>
                 </div>
             </div>
@@ -77,15 +80,15 @@ export function TrafficSummaryChart({ nodeId, enabled = true }: TrafficSummaryCh
             {/* Summary stats */}
             <div className="grid grid-cols-3 gap-3 mb-4">
                 <div className="flex flex-col">
-                    <span className="text-[11px] uppercase font-bold text-muted-foreground/60 tracking-wider">Upload</span>
+                    <span className="text-[11px] uppercase font-bold text-muted-foreground/60 tracking-wider">{t("statCards.upload")}</span>
                     <span className="text-sm font-bold font-mono text-blue-400">{formatBytes(totals.uplink)}</span>
                 </div>
                 <div className="flex flex-col">
-                    <span className="text-[11px] uppercase font-bold text-muted-foreground/60 tracking-wider">Download</span>
+                    <span className="text-[11px] uppercase font-bold text-muted-foreground/60 tracking-wider">{t("statCards.download")}</span>
                     <span className="text-sm font-bold font-mono text-emerald-400">{formatBytes(totals.downlink)}</span>
                 </div>
                 <div className="flex flex-col">
-                    <span className="text-[11px] uppercase font-bold text-muted-foreground/60 tracking-wider">Total</span>
+                    <span className="text-[11px] uppercase font-bold text-muted-foreground/60 tracking-wider">{t("statCards.total")}</span>
                     <span className="text-sm font-bold font-mono">{formatBytes(totals.total)}</span>
                 </div>
             </div>
@@ -94,10 +97,10 @@ export function TrafficSummaryChart({ nodeId, enabled = true }: TrafficSummaryCh
             <div className="flex-1 min-h-0">
                 {chartData.length === 0 && !isLoading ? (
                     <div className="flex items-center justify-center h-full text-muted-foreground/50 text-sm">
-                        No traffic data yet
+                        {t("trafficChart.noData")}
                     </div>
                 ) : (
-                    <ResponsiveContainer width="100%" height="100%">
+                    <ResponsiveContainer width="100%" height="100%" className="[direction:ltr]">
                         <BarChart data={chartData} margin={{ top: 5, right: 5, left: 0, bottom: 5 }}>
                             <defs>
                                 <linearGradient id="bar-gradient-up" x1="0" y1="0" x2="0" y2="1">
@@ -140,14 +143,14 @@ export function TrafficSummaryChart({ nodeId, enabled = true }: TrafficSummaryCh
                                 stackId="traffic"
                                 fill="url(#bar-gradient-up)"
                                 radius={[0, 0, 0, 0]}
-                                name="Upload"
+                                name={t("statCards.upload")}
                             />
                             <Bar
                                 dataKey="downlink"
                                 stackId="traffic"
                                 fill="url(#bar-gradient-down)"
                                 radius={[3, 3, 0, 0]}
-                                name="Download"
+                                name={t("statCards.download")}
                             />
                         </BarChart>
                     </ResponsiveContainer>

@@ -5,6 +5,7 @@ import { Switch } from "@/components/ui/switch"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { HiOutlinePlus, HiOutlineTrash } from "react-icons/hi"
 import type { FreedomSettings, FreedomNoise } from "@/lib/types"
+import { useTranslation } from "react-i18next"
 
 interface FreedomFormProps {
     settings?: FreedomSettings
@@ -12,6 +13,7 @@ interface FreedomFormProps {
 }
 
 export function FreedomForm({ settings, onChange }: FreedomFormProps) {
+    const { t } = useTranslation("common")
     const data = settings || { domainStrategy: "AsIs" }
 
     const addNoise = () => {
@@ -34,7 +36,7 @@ export function FreedomForm({ settings, onChange }: FreedomFormProps) {
         <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                    <Label>Domain Strategy</Label>
+                    <Label>{t("protocol.domainStrategy")}</Label>
                     <Select
                         value={data.domainStrategy || "AsIs"}
                         onValueChange={(value) => onChange({ ...data, domainStrategy: value })}
@@ -58,19 +60,19 @@ export function FreedomForm({ settings, onChange }: FreedomFormProps) {
                     </Select>
                 </div>
                 <div className="space-y-2">
-                    <Label>Redirect</Label>
+                    <Label>{t("protocol.redirect")}</Label>
                     <Input
-                        placeholder="host:port (optional)"
+                        placeholder={t("protocol.redirectPlaceholder")}
                         value={data.redirect || ""}
                         onChange={(e) => onChange({ ...data, redirect: e.target.value })}
                     />
-                    <p className="text-xs text-muted-foreground">Override destination</p>
+                    <p className="text-xs text-muted-foreground">{t("protocol.redirectHelp")}</p>
                 </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                    <Label>User Level</Label>
+                    <Label>{t("protocol.userLevel")}</Label>
                     <Input
                         type="number"
                         placeholder="0"
@@ -79,7 +81,7 @@ export function FreedomForm({ settings, onChange }: FreedomFormProps) {
                     />
                 </div>
                 <div className="space-y-2">
-                    <Label>Proxy Protocol</Label>
+                    <Label>{t("protocol.proxyProtocol")}</Label>
                     <Select
                         value={String(data.proxyProtocol || 0)}
                         onValueChange={(value) => onChange({ ...data, proxyProtocol: parseInt(value) })}
@@ -88,7 +90,7 @@ export function FreedomForm({ settings, onChange }: FreedomFormProps) {
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                            <SelectItem value="0">Off</SelectItem>
+                            <SelectItem value="0">{t("protocol.off")}</SelectItem>
                             <SelectItem value="1">v1</SelectItem>
                             <SelectItem value="2">v2</SelectItem>
                         </SelectContent>
@@ -97,13 +99,13 @@ export function FreedomForm({ settings, onChange }: FreedomFormProps) {
             </div>
 
             <p className="text-xs text-muted-foreground">
-                Fragment and Noise here are deprecated in current Xray. Use Packet masking (FinalMask) in the Advanced tab instead (tcp fragment, udp noise).
+                {t("protocol.freedomDeprecated")}
             </p>
 
             {/* Fragment Settings */}
             <div className="space-y-3 border rounded-md p-4 bg-muted/20">
                 <div className="flex items-center justify-between">
-                    <h4 className="text-sm font-medium">Fragment (Anti-Censorship)</h4>
+                    <h4 className="text-sm font-medium">{t("protocol.fragment")}</h4>
                     <Switch
                         checked={!!data.fragment}
                         onCheckedChange={(checked) =>
@@ -114,7 +116,7 @@ export function FreedomForm({ settings, onChange }: FreedomFormProps) {
                 {data.fragment && (
                     <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
                         <div className="space-y-2">
-                            <Label>Packets</Label>
+                            <Label>{t("protocol.packets")}</Label>
                             <Input
                                 placeholder="tlshello"
                                 value={data.fragment.packets || ""}
@@ -122,7 +124,7 @@ export function FreedomForm({ settings, onChange }: FreedomFormProps) {
                             />
                         </div>
                         <div className="space-y-2">
-                            <Label>Length</Label>
+                            <Label>{t("protocol.length")}</Label>
                             <Input
                                 placeholder="100-200"
                                 value={data.fragment.length || ""}
@@ -130,7 +132,7 @@ export function FreedomForm({ settings, onChange }: FreedomFormProps) {
                             />
                         </div>
                         <div className="space-y-2">
-                            <Label>Interval</Label>
+                            <Label>{t("protocol.interval")}</Label>
                             <Input
                                 placeholder="10-20"
                                 value={data.fragment.interval || ""}
@@ -138,7 +140,7 @@ export function FreedomForm({ settings, onChange }: FreedomFormProps) {
                             />
                         </div>
                         <div className="space-y-2">
-                            <Label>Max Split</Label>
+                            <Label>{t("protocol.maxSplit")}</Label>
                             <Input
                                 placeholder="5"
                                 value={data.fragment.maxSplit || ""}
@@ -152,15 +154,15 @@ export function FreedomForm({ settings, onChange }: FreedomFormProps) {
             {/* Noise Settings */}
             <div className="space-y-3 border rounded-md p-4 bg-muted/20">
                 <div className="flex items-center justify-between">
-                    <h4 className="text-sm font-medium">Noise (Anti-Censorship)</h4>
-                    <Button type="button" size="sm" variant="outline" onClick={addNoise}>
-                        <HiOutlinePlus className="w-4 h-4 mr-1" /> Add Noise
+                    <h4 className="text-sm font-medium">{t("protocol.noise")}</h4>
+                    <Button type="button" size="sm" variant="success" onClick={addNoise}>
+                        <HiOutlinePlus className="w-4 h-4 me-1" /> {t("protocol.addNoise")}
                     </Button>
                 </div>
                 {(data.noise || []).map((n, index) => (
                     <div key={index} className="flex gap-2 items-end">
                         <div className="flex-1 space-y-1">
-                            <Label className="text-xs">Type</Label>
+                            <Label className="text-xs">{t("protocol.type")}</Label>
                             <Select value={n.type || "rand"} onValueChange={(v) => updateNoise(index, { type: v })}>
                                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                                 <SelectContent>
@@ -172,19 +174,19 @@ export function FreedomForm({ settings, onChange }: FreedomFormProps) {
                             </Select>
                         </div>
                         <div className="flex-1 space-y-1">
-                            <Label className="text-xs">Packet</Label>
-                            <Input value={n.packet || ""} onChange={(e) => updateNoise(index, { packet: e.target.value })} placeholder="content" />
+                            <Label className="text-xs">{t("protocol.packet")}</Label>
+                            <Input value={n.packet || ""} onChange={(e) => updateNoise(index, { packet: e.target.value })} placeholder={t("protocol.contentPlaceholder")} />
                         </div>
                         <div className="flex-1 space-y-1">
-                            <Label className="text-xs">Delay</Label>
+                            <Label className="text-xs">{t("protocol.delay")}</Label>
                             <Input value={n.delay || ""} onChange={(e) => updateNoise(index, { delay: e.target.value })} placeholder="10-20" />
                         </div>
                         <div className="flex-1 space-y-1">
-                            <Label className="text-xs">Apply To</Label>
+                            <Label className="text-xs">{t("protocol.applyTo")}</Label>
                             <Select value={n.applyTo || "ip"} onValueChange={(v) => updateNoise(index, { applyTo: v })}>
                                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="ip">IP (all)</SelectItem>
+                                    <SelectItem value="ip">{t("protocol.ipAll")}</SelectItem>
                                     <SelectItem value="ipv4">IPv4</SelectItem>
                                     <SelectItem value="ipv6">IPv6</SelectItem>
                                 </SelectContent>
@@ -198,7 +200,7 @@ export function FreedomForm({ settings, onChange }: FreedomFormProps) {
             </div>
 
             <p className="text-xs text-muted-foreground">
-                Freedom outbound sends traffic directly to the destination.
+                {t("protocol.freedomHelp")}
             </p>
         </div>
     )

@@ -1,4 +1,5 @@
 import { RefreshCw, KeyRound } from "lucide-react"
+import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 import type { SshSettings } from "@/lib/types/cores"
@@ -11,15 +12,15 @@ export function SshForm({
     value: SshSettings
     onChange: (v: SshSettings) => void
 }) {
+    const { t } = useTranslation("cores")
     const confirm = useConfirm()
     const set = (patch: Partial<SshSettings>) => onChange({ ...value, ...patch })
 
     const regenerate = async () => {
         const ok = await confirm({
-            title: "Regenerate host key",
-            description:
-                "This replaces the server's SSH host key. Clients that pinned the old fingerprint will refuse to connect until they re-trust it. The new key is generated when you save.",
-            confirmLabel: "Regenerate",
+            title: t("ssh.regenerateTitle"),
+            description: t("ssh.regenerateDescription"),
+            confirmLabel: t("ssh.regenerate"),
             variant: "destructive",
         })
         if (ok) set({ host_key: "", host_key_fingerprint: "" })
@@ -31,26 +32,26 @@ export function SshForm({
     return (
         <div className="space-y-4">
             <SelectSetting
-                label="Device-limit strategy"
+                label={t("deviceLimit.label")}
                 value={value.strategy || "accept"}
                 onChange={(v) => set({ strategy: v as SshSettings["strategy"] })}
                 options={[
-                    { value: "accept", label: "Accept — evict the oldest device" },
-                    { value: "reject", label: "Reject — deny the new device" },
+                    { value: "accept", label: t("deviceLimit.accept") },
+                    { value: "reject", label: t("deviceLimit.reject") },
                 ]}
-                description="What happens when a user exceeds their device limit."
+                description={t("deviceLimit.description")}
             />
 
             <SettingRow
-                label="Host key fingerprint"
-                description="Identifies this server to clients. Generated automatically on first save."
+                label={t("ssh.fingerprint")}
+                description={t("ssh.fingerprintDescription")}
             >
                 <div className="flex items-center gap-2 rounded-md border bg-muted/40 px-3 py-2">
                     <KeyRound className="size-4 shrink-0 text-muted-foreground" />
-                    <span className="min-w-0 flex-1 truncate font-mono text-xs">
+                    <span className="min-w-0 flex-1 truncate font-mono text-xs" dir={willRegenerate ? undefined : "ltr"}>
                         {willRegenerate ? (
                             <span className="text-amber-600 dark:text-amber-400">
-                                Will be generated on save
+                                {t("ssh.willGenerate")}
                             </span>
                         ) : (
                             fingerprint || <span className="text-muted-foreground">—</span>
@@ -65,7 +66,7 @@ export function SshForm({
                             onClick={regenerate}
                         >
                             <RefreshCw className="size-3.5" />
-                            Regenerate
+                            {t("ssh.regenerate")}
                         </Button>
                     )}
                 </div>

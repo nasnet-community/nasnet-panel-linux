@@ -1,0 +1,18 @@
+{
+  "username": "Username",
+  "password": "Password",
+  "rememberMe": "Remember me",
+  "signIn": "Sign in",
+  "locked": "Locked ({{seconds}}s)",
+  "tryAgainIn": "Try again in {{seconds}}s.",
+  "welcome": "Welcome back!",
+  "errors": {
+    "invalid": "Invalid username or password",
+    "tooMany": "Too many failed attempts.",
+    "failed": "Login failed",
+    "usernameRequired": "Username is required",
+    "usernameShort": "Username must be at least 3 characters",
+    "passwordRequired": "Password is required",
+    "passwordShort": "Password must be at least 6 characters"
+  }
+}

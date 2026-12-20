@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useMutation, useQueryClient, keepPreviousData } from "@tanstack/react-query"
 import {
     listAllHosts,
     createHost,
@@ -17,6 +17,7 @@ import {
 import type { Host, HostTemplate } from "@/lib/types"
 import { queryKeys } from "./keys"
 import { toast } from "@/lib/toast"
+import i18n from "@/i18n"
 
 // ==================== Types ====================
 
@@ -61,6 +62,8 @@ export function useHostList(params: UseHostListParams) {
                 total: res.meta?.total ?? 0,
             }
         },
+        // Keep the current rows while a new sort, filter or page loads.
+        placeholderData: keepPreviousData,
     })
 }
 
@@ -97,7 +100,7 @@ export function useCreateHostMutation() {
             return res.data!
         },
         onSuccess: () => {
-            toast.success("Host created")
+            toast.success(i18n.t("lib:toast.hosts.hostCreated"))
             queryClient.invalidateQueries({ queryKey: queryKeys.hosts })
         },
         onError: (error: Error) => {
@@ -115,7 +118,7 @@ export function useUpdateHostMutation() {
             return res.data!
         },
         onSuccess: () => {
-            toast.success("Host updated")
+            toast.success(i18n.t("lib:toast.hosts.hostUpdated"))
             queryClient.invalidateQueries({ queryKey: queryKeys.hosts })
         },
         onError: (error: Error) => {
@@ -132,7 +135,7 @@ export function useDeleteHostMutation() {
             if (!res.success) throw new Error(res.error || "Failed to delete host")
         },
         onSuccess: () => {
-            toast.success("Host deleted")
+            toast.success(i18n.t("lib:toast.hosts.hostDeleted"))
             queryClient.invalidateQueries({ queryKey: queryKeys.hosts })
         },
         onError: (error: Error) => {
@@ -150,7 +153,7 @@ export function useDuplicateHostMutation() {
             return res.data!
         },
         onSuccess: () => {
-            toast.success("Host duplicated")
+            toast.success(i18n.t("lib:toast.hosts.hostDuplicated"))
             queryClient.invalidateQueries({ queryKey: queryKeys.hosts })
         },
         onError: (error: Error) => {
@@ -168,7 +171,7 @@ export function useToggleHostMutation() {
             return res.data!
         },
         onSuccess: (_data, variables) => {
-            toast.success(variables.isDisabled ? "Host enabled" : "Host disabled")
+            toast.success(variables.isDisabled ? i18n.t("lib:toast.hosts.hostEnabled") : i18n.t("lib:toast.hosts.hostDisabled"))
             queryClient.invalidateQueries({ queryKey: queryKeys.hosts })
         },
         onError: (error: Error) => {
@@ -186,7 +189,7 @@ export function useBulkUpdateHostsMutation() {
             return res.data!
         },
         onSuccess: (data) => {
-            toast.success(`${data.updated} host(s) updated`)
+            toast.success(i18n.t("lib:toast.hosts.bulkUpdated", { n: data.updated }))
             queryClient.invalidateQueries({ queryKey: queryKeys.hosts })
         },
         onError: (error: Error) => {
@@ -206,7 +209,7 @@ export function useCreateHostTemplateMutation() {
             return res.data!
         },
         onSuccess: () => {
-            toast.success("Template created")
+            toast.success(i18n.t("lib:toast.hosts.templateCreated"))
             queryClient.invalidateQueries({ queryKey: queryKeys.hostTemplates })
         },
         onError: (error: Error) => {
@@ -224,7 +227,7 @@ export function useUpdateHostTemplateMutation() {
             return res.data!
         },
         onSuccess: () => {
-            toast.success("Template updated")
+            toast.success(i18n.t("lib:toast.hosts.templateUpdated"))
             queryClient.invalidateQueries({ queryKey: queryKeys.hostTemplates })
         },
         onError: (error: Error) => {
@@ -241,7 +244,7 @@ export function useDeleteHostTemplateMutation() {
             if (!res.success) throw new Error(res.error || "Failed to delete template")
         },
         onSuccess: () => {
-            toast.success("Template deleted")
+            toast.success(i18n.t("lib:toast.hosts.templateDeleted"))
             queryClient.invalidateQueries({ queryKey: queryKeys.hostTemplates })
         },
         onError: (error: Error) => {
@@ -259,7 +262,7 @@ export function useApplyHostTemplateMutation() {
             return res.data!
         },
         onSuccess: (data) => {
-            toast.success(`Template applied to ${data.updated} host(s)`)
+            toast.success(i18n.t("lib:toast.hosts.templateApplied", { n: data.updated }))
             queryClient.invalidateQueries({ queryKey: queryKeys.hosts })
         },
         onError: (error: Error) => {

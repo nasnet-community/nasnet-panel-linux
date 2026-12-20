@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import {
     Dialog,
     DialogContent,
@@ -31,13 +32,13 @@ interface OutboundTestResultDialogProps {
     onRetest: (speedtest: boolean) => void
 }
 
-export const STATUS_LABELS: Record<OutboundTestStatus, string> = {
-    passed: "Passed",
-    "semi-passed": "Partially passed",
-    failed: "Failed",
-    timeout: "Timed out",
-    broken: "Broken",
-    not_applicable: "Not applicable",
+export const STATUS_LABEL_KEYS: Record<OutboundTestStatus, string> = {
+    passed: "testStatus.passed",
+    "semi-passed": "testStatus.semiPassed",
+    failed: "testStatus.failed",
+    timeout: "testStatus.timeout",
+    broken: "testStatus.broken",
+    not_applicable: "testStatus.notApplicable",
 }
 
 function statusVariant(status: OutboundTestStatus): "success" | "warning" | "danger" | "secondary" {
@@ -83,6 +84,7 @@ export function OutboundTestResultDialog({
     speedtestSupported,
     onRetest,
 }: OutboundTestResultDialogProps) {
+    const { t } = useTranslation("nodeNet")
     if (!entry) return null
 
     const { result } = entry
@@ -101,21 +103,21 @@ export function OutboundTestResultDialog({
                         ) : (
                             <HiOutlineXCircle className="w-5 h-5 text-red-500" />
                         )}
-                        Test Result
+                        {t("testResult.title")}
                     </DialogTitle>
                     <DialogDescription>
-                        Outbound: <span className="font-mono font-medium text-foreground">{outboundTag}</span>
+                        {t("testResult.outbound")} <span dir="ltr" className="font-mono font-medium text-foreground">{outboundTag}</span>
                         <span className="text-muted-foreground"> · {formatRelativeTime(entry.tested_at)}</span>
                     </DialogDescription>
                 </DialogHeader>
 
                 <div className="space-y-3">
-                    <DetailRow label="Status">
-                        <Badge variant={statusVariant(status)}>{STATUS_LABELS[status]}</Badge>
+                    <DetailRow label={t("testResult.status")}>
+                        <Badge variant={statusVariant(status)}>{t(STATUS_LABEL_KEYS[status])}</Badge>
                     </DetailRow>
 
                     {result.latency_ms > 0 && (
-                        <DetailRow label="Latency" icon={HiOutlineClock}>
+                        <DetailRow label={t("testResult.latency")} icon={HiOutlineClock}>
                             <span className={cn(
                                 "font-mono text-sm font-semibold",
                                 result.latency_ms < 300 ? "text-emerald-500" :
@@ -127,19 +129,19 @@ export function OutboundTestResultDialog({
                     )}
 
                     {!!result.ttfb_ms && result.ttfb_ms > 0 && (
-                        <DetailRow label="Time to first byte">
+                        <DetailRow label={t("testResult.ttfb")}>
                             <span className="font-mono text-sm">{result.ttfb_ms} ms</span>
                         </DetailRow>
                     )}
 
                     {!!result.connect_time_ms && result.connect_time_ms > 0 && (
-                        <DetailRow label="Connect time">
+                        <DetailRow label={t("testResult.connectTime")}>
                             <span className="font-mono text-sm">{result.connect_time_ms} ms</span>
                         </DetailRow>
                     )}
 
                     {!!result.status_code && result.status_code > 0 && (
-                        <DetailRow label="HTTP Status" icon={HiOutlineStatusOnline}>
+                        <DetailRow label={t("testResult.httpStatus")} icon={HiOutlineStatusOnline}>
                             <span className={cn(
                                 "font-mono text-sm font-medium",
                                 result.status_code >= 200 && result.status_code < 300 ? "text-emerald-500" : "text-amber-500"
@@ -150,13 +152,13 @@ export function OutboundTestResultDialog({
                     )}
 
                     {result.ip && (
-                        <DetailRow label="Exit IP" icon={HiOutlineGlobeAlt}>
-                            <span className="font-mono text-sm">{result.ip}</span>
+                        <DetailRow label={t("testResult.exitIp")} icon={HiOutlineGlobeAlt}>
+                            <span dir="ltr" className="font-mono text-sm">{result.ip}</span>
                         </DetailRow>
                     )}
 
                     {result.country && (
-                        <DetailRow label="Exit country">
+                        <DetailRow label={t("testResult.exitCountry")}>
                             <span className="text-sm">
                                 {countryFlag(result.country)} {result.country}
                             </span>
@@ -164,13 +166,13 @@ export function OutboundTestResultDialog({
                     )}
 
                     {!!result.download_mbps && result.download_mbps > 0 && (
-                        <DetailRow label="Download" icon={HiOutlineDownload}>
+                        <DetailRow label={t("testResult.download")} icon={HiOutlineDownload}>
                             <span className="font-mono text-sm">{result.download_mbps.toFixed(1)} Mbps</span>
                         </DetailRow>
                     )}
 
                     {!!result.upload_mbps && result.upload_mbps > 0 && (
-                        <DetailRow label="Upload" icon={HiOutlineUpload}>
+                        <DetailRow label={t("testResult.upload")} icon={HiOutlineUpload}>
                             <span className="font-mono text-sm">{result.upload_mbps.toFixed(1)} Mbps</span>
                         </DetailRow>
                     )}
@@ -196,7 +198,7 @@ export function OutboundTestResultDialog({
                                 disabled={testing}
                                 onClick={() => onRetest(false)}
                             >
-                                {testing ? "Testing…" : "Re-test"}
+                                {testing ? t("testCell.testing") : t("testResult.retest")}
                             </Button>
                             {speedtestSupported && (
                                 <Button
@@ -206,7 +208,7 @@ export function OutboundTestResultDialog({
                                     disabled={testing}
                                     onClick={() => onRetest(true)}
                                 >
-                                    With speedtest
+                                    {t("testResult.withSpeedtest")}
                                 </Button>
                             )}
                         </div>

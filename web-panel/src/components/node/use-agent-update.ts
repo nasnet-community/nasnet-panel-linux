@@ -1,6 +1,7 @@
 import { useNodeOverview } from "@/lib/queries"
 import { isLocalNode } from "@/lib/node-kind"
 import type { Node } from "@/lib/types"
+import i18n from "@/i18n"
 
 export const AGENT_CURRENT = "Already up to date"
 
@@ -10,6 +11,6 @@ export function useAgentUpdate(node: Node | null | undefined) {
     const { data } = useNodeOverview(node?.id ?? 0, remote)
     const due = remote && !!data?.agent.update_available
     // a disabled button shows no tooltip, so callers hang this on its wrapper
-    const reason = due ? undefined : data ? AGENT_CURRENT : "Checking for an update…"
+    const reason = due ? undefined : data ? i18n.t("node:agentUpdate.current") : i18n.t("node:agentUpdate.checking")
     return { due, reason }
 }

@@ -1,4 +1,7 @@
 import { useState, useCallback, useRef } from "react"
+import { useTranslation } from "react-i18next"
+import type { TFunction } from "i18next"
+import { intlLocale } from "@/i18n/format"
 import { WidgetWrapper } from "./widget-wrapper"
 import { cn } from "@/lib/utils"
 import { Rss } from "lucide-react"
@@ -7,8 +10,8 @@ import type { EventType, ServerEvent } from "@/lib/hooks/use-events"
 
 interface FeedEvent {
     id: string
-    type: string
-    message: string
+    type: EventType
+    event: ServerEvent
     timestamp: Date
 }
 
@@ -24,45 +27,45 @@ const EVENT_COLORS: Record<string, string> = {
 }
 
 const EVENT_LABELS: Record<string, string> = {
-    "node.online": "NODE",
-    "node.offline": "NODE",
-    "payment.created": "PAY",
-    "payment.completed": "PAY",
-    "payment.failed": "PAY",
-    "subscription.created": "SUB",
-    "subscription.expired": "SUB",
-    "subscription.expiring": "SUB",
-    "system.alert": "SYS",
+    "node.online": "node",
+    "node.offline": "node",
+    "payment.created": "payment",
+    "payment.completed": "payment",
+    "payment.failed": "payment",
+    "subscription.created": "subscription",
+    "subscription.expired": "subscription",
+    "subscription.expiring": "subscription",
+    "system.alert": "system",
 }
 
 function formatTime(date: Date): string {
-    return date.toLocaleTimeString("en-US", { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" })
+    return date.toLocaleTimeString(intlLocale(), { hour12: false, hour: "2-digit", minute: "2-digit", second: "2-digit" })
 }
 
 /** Build a human-readable message from an SSE event. Returns "" for events we skip. */
-function eventToMessage(eventType: EventType, event: ServerEvent): string {
+function eventToMessage(eventType: EventType, event: ServerEvent, t: TFunction<"dashboard">): string {
     const payload = event.payload as any
     switch (eventType) {
         case "node.online":
-            return `Node "${payload.node_name}" came online`
+            return t("activityFeed.messages.nodeOnline", { name: payload.node_name })
         case "node.offline":
-            return `Node "${payload.node_name}" went offline`
+            return t("activityFeed.messages.nodeOffline", { name: payload.node_name })
         case "node.stats_updated":
             return "" // Too frequent — skip
         case "payment.created":
-            return `New payment $${payload.amount} from ${payload.username || "user"}`
+            return t("activityFeed.messages.paymentCreated", { amount: payload.amount, username: payload.username || t("activityFeed.messages.defaultUser") })
         case "payment.completed":
-            return `Payment $${payload.amount} completed`
+            return t("activityFeed.messages.paymentCompleted", { amount: payload.amount })
         case "payment.failed":
-            return `Payment $${payload.amount} failed`
+            return t("activityFeed.messages.paymentFailed", { amount: payload.amount })
         case "subscription.created":
-            return `New subscription: ${payload.plan_name || "plan"}`
+            return t("activityFeed.messages.subscriptionCreated", { plan: payload.plan_name || t("activityFeed.messages.defaultPlan") })
         case "subscription.expiring":
-            return `Subscription expiring: ${payload.plan_name || "plan"}`
+            return t("activityFeed.messages.subscriptionExpiring", { plan: payload.plan_name || t("activityFeed.messages.defaultPlan") })
         case "subscription.expired":
-            return `Subscription expired: ${payload.plan_name || "plan"}`
+            return t("activityFeed.messages.subscriptionExpired", { plan: payload.plan_name || t("activityFeed.messages.defaultPlan") })
         case "system.alert":
-            return payload.title || payload.message || "System alert"
+            return payload.title || payload.message || t("activityFeed.messages.systemAlert")
         default:
             return eventType
     }
@@ -73,15 +76,16 @@ interface ActivityFeedProps {
 }
 
 export function ActivityFeed({ isEditMode }: ActivityFeedProps) {
+    const { t } = useTranslation("dashboard")
     const [events, setEvents] = useState<FeedEvent[]>([])
     const scrollRef = useRef<HTMLDivElement>(null)
 
-    const addEvent = useCallback((type: string, message: string) => {
+    const addEvent = useCallback((type: EventType, event: ServerEvent) => {
         setEvents((prev) => {
             const newEvent: FeedEvent = {
                 id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
                 type,
-                message,
+                event,
                 timestamp: new Date(),
             }
             const updated = [newEvent, ...prev]
@@ -91,17 +95,16 @@ export function ActivityFeed({ isEditMode }: ActivityFeedProps) {
 
     // Subscribe to the shared SSE connection from EventsProvider
     useEventListener(useCallback((eventType: EventType, event: ServerEvent) => {
-        const message = eventToMessage(eventType, event)
-        if (message) addEvent(eventType, message)
-    }, [addEvent]))
+        if (eventToMessage(eventType, event, t)) addEvent(eventType, event)
+    }, [addEvent, t]))
 
     return (
         <WidgetWrapper
-            title="Activity Feed"
+            title={t("widgets.activityFeed")}
             icon={<Rss className="w-4 h-4 text-emerald-500" />}
             isEditMode={isEditMode}
             headerRight={
-                <span className="text-[11px] text-muted-foreground">{events.length} events</span>
+                <span className="text-[11px] text-muted-foreground">{t("activityFeed.events", { count: events.length })}</span>
             }
             noPadding
         >
@@ -110,8 +113,8 @@ export function ActivityFeed({ isEditMode }: ActivityFeedProps) {
                     <div className="flex items-center justify-center h-full min-h-[200px] text-sm text-muted-foreground">
                         <div className="text-center">
                             <Rss className="w-8 h-8 mx-auto mb-2 opacity-30" />
-                            <p>Waiting for events...</p>
-                            <p className="text-[11px] mt-1">Events will appear here in real-time</p>
+                            <p>{t("activityFeed.waiting")}</p>
+                            <p className="text-[11px] mt-1">{t("activityFeed.waitingHint")}</p>
                         </div>
                     </div>
                 ) : (
@@ -128,13 +131,13 @@ export function ActivityFeed({ isEditMode }: ActivityFeedProps) {
                                 <div className="min-w-0 flex-1">
                                     <div className="flex items-center gap-2">
                                         <span className="text-[10px] font-bold uppercase tracking-wider text-muted-foreground">
-                                            {EVENT_LABELS[event.type] || "EVT"}
+                                            {t(`activityFeed.labels.${EVENT_LABELS[event.type] || "other"}`)}
                                         </span>
                                         <span className="text-[11px] text-muted-foreground/70 font-mono">
                                             {formatTime(event.timestamp)}
                                         </span>
                                     </div>
-                                    <p className="text-xs text-foreground/90 truncate">{event.message}</p>
+                                    <p className="text-xs text-foreground/90 truncate">{eventToMessage(event.type, event.event, t)}</p>
                                 </div>
                             </div>
                         ))}

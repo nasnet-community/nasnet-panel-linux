@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { HiOutlinePlus, HiOutlineTrash } from "react-icons/hi"
 import { DokodemoSettings } from "@/lib/types"
+import { useTranslation } from "react-i18next"
 
 interface DokodemoFormProps {
     settings?: DokodemoSettings
@@ -12,35 +13,36 @@ interface DokodemoFormProps {
 }
 
 export function DokodemoForm({ settings, onChange }: DokodemoFormProps) {
+    const { t } = useTranslation("common")
     const data = settings || { networks: "tcp,udp" }
 
     return (
         <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                    <Label>Destination Address</Label>
+                    <Label>{t("protocol.destAddress")}</Label>
                     <Input
                         placeholder="127.0.0.1"
                         value={data.address || ""}
                         onChange={(e) => onChange({ ...data, address: e.target.value })}
                     />
-                    <p className="text-xs text-muted-foreground">Forward traffic to this address</p>
+                    <p className="text-xs text-muted-foreground">{t("protocol.destAddressHelp")}</p>
                 </div>
                 <div className="space-y-2">
-                    <Label>Destination Port</Label>
+                    <Label>{t("protocol.destPort")}</Label>
                     <Input
                         type="number"
                         placeholder="80"
                         value={data.port ?? ""}
                         onChange={(e) => onChange({ ...data, port: parseInt(e.target.value) || 0 })}
                     />
-                    <p className="text-xs text-muted-foreground">Forward traffic to this port</p>
+                    <p className="text-xs text-muted-foreground">{t("protocol.destPortHelp")}</p>
                 </div>
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                    <Label>Networks</Label>
+                    <Label>{t("protocol.networks")}</Label>
                     <Select
                         value={data.networks || "tcp,udp"}
                         onValueChange={(value) => onChange({ ...data, networks: value })}
@@ -56,7 +58,7 @@ export function DokodemoForm({ settings, onChange }: DokodemoFormProps) {
                     </Select>
                 </div>
                 <div className="space-y-2">
-                    <Label>User Level</Label>
+                    <Label>{t("protocol.userLevel")}</Label>
                     <Input
                         type="number"
                         placeholder="0"
@@ -68,8 +70,8 @@ export function DokodemoForm({ settings, onChange }: DokodemoFormProps) {
 
             <div className="flex items-center justify-between">
                 <div>
-                    <Label>Follow Redirect</Label>
-                    <p className="text-xs text-muted-foreground">Use system redirect (for tproxy)</p>
+                    <Label>{t("protocol.followRedirect")}</Label>
+                    <p className="text-xs text-muted-foreground">{t("protocol.followRedirectHelp")}</p>
                 </div>
                 <Switch
                     checked={data.followRedirect ?? false}
@@ -79,18 +81,18 @@ export function DokodemoForm({ settings, onChange }: DokodemoFormProps) {
 
             <div className="space-y-3 border rounded-md p-4 bg-muted/20">
                 <div className="flex items-center justify-between">
-                    <Label className="text-sm font-medium">Port Map</Label>
-                    <Button type="button" size="sm" variant="outline" onClick={() => {
+                    <Label className="text-sm font-medium">{t("protocol.portMap")}</Label>
+                    <Button type="button" size="sm" variant="success" onClick={() => {
                         const pm = { ...(data.portMap || {}), "": "" }
                         onChange({ ...data, portMap: pm })
                     }}>
-                        <HiOutlinePlus className="w-4 h-4 mr-1" /> Add
+                        <HiOutlinePlus className="w-4 h-4 me-1" /> {t("actions.add")}
                     </Button>
                 </div>
                 {Object.entries(data.portMap || {}).map(([key, val], index) => (
                     <div key={index} className="flex gap-2 items-center">
                         <Input
-                            placeholder="Source port"
+                            placeholder={t("protocol.sourcePort")}
                             value={key}
                             onChange={(e) => {
                                 const pm = { ...(data.portMap || {}) }
@@ -101,7 +103,7 @@ export function DokodemoForm({ settings, onChange }: DokodemoFormProps) {
                             className="flex-1"
                         />
                         <Input
-                            placeholder="Dest port"
+                            placeholder={t("protocol.destPortPlaceholder")}
                             value={String(val || "")}
                             onChange={(e) => {
                                 const pm = { ...(data.portMap || {}) }

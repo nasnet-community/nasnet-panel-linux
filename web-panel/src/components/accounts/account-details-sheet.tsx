@@ -1,4 +1,6 @@
 import { useState, useEffect, useMemo } from "react"
+import { useTranslation } from "react-i18next"
+import { intlLocale } from "@/i18n/format"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
@@ -30,7 +32,7 @@ import {
 } from "@/lib/queries"
 import { getAccountLink } from "@/lib/api/accounts"
 import { useAccountsStore } from "@/store/accounts-store"
-import { cn, formatBytes, formatDate, copyToClipboard } from "@/lib/utils"
+import { cn, formatBytes, copyToClipboard } from "@/lib/utils"
 import { toast } from "@/lib/toast"
 import { Link } from "react-router"
 
@@ -40,6 +42,10 @@ function getDaysRemaining(endDate?: string): number {
     const now = new Date()
     const diff = end.getTime() - now.getTime()
     return Math.max(0, Math.ceil(diff / (1000 * 60 * 60 * 24)))
+}
+
+function formatLongDate(dateStr: string): string {
+    return new Date(dateStr).toLocaleDateString(intlLocale(), { year: "numeric", month: "long", day: "numeric" })
 }
 
 function SectionHeader({ children }: { children: React.ReactNode }) {
@@ -63,6 +69,7 @@ function StatRow({ label, value, extra }: { label: string; value: React.ReactNod
 }
 
 export function AccountDetailsSheet() {
+    const { t } = useTranslation("subscriptions")
     const { detailsSheet, closeDetailsSheet, openDeleteDialog } = useAccountsStore()
     const { account, open } = detailsSheet
 
@@ -105,7 +112,7 @@ export function AccountDetailsSheet() {
     const handleCopy = async (text: string, item: string) => {
         await copyToClipboard(text)
         setCopied(item)
-        toast.success(`${item} copied`)
+        toast.success(item === "UUID" ? t("accounts.uuidCopied") : t("accountDetails.linkCopied"))
         setTimeout(() => setCopied(""), 2000)
     }
 
@@ -116,9 +123,9 @@ export function AccountDetailsSheet() {
             if (!res.success || !res.data?.link) throw new Error("Failed to get link")
             setLinkText(res.data.link)
             await copyToClipboard(res.data.link)
-            toast.success("Subscription link copied")
+            toast.success(t("toast.linkCopied"))
         } catch {
-            toast.error("Failed to get link")
+            toast.error(t("access.getLinkFailed"))
         } finally {
             setGettingLink(false)
         }
@@ -174,18 +181,18 @@ export function AccountDetailsSheet() {
                 onInteractOutside={(e) => e.preventDefault()}
             >
                 {/* Sticky header */}
-                <div className="px-5 pt-5 pb-3 border-b bg-background shrink-0 space-y-1.5">
-                    <DialogTitle className="sr-only">Account #{account.id}</DialogTitle>
-                    <DialogDescription className="sr-only">Details for account #{account.id}</DialogDescription>
-                    <div className="flex items-center gap-2 flex-wrap pr-10">
+                <div className="px-5 pt-5 pb-3 border-b bg-popover shrink-0 space-y-1.5">
+                    <DialogTitle className="sr-only">{t("accountDetails.title", { id: account.id })}</DialogTitle>
+                    <DialogDescription className="sr-only">{t("accountDetails.description", { id: account.id })}</DialogDescription>
+                    <div className="flex items-center gap-2 flex-wrap pe-10">
                         <Badge
                             variant={statusBadgeColor[account.status] || "secondary"}
                             className="text-xs px-2 py-0.5 uppercase"
                         >
-                            {account.status}
+                            {t(`accountStatus.${account.status}`, { defaultValue: account.status })}
                         </Badge>
                         <Badge variant="outline" className="text-xs px-2 py-0.5 uppercase">
-                            {source}
+                            {t(`accountDetails.source.${source}`)}
                         </Badge>
                         {/* Online indicator */}
                         <span className="relative flex h-2.5 w-2.5">
@@ -195,7 +202,7 @@ export function AccountDetailsSheet() {
                                 isOnline ? "bg-green-500" : "bg-slate-400/50"
                             )} />
                         </span>
-                        <span className="text-xs font-mono text-muted-foreground ml-auto">#{account.id}</span>
+                        <span className="text-xs font-mono text-muted-foreground ms-auto">#{account.id}</span>
                     </div>
                     <div className="flex items-center gap-1.5 text-sm text-muted-foreground flex-wrap">
                         <span className="font-medium text-foreground">{account.email}</span>
@@ -217,8 +224,8 @@ export function AccountDetailsSheet() {
                         {/* Usage bar */}
                         <div className="space-y-1.5">
                             <div className="flex items-center justify-between text-xs text-muted-foreground">
-                                <span>{formatBytes(account.data_used)}{stats.isShared ? " (individual)" : ""}</span>
-                                <span>{stats.totalLimit > 0 ? formatBytes(stats.totalLimit) : "Unlimited"}</span>
+                                <span>{formatBytes(account.data_used)}{stats.isShared ? t("accountDetails.individualSuffix") : ""}</span>
+                                <span>{stats.totalLimit > 0 ? formatBytes(stats.totalLimit) : t("usage.unlimited")}</span>
                             </div>
                             <div className="h-2 bg-muted rounded-full overflow-hidden">
                                 <div
@@ -232,7 +239,7 @@ export function AccountDetailsSheet() {
                             </div>
                             {stats.totalLimit > 0 && (
                                 <p className="text-[11px] text-muted-foreground">
-                                    {stats.usagePercent.toFixed(1)}% used{stats.isShared ? " (pool)" : ""}
+                                    {t("usage.percentUsed", { percent: stats.usagePercent.toLocaleString(intlLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })}{stats.isShared ? t("accountDetails.poolSuffix") : ""}
                                 </p>
                             )}
                         </div>
@@ -240,40 +247,40 @@ export function AccountDetailsSheet() {
                         <Separator />
 
                         <StatRow
-                            label="Days Left"
+                            label={t("overview.daysLeft")}
                             value={
                                 stats.expiryDate
-                                    ? <span className={daysColor}>{stats.daysRemaining}</span>
-                                    : <span className="text-muted-foreground">Unlimited</span>
+                                    ? <span className={daysColor}>{stats.daysRemaining.toLocaleString(intlLocale())}</span>
+                                    : <span className="text-muted-foreground">{t("usage.unlimited")}</span>
                             }
                             extra={
                                 stats.expiryDate ? (
                                     <span className="text-xs text-muted-foreground">
-                                        (expires {formatDate(stats.expiryDate, "long")})
+                                        {t("accountDetails.expiresOn", { date: formatLongDate(stats.expiryDate) })}
                                     </span>
                                 ) : null
                             }
                         />
                         {stats.isShared && (
                             <StatRow
-                                label="Pool Usage"
+                                label={t("accountDetails.poolUsage")}
                                 value={`${formatBytes(stats.totalUsed)} / ${stats.totalLimit > 0 ? formatBytes(stats.totalLimit) : "∞"}`}
                             />
                         )}
-                        <StatRow label="Individual Usage" value={formatBytes(account.data_used)} />
-                        <StatRow label="Created" value={formatDate(account.created_at, "long")} />
+                        <StatRow label={t("accountDetails.individualUsage")} value={formatBytes(account.data_used)} />
+                        <StatRow label={t("accountDetails.created")} value={formatLongDate(account.created_at)} />
                     </div>
 
                     <Separator />
 
                     {/* === Connection Info === */}
                     <div className="space-y-2">
-                        <SectionHeader>Connection Info</SectionHeader>
+                        <SectionHeader>{t("accountDetails.connectionInfo")}</SectionHeader>
                         <div className="rounded-lg border p-3 space-y-2">
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-2 text-sm">
                                     <Server className="w-3.5 h-3.5 text-muted-foreground" />
-                                    <span className="text-muted-foreground">Node</span>
+                                    <span className="text-muted-foreground">{t("filters.node")}</span>
                                 </div>
                                 {account.inbound?.node ? (
                                     <Link
@@ -289,21 +296,21 @@ export function AccountDetailsSheet() {
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-2 text-sm">
                                     <Globe className="w-3.5 h-3.5 text-muted-foreground" />
-                                    <span className="text-muted-foreground">Inbound</span>
+                                    <span className="text-muted-foreground">{t("filters.inbound")}</span>
                                 </div>
                                 <span className="text-sm font-medium">
                                     {account.inbound?.tag || "-"} / {account.inbound?.port || "-"}
                                 </span>
                             </div>
                             <div className="flex items-center justify-between">
-                                <span className="text-sm text-muted-foreground">Protocol</span>
+                                <span className="text-sm text-muted-foreground">{t("accountDetails.protocol")}</span>
                                 <Badge variant="outline" className="uppercase font-mono text-xs">
                                     {account.inbound?.protocol || "-"}
                                 </Badge>
                             </div>
                             {account.flow && (
                                 <div className="flex items-center justify-between">
-                                    <span className="text-sm text-muted-foreground">Flow</span>
+                                    <span className="text-sm text-muted-foreground">{t("accountDetails.flow")}</span>
                                     <span className="text-sm font-mono">{account.flow}</span>
                                 </div>
                             )}
@@ -314,12 +321,12 @@ export function AccountDetailsSheet() {
 
                     {/* === Ownership === */}
                     <div className="space-y-2">
-                        <SectionHeader>Ownership</SectionHeader>
+                        <SectionHeader>{t("accountDetails.ownership")}</SectionHeader>
                         <div className="rounded-lg border p-3 space-y-2">
                             <div className="flex items-center justify-between">
                                 <div className="flex items-center gap-2 text-sm">
                                     <User className="w-3.5 h-3.5 text-muted-foreground" />
-                                    <span className="text-muted-foreground">User</span>
+                                    <span className="text-muted-foreground">{t("table.user")}</span>
                                 </div>
                                 {account.subscription?.user ? (
                                     <Link
@@ -333,11 +340,11 @@ export function AccountDetailsSheet() {
                                 )}
                             </div>
                             <div className="flex items-center justify-between">
-                                <span className="text-sm text-muted-foreground">Subscription</span>
+                                <span className="text-sm text-muted-foreground">{t("filters.subscription")}</span>
                                 {account.subscription ? (
                                     <span className="text-sm font-medium">#{account.subscription.id}</span>
                                 ) : (
-                                    <span className="text-sm text-muted-foreground">Manual Account</span>
+                                    <span className="text-sm text-muted-foreground">{t("accountDetails.manualAccount")}</span>
                                 )}
                             </div>
                         </div>
@@ -347,10 +354,10 @@ export function AccountDetailsSheet() {
 
                     {/* === Subscription Link === */}
                     <div className="space-y-2">
-                        <SectionHeader>Subscription Link</SectionHeader>
+                        <SectionHeader>{t("identity.subscriptionLink")}</SectionHeader>
                         {linkText ? (
                             <>
-                                <div className="bg-muted/50 px-3 py-2 rounded-md text-xs font-mono break-all border">
+                                <div className="bg-muted/50 px-3 py-2 rounded-md text-xs font-mono break-all border" dir="ltr">
                                     {linkText}
                                 </div>
                                 <Button
@@ -360,9 +367,9 @@ export function AccountDetailsSheet() {
                                     onClick={() => handleCopy(linkText, "Link")}
                                 >
                                     {copied === "Link" ? (
-                                        <><Check className="w-3.5 h-3.5 mr-1.5 text-emerald-500" /> Copied</>
+                                        <><Check className="w-3.5 h-3.5 me-1.5 text-emerald-500" /> {t("identity.copied")}</>
                                     ) : (
-                                        <><Copy className="w-3.5 h-3.5 mr-1.5" /> Copy Link</>
+                                        <><Copy className="w-3.5 h-3.5 me-1.5" /> {t("actions.copyLink")}</>
                                     )}
                                 </Button>
                             </>
@@ -375,9 +382,9 @@ export function AccountDetailsSheet() {
                                 disabled={gettingLink}
                             >
                                 {gettingLink ? (
-                                    <><Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" /> Getting link...</>
+                                    <><Loader2 className="w-3.5 h-3.5 me-1.5 animate-spin" /> {t("accountDetails.gettingLink")}</>
                                 ) : (
-                                    <><Link2 className="w-3.5 h-3.5 mr-1.5" /> Get Link</>
+                                    <><Link2 className="w-3.5 h-3.5 me-1.5" /> {t("accountDetails.getLink")}</>
                                 )}
                             </Button>
                         )}
@@ -393,7 +400,7 @@ export function AccountDetailsSheet() {
                                 value={uuid}
                                 onChange={(e) => setUuid(e.target.value)}
                                 className="font-mono text-xs h-8 flex-1"
-                                placeholder="Account UUID"
+                                placeholder={t("identity.accountUuid")}
                             />
                             <Button
                                 variant="outline"
@@ -407,7 +414,7 @@ export function AccountDetailsSheet() {
                                 onClick={handleSaveUuid}
                                 disabled={updateMutation.isPending || !uuid.trim() || uuid.trim() === account.uuid}
                             >
-                                {updateMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : "Save"}
+                                {updateMutation.isPending ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : t("actions.save")}
                             </Button>
                         </div>
                     </div>
@@ -417,9 +424,9 @@ export function AccountDetailsSheet() {
                     {/* === Sync Stats === */}
                     <div className="flex items-center justify-between">
                         <div>
-                            <SectionHeader>Sync Stats</SectionHeader>
+                            <SectionHeader>{t("accountDetails.syncStats")}</SectionHeader>
                             <p className="text-xs text-muted-foreground mt-0.5">
-                                Force sync data from the node
+                                {t("accountDetails.forceSync")}
                             </p>
                         </div>
                         <Button
@@ -429,11 +436,11 @@ export function AccountDetailsSheet() {
                             disabled={syncMutation.isPending}
                         >
                             {syncMutation.isPending ? (
-                                <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                                <Loader2 className="w-3.5 h-3.5 me-1.5 animate-spin" />
                             ) : (
-                                <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
+                                <RefreshCw className="w-3.5 h-3.5 me-1.5" />
                             )}
-                            Sync Now
+                            {t("accountDetails.syncNow")}
                         </Button>
                     </div>
 
@@ -441,7 +448,7 @@ export function AccountDetailsSheet() {
 
                     {/* === Danger Zone === */}
                     <div className="space-y-2">
-                        <SectionHeader>Danger Zone</SectionHeader>
+                        <SectionHeader>{t("danger.title")}</SectionHeader>
                         <div className="flex gap-2">
                             {account.status === "active" ? (
                                 <Button
@@ -451,19 +458,19 @@ export function AccountDetailsSheet() {
                                     onClick={handleToggleStatus}
                                     disabled={disableMutation.isPending}
                                 >
-                                    <PowerOff className="w-3.5 h-3.5 mr-1.5" />
-                                    {disableMutation.isPending ? "Disabling..." : "Disable"}
+                                    <PowerOff className="w-3.5 h-3.5 me-1.5" />
+                                    {disableMutation.isPending ? t("accountDetails.disabling") : t("accounts.disable")}
                                 </Button>
                             ) : account.status === "disabled" ? (
                                 <Button
-                                    variant="outline"
+                                    variant="success"
                                     size="sm"
-                                    className="text-emerald-600 border-emerald-200 hover:bg-emerald-50 dark:border-emerald-900 dark:hover:bg-emerald-950 flex-1"
+                                    className="flex-1"
                                     onClick={handleToggleStatus}
                                     disabled={enableMutation.isPending}
                                 >
-                                    <Power className="w-3.5 h-3.5 mr-1.5" />
-                                    {enableMutation.isPending ? "Enabling..." : "Enable"}
+                                    <Power className="w-3.5 h-3.5 me-1.5" />
+                                    {enableMutation.isPending ? t("accountDetails.enabling") : t("accounts.enable")}
                                 </Button>
                             ) : null}
                             <Button
@@ -475,12 +482,12 @@ export function AccountDetailsSheet() {
                                     setTimeout(() => openDeleteDialog(account), 150)
                                 }}
                             >
-                                <Trash2 className="w-3.5 h-3.5 mr-1.5" />
-                                Delete
+                                <Trash2 className="w-3.5 h-3.5 me-1.5" />
+                                {t("actions.delete")}
                             </Button>
                         </div>
                         <p className="text-[11px] text-muted-foreground">
-                            Disable temporarily blocks access. Delete removes the record permanently.
+                            {t("accountDetails.dangerHint")}
                         </p>
                     </div>
                 </div>

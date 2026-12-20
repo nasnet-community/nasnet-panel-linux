@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react"
+import { useTranslation } from "react-i18next"
 import { ArrowUpCircle, Gauge, Loader2, PlugZap } from "lucide-react"
 import type { StarlinkAction, StarlinkStatus } from "@/lib/types"
 import { rateLimitLabel } from "./starlink-helpers"
@@ -12,6 +13,7 @@ interface StarlinkNoticesProps {
 // One line per condition, only when it applies. The outage banner stays in
 // the status header, where it has always been.
 export function StarlinkNotices({ status, agentOutdated, waiting }: StarlinkNoticesProps) {
+    const { t } = useTranslation("starlink")
     const dl = rateLimitLabel(status.dl_bandwidth_restricted_reason)
     const ul = rateLimitLabel(status.ul_bandwidth_restricted_reason)
     const updatePending = status.update_requires_reboot || status.swupdate_reboot_ready
@@ -21,18 +23,20 @@ export function StarlinkNotices({ status, agentOutdated, waiting }: StarlinkNoti
             {waiting && <WaitingNotice since={waiting.since} action={waiting.action} />}
             {agentOutdated && (
                 <Notice tone="amber" icon={PlugZap}>
-                    This node's agent predates dish passthrough — live 1 s data, power, device info and dish actions need an agent update (Update Agent, top right).
+                    {t("notices.agentOutdated")}
                 </Notice>
             )}
             {updatePending && (
                 <Notice tone="blue" icon={ArrowUpCircle}>
-                    A dish firmware update is installed and waits for a reboot
-                    {status.swupdate_reboot_ready ? " — the dish can reboot now." : "."}
+                    {status.swupdate_reboot_ready ? t("notices.updateReady") : t("notices.updatePending")}
                 </Notice>
             )}
             {(dl || ul) && (
                 <Notice tone="amber" icon={Gauge}>
-                    Bandwidth capped by Starlink: {dl && `download (${dl})`}{dl && ul && ", "}{ul && `upload (${ul})`}.
+                    {t("notices.capped", {
+                        list: [dl && t("notices.cappedDownload", { reason: dl }), ul && t("notices.cappedUpload", { reason: ul })]
+                            .filter(Boolean).join(t("notices.listSeparator")),
+                    })}
                 </Notice>
             )}
         </>
@@ -40,6 +44,7 @@ export function StarlinkNotices({ status, agentOutdated, waiting }: StarlinkNoti
 }
 
 function WaitingNotice({ since, action }: { since: number; action: StarlinkAction }) {
+    const { t } = useTranslation("starlink")
     const [now, setNow] = useState(() => Date.now())
     useEffect(() => {
         const id = setInterval(() => setNow(Date.now()), 1000)
@@ -49,7 +54,7 @@ function WaitingNotice({ since, action }: { since: number; action: StarlinkActio
     const clock = `${Math.floor(secs / 60)}:${String(secs % 60).padStart(2, "0")}`
     return (
         <Notice tone="blue" icon={Loader2} spin>
-            {action === "factory-reset" ? "Dish is resetting" : "Dish is rebooting"} — waiting for it to come back ({clock}).
+            {action === "factory-reset" ? t("notices.waitingReset", { clock }) : t("notices.waitingReboot", { clock })}
         </Notice>
     )
 }

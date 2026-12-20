@@ -1,5 +1,6 @@
 import { useState, type ClipboardEvent, type KeyboardEvent } from "react"
 import { type UseFormReturn } from "react-hook-form"
+import { useTranslation } from "react-i18next"
 import { ClipboardPaste, Link2 } from "lucide-react"
 import { type OutboundFormData } from "@/lib/validations/outbound-schema"
 import { OUTBOUND_PRESETS, OUTBOUND_PRESET_GROUPS } from "@/lib/presets/outbound-presets"
@@ -23,7 +24,8 @@ import { formatRelativeTime } from "@/lib/utils"
 import { toast } from "@/lib/toast"
 import { NEEDS_ADDRESS_PROTOCOLS } from "../use-outbound-form"
 
-const TEMPLATE_ITEMS: TemplateItem[] = OUTBOUND_PRESETS.map((p) => ({
+// Built when shown, so preset names follow the current language.
+const templateItems = (): TemplateItem[] => OUTBOUND_PRESETS.map((p) => ({
     id: p.id,
     name: p.name,
     tokens: p.tokens,
@@ -45,6 +47,7 @@ interface GeneralTabProps {
 // Paste-first import: a share link is the most common way an outbound is
 // created, so it is the first thing on the tab and fills the form on paste.
 function ImportLinkField({ onImport }: { onImport: (link: string) => { success: boolean; error?: string } }) {
+    const { t } = useTranslation("nodeNet")
     const [value, setValue] = useState("")
     const [error, setError] = useState<string | null>(null)
 
@@ -52,7 +55,7 @@ function ImportLinkField({ onImport }: { onImport: (link: string) => { success: 
         const trimmed = text.trim()
         if (!trimmed) return
         if (!isConfigLink(trimmed)) {
-            setError("Not a recognised share link. Supported: vless://, vmess://, trojan://, ss://, socks://, wg://, hy2://")
+            setError(t("outboundGeneral.notShareLink"))
             return
         }
         const result = onImport(trimmed)
@@ -60,7 +63,7 @@ function ImportLinkField({ onImport }: { onImport: (link: string) => { success: 
             setValue("")
             setError(null)
         } else {
-            setError(result.error || "Failed to parse link")
+            setError(result.error || t("form.parseLinkFailed"))
         }
     }
 
@@ -82,20 +85,20 @@ function ImportLinkField({ onImport }: { onImport: (link: string) => { success: 
     const handlePasteButton = async () => {
         try {
             if (!window.isSecureContext || !navigator.clipboard?.readText) {
-                toast.error("Clipboard access needs HTTPS. Paste into the field with Ctrl+V / Cmd+V instead.")
+                toast.error(t("outboundGeneral.clipboardHttps"))
                 return
             }
             const text = await navigator.clipboard.readText()
             setValue(text)
             attempt(text)
         } catch {
-            toast.error("Could not read the clipboard. Paste into the field instead.")
+            toast.error(t("outboundGeneral.clipboardFailed"))
         }
     }
 
     return (
-        <FormSection title="Import a share link">
-            <div className="relative">
+        <FormSection title={t("outboundGeneral.importTitle")}>
+            <div dir="ltr" className="relative">
                 <Link2 className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
                 <Input
                     value={value}
@@ -103,7 +106,7 @@ function ImportLinkField({ onImport }: { onImport: (link: string) => { success: 
                     onPaste={handlePaste}
                     onKeyDown={handleKeyDown}
                     placeholder={SCHEMES}
-                    aria-label="Share link"
+                    aria-label={t("outboundGeneral.shareLink")}
                     aria-invalid={!!error}
                     className="h-11 pl-9 pr-24 font-mono text-xs"
                 />
@@ -115,37 +118,39 @@ function ImportLinkField({ onImport }: { onImport: (link: string) => { success: 
                     className="absolute right-1.5 top-1/2 -translate-y-1/2"
                 >
                     <ClipboardPaste className="h-4 w-4" />
-                    Paste
+                    {t("outboundGeneral.paste")}
                 </Button>
             </div>
             {error
                 ? <p className="text-xs text-status-danger">{error}</p>
-                : <p className="text-xs text-muted-foreground">Paste and every tab fills itself. You can edit anything afterwards.</p>}
+                : <p className="text-xs text-muted-foreground">{t("outboundGeneral.importHint")}</p>}
         </FormSection>
     )
 }
 
 function LastTestCallout({ outbound }: { outbound: Outbound }) {
+    const { t } = useTranslation("nodeNet")
     const result = outbound.last_test_result
     if (!result) return null
-    const when = outbound.last_tested_at ? formatRelativeTime(outbound.last_tested_at) : "earlier"
+    const when = outbound.last_tested_at ? formatRelativeTime(outbound.last_tested_at) : t("outboundGeneral.earlier")
     if (result.success) {
         return (
             <Callout tone="success">
-                Last test {when}: reachable
+                {t("outboundGeneral.lastTestReachable", { when })}
                 {typeof result.latency_ms === "number" && <> · <span className="font-mono">{result.latency_ms} ms</span></>}
-                {result.ip && <> · <span className="font-mono">{result.ip}</span>{result.country ? ` (${result.country})` : ""}</>}
+                {result.ip && <> · <span dir="ltr" className="font-mono">{result.ip}</span>{result.country ? ` (${result.country})` : ""}</>}
             </Callout>
         )
     }
     return (
         <Callout tone="warning">
-            Last test {when}: {result.error || result.message || "failed"}
+            {t("outboundGeneral.lastTestFailed", { when, message: result.error || result.message || t("outboundGeneral.failed") })}
         </Callout>
     )
 }
 
 export function GeneralTab({ form, mode, outbound, appliedPresetId, onApplyPreset, onImportConfig }: GeneralTabProps) {
+    const { t } = useTranslation("nodeNet")
     const protocol = form.watch("protocol")
     const needsAddress = NEEDS_ADDRESS_PROTOCOLS.includes(protocol)
 
@@ -155,7 +160,7 @@ export function GeneralTab({ form, mode, outbound, appliedPresetId, onApplyPrese
 
             {mode === "create" && (
                 <TemplatePicker
-                    items={TEMPLATE_ITEMS}
+                    items={templateItems()}
                     appliedId={appliedPresetId}
                     onApply={onApplyPreset}
                     groups={OUTBOUND_PRESET_GROUPS}
@@ -164,19 +169,19 @@ export function GeneralTab({ form, mode, outbound, appliedPresetId, onApplyPrese
 
             {mode === "edit" && outbound && <LastTestCallout outbound={outbound} />}
 
-            <FormSection title="Identity">
+            <FormSection title={t("form.identity")}>
                 <div className="grid grid-cols-1 items-start gap-4 md:grid-cols-2">
                     <FormField
                         control={form.control}
                         name="tag"
                         render={({ field }) => (
                             <FormItem>
-                                <FormLabel>Tag <span className="text-text-tertiary">*</span></FormLabel>
+                                <FormLabel>{t("form.tag")} <span className="text-text-tertiary">*</span></FormLabel>
                                 <FormControl>
-                                    <Input placeholder="proxy-out" {...field} />
+                                    <Input dir="ltr" placeholder="proxy-out" {...field} />
                                 </FormControl>
                                 <FormMessage />
-                                <FormDescription className="text-xs">Referenced by routing rules.</FormDescription>
+                                <FormDescription className="text-xs">{t("outboundGeneral.tagHint")}</FormDescription>
                             </FormItem>
                         )}
                     />
@@ -185,24 +190,24 @@ export function GeneralTab({ form, mode, outbound, appliedPresetId, onApplyPrese
                         name="remark"
                         render={({ field }) => (
                             <FormItem>
-                                <FormLabel>Remark</FormLabel>
+                                <FormLabel>{t("inboundPanel.remark")}</FormLabel>
                                 <FormControl>
-                                    <Input placeholder="US Server" {...field} value={field.value || ""} />
+                                    <Input placeholder={t("outboundGeneral.remarkPlaceholder")} {...field} value={field.value || ""} />
                                 </FormControl>
-                                <FormDescription className="text-xs">Shown to you in lists.</FormDescription>
+                                <FormDescription className="text-xs">{t("outboundGeneral.remarkHint")}</FormDescription>
                             </FormItem>
                         )}
                     />
                 </div>
             </FormSection>
 
-            <FormSection title="Protocol">
+            <FormSection title={t("form.tabs.protocol")}>
                 <FormField
                     control={form.control}
                     name="protocol"
                     render={({ field }) => (
                         <FormItem>
-                            <FormLabel>Protocol</FormLabel>
+                            <FormLabel>{t("form.tabs.protocol")}</FormLabel>
                             <Select value={field.value} onValueChange={field.onChange}>
                                 <FormControl>
                                     <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
@@ -215,8 +220,8 @@ export function GeneralTab({ form, mode, outbound, appliedPresetId, onApplyPrese
                             </Select>
                             <FormDescription className="text-xs">
                                 {needsAddress
-                                    ? "Changes which settings appear under Protocol and Transport."
-                                    : "Address and port appear here for protocols that dial a server."}
+                                    ? t("inboundGeneral.protocolHint")
+                                    : t("outboundGeneral.addressHint")}
                             </FormDescription>
                         </FormItem>
                     )}
@@ -224,16 +229,16 @@ export function GeneralTab({ form, mode, outbound, appliedPresetId, onApplyPrese
             </FormSection>
 
             {needsAddress && (
-                <FormSection title="Server">
+                <FormSection title={t("outboundGeneral.server")}>
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_148px]">
                         <FormField
                             control={form.control}
                             name="address"
                             render={({ field }) => (
                                 <FormItem>
-                                    <FormLabel>Address <span className="text-text-tertiary">*</span></FormLabel>
+                                    <FormLabel>{t("outboundGeneral.address")} <span className="text-text-tertiary">*</span></FormLabel>
                                     <FormControl>
-                                        <Input placeholder="example.com" {...field} value={field.value || ""} />
+                                        <Input dir="ltr" placeholder="example.com" {...field} value={field.value || ""} />
                                     </FormControl>
                                     <FormMessage />
                                 </FormItem>
@@ -244,9 +249,10 @@ export function GeneralTab({ form, mode, outbound, appliedPresetId, onApplyPrese
                             name="port"
                             render={({ field }) => (
                                 <FormItem>
-                                    <FormLabel>Port <span className="text-text-tertiary">*</span></FormLabel>
+                                    <FormLabel>{t("form.port")} <span className="text-text-tertiary">*</span></FormLabel>
                                     <FormControl>
                                         <Input
+                                            dir="ltr"
                                             type="number"
                                             placeholder="443"
                                             {...field}

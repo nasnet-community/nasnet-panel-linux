@@ -16,6 +16,7 @@ import { formatDate } from "@/lib/utils"
 import { useNodes, useBulkUpdateXrayVersion } from "@/lib/queries"
 import { getXrayReleases } from "@/lib/api/nodes"
 import type { XrayRelease, NodeBulkActionResponse } from "@/lib/api/nodes"
+import { Trans, useTranslation } from "react-i18next"
 
 interface BulkXrayVersionDialogProps {
     open: boolean
@@ -34,6 +35,7 @@ export function BulkXrayVersionDialog({
     selectedIds,
     onComplete,
 }: BulkXrayVersionDialogProps) {
+    const { t } = useTranslation("node")
     const [phase, setPhase] = useState<Phase>("select")
     const [releases, setReleases] = useState<XrayRelease[]>([])
     const [loadingReleases, setLoadingReleases] = useState(false)
@@ -77,12 +79,12 @@ export function BulkXrayVersionDialog({
                 if (res.success && res.data) {
                     setReleases(res.data)
                 } else {
-                    toast.error("Failed to fetch releases")
+                    toast.error(t("bulkXray.fetchFailed"))
                 }
             })
-            .catch(() => toast.error("Failed to fetch releases"))
+            .catch(() => toast.error(t("bulkXray.fetchFailed")))
             .finally(() => setLoadingReleases(false))
-    }, [open])
+    }, [open, t])
 
     const handleRun = async () => {
         if (!selectedVersion || selectedIds.length === 0) return
@@ -126,24 +128,22 @@ export function BulkXrayVersionDialog({
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         <Cpu className="w-4 h-4 text-indigo-500" />
-                        Bulk Xray-core Update
+                        {t("bulkXray.title")}
                     </DialogTitle>
                     <DialogDescription>
                         {phase === "select" && (
                             <>
-                                Updating <span className="font-mono font-medium text-foreground">{selectedIds.length}</span>{" "}
-                                node{selectedIds.length === 1 ? "" : "s"}. Each node is updated independently;
-                                failures don&apos;t cancel the rest.
+                                <Trans t={t} i18nKey="bulkXray.updatingDescription" count={selectedIds.length} values={{ count: selectedIds.length }} components={{ n: <span className="font-mono font-medium text-foreground" /> }} />
                             </>
                         )}
                         {phase === "running" && (
-                            <>Pushing to nodes. Up to ~5 minutes per node; 8 run concurrently.</>
+                            <>{t("bulkXray.pushing")}</>
                         )}
                         {phase === "result" && result && (
                             <>
-                                {result.succeeded} / {result.total} succeeded
+                                {t("bulkAgent.succeeded", { succeeded: result.succeeded, total: result.total })}
                                 {result.total - result.succeeded > 0 && (
-                                    <> · {result.total - result.succeeded} failed</>
+                                    <>{t("bulkAgent.failedCount", { count: result.total - result.succeeded })}</>
                                 )}
                             </>
                         )}
@@ -156,11 +156,11 @@ export function BulkXrayVersionDialog({
                         <div className="flex flex-col gap-2 min-w-0">
                             <div className="flex items-center justify-between">
                                 <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
-                                    Target version
+                                    {t("bulkXray.targetVersion")}
                                 </span>
                                 {releases.length > 0 && (
                                     <span className="text-[11px] text-muted-foreground/70 font-mono">
-                                        {releases.length} releases
+                                        {t("bulkXray.releases", { count: releases.length })}
                                     </span>
                                 )}
                             </div>
@@ -171,7 +171,7 @@ export function BulkXrayVersionDialog({
                                     </div>
                                 ) : releases.length === 0 ? (
                                     <div className="text-center py-12 text-sm text-muted-foreground">
-                                        No releases available
+                                        {t("bulkXray.noReleases")}
                                     </div>
                                 ) : (
                                     <div className="flex flex-col">
@@ -182,7 +182,7 @@ export function BulkXrayVersionDialog({
                                                 <button
                                                     key={release.version}
                                                     onClick={() => setSelectedVersion(release.version)}
-                                                    className={`flex items-center justify-between px-3 py-2.5 text-left transition-colors border-b border-border/30 last:border-b-0 ${
+                                                    className={`flex items-center justify-between px-3 py-2.5 text-start transition-colors border-b border-border/30 last:border-b-0 ${
                                                         isSelected
                                                             ? "bg-indigo-500/10"
                                                             : "hover:bg-muted/40"
@@ -198,7 +198,7 @@ export function BulkXrayVersionDialog({
                                                                     variant="outline"
                                                                     className="text-[10px] px-1.5 py-0 h-4 uppercase font-bold text-amber-500 border-amber-500/30"
                                                                 >
-                                                                    Latest
+                                                                    {t("xrayVersion.latest")}
                                                                 </Badge>
                                                             )}
                                                             {isSelected && (
@@ -206,7 +206,7 @@ export function BulkXrayVersionDialog({
                                                                     variant="outline"
                                                                     className="text-[10px] px-1.5 py-0 h-4 uppercase font-bold text-indigo-500 border-indigo-500/30"
                                                                 >
-                                                                    Selected
+                                                                    {t("xrayVersion.selected")}
                                                                 </Badge>
                                                             )}
                                                         </div>
@@ -215,7 +215,7 @@ export function BulkXrayVersionDialog({
                                                         </span>
                                                     </div>
                                                     <ChevronRight
-                                                        className={`w-3.5 h-3.5 transition-colors ${
+                                                        className={`w-3.5 h-3.5 transition-colors rtl:rotate-180 ${
                                                             isSelected ? "text-indigo-500" : "text-muted-foreground/40"
                                                         }`}
                                                     />
@@ -231,7 +231,7 @@ export function BulkXrayVersionDialog({
                         <div className="flex flex-col gap-2 min-w-0">
                             <div className="flex items-center justify-between">
                                 <span className="text-xs uppercase tracking-wider text-muted-foreground font-medium">
-                                    Targets
+                                    {t("bulkXray.targets")}
                                 </span>
                                 <Badge variant="secondary" className="font-mono text-[11px] px-1.5 py-0 h-4">
                                     {selectedIds.length}
@@ -241,7 +241,7 @@ export function BulkXrayVersionDialog({
                                 <div className="flex flex-col p-1">
                                     {targetNodes.length === 0 ? (
                                         <div className="text-center py-8 text-[12px] text-muted-foreground">
-                                            No nodes selected
+                                            {t("bulkXray.noNodes")}
                                         </div>
                                     ) : (
                                         targetNodes.map((n) => {
@@ -259,7 +259,7 @@ export function BulkXrayVersionDialog({
                                                             variant="outline"
                                                             className="text-[9px] px-1 py-0 h-3.5 uppercase font-bold text-emerald-500 border-emerald-500/30"
                                                         >
-                                                            On
+                                                            {t("bulkXray.on")}
                                                         </Badge>
                                                     )}
                                                 </div>
@@ -277,10 +277,10 @@ export function BulkXrayVersionDialog({
                         <Loader2 className="w-7 h-7 animate-spin text-indigo-500" />
                         <div className="text-center">
                             <p className="text-sm font-medium">
-                                Updating to v{selectedVersion} on {selectedIds.length} nodes
+                                {t("bulkXray.updatingTo", { version: selectedVersion, count: selectedIds.length })}
                             </p>
                             <p className="text-xs text-muted-foreground mt-1">
-                                Each node runs independently · keep this dialog open
+                                {t("bulkXray.keepOpen")}
                             </p>
                         </div>
                     </div>
@@ -294,8 +294,8 @@ export function BulkXrayVersionDialog({
                                     variant="outline"
                                     className="text-emerald-600 border-emerald-500/40 bg-emerald-500/5 font-medium"
                                 >
-                                    <CheckCircle2 className="w-3 h-3 mr-1" />
-                                    All {result.total} updated
+                                    <CheckCircle2 className="w-3 h-3 me-1" />
+                                    {t("bulkXray.allUpdated", { count: result.total })}
                                 </Badge>
                             ) : (
                                 <>
@@ -303,19 +303,19 @@ export function BulkXrayVersionDialog({
                                         variant="outline"
                                         className="text-emerald-600 border-emerald-500/40 bg-emerald-500/5 font-medium"
                                     >
-                                        <CheckCircle2 className="w-3 h-3 mr-1" />
-                                        {result.succeeded} ok
+                                        <CheckCircle2 className="w-3 h-3 me-1" />
+                                        {t("bulkXray.ok", { count: result.succeeded })}
                                     </Badge>
                                     <Badge
                                         variant="outline"
                                         className="text-rose-600 border-rose-500/40 bg-rose-500/5 font-medium"
                                     >
-                                        <XCircle className="w-3 h-3 mr-1" />
-                                        {result.total - result.succeeded} failed
+                                        <XCircle className="w-3 h-3 me-1" />
+                                        {t("bulkXray.failed", { count: result.total - result.succeeded })}
                                     </Badge>
                                 </>
                             )}
-                            <span className="text-[12px] text-muted-foreground ml-auto font-mono">
+                            <span className="text-[12px] text-muted-foreground ms-auto font-mono">
                                 v{selectedVersion}
                             </span>
                         </div>
@@ -339,10 +339,10 @@ export function BulkXrayVersionDialog({
                                             <div className="flex-1 min-w-0">
                                                 <div className="flex items-center gap-2 text-sm">
                                                     <span className="font-medium truncate">
-                                                        {node?.name || `Node #${row.id}`}
+                                                        {node?.name || t("bulkAgent.nodeFallback", { id: row.id })}
                                                     </span>
                                                     {node?.ip && (
-                                                        <span className="text-[11px] text-muted-foreground font-mono">
+                                                        <span className="text-[11px] text-muted-foreground font-mono" dir="ltr">
                                                             {node.ip}
                                                         </span>
                                                     )}
@@ -365,23 +365,21 @@ export function BulkXrayVersionDialog({
                     {phase === "select" && (
                         <>
                             <Button variant="ghost" onClick={() => onOpenChange(false)}>
-                                Cancel
+                                {t("dangerZone.cancel")}
                             </Button>
                             <Button
                                 onClick={handleRun}
                                 disabled={!selectedVersion || selectedIds.length === 0}
                             >
                                 {selectedVersion
-                                    ? `Update ${selectedIds.length} node${
-                                          selectedIds.length === 1 ? "" : "s"
-                                      } to v${selectedVersion}`
-                                    : "Select a version"}
+                                    ? t("bulkXray.updateNodesTo", { count: selectedIds.length, version: selectedVersion })
+                                    : t("xrayVersion.selectVersion")}
                             </Button>
                         </>
                     )}
                     {phase === "running" && (
                         <Button variant="ghost" disabled className="w-full">
-                            Working…
+                            {t("bulkXray.working")}
                         </Button>
                     )}
                     {phase === "result" && (
@@ -393,9 +391,9 @@ export function BulkXrayVersionDialog({
                                     setResult(null)
                                 }}
                             >
-                                Update again
+                                {t("bulkXray.updateAgain")}
                             </Button>
-                            <Button onClick={() => onOpenChange(false)}>Done</Button>
+                            <Button onClick={() => onOpenChange(false)}>{t("agentMoves.done")}</Button>
                         </>
                     )}
                 </DialogFooter>

@@ -10,6 +10,7 @@ import { TrafficSummaryChart } from "../traffic-summary-chart"
 import { OverviewCard } from "./overview-card"
 import { CHART_RANGES, formatCount, formatTick, formatTooltipTime, rowsFromLive, rowsFromSeries, type ChartRange, type ChartRow } from "./overview-helpers"
 import { useLiveBuffer } from "./use-live-buffer"
+import { useTranslation } from "react-i18next"
 
 type ChartTab = "network" | "connections" | "traffic"
 
@@ -47,6 +48,7 @@ function axisSpeed(v: number): string {
 }
 
 export function OverviewCharts({ node, stats, live, compact, className }: OverviewChartsProps) {
+    const { t } = useTranslation("node")
     const [tab, setTab] = useState<ChartTab>("network")
     const [range, setRange] = useState<ChartRange>("1h")
     const hatchId = useId().replace(/:/g, "")
@@ -82,9 +84,13 @@ export function OverviewCharts({ node, stats, live, compact, className }: Overvi
     const loading = showSeries && series.isLoading
     const height = compact ? 190 : 270
 
-    const rangeOptions = CHART_RANGES.map(r => r.value === "live" && !node.is_online
-        ? { ...r, disabled: true, title: "Needs the node online" }
-        : r)
+    const tabOptions = TABS.map(o => ({ ...o, label: t(`charts.tabs.${o.value}`) }))
+    const rangeOptions = CHART_RANGES.map(r => {
+        const opt = r.value === "live" ? { ...r, label: t("charts.live") } : r
+        return r.value === "live" && !node.is_online
+            ? { ...opt, disabled: true, title: t("charts.needsOnline") }
+            : opt
+    })
 
     const tooltip = (
         <Tooltip
@@ -95,7 +101,7 @@ export function OverviewCharts({ node, stats, live, compact, className }: Overvi
                 if (row.down === null && row.tcp === null) return null
                 return (
                     <div className="rounded-lg border border-border bg-popover px-3 py-2 text-xs shadow-lg">
-                        <div className={cn(T.meta, "mb-1")}>{formatTooltipTime(Number(label), range)}{range !== "live" && " (average)"}</div>
+                        <div className={cn(T.meta, "mb-1")}>{formatTooltipTime(Number(label), range)}{range !== "live" && t("charts.average")}</div>
                         {tab === "network" ? (
                             <div className="space-y-0.5 tabular-nums">
                                 <div><span style={{ color: network.rx }}>↓</span> {formatSpeed(row.down ?? 0)}</div>
@@ -105,8 +111,8 @@ export function OverviewCharts({ node, stats, live, compact, className }: Overvi
                             <div className="space-y-0.5 tabular-nums">
                                 <div><span style={{ color: CONN.tcp }}>TCP</span> {Math.round(row.tcp ?? 0).toLocaleString()}</div>
                                 <div><span style={{ color: CONN.udp }}>UDP</span> {Math.round(row.udp ?? 0).toLocaleString()}</div>
-                                <div><span style={{ color: CONN.fd }}>Open files</span> {Math.round(row.fd ?? 0).toLocaleString()}</div>
-                                <div><span style={{ color: CONN.users }}>Online users</span> {(row.users ?? 0).toFixed(range === "live" ? 0 : 1)}</div>
+                                <div><span style={{ color: CONN.fd }}>{t("statCards.openFiles")}</span> {Math.round(row.fd ?? 0).toLocaleString()}</div>
+                                <div><span style={{ color: CONN.users }}>{t("statCards.onlineUsers")}</span> {(row.users ?? 0).toFixed(range === "live" ? 0 : 1)}</div>
                             </div>
                         )}
                     </div>
@@ -118,7 +124,7 @@ export function OverviewCharts({ node, stats, live, compact, className }: Overvi
     return (
         <OverviewCard glow="blue" className={className}>
             <div className={cn("flex flex-wrap items-center justify-between gap-2", compact && "flex-col items-stretch")}>
-                <SegmentedControl value={tab} options={TABS} onChange={setTab} size={compact ? "lg" : "sm"} className={compact ? "w-full [&>button]:flex-1 [&>button]:justify-center" : ""} />
+                <SegmentedControl value={tab} options={tabOptions} onChange={setTab} size={compact ? "lg" : "sm"} className={compact ? "w-full [&>button]:flex-1 [&>button]:justify-center" : ""} />
                 {tab !== "traffic" && (
                     <SegmentedControl value={range} options={rangeOptions} onChange={setRange} size={compact ? "lg" : "sm"} className={compact ? "w-full [&>button]:flex-1 [&>button]:justify-center" : ""} />
                 )}
@@ -133,25 +139,25 @@ export function OverviewCharts({ node, stats, live, compact, className }: Overvi
                     <div className={cn("flex flex-wrap items-center gap-x-4 gap-y-1", compact ? "text-[14px]" : "text-xs")}>
                         {tab === "network" ? (
                             <>
-                                <LegendItem color={network.rx} label={compact ? "Down" : "Download"} value={live ? formatSpeed(stats?.down_speed ?? 0) : undefined} />
-                                <LegendItem color={network.tx} label={compact ? "Up" : "Upload"} value={live ? formatSpeed(stats?.up_speed ?? 0) : undefined} />
+                                <LegendItem color={network.rx} label={compact ? t("statCards.down") : t("statCards.download")} value={live ? formatSpeed(stats?.down_speed ?? 0) : undefined} />
+                                <LegendItem color={network.tx} label={compact ? t("statCards.up") : t("statCards.upload")} value={live ? formatSpeed(stats?.up_speed ?? 0) : undefined} />
                             </>
                         ) : (
                             <>
                                 <LegendItem color={CONN.tcp} label="TCP" value={live ? (stats?.tcp_count ?? 0).toLocaleString() : undefined} />
                                 <LegendItem color={CONN.udp} label="UDP" value={live ? (stats?.udp_count ?? 0).toLocaleString() : undefined} />
-                                <LegendItem color={CONN.fd} label="Open files" dashed value={live ? (stats?.fd_count ?? 0).toLocaleString() : undefined} />
-                                <LegendItem color={CONN.users} label="Online users" value={live ? String(stats?.online_users ?? 0) : undefined} />
+                                <LegendItem color={CONN.fd} label={t("statCards.openFiles")} dashed value={live ? (stats?.fd_count ?? 0).toLocaleString() : undefined} />
+                                <LegendItem color={CONN.users} label={t("statCards.onlineUsers")} value={live ? String(stats?.online_users ?? 0) : undefined} />
                             </>
                         )}
-                        {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" aria-label="Loading" />}
+                        {loading && <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" aria-label={t("charts.loading")} />}
                     </div>
 
                     {/* Grows to fill the card when the specs card beside it is taller. */}
-                    <div style={{ minHeight: height }} className="relative w-full flex-1">
+                    <div style={{ minHeight: height }} className="relative w-full flex-1" dir="ltr">
                         {!hasData && !loading ? (
                             <div className={cn(T.meta, "absolute inset-0 flex items-center justify-center")}>
-                                {range === "live" ? "Waiting for the first readings" : "Nothing recorded in this range"}
+                                {range === "live" ? t("charts.waiting") : t("charts.nothingInRange")}
                             </div>
                         ) : (
                             <ResponsiveContainer width="100%" height="100%" className="absolute inset-0">
@@ -194,7 +200,7 @@ export function OverviewCharts({ node, stats, live, compact, className }: Overvi
                                         </>
                                     )}
                                     {lastSeen !== null && typeof domain[1] === "number" && lastSeen < domain[1] && (
-                                        <ReferenceArea x1={lastSeen} x2={domain[1]} fill={`url(#${hatchId}-hatch)`} fillOpacity={1} ifOverflow="hidden" label={{ value: "Offline", position: "insideTopLeft", fill: "#f87171", fontSize: 12 }} />
+                                        <ReferenceArea x1={lastSeen} x2={domain[1]} fill={`url(#${hatchId}-hatch)`} fillOpacity={1} ifOverflow="hidden" label={{ value: t("charts.offline"), position: "insideTopLeft", fill: "#f87171", fontSize: 12 }} />
                                     )}
                                     {tooltip}
                                 </ComposedChart>

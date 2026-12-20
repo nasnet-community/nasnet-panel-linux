@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { type UseFormReturn } from "react-hook-form"
+import { useTranslation } from "react-i18next"
 import { type InboundFormData } from "@/lib/validations/inbound-schema"
 import { SockoptForm } from "@/components/shared/sockopt-form"
 import { Label } from "@/components/ui/label"
@@ -14,6 +15,7 @@ interface AdvancedTabProps {
 }
 
 export function AdvancedTab({ form }: AdvancedTabProps) {
+    const { t } = useTranslation("nodeNet")
     const sniffing = form.watch("sniffing_settings")
     const sockopt = form.watch("sockopt_settings")
     const finalmask = (form.watch("finalmask") || {}) as FinalMask
@@ -28,16 +30,16 @@ export function AdvancedTab({ form }: AdvancedTabProps) {
 
     return (
         <div className="space-y-7">
-            <FormSection title="Sniffing">
+            <FormSection title={t("advanced.sniffing")}>
                 <SwitchRow
-                    label="Enable sniffing"
-                    help="Detect the real destination for domain-based routing."
+                    label={t("advanced.enableSniffing")}
+                    help={t("advanced.enableSniffingHelp")}
                     checked={sniffing?.enabled ?? true}
                     onCheckedChange={(checked) => updateSniffing({ enabled: checked })}
                 />
 
                 {sniffing?.enabled && (
-                    <div className="space-y-4 border-l-2 border-muted pl-4">
+                    <div className="space-y-4 border-s-2 border-muted ps-4">
                         <div className="flex flex-col gap-4 md:flex-row md:items-center md:gap-6">
                             <div className="flex items-center gap-2">
                                 <Switch
@@ -45,7 +47,7 @@ export function AdvancedTab({ form }: AdvancedTabProps) {
                                     checked={sniffing?.routeOnly ?? false}
                                     onCheckedChange={(checked) => updateSniffing({ routeOnly: checked })}
                                 />
-                                <Label htmlFor="sniffing-route" className="text-sm">Route only</Label>
+                                <Label htmlFor="sniffing-route" className="text-sm">{t("advanced.routeOnly")}</Label>
                             </div>
                             <div className="flex items-center gap-2">
                                 <Switch
@@ -53,12 +55,13 @@ export function AdvancedTab({ form }: AdvancedTabProps) {
                                     checked={sniffing?.metadataOnly ?? false}
                                     onCheckedChange={(checked) => updateSniffing({ metadataOnly: checked })}
                                 />
-                                <Label htmlFor="sniffing-metadata" className="text-sm">Metadata only</Label>
+                                <Label htmlFor="sniffing-metadata" className="text-sm">{t("advanced.metadataOnly")}</Label>
                             </div>
                         </div>
                         <div className="space-y-2">
-                            <Label>Excluded domains</Label>
+                            <Label>{t("advanced.excludedDomains")}</Label>
                             <Textarea
+                                dir="ltr"
                                 placeholder={"example.com\nads.example.com"}
                                 value={(sniffing?.domainsExcluded || []).join("\n")}
                                 onChange={(e) =>
@@ -68,23 +71,23 @@ export function AdvancedTab({ form }: AdvancedTabProps) {
                                 }
                                 rows={3}
                             />
-                            <p className="text-xs text-muted-foreground">One per line. These keep their original destination.</p>
+                            <p className="text-xs text-muted-foreground">{t("advanced.excludedDomainsHint")}</p>
                         </div>
                     </div>
                 )}
             </FormSection>
 
-            <FormSection title="Socket options">
+            <FormSection title={t("advanced.socketOptions")}>
                 <SockoptForm
                     data={sockopt}
                     onChange={(s) => form.setValue("sockopt_settings", s, { shouldDirty: true })}
                 />
             </FormSection>
 
-            <FormSection title="Packet masking (FinalMask)">
+            <FormSection title={t("advanced.packetMasking")}>
                 <SwitchRow
-                    label="Mask packet headers"
-                    help="Anti-detection for TCP, UDP and QUIC packet shapes."
+                    label={t("advanced.maskHeaders")}
+                    help={t("advanced.maskHeadersHelp")}
                     checked={showFinalMask}
                     onCheckedChange={(checked) => {
                         setShowFinalMask(checked)

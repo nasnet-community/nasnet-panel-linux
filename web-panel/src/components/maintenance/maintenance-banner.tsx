@@ -1,5 +1,7 @@
 import { motion, AnimatePresence } from "framer-motion"
 import { Wrench, AlertTriangle } from "lucide-react"
+import { useTranslation } from "react-i18next"
+import { intlLocale, isFarsi } from "@/i18n/format"
 import type { MaintenanceStatus } from "@/lib/api/maintenance"
 
 interface MaintenanceBannerProps {
@@ -7,6 +9,7 @@ interface MaintenanceBannerProps {
 }
 
 export function MaintenanceBanner({ status }: MaintenanceBannerProps) {
+  const { t } = useTranslation("settings")
   const active = !!status?.active
   return (
     <AnimatePresence>
@@ -22,14 +25,14 @@ export function MaintenanceBanner({ status }: MaintenanceBannerProps) {
           <Wrench className="h-4 w-4 text-amber-500 shrink-0 mt-0.5" />
           <div className="flex-1 min-w-0">
             <p className="text-sm font-medium text-amber-500 mb-0.5">
-              Maintenance in progress
+              {t("maintenanceBanner.title")}
             </p>
             <p dir="auto" className="text-sm text-muted-foreground whitespace-pre-wrap">
-              {status?.message || "Service maintenance is currently underway."}
+              {status?.message || t("maintenanceBanner.default")}
             </p>
             {status?.since && (
               <p className="text-xs text-muted-foreground/80 mt-1">
-                Since {new Date(status.since).toLocaleString()}
+                {t("maintenanceBanner.since", { at: new Date(status.since).toLocaleString(isFarsi() ? intlLocale() : undefined) })}
               </p>
             )}
           </div>

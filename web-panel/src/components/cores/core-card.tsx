@@ -1,4 +1,6 @@
 import { Settings2 } from "lucide-react"
+import { useTranslation } from "react-i18next"
+import i18n from "@/i18n"
 import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
@@ -17,14 +19,14 @@ export function coreSummaryChips(inbound: CoreInbound): string[] {
     const str = (k: string) => (typeof s[k] === "string" ? (s[k] as string) : "")
     switch (inbound.protocol) {
         case "ssh":
-            push(inbound.egress_mode === "xray" ? "Xray egress" : "userspace")
+            push(inbound.egress_mode === "xray" ? i18n.t("cores:card.xrayEgress") : i18n.t("cores:card.userspace"))
             break
         case "mtproto": {
             const modes = (s.modes ?? {}) as Record<string, boolean>
             const on = ["classic", "secure", "tls"].filter((m) => modes[m])
-            push(on.length ? on.join("·") : "all modes")
+            push(on.length ? on.join("·") : i18n.t("cores:card.allModes"))
             push(str("tls_domain") && `SNI ${str("tls_domain")}`)
-            push(inbound.egress_mode === "xray" && "Xray egress")
+            push(inbound.egress_mode === "xray" && i18n.t("cores:card.xrayEgress"))
             break
         }
     }
@@ -45,6 +47,7 @@ export function CoreCard({
     /** the node is missing this protocol's binary */
     setupRequired?: boolean
 }) {
+    const { t } = useTranslation("cores")
     const meta = coreProtocolMeta(inbound.protocol)
     const accent = ACCENTS[meta.accent]
     const status: CoreStatus = lastWarning
@@ -67,23 +70,23 @@ export function CoreCard({
                 }
             }}
             className={cn(
-                "group relative flex flex-col overflow-hidden rounded-xl border bg-card text-left shadow-sm transition-all",
+                "group relative flex flex-col overflow-hidden rounded-xl border bg-card text-start shadow-sm transition-all",
                 "hover:border-foreground/20 hover:shadow-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                 inbound.is_disabled && "opacity-70 saturate-50",
             )}
         >
             {/* Accent stripe */}
-            <span className={cn("absolute inset-y-0 left-0 w-1", accent.stripe)} aria-hidden />
+            <span className={cn("absolute inset-y-0 start-0 w-1", accent.stripe)} aria-hidden />
 
-            <div className="flex items-start gap-3 p-4 pl-5">
+            <div className="flex items-start gap-3 p-4 ps-5">
                 <CoreProtocolIcon protocol={inbound.protocol} />
                 <div className="min-w-0 flex-1">
                     <div className="flex items-center gap-2">
                         <span className="truncate font-semibold">{meta.label}</span>
-                        <span className="font-mono text-sm text-muted-foreground">:{inbound.port}</span>
+                        <span className="font-mono text-sm text-muted-foreground" dir="ltr">:{inbound.port}</span>
                     </div>
                     <p className="truncate text-xs text-muted-foreground">
-                        {inbound.remark || meta.family}
+                        {inbound.remark || t(`protocols.${meta.value}.family`, { defaultValue: meta.family })}
                     </p>
                 </div>
                 <Tooltip>
@@ -96,30 +99,30 @@ export function CoreCard({
                                 e.stopPropagation()
                                 onEdit(inbound)
                             }}
-                            aria-label="Tunnel settings"
+                            aria-label={t("card.tunnelSettings")}
                         >
                             <Settings2 className="size-4" />
                         </Button>
                     </TooltipTrigger>
-                    <TooltipContent>Settings</TooltipContent>
+                    <TooltipContent>{t("card.settings")}</TooltipContent>
                 </Tooltip>
             </div>
 
-            <div className="flex flex-wrap items-center gap-2 px-4 pl-5">
+            <div className="flex flex-wrap items-center gap-2 px-4 ps-5">
                 <CoreStatusChip
                     status={status}
                     tooltip={
                         status === "push-failed"
                             ? lastWarning
                             : status === "setup-required"
-                              ? "Install its binary under Dependencies"
+                              ? t("card.installBinary")
                               : undefined
                     }
                 />
             </div>
 
             {chips.length > 0 && (
-                <div className="flex flex-wrap gap-1.5 px-4 pl-5 pt-3">
+                <div className="flex flex-wrap gap-1.5 px-4 ps-5 pt-3">
                     {chips.map((c) => (
                         <span
                             key={c}
@@ -131,12 +134,12 @@ export function CoreCard({
                 </div>
             )}
 
-            <div className="mt-3 flex items-center border-t px-4 py-2.5 pl-5">
+            <div className="mt-3 flex items-center border-t px-4 py-2.5 ps-5">
                 <div className="flex items-center gap-2">
                     <CoreMemberAvatars users={users} />
                     {users.length > 0 && (
                         <span className="text-xs text-muted-foreground">
-                            {users.length} {users.length === 1 ? "user" : "users"}
+                            {t("card.userCount", { count: users.length })}
                         </span>
                     )}
                 </div>

@@ -12,7 +12,7 @@ interface DialogTabBarMobileProps {
 export function DialogTabBarMobile({ items, activeId, onChange }: DialogTabBarMobileProps) {
     return (
         <div
-            className="grid shrink-0 border-t bg-background pb-[env(safe-area-inset-bottom)]"
+            className="grid shrink-0 border-t bg-popover pb-[env(safe-area-inset-bottom)]"
             style={{ gridTemplateColumns: `repeat(${items.length}, minmax(0, 1fr))` }}
         >
             {items.map((item) => {
@@ -33,7 +33,7 @@ export function DialogTabBarMobile({ items, activeId, onChange }: DialogTabBarMo
                         <span className="relative">
                             <Icon className="h-5 w-5" />
                             {item.errorCount > 0 && (
-                                <span className="absolute -right-2.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-status-danger px-1 text-[11px] font-semibold leading-[14px] text-white">
+                                <span className="absolute -end-2.5 -top-1.5 grid h-4 min-w-4 place-items-center rounded-full bg-status-danger px-1 text-[11px] font-semibold leading-[14px] text-white">
                                     {item.errorCount}
                                 </span>
                             )}

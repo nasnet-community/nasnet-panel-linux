@@ -1,10 +1,12 @@
 import { useMemo } from "react"
+import { useTranslation } from "react-i18next"
 import { Bar, BarChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import type { UsageHistoryPoint } from "@/lib/api/subscriptions"
 import type { HourlyUsagePoint } from "@/lib/types"
 import { cn } from "@/lib/utils"
 import { tzName } from "@/components/access-history/format"
-import { fmtAxisSize, fmtSize, localHourOffset } from "./format"
+import { intlLocale, isFarsi } from "@/i18n/format"
+import { dateLocales, fmtAxisSize, fmtSize, localHourOffset } from "./format"
 
 interface DayRow {
     day: string // YYYY-MM-DD (UTC)
@@ -34,7 +36,7 @@ function fillDays(points: UsageHistoryPoint[], days: number): DayRow[] {
         const split = p?.data_upload != null && p?.data_download != null
         rows.push({
             day,
-            label: `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`,
+            label: isFarsi() ? d.toLocaleDateString(intlLocale(), { month: "short", day: "numeric", timeZone: "UTC" }) : `${MONTHS[d.getUTCMonth()]} ${d.getUTCDate()}`,
             download: split ? p!.data_download! : 0,
             upload: split ? p!.data_upload! : 0,
             unsplit: p && !split ? p.data_used : 0,
@@ -44,10 +46,11 @@ function fillDays(points: UsageHistoryPoint[], days: number): DayRow[] {
 }
 
 function TrafficTooltip({ active, payload }: { active?: boolean; payload?: { payload: DayRow }[] }) {
+    const { t } = useTranslation("users")
     if (!active || !payload?.length) return null
     const r = payload[0].payload
     const [y, m, d] = r.day.split("-").map(Number)
-    const title = new Date(y, m - 1, d).toLocaleDateString([], { weekday: "short", month: "short", day: "numeric" })
+    const title = new Date(y, m - 1, d).toLocaleDateString(dateLocales(), { weekday: "short", month: "short", day: "numeric" })
     const line = (label: string, color: string, v: number) => (
         <div className="flex items-center justify-between gap-6">
             <span className="flex items-center gap-1.5 text-muted-foreground"><span className="size-2 rounded-sm" style={{ background: color }} />{label}</span>
@@ -57,14 +60,14 @@ function TrafficTooltip({ active, payload }: { active?: boolean; payload?: { pay
     return (
         <div className="min-w-44 space-y-1 rounded-lg border border-border bg-popover px-3 py-2 text-xs shadow-lg">
             <div className="font-semibold">{title}</div>
-            {r.unsplit > 0 ? line("Total", axis.label, r.unsplit) : (
+            {r.unsplit > 0 ? line(t("charts.total"), axis.label, r.unsplit) : (
                 <>
-                    {line("Download", chart.emerald, r.download)}
-                    {line("Upload", chart.blue, r.upload)}
+                    {line(t("charts.download"), chart.emerald, r.download)}
+                    {line(t("charts.upload"), chart.blue, r.upload)}
                 </>
             )}
             <div className="flex justify-between gap-6 border-t border-border pt-1">
-                <span className="text-muted-foreground">Total</span>
+                <span className="text-muted-foreground">{t("charts.total")}</span>
                 <span className="font-mono font-semibold tabular-nums">{fmtSize(r.download + r.upload + r.unsplit)}</span>
             </div>
         </div>
@@ -85,14 +88,15 @@ function niceTicks(max: number): number[] {
 
 /** Daily traffic, download under upload. `markDay` draws the day data ran out. */
 export function TrafficChart({ points, days, markDay, className }: { points: UsageHistoryPoint[]; days: number; markDay?: string; className?: string }) {
+    const { t } = useTranslation("users")
     const rows = useMemo(() => fillDays(points, days), [points, days])
     const hasUnsplit = rows.some(r => r.unsplit > 0)
     const mark = markDay ? rows.find(r => r.day === markDay)?.label : undefined
     const ticks = niceTicks(Math.max(0, ...rows.map(r => r.download + r.upload + r.unsplit)))
     const empty = ticks.length <= 2 && rows.every(r => r.download + r.upload + r.unsplit === 0)
     return (
-        <div className={cn("relative h-[150px] w-full", className)}>
-            {empty && <span className="pointer-events-none absolute inset-0 flex items-center justify-center pb-5 text-[13px] text-muted-foreground">No traffic in the last {days} days</span>}
+        <div dir="ltr" className={cn("relative h-[150px] w-full", className)}>
+            {empty && <span className="pointer-events-none absolute inset-0 flex items-center justify-center pb-5 text-[13px] text-muted-foreground">{t("charts.noTraffic", { n: days })}</span>}
             <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={rows} margin={{ top: 6, right: 4, left: 0, bottom: 0 }} barCategoryGap="22%">
                     <CartesianGrid vertical={false} stroke="var(--border)" strokeDasharray="3 3" />
@@ -110,10 +114,11 @@ export function TrafficChart({ points, days, markDay, className }: { points: Usa
 }
 
 export function TrafficLegend() {
+    const { t } = useTranslation("users")
     return (
         <span className="flex items-center gap-4 text-xs text-muted-foreground">
-            <span className="flex items-center gap-1.5"><span className="size-2 rounded-sm" style={{ background: chart.emerald }} />Download</span>
-            <span className="flex items-center gap-1.5"><span className="size-2 rounded-sm" style={{ background: chart.blue }} />Upload</span>
+            <span className="flex items-center gap-1.5"><span className="size-2 rounded-sm" style={{ background: chart.emerald }} />{t("charts.download")}</span>
+            <span className="flex items-center gap-1.5"><span className="size-2 rounded-sm" style={{ background: chart.blue }} />{t("charts.upload")}</span>
         </span>
     )
 }
@@ -141,33 +146,34 @@ function cellColor(ratio: number): string {
 
 /** 24 cells of connections by local hour, with the peak called out. */
 export function HourStrip({ hours, compact }: { hours: number[]; compact?: boolean }) {
+    const { t } = useTranslation("users")
     const max = Math.max(...hours, 0)
     const peak = max > 0 ? hours.indexOf(max) : -1
     return (
         <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-3">
                 <span className="flex items-center gap-3">
-                    <h4 className="text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">By hour</h4>
-                    <span className="text-xs text-muted-foreground">{compact ? tzName() : `Connections, ${tzName()}`}</span>
+                    <h4 className="text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">{t("charts.byHour")}</h4>
+                    <span className="text-xs text-muted-foreground">{compact ? tzName() : t("charts.connectionsTz", { tz: tzName() })}</span>
                 </span>
                 {peak >= 0 && (
                     <span className="flex items-baseline gap-2">
-                        <span className="text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">Peak</span>
+                        <span className="text-[12px] font-semibold uppercase tracking-wider text-muted-foreground">{t("charts.peak")}</span>
                         <span className="font-mono text-[13px] font-semibold tabular-nums">{pad(peak)}:00</span>
                     </span>
                 )}
             </div>
-            <div className={cn("flex", compact ? "gap-0.5" : "gap-1")}>
+            <div dir="ltr" className={cn("flex", compact ? "gap-0.5" : "gap-1")}>
                 {hours.map((v, h) => (
                     <span
                         key={h}
-                        title={`${pad(h)}:00, ${v.toLocaleString("en-US")} connections`}
+                        title={t("charts.hourTitle", { hour: `${pad(h)}:00`, n: v.toLocaleString(intlLocale()) })}
                         className={cn("flex-1", compact ? "h-5 rounded-[3px]" : "h-[22px] rounded")}
                         style={{ background: cellColor(max > 0 ? v / max : 0) }}
                     />
                 ))}
             </div>
-            <div className={cn("flex font-mono text-[12px] text-muted-foreground", compact ? "justify-between" : "gap-1")}>
+            <div dir="ltr" className={cn("flex font-mono text-[12px] text-muted-foreground", compact ? "justify-between" : "gap-1")}>
                 {compact
                     ? [0, 6, 12, 18, 23].map(h => <span key={h}>{pad(h)}</span>)
                     : hours.map((_, h) => <span key={h} className="flex-1">{h % 6 === 0 || h === 23 ? pad(h) : ""}</span>)}

@@ -1,6 +1,7 @@
 import { useEffect, useState, useMemo, useRef } from "react"
+import { useTranslation } from "react-i18next"
+import { intlLocale } from "@/i18n/format"
 import { Link } from "react-router"
-import { Card, CardContent } from "@/components/ui/card"
 import { Badge } from "@/components/ui/badge"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
@@ -63,7 +64,7 @@ import {
     HiOutlineSortDescending,
     HiOutlineAdjustments,
 } from "react-icons/hi"
-import { HiOutlineFunnel, HiOutlineLink } from "react-icons/hi2"
+import { HiOutlineLink } from "react-icons/hi2"
 import { readSearchInput, isFullUUID } from "@/lib/uuid-search"
 import type { Subscription } from "@/lib/types"
 import { BANDWIDTH_OPTIONS } from "@/lib/types"
@@ -85,11 +86,11 @@ import {
     useOnlineUsersWithIPs,
 } from "@/lib/queries"
 import { useSubscriptionsStore, type SubscriptionSortField } from "@/store/subscriptions-store"
-import { AutoRefreshControl } from "@/components/ui/auto-refresh-control"
 import { toast } from "@/lib/toast"
 import { Plus, Trash2, Pause, Play, X as XIcon, Ban, Wifi, Network } from "lucide-react"
 import { motion, AnimatePresence } from "framer-motion"
 import { SubscriptionDetailsSheet } from "@/components/subscription/subscription-details-sheet"
+import { SubscriptionFiltersMenu } from "@/components/subscription/subscription-filters-menu"
 import { CreateManualSubscriptionDialog } from "@/components/subscription/create-manual-subscription-dialog"
 import { DataLimitDialog } from "@/components/subscription/data-limit-dialog"
 import { SwipeableSubscriptionRow } from "@/components/subscription/swipeable-subscription-row"
@@ -105,6 +106,7 @@ import { getUsageBarColor } from "@/lib/constants/usage-thresholds"
 // Data usage progress bar with percentage
 // When unlimited, uses relative scaling against maxUsage to visually differentiate usage levels
 function DataUsageBar({ used, limit, maxUsage = 0, isTerminated = false }: { used: number; limit: number; maxUsage?: number; isTerminated?: boolean }) {
+    const { t } = useTranslation("subscriptions")
     const percentage = limit > 0 ? Math.min((used / limit) * 100, 100) : 0
     const isUnlimited = limit === 0
     const relativePercent = isUnlimited && maxUsage > 0 ? Math.max(2, (used / maxUsage) * 100) : 0
@@ -114,7 +116,7 @@ function DataUsageBar({ used, limit, maxUsage = 0, isTerminated = false }: { use
             <div className="space-y-0.5 min-w-[120px] opacity-40">
                 <div className="flex justify-between text-xs">
                     <span>{formatBytesUtil(used)}</span>
-                    <span className="text-muted-foreground">Terminated</span>
+                    <span className="text-muted-foreground">{t("usage.terminated")}</span>
                 </div>
             </div>
         )
@@ -125,7 +127,7 @@ function DataUsageBar({ used, limit, maxUsage = 0, isTerminated = false }: { use
             <div className="flex justify-between text-xs">
                 <span>{formatBytesUtil(used)}</span>
                 <span className="text-muted-foreground">
-                    {isUnlimited ? "Unlimited" : formatBytesUtil(limit)}
+                    {isUnlimited ? t("usage.unlimited") : formatBytesUtil(limit)}
                 </span>
             </div>
             <div className="h-1 bg-muted rounded-full overflow-hidden">
@@ -138,7 +140,7 @@ function DataUsageBar({ used, limit, maxUsage = 0, isTerminated = false }: { use
                 />
             </div>
             {!isUnlimited && percentage > 0 && (
-                <p className="text-[11px] text-muted-foreground">{percentage.toFixed(1)}% used</p>
+                <p className="text-[11px] text-muted-foreground">{t("usage.percentUsed", { percent: percentage.toLocaleString(intlLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })}</p>
             )}
         </div>
     )
@@ -200,6 +202,7 @@ function TableSkeleton() {
 }
 
 export default function SubscriptionsPage() {
+    const { t } = useTranslation("subscriptions")
     const confirmDialog = useConfirm()
     const perPage = 20
 
@@ -207,11 +210,11 @@ export default function SubscriptionsPage() {
     const {
         status, page, search, selectedSubscriptions,
         isMultiSelectMode, mobileSearchExpanded,
-        sourceFilter, exhaustedFilter, filtersExpanded,
+        sourceFilter, exhaustedFilter,
         sortField, sortDir, toggleSort,
         setStatus, setPage, setSearch, openDetailsSheet, openCreateManualDialog,
         setSourceFilter, setExhaustedFilter,
-        clearAdvancedFilters, toggleFiltersExpanded,
+        clearAdvancedFilters,
         toggleSelectSubscription, selectAll, clearSelection,
         enterMultiSelectMode, exitMultiSelectMode, setMobileSearchExpanded,
         mobileFilterSheetOpen, setMobileFilterSheetOpen,
@@ -256,7 +259,7 @@ export default function SubscriptionsPage() {
     const activeFilterCount = [sourceFilter, exhaustedFilter].filter(v => v !== "all").length
 
     // TanStack Query hooks
-    const { data: subscriptions = [], isLoading, isRefetching, dataUpdatedAt } = useSubscriptions({
+    const { data: subscriptions = [], isLoading } = useSubscriptions({
         status,
         page,
         perPage,
@@ -289,9 +292,9 @@ export default function SubscriptionsPage() {
     // "Adjust your filters" is useless advice for a UUID that simply isn't
     // here — say what the miss actually means instead.
     const emptyStateHint = isFullUUID(debouncedSearch)
-        ? "No subscription carries that UUID. Check for a typo, or the key may have been regenerated since."
+        ? t("page.emptyUuid")
         : search || activeFilterCount > 0
-            ? "Try adjusting your search or filters"
+            ? t("page.emptyFiltered")
             : undefined
 
     // Auto-correct page when beyond results (e.g. after filter/delete changes)
@@ -359,9 +362,9 @@ export default function SubscriptionsPage() {
 
     const handleRevoke = async (sub: Subscription) => {
         const confirmed = await confirmDialog({
-            title: "Revoke Subscription",
-            description: "Are you sure you want to revoke this subscription? The user will immediately lose access.",
-            confirmLabel: "Revoke",
+            title: t("confirm.revoke.title"),
+            description: t("confirm.revoke.description"),
+            confirmLabel: t("actions.revoke"),
             variant: "destructive",
         })
         if (!confirmed) return
@@ -370,9 +373,9 @@ export default function SubscriptionsPage() {
 
     const handleDelete = async (sub: Subscription) => {
         const confirmed = await confirmDialog({
-            title: "Delete Subscription Permanently",
-            description: "This will permanently remove the subscription and all associated accounts from the database. This action cannot be undone.",
-            confirmLabel: "Delete Permanently",
+            title: t("confirm.delete.title"),
+            description: t("confirm.delete.description"),
+            confirmLabel: t("actions.deletePermanently"),
             variant: "destructive",
         })
         if (!confirmed) return
@@ -381,9 +384,9 @@ export default function SubscriptionsPage() {
 
     const handleResetData = async (sub: Subscription) => {
         const confirmed = await confirmDialog({
-            title: "Reset Data Usage",
-            description: "Are you sure you want to reset the data usage to 0? This cannot be undone.",
-            confirmLabel: "Reset",
+            title: t("confirm.resetData.title"),
+            description: t("confirm.resetData.description"),
+            confirmLabel: t("actions.reset"),
             variant: "destructive",
         })
         if (!confirmed) return
@@ -394,19 +397,19 @@ export default function SubscriptionsPage() {
         const link = sub.subscription_url || sub.sub_link
         if (link) {
             await copyToClipboard(link)
-            toast.success("Subscription link copied")
+            toast.success(t("toast.linkCopied"))
         } else {
-            toast.error("No subscription link available")
+            toast.error(t("toast.noLink"))
         }
     }
 
     // Bulk action handlers
-    const handleBulkAction = async (action: string, label: string) => {
+    const handleBulkAction = async (action: "pause" | "resume" | "revoke" | "delete") => {
         const ids = Array.from(selectedSubscriptions)
         const confirmed = await confirmDialog({
-            title: `Bulk ${label}`,
-            description: `Are you sure you want to ${label.toLowerCase()} ${ids.length} subscription${ids.length > 1 ? "s" : ""}?${action === "delete" ? " This action cannot be undone." : ""}`,
-            confirmLabel: label,
+            title: t(`bulk.${action}.title`),
+            description: t(`bulk.${action}.description`, { count: ids.length }),
+            confirmLabel: t(`bulk.${action}.label`),
             variant: action === "delete" || action === "revoke" ? "destructive" : "default",
         })
         if (!confirmed) return
@@ -417,11 +420,15 @@ export default function SubscriptionsPage() {
 
     const handleBulkBandwidth = async (limitMbps: number | null) => {
         const ids = Array.from(selectedSubscriptions)
-        const label = limitMbps === null ? "reset to default" : limitMbps === 0 ? "set to unlimited" : `set to ${limitMbps} Mbps`
+        const description = limitMbps === null
+            ? t("bulk.speed.resetDescription", { count: ids.length })
+            : limitMbps === 0
+                ? t("bulk.speed.unlimitedDescription", { count: ids.length })
+                : t("bulk.speed.setDescription", { count: ids.length, mbps: limitMbps })
         const confirmed = await confirmDialog({
-            title: "Bulk Speed Change",
-            description: `Are you sure you want to ${label} for ${ids.length} subscription${ids.length > 1 ? "s" : ""}?`,
-            confirmLabel: "Apply",
+            title: t("bulk.speed.title"),
+            description,
+            confirmLabel: t("actions.apply"),
             variant: "default",
         })
         if (!confirmed) return
@@ -439,47 +446,22 @@ export default function SubscriptionsPage() {
             <div className="space-y-4 md:space-y-6 animate-in fade-in duration-500">
                 {/* Header (desktop only) — consolidated 2-row layout */}
                 <div className="hidden md:flex flex-col gap-3">
-                    {/* Row 1: Title + Pills | Auto-refresh + New Subscription */}
-                    <div className="flex items-center gap-4">
-                        <h1 className="text-2xl font-bold tracking-tight shrink-0">Subscriptions</h1>
-                        <FilterPills
-                            pills={[
-                                { label: "total", value: counts?.all ?? 0, filter: "all", activeColor: "bg-primary/10 text-primary border-primary/30" },
-                                { label: "active", value: counts?.active ?? 0, filter: "active", activeColor: "bg-emerald-500/10 text-emerald-500 border-emerald-500/30" },
-                                { label: "paused", value: counts?.paused ?? 0, filter: "paused", activeColor: "bg-amber-500/10 text-amber-500 border-amber-500/30" },
-                                { label: "expired", value: counts?.expired ?? 0, filter: "expired", activeColor: "bg-red-500/10 text-red-500 border-red-500/30" },
-                                { label: "cancelled", value: counts?.cancelled ?? 0, filter: "cancelled", activeColor: "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/30" },
-                            ]}
-                            activeFilter={status}
-                            defaultFilter="all"
-                            onFilterChange={(v) => { setStatus(v); setPage(1) }}
-                        />
-                        <div className="flex-1" />
-                        <AutoRefreshControl
-                            isRefreshing={isRefetching}
-                            dataUpdatedAt={dataUpdatedAt}
-                        />
-                        <Button onClick={() => openCreateManualDialog()} size="sm" className="h-9">
-                            <Plus className="w-4 h-4 mr-1.5" />
-                            New Subscription
-                        </Button>
-                    </div>
-
-                    {/* Row 2: Search + Filters */}
+                    <h1 className="sr-only">{t("page.title")}</h1>
+                    {/* Search, the filters dropdown, and New subscription at the end */}
                     <div className="flex items-center gap-3">
                         <div className="relative flex-1 max-w-md">
-                            <HiOutlineSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                            <HiOutlineSearch className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                             <Input
-                                placeholder="Search label, user, email, or a UUID / sub link"
+                                placeholder={t("page.searchPlaceholder")}
                                 value={search}
                                 onChange={(e) => handleSearchChange(e.target.value)}
-                                className="pl-9 h-9 text-sm"
+                                className="ps-9 h-9 text-sm"
                             />
                             {search && (
                                 <Button
                                     variant="ghost"
                                     size="icon"
-                                    className="absolute right-1 top-1/2 -translate-y-1/2 h-6 w-6"
+                                    className="absolute end-1 top-1/2 -translate-y-1/2 h-6 w-6"
                                     onClick={clearSearch}
                                 >
                                     <HiOutlineX className="w-3.5 h-3.5" />
@@ -493,80 +475,34 @@ export default function SubscriptionsPage() {
                                         animate={{ opacity: 1, y: 0 }}
                                         exit={{ opacity: 0, y: -3 }}
                                         transition={{ duration: 0.15 }}
-                                        className="absolute z-10 top-full left-0 mt-1.5 flex items-center gap-1.5 text-[12px] text-muted-foreground"
+                                        className="absolute z-10 top-full start-0 mt-1.5 flex items-center gap-1.5 text-[12px] text-muted-foreground"
                                     >
                                         <HiOutlineLink className="w-3 h-3 shrink-0" />
-                                        Pulled the UUID from your link
+                                        {t("page.pulledFromLink")}
                                     </motion.p>
                                 )}
                             </AnimatePresence>
                         </div>
-                        <Button
-                            variant="outline"
-                            size="sm"
-                            onClick={toggleFiltersExpanded}
-                            className="gap-2 h-9"
-                        >
-                            <HiOutlineFunnel className="w-4 h-4" />
-                            Filters
-                            {activeFilterCount > 0 && (
-                                <Badge variant="secondary" className="h-5 w-5 p-0 flex items-center justify-center text-[11px]">
-                                    {activeFilterCount}
-                                </Badge>
-                            )}
+                        <SubscriptionFiltersMenu
+                            status={status}
+                            onStatus={(v) => { setStatus(v); setPage(1) }}
+                            source={sourceFilter}
+                            onSource={setSourceFilter}
+                            usage={exhaustedFilter}
+                            onUsage={setExhaustedFilter}
+                            counts={counts}
+                            onClear={() => { setStatus("all"); clearAdvancedFilters() }}
+                        />
+                        <div className="flex-1" />
+                        <Button variant="success" onClick={() => openCreateManualDialog()} size="sm" className="h-9">
+                            <Plus className="w-4 h-4 me-1.5" />
+                            {t("page.newSubscription")}
                         </Button>
                     </div>
                 </div>
 
-                {/* Collapsible Advanced Filters */}
-                <AnimatePresence>
-                    {filtersExpanded && (
-                        <motion.div
-                            initial={{ height: 0, opacity: 0 }}
-                            animate={{ height: "auto", opacity: 1 }}
-                            exit={{ height: 0, opacity: 0 }}
-                            transition={{ duration: 0.2 }}
-                            className="overflow-hidden"
-                        >
-                            <div className="flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center gap-2 pt-3">
-                                <Select value={sourceFilter} onValueChange={setSourceFilter}>
-                                    <SelectTrigger className="w-full sm:w-[150px]">
-                                        <SelectValue placeholder="Source" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="all">All Sources</SelectItem>
-                                        <SelectItem value="manual">Manual</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                                <Select value={exhaustedFilter} onValueChange={setExhaustedFilter}>
-                                    <SelectTrigger className="w-full sm:w-[140px]">
-                                        <SelectValue placeholder="Usage" />
-                                    </SelectTrigger>
-                                    <SelectContent>
-                                        <SelectItem value="all">All Usage</SelectItem>
-                                        <SelectItem value="false">Available</SelectItem>
-                                        <SelectItem value="true">Exhausted</SelectItem>
-                                    </SelectContent>
-                                </Select>
-                                {activeFilterCount > 0 && (
-                                    <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={clearAdvancedFilters}
-                                        className="text-muted-foreground hover:text-foreground"
-                                    >
-                                        <HiOutlineX className="h-4 w-4 mr-1" />
-                                        Clear Filters
-                                    </Button>
-                                )}
-                            </div>
-                        </motion.div>
-                    )}
-                </AnimatePresence>
-
                 {/* Subscriptions Table (Desktop) */}
-                <Card className="hidden md:block">
-                    <CardContent className="pt-3">
+                <div className="hidden md:block">
                         <Table>
                             <TableHeader>
                                 <TableRow>
@@ -579,7 +515,7 @@ export default function SubscriptionsPage() {
                                                 }
                                             }}
                                             onCheckedChange={handleSelectAllToggle}
-                                            aria-label="Select all"
+                                            aria-label={t("page.selectAll")}
                                         />
                                     </TableHead>
                                     <TableHead className="w-[32px] px-1">
@@ -591,35 +527,35 @@ export default function SubscriptionsPage() {
                                                     </SortableHeader>
                                                 </span>
                                             </TooltipTrigger>
-                                            <TooltipContent>Online status (sort by last active)</TooltipContent>
+                                            <TooltipContent>{t("table.onlineStatusSort")}</TooltipContent>
                                         </Tooltip>
                                     </TableHead>
-                                    <TableHead className="w-[52px]">On</TableHead>
+                                    <TableHead className="w-[52px]">{t("table.on")}</TableHead>
                                     <TableHead className="w-[52px]">
                                         <SortableHeader field="id" currentSort={sortField} currentDir={sortDir} onSort={toggleSort}>
-                                            ID
+                                            {t("table.id")}
                                         </SortableHeader>
                                     </TableHead>
-                                    <TableHead>User</TableHead>
-                                    <TableHead>Label</TableHead>
-                                    <TableHead className="w-[80px]">Status</TableHead>
-                                    <TableHead className="w-[60px] text-center">IPs</TableHead>
+                                    <TableHead>{t("table.user")}</TableHead>
+                                    <TableHead>{t("table.label")}</TableHead>
+                                    <TableHead className="w-[80px]">{t("table.status")}</TableHead>
+                                    <TableHead className="w-[60px] text-center">{t("table.ips")}</TableHead>
                                     <TableHead>
                                         <SortableHeader field="data_used" currentSort={sortField} currentDir={sortDir} onSort={toggleSort}>
-                                            Data Usage
+                                            {t("table.dataUsage")}
                                         </SortableHeader>
                                     </TableHead>
                                     <TableHead className="text-center">
                                         <SortableHeader field="lifetime_data_used" currentSort={sortField} currentDir={sortDir} onSort={toggleSort}>
-                                            Total Traffic
+                                            {t("table.totalTraffic")}
                                         </SortableHeader>
                                     </TableHead>
                                     <TableHead className="text-center">
                                         <SortableHeader field="end_date" currentSort={sortField} currentDir={sortDir} onSort={toggleSort}>
-                                            Expires
+                                            {t("table.expires")}
                                         </SortableHeader>
                                     </TableHead>
-                                    <TableHead className="w-[100px] text-right">Actions</TableHead>
+                                    <TableHead className="w-[100px] text-end">{t("table.actions")}</TableHead>
                                 </TableRow>
                             </TableHeader>
                             <TableBody>
@@ -646,7 +582,7 @@ export default function SubscriptionsPage() {
                                                 <Checkbox
                                                     checked={selectedSubscriptions.has(sub.id)}
                                                     onCheckedChange={() => toggleSelectSubscription(sub.id)}
-                                                    aria-label={`Select subscription ${sub.id}`}
+                                                    aria-label={t("table.selectSubscription", { id: sub.id })}
                                                 />
                                             </TableCell>
 
@@ -664,7 +600,7 @@ export default function SubscriptionsPage() {
                                                         />
                                                     </TooltipTrigger>
                                                     <TooltipContent>
-                                                        {sub.config_email && onlineEmails.has(sub.config_email) ? "Online" : "Offline"}
+                                                        {sub.config_email && onlineEmails.has(sub.config_email) ? t("status.online") : t("status.offline")}
                                                     </TooltipContent>
                                                 </Tooltip>
                                             </TableCell>
@@ -684,8 +620,8 @@ export default function SubscriptionsPage() {
                                                     </TooltipTrigger>
                                                     <TooltipContent side="right">
                                                         {canToggle(sub)
-                                                            ? sub.status === "active" ? "Pause subscription" : "Resume subscription"
-                                                            : `Cannot toggle (${sub.status})`
+                                                            ? sub.status === "active" ? t("table.pauseSubscription") : t("table.resumeSubscription")
+                                                            : t("table.cannotToggle", { status: t(`status.${sub.status}`) })
                                                         }
                                                     </TooltipContent>
                                                 </Tooltip>
@@ -694,14 +630,14 @@ export default function SubscriptionsPage() {
                                             <TableCell className="font-mono text-muted-foreground">#{sub.id}</TableCell>
                                             <TableCell>
                                                 {sub.user_id === null || sub.user_id === 0 ? (
-                                                    <Badge variant="outline">Manual</Badge>
+                                                    <Badge variant="outline">{t("filters.manual")}</Badge>
                                                 ) : (
                                                     <Link
                                                         to={`/users/${sub.user_id}`}
                                                         className="inline-flex items-center gap-1.5 hover:text-primary hover:underline transition-colors font-medium"
                                                     >
                                                         <HiOutlineUser className="w-3.5 h-3.5 text-muted-foreground" />
-                                                        {sub.user?.username || `User #${sub.user_id}`}
+                                                        {sub.user?.username || t("table.userFallback", { id: sub.user_id })}
                                                     </Link>
                                                 )}
                                             </TableCell>
@@ -727,7 +663,7 @@ export default function SubscriptionsPage() {
                                                             </TooltipTrigger>
                                                             <TooltipContent side="bottom" className="max-w-[240px]">
                                                                 <div className="space-y-0.5">
-                                                                    <p className="text-xs font-medium mb-1">Connected IPs</p>
+                                                                    <p className="text-xs font-medium mb-1">{t("table.connectedIps")}</p>
                                                                     {ips.map((ip) => (
                                                                         <div key={ip} className="text-xs font-mono">{ip}</div>
                                                                     ))}
@@ -771,7 +707,7 @@ export default function SubscriptionsPage() {
                                                     const expiryDate = sub.is_end_date_custom ? sub.custom_end_date : sub.end_date
                                                     const expiryInfo = getExpiryInfo(expiryDate)
                                                     return (
-                                                        <div className="flex justify-center" title={expiryDate ? new Date(expiryDate).toLocaleString() : "Unlimited duration"}>
+                                                        <div className="flex justify-center" title={expiryDate ? new Date(expiryDate).toLocaleString(intlLocale()) : t("table.unlimitedDuration")}>
                                                             <Badge variant={expiryInfo.variant}>
                                                                 {expiryInfo.text}
                                                             </Badge>
@@ -795,7 +731,7 @@ export default function SubscriptionsPage() {
                                                                 <HiOutlineClipboardCopy className="w-4 h-4" />
                                                             </Button>
                                                         </TooltipTrigger>
-                                                        <TooltipContent>Copy subscription link</TooltipContent>
+                                                        <TooltipContent>{t("actions.copySubscriptionLink")}</TooltipContent>
                                                     </Tooltip>
 
                                                     {/* Data limit button */}
@@ -810,7 +746,7 @@ export default function SubscriptionsPage() {
                                                                 <HiOutlineDatabase className="w-4 h-4" />
                                                             </Button>
                                                         </TooltipTrigger>
-                                                        <TooltipContent>Change data limit</TooltipContent>
+                                                        <TooltipContent>{t("actions.changeDataLimit")}</TooltipContent>
                                                     </Tooltip>
 
                                                     {/* Three dots menu */}
@@ -829,38 +765,38 @@ export default function SubscriptionsPage() {
                                                             {sub.user_id !== null && sub.user_id !== 0 && (
                                                                 <DropdownMenuItem asChild>
                                                                     <Link to={`/users/${sub.user_id}`}>
-                                                                        <HiOutlineUser className="w-4 h-4 mr-2" />
-                                                                        View User
+                                                                        <HiOutlineUser className="w-4 h-4 me-2" />
+                                                                        {t("actions.viewUser")}
                                                                     </Link>
                                                                 </DropdownMenuItem>
                                                             )}
                                                             <DropdownMenuItem onClick={() => openDetailsSheet(sub)}>
-                                                                <HiOutlineGlobeAlt className="w-4 h-4 mr-2" />
-                                                                Manage Subscription
+                                                                <HiOutlineGlobeAlt className="w-4 h-4 me-2" />
+                                                                {t("actions.manageSubscription")}
                                                             </DropdownMenuItem>
                                                             <DropdownMenuItem onClick={() => handleCopyLink(sub)}>
-                                                                <HiOutlineClipboardCopy className="w-4 h-4 mr-2" />
-                                                                Copy Link
+                                                                <HiOutlineClipboardCopy className="w-4 h-4 me-2" />
+                                                                {t("actions.copyLink")}
                                                             </DropdownMenuItem>
                                                             <DropdownMenuItem onClick={() => setDataLimitSub(sub)}>
-                                                                <HiOutlineDatabase className="w-4 h-4 mr-2" />
-                                                                Data Limit
+                                                                <HiOutlineDatabase className="w-4 h-4 me-2" />
+                                                                {t("actions.dataLimit")}
                                                             </DropdownMenuItem>
                                                             <DropdownMenuItem onClick={() => handleResetData(sub)}>
-                                                                <HiOutlineRefresh className="w-4 h-4 mr-2" />
-                                                                Reset Usage
+                                                                <HiOutlineRefresh className="w-4 h-4 me-2" />
+                                                                {t("actions.resetUsage")}
                                                             </DropdownMenuItem>
                                                             <DropdownMenuSeparator />
                                                             {sub.status === "active" && (
                                                                 <DropdownMenuItem onClick={() => handlePauseResume(sub)}>
-                                                                    <HiOutlinePause className="w-4 h-4 mr-2" />
-                                                                    Pause
+                                                                    <HiOutlinePause className="w-4 h-4 me-2" />
+                                                                    {t("actions.pause")}
                                                                 </DropdownMenuItem>
                                                             )}
                                                             {sub.status === "paused" && (
                                                                 <DropdownMenuItem onClick={() => handlePauseResume(sub)}>
-                                                                    <HiOutlinePlay className="w-4 h-4 mr-2" />
-                                                                    Resume
+                                                                    <HiOutlinePlay className="w-4 h-4 me-2" />
+                                                                    {t("actions.resume")}
                                                                 </DropdownMenuItem>
                                                             )}
                                                             <DropdownMenuSeparator />
@@ -868,15 +804,15 @@ export default function SubscriptionsPage() {
                                                                 onClick={() => handleRevoke(sub)}
                                                                 className="text-red-500"
                                                             >
-                                                                <HiOutlineX className="w-4 h-4 mr-2" />
-                                                                Revoke
+                                                                <HiOutlineX className="w-4 h-4 me-2" />
+                                                                {t("actions.revoke")}
                                                             </DropdownMenuItem>
                                                             <DropdownMenuItem
                                                                 onClick={() => handleDelete(sub)}
                                                                 className="text-red-600"
                                                             >
-                                                                <Trash2 className="w-4 h-4 mr-2" />
-                                                                Delete Permanently
+                                                                <Trash2 className="w-4 h-4 me-2" />
+                                                                {t("actions.deletePermanently")}
                                                             </DropdownMenuItem>
                                                         </DropdownMenuContent>
                                                     </DropdownMenu>
@@ -889,7 +825,7 @@ export default function SubscriptionsPage() {
                                         <TableCell colSpan={13}>
                                             <EmptyState
                                                 icon={HiOutlineGlobeAlt}
-                                                title="No subscriptions found"
+                                                title={t("page.empty")}
                                                 description={emptyStateHint}
                                             />
                                         </TableCell>
@@ -897,15 +833,12 @@ export default function SubscriptionsPage() {
                                 )}
                             </TableBody>
                         </Table>
-                    </CardContent>
-                </Card>
+                </div>
 
                 {/* Mobile Compact Header */}
                 <div className="md:hidden flex items-center justify-between px-4 py-2.5">
-                    <div className="flex items-baseline gap-2">
-                        <h1 className="text-xl font-bold tracking-tight">Subscriptions</h1>
-                        <span className="text-sm text-muted-foreground">{counts?.all ?? 0}</span>
-                    </div>
+                    <h1 className="sr-only">{t("page.title")}</h1>
+                    <span className="text-sm text-muted-foreground">{t("pills.total")} {counts?.all ?? 0}</span>
                     <div className="flex items-center gap-1">
                         <Button
                             variant="ghost"
@@ -923,7 +856,7 @@ export default function SubscriptionsPage() {
                         >
                             <HiOutlineAdjustments className="w-4.5 h-4.5" />
                             {(status !== "all" || activeFilterCount > 0) && (
-                                <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-primary" />
+                                <span className="absolute top-1 end-1 w-2 h-2 rounded-full bg-primary" />
                             )}
                         </Button>
                     </div>
@@ -946,13 +879,13 @@ export default function SubscriptionsPage() {
                                 />
                                 <span className="text-sm font-medium">
                                     {selectedSubscriptions.size > 0
-                                        ? `${selectedSubscriptions.size} selected`
-                                        : "Select all"}
+                                        ? t("page.selected", { count: selectedSubscriptions.size })
+                                        : t("page.selectAll")}
                                 </span>
                             </div>
                             <Button variant="ghost" size="sm" onClick={exitMultiSelectMode}>
-                                <HiOutlineX className="w-4 h-4 mr-1" />
-                                Cancel
+                                <HiOutlineX className="w-4 h-4 me-1" />
+                                {t("actions.cancel")}
                             </Button>
                         </div>
                     ) : (
@@ -968,13 +901,13 @@ export default function SubscriptionsPage() {
                                 >
                                     <div className="flex items-center gap-2">
                                         <div className="relative flex-1">
-                                            <HiOutlineSearch className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+                                            <HiOutlineSearch className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
                                             <Input
                                                 ref={mobileSearchRef}
-                                                placeholder="Search or paste a UUID / sub link"
+                                                placeholder={t("page.mobileSearchPlaceholder")}
                                                 value={search}
                                                 onChange={(e) => handleSearchChange(e.target.value)}
-                                                className="pl-9 h-9"
+                                                className="ps-9 h-9"
                                                 autoFocus
                                             />
                                         </div>
@@ -986,7 +919,7 @@ export default function SubscriptionsPage() {
                                                 clearSearch()
                                                 setMobileSearchExpanded(false)
                                             }}
-                                            aria-label="Close search"
+                                            aria-label={t("page.closeSearch")}
                                         >
                                             <HiOutlineX className="w-4 h-4" />
                                         </Button>
@@ -994,7 +927,7 @@ export default function SubscriptionsPage() {
                                     {pulledFromLink && (
                                         <p className="mt-1.5 flex items-center gap-1.5 text-[12px] text-muted-foreground">
                                             <HiOutlineLink className="w-3 h-3 shrink-0" />
-                                            Pulled the UUID from your link
+                                            {t("page.pulledFromLink")}
                                         </p>
                                     )}
                                 </motion.div>
@@ -1010,9 +943,9 @@ export default function SubscriptionsPage() {
                                     <div className="flex items-center gap-3">
                                         <Skeleton className="h-5 w-10 rounded-full" />
                                         <Skeleton className="h-4 w-32" />
-                                        <Skeleton className="h-5 w-14 rounded-full ml-auto" />
+                                        <Skeleton className="h-5 w-14 rounded-full ms-auto" />
                                     </div>
-                                    <div className="flex items-center gap-2 ml-[52px]">
+                                    <div className="flex items-center gap-2 ms-[52px]">
                                         <Skeleton className="h-1.5 flex-1 rounded-full" />
                                         <Skeleton className="h-3 w-16" />
                                     </div>
@@ -1048,7 +981,7 @@ export default function SubscriptionsPage() {
                     ) : (
                         <EmptyState
                             icon={HiOutlineGlobeAlt}
-                            title="No subscriptions found"
+                            title={t("page.empty")}
                             description={emptyStateHint}
                         />
                     )}
@@ -1070,46 +1003,46 @@ export default function SubscriptionsPage() {
                         {/* Desktop variant */}
                         <div className="hidden md:flex items-center gap-2 bg-background/95 backdrop-blur-sm border rounded-xl shadow-2xl px-4 py-3">
                             <Badge variant="secondary" className="font-mono text-sm px-3">
-                                {selectedSubscriptions.size} selected
+                                {t("page.selected", { count: selectedSubscriptions.size })}
                             </Badge>
                             <div className="h-6 w-px bg-border" />
                             <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={() => handleBulkAction("pause", "Pause")}
+                                onClick={() => handleBulkAction("pause")}
                                 disabled={!selectionInfo.canPause || bulkActionMutation.isPending}
                             >
-                                <Pause className="w-3.5 h-3.5 mr-1.5" />
-                                Pause
+                                <Pause className="w-3.5 h-3.5 me-1.5" />
+                                {t("actions.pause")}
                             </Button>
                             <Button
                                 variant="outline"
                                 size="sm"
-                                onClick={() => handleBulkAction("resume", "Resume")}
+                                onClick={() => handleBulkAction("resume")}
                                 disabled={!selectionInfo.canResume || bulkActionMutation.isPending}
                             >
-                                <Play className="w-3.5 h-3.5 mr-1.5" />
-                                Resume
+                                <Play className="w-3.5 h-3.5 me-1.5" />
+                                {t("actions.resume")}
                             </Button>
                             <Button
                                 variant="outline"
                                 size="sm"
                                 className="text-amber-600 hover:text-amber-700 border-amber-500/30 hover:border-amber-500/50"
-                                onClick={() => handleBulkAction("revoke", "Revoke")}
+                                onClick={() => handleBulkAction("revoke")}
                                 disabled={!selectionInfo.canRevoke || bulkActionMutation.isPending}
                             >
-                                <Ban className="w-3.5 h-3.5 mr-1.5" />
-                                Revoke
+                                <Ban className="w-3.5 h-3.5 me-1.5" />
+                                {t("actions.revoke")}
                             </Button>
                             <Button
                                 variant="outline"
                                 size="sm"
                                 className="text-red-600 hover:text-red-700 border-red-500/30 hover:border-red-500/50"
-                                onClick={() => handleBulkAction("delete", "Delete")}
+                                onClick={() => handleBulkAction("delete")}
                                 disabled={!selectionInfo.canDelete || bulkActionMutation.isPending}
                             >
-                                <Trash2 className="w-3.5 h-3.5 mr-1.5" />
-                                Delete
+                                <Trash2 className="w-3.5 h-3.5 me-1.5" />
+                                {t("actions.delete")}
                             </Button>
                             <div className="h-6 w-px bg-border" />
                             {/*  Speed limit feature - disabled
@@ -1120,7 +1053,7 @@ export default function SubscriptionsPage() {
                                         size="sm"
                                         disabled={bulkBandwidthMutation.isPending}
                                     >
-                                        <Wifi className="w-3.5 h-3.5 mr-1.5" />
+                                        <Wifi className="w-3.5 h-3.5 me-1.5" />
                                         Speed
                                     </Button>
                                 </DropdownMenuTrigger>
@@ -1149,8 +1082,8 @@ export default function SubscriptionsPage() {
                                 onClick={() => setBulkInboundsOpen(true)}
                                 disabled={bulkActionMutation.isPending}
                             >
-                                <Network className="w-3.5 h-3.5 mr-1.5" />
-                                Inbounds
+                                <Network className="w-3.5 h-3.5 me-1.5" />
+                                {t("bulk.inbounds")}
                             </Button>
                             <div className="h-6 w-px bg-border" />
                             <Button
@@ -1158,8 +1091,8 @@ export default function SubscriptionsPage() {
                                 size="sm"
                                 onClick={clearSelection}
                             >
-                                <XIcon className="w-3.5 h-3.5 mr-1.5" />
-                                Clear
+                                <XIcon className="w-3.5 h-3.5 me-1.5" />
+                                {t("actions.clear")}
                             </Button>
                         </div>
 
@@ -1173,7 +1106,7 @@ export default function SubscriptionsPage() {
                                 variant="outline"
                                 size="icon"
                                 className="h-8 w-8"
-                                onClick={() => handleBulkAction("pause", "Pause")}
+                                onClick={() => handleBulkAction("pause")}
                                 disabled={!selectionInfo.canPause || bulkActionMutation.isPending}
                             >
                                 <Pause className="w-3.5 h-3.5" />
@@ -1182,7 +1115,7 @@ export default function SubscriptionsPage() {
                                 variant="outline"
                                 size="icon"
                                 className="h-8 w-8"
-                                onClick={() => handleBulkAction("resume", "Resume")}
+                                onClick={() => handleBulkAction("resume")}
                                 disabled={!selectionInfo.canResume || bulkActionMutation.isPending}
                             >
                                 <Play className="w-3.5 h-3.5" />
@@ -1191,7 +1124,7 @@ export default function SubscriptionsPage() {
                                 variant="outline"
                                 size="icon"
                                 className="h-8 w-8 text-amber-600 border-amber-500/30"
-                                onClick={() => handleBulkAction("revoke", "Revoke")}
+                                onClick={() => handleBulkAction("revoke")}
                                 disabled={!selectionInfo.canRevoke || bulkActionMutation.isPending}
                             >
                                 <Ban className="w-3.5 h-3.5" />
@@ -1200,7 +1133,7 @@ export default function SubscriptionsPage() {
                                 variant="outline"
                                 size="icon"
                                 className="h-8 w-8 text-red-600 border-red-500/30"
-                                onClick={() => handleBulkAction("delete", "Delete")}
+                                onClick={() => handleBulkAction("delete")}
                                 disabled={!selectionInfo.canDelete || bulkActionMutation.isPending}
                             >
                                 <Trash2 className="w-3.5 h-3.5" />
@@ -1263,7 +1196,7 @@ export default function SubscriptionsPage() {
                 <AnimatePresence>
                     {selectedSubscriptions.size === 0 && (
                         <motion.button
-                            className="fixed bottom-[100px] right-6 z-40 md:hidden w-14 h-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center active:scale-95"
+                            className="fixed bottom-[100px] end-6 z-40 md:hidden w-14 h-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center active:scale-95"
                             onClick={() => openCreateManualDialog()}
                             initial={{ scale: 0, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}
@@ -1298,50 +1231,43 @@ export default function SubscriptionsPage() {
                 <Sheet open={mobileFilterSheetOpen} onOpenChange={setMobileFilterSheetOpen}>
                     <SheetContent side="bottom" className="md:hidden rounded-t-2xl max-h-[85vh] overflow-y-auto">
                         <SheetHeader>
-                            <SheetTitle>Filters</SheetTitle>
+                            <SheetTitle>{t("filters.title")}</SheetTitle>
                         </SheetHeader>
                         <div className="space-y-4 py-4">
                             <div>
-                                <label className="text-xs font-medium text-muted-foreground mb-2 block">Status</label>
+                                <label className="text-xs font-medium text-muted-foreground mb-2 block">{t("table.status")}</label>
                                 <FilterPills
                                     pills={[
-                                        { label: "total", value: counts?.all ?? 0, filter: "all" as const, activeColor: "bg-primary/10 text-primary border-primary/30" },
-                                        { label: "active", value: counts?.active ?? 0, filter: "active" as const, activeColor: "bg-emerald-500/10 text-emerald-500 border-emerald-500/30" },
-                                        { label: "paused", value: counts?.paused ?? 0, filter: "paused" as const, activeColor: "bg-amber-500/10 text-amber-500 border-amber-500/30" },
-                                        { label: "expired", value: counts?.expired ?? 0, filter: "expired" as const, activeColor: "bg-red-500/10 text-red-500 border-red-500/30" },
-                                        { label: "cancelled", value: counts?.cancelled ?? 0, filter: "cancelled" as const, activeColor: "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/30" },
+                                        { label: t("pills.total"), value: counts?.all ?? 0, filter: "all" as const, activeColor: "bg-primary/10 text-primary border-primary/30" },
+                                        { label: t("pills.active"), value: counts?.active ?? 0, filter: "active" as const, activeColor: "bg-emerald-500/10 text-emerald-500 border-emerald-500/30" },
+                                        { label: t("pills.paused"), value: counts?.paused ?? 0, filter: "paused" as const, activeColor: "bg-amber-500/10 text-amber-500 border-amber-500/30" },
+                                        { label: t("pills.expired"), value: counts?.expired ?? 0, filter: "expired" as const, activeColor: "bg-red-500/10 text-red-500 border-red-500/30" },
+                                        { label: t("pills.cancelled"), value: counts?.cancelled ?? 0, filter: "cancelled" as const, activeColor: "bg-muted-foreground/10 text-muted-foreground border-muted-foreground/30" },
                                     ]}
                                     activeFilter={status}
                                     defaultFilter="all"
                                     onFilterChange={(v) => { setStatus(v); setPage(1) }}
                                 />
                             </div>
-                            <div>
-                                <label className="text-xs font-medium text-muted-foreground mb-2 block">Auto Refresh</label>
-                                <AutoRefreshControl
-                                    isRefreshing={isRefetching}
-                                    dataUpdatedAt={dataUpdatedAt}
-                                />
-                            </div>
                             <div className="space-y-2">
-                                <label className="text-xs font-medium text-muted-foreground block">Advanced</label>
+                                <label className="text-xs font-medium text-muted-foreground block">{t("filters.advanced")}</label>
                                 <Select value={sourceFilter} onValueChange={setSourceFilter}>
                                     <SelectTrigger className="w-full">
-                                        <SelectValue placeholder="Source" />
+                                        <SelectValue placeholder={t("filters.source")} />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="all">All Sources</SelectItem>
-                                        <SelectItem value="manual">Manual</SelectItem>
+                                        <SelectItem value="all">{t("filters.allSources")}</SelectItem>
+                                        <SelectItem value="manual">{t("filters.manual")}</SelectItem>
                                     </SelectContent>
                                 </Select>
                                 <Select value={exhaustedFilter} onValueChange={setExhaustedFilter}>
                                     <SelectTrigger className="w-full">
-                                        <SelectValue placeholder="Usage" />
+                                        <SelectValue placeholder={t("filters.usage")} />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="all">All Usage</SelectItem>
-                                        <SelectItem value="false">Available</SelectItem>
-                                        <SelectItem value="true">Exhausted</SelectItem>
+                                        <SelectItem value="all">{t("filters.allUsage")}</SelectItem>
+                                        <SelectItem value="false">{t("filters.available")}</SelectItem>
+                                        <SelectItem value="true">{t("filters.exhausted")}</SelectItem>
                                     </SelectContent>
                                 </Select>
                                 {activeFilterCount > 0 && (
@@ -1351,8 +1277,8 @@ export default function SubscriptionsPage() {
                                         onClick={clearAdvancedFilters}
                                         className="text-muted-foreground hover:text-foreground w-full"
                                     >
-                                        <HiOutlineX className="h-4 w-4 mr-1" />
-                                        Clear Filters
+                                        <HiOutlineX className="h-4 w-4 me-1" />
+                                        {t("filters.clear")}
                                     </Button>
                                 )}
                             </div>

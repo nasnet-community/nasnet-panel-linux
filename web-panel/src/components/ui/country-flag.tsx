@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react"
 import { cn } from "@/lib/utils"
+import i18n from "@/i18n"
 
 // One small SVG per country, each its own lazy chunk, fetched only for the
 // flag on screen. Emoji flags would be lighter but Windows renders them as
@@ -21,12 +22,17 @@ export function countryCodes(): string[] {
         .sort((a, b) => countryName(a).localeCompare(countryName(b)))
 }
 
-let regionNames: Intl.DisplayNames | null = null
+const regionNames = new Map<string, Intl.DisplayNames>()
 /** "IR" → "Iran"; falls back to the code. */
 export function countryName(code: string): string {
     try {
-        regionNames ??= new Intl.DisplayNames(["en"], { type: "region" })
-        return regionNames.of(code.toUpperCase()) ?? code
+        const lang = i18n.resolvedLanguage === "fa" ? "fa" : "en"
+        let names = regionNames.get(lang)
+        if (!names) {
+            names = new Intl.DisplayNames([lang], { type: "region" })
+            regionNames.set(lang, names)
+        }
+        return names.of(code.toUpperCase()) ?? code
     } catch {
         return code
     }
@@ -49,7 +55,7 @@ export function CountryFlag({ code, className }: { code?: string; className?: st
     return url ? (
         <img
             src={url}
-            alt={`Flag of ${countryName(upper)}`}
+            alt={i18n.t("common:flagOf", { country: countryName(upper) })}
             className={cn("h-3.5 w-5 shrink-0 rounded-[2px] object-cover ring-1 ring-white/10", className)}
         />
     ) : (

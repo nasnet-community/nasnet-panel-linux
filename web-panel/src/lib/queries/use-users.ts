@@ -19,6 +19,7 @@ import type { ListUsersParams } from "@/lib/api/users"
 import { queryKeys } from "./keys"
 import { useRefreshInterval } from "@/hooks/use-refresh-interval"
 import { toast } from "@/lib/toast"
+import i18n from "@/i18n"
 
 // ==================== Types ====================
 
@@ -83,12 +84,11 @@ export function useBanUser() {
         },
         onSuccess: (changes, { isBanned }) => {
             const n = changes?.changed.length ?? 0
-            const subs = `${n} subscription${n === 1 ? "" : "s"}`
             toast.success(isBanned
-                ? (n ? `User unbanned, ${subs} resumed` : "User unbanned")
-                : (n ? `User banned, ${subs} paused` : "User banned"))
+                ? (n ? i18n.t("lib:toast.users.unbannedResumed", { count: n }) : i18n.t("lib:toast.users.unbanned"))
+                : (n ? i18n.t("lib:toast.users.bannedPaused", { count: n }) : i18n.t("lib:toast.users.banned")))
             if (changes?.failed?.length) {
-                toast.error(`Couldn't ${isBanned ? "resume" : "pause"} #${changes.failed.join(", #")}`)
+                toast.error(i18n.t(isBanned ? "lib:toast.users.resumeFailed" : "lib:toast.users.pauseFailed", { ids: changes.failed.join(", #") }))
             }
             queryClient.invalidateQueries({ queryKey: queryKeys.users })
             queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
@@ -109,7 +109,7 @@ export function useToggleAdmin() {
             return res.data
         },
         onSuccess: () => {
-            toast.success("Admin status updated")
+            toast.success(i18n.t("lib:toast.users.adminStatusUpdated"))
             queryClient.invalidateQueries({ queryKey: queryKeys.users })
         },
         onError: (error: Error) => {
@@ -139,9 +139,9 @@ function useBulkBanToggle(ban: boolean) {
             return { done: userIds.length - failed.length, failed, subsFailed }
         },
         onSuccess: ({ done, failed, subsFailed }) => {
-            toast.success(`${done} user${done === 1 ? "" : "s"} ${ban ? "banned" : "unbanned"}`)
-            if (failed.length) toast.error(`Couldn't ${ban ? "ban" : "unban"} user #${failed.join(", #")}`)
-            if (subsFailed.length) toast.error(`Couldn't ${ban ? "pause" : "resume"} #${subsFailed.join(", #")}`)
+            toast.success(i18n.t(ban ? "lib:toast.users.bulkBanned" : "lib:toast.users.bulkUnbanned", { count: done }))
+            if (failed.length) toast.error(i18n.t(ban ? "lib:toast.users.banFailed" : "lib:toast.users.unbanFailed", { ids: failed.join(", #") }))
+            if (subsFailed.length) toast.error(i18n.t(ban ? "lib:toast.users.pauseFailed" : "lib:toast.users.resumeFailed", { ids: subsFailed.join(", #") }))
         },
         onError: (error: Error) => {
             toast.error(error.message)
@@ -172,7 +172,7 @@ export function useUpdateTelegramID() {
             if (!res.success) throw new Error(res.error || "Failed to update Telegram ID")
         },
         onSuccess: () => {
-            toast.success("Telegram ID updated")
+            toast.success(i18n.t("lib:toast.users.telegramIdUpdated"))
             queryClient.invalidateQueries({ queryKey: queryKeys.users })
         },
         onError: (error: Error) => {
@@ -191,7 +191,7 @@ export function useCreateUser() {
             return res.data as User
         },
         onSuccess: () => {
-            toast.success("User created")
+            toast.success(i18n.t("lib:toast.users.userCreated"))
             queryClient.invalidateQueries({ queryKey: queryKeys.users })
         },
         onError: (error: Error) => {

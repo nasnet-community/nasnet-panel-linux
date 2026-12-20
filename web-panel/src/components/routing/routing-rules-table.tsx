@@ -17,6 +17,7 @@ import {
     arrayMove,
 } from "@dnd-kit/sortable"
 import { CSS } from "@dnd-kit/utilities"
+import { useTranslation } from "react-i18next"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
@@ -142,6 +143,7 @@ function RuleRowCells({
     onDelete: (rule: DisplayRule) => void
     onToggle?: (rule: RoutingRule) => void
 }) {
+    const { t } = useTranslation("routing")
     const domainText = formatDomainRules(rule)
     const ipText = formatIPRules(rule)
     const portText = rule.port_rules?.length ? rule.port_rules.join(", ") : ""
@@ -180,7 +182,7 @@ function RuleRowCells({
                     {rule.remark && (
                         <p className="text-xs text-muted-foreground truncate">
                             {rule.remark.startsWith("[reverse]") ? (
-                                <Badge variant="outline" className="text-[11px] px-1 py-0 mr-1 text-purple-400 border-purple-500/30">Reverse</Badge>
+                                <Badge variant="outline" className="text-[11px] px-1 py-0 me-1 text-purple-400 border-purple-500/30">{t("rulesTable.reverse")}</Badge>
                             ) : null}
                             {rule.remark.startsWith("[reverse]") ? rule.remark.replace(/^\[reverse\]\s*/, "") : rule.remark}
                         </p>
@@ -266,17 +268,17 @@ function RuleRowCells({
             {/* Status */}
             <TableCell>
                 {isUnsaved ? (
-                    <Badge variant="outline" className="text-blue-400 border-blue-500/30">Pending</Badge>
+                    <Badge variant="outline" className="text-blue-400 border-blue-500/30">{t("rulesTable.pending")}</Badge>
                 ) : (
                     <Tooltip>
                         <TooltipTrigger asChild>
                             <button onClick={() => onToggle?.(rule)} className="cursor-pointer">
                                 <Badge variant={rule.enabled ? "success" : "secondary"}>
-                                    {rule.enabled ? "Active" : "Disabled"}
+                                    {rule.enabled ? t("rulesTable.active") : t("rulesTable.disabled")}
                                 </Badge>
                             </button>
                         </TooltipTrigger>
-                        <TooltipContent>Click to {rule.enabled ? "disable" : "enable"}</TooltipContent>
+                        <TooltipContent>{rule.enabled ? t("rulesTable.clickToDisable") : t("rulesTable.clickToEnable")}</TooltipContent>
                     </Tooltip>
                 )}
             </TableCell>
@@ -288,9 +290,9 @@ function RuleRowCells({
                         {rule.remark?.startsWith("[reverse]") ? (
                             <Tooltip>
                                 <TooltipTrigger asChild>
-                                    <span className="text-xs text-muted-foreground opacity-0 group-hover:opacity-100 px-2">Managed</span>
+                                    <span className="text-xs text-muted-foreground opacity-0 group-hover:opacity-100 px-2">{t("rulesTable.managed")}</span>
                                 </TooltipTrigger>
-                                <TooltipContent>Managed by reverse proxy — edit or delete from the Reverse tab</TooltipContent>
+                                <TooltipContent>{t("rulesTable.managedHint")}</TooltipContent>
                             </Tooltip>
                         ) : (
                             <>
@@ -340,6 +342,7 @@ export function RoutingRulesTable({
     onReorderSaved,
     onCreate,
 }: RoutingRulesTableProps) {
+    const { t } = useTranslation("routing")
     // Separate saved (has id) vs unsaved rules
     const savedRules = useMemo(() => rules.filter(r => r.id > 0 && !r._unsaved), [rules])
     const unsavedRules = useMemo(() => rules.filter(r => r.id === 0 || r._unsaved), [rules])
@@ -413,15 +416,15 @@ export function RoutingRulesTable({
         setIsSaving(true)
         try {
             const res = await reorderRoutingRules(nodeId, localOrder)
-            if (!res.success) throw new Error(res.error || "Failed to save order")
-            toast.success("Rule order saved")
+            if (!res.success) throw new Error(res.error || t("rulesTable.saveOrderFailed"))
+            toast.success(t("rulesTable.orderSaved"))
             onReorderSaved()
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : "Failed to save order")
+            toast.error(err instanceof Error ? err.message : t("rulesTable.saveOrderFailed"))
         } finally {
             setIsSaving(false)
         }
-    }, [nodeId, localOrder, onReorderSaved])
+    }, [nodeId, localOrder, onReorderSaved, t])
 
     const handleDiscardOrder = useCallback(() => {
         setLocalOrder(originalOrder)
@@ -438,33 +441,33 @@ export function RoutingRulesTable({
             {/* Header */}
             <div className="flex items-center justify-between mb-4">
                 <div>
-                    <h3 className="text-lg font-semibold">Routing Rules</h3>
-                    <p className="text-sm text-muted-foreground">Control how traffic flows through the node</p>
+                    <h3 className="text-lg font-semibold">{t("rulesTable.title")}</h3>
+                    <p className="text-sm text-muted-foreground">{t("rulesTable.description")}</p>
                 </div>
-                <Button size="sm" onClick={onCreate}>
-                    <HiOutlinePlus className="w-4 h-4 mr-2" />
-                    Add Rule
+                <Button variant="success" size="sm" onClick={onCreate}>
+                    <HiOutlinePlus className="w-4 h-4 me-2" />
+                    {t("rulesTable.addRule")}
                 </Button>
             </div>
 
             {/* Save / Discard bar */}
             {hasOrderChanged && (
                 <div className="flex items-center gap-3 px-4 py-2.5 mb-4 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-200">
-                    <span className="text-sm flex-1">Rule order has been changed</span>
+                    <span className="text-sm flex-1">{t("rulesTable.orderChanged")}</span>
                     <Button
                         variant="ghost"
                         size="sm"
                         onClick={handleDiscardOrder}
                         disabled={isSaving}
                     >
-                        Discard
+                        {t("rulesTable.discard")}
                     </Button>
                     <Button
                         size="sm"
                         onClick={handleSaveOrder}
                         disabled={isSaving}
                     >
-                        {isSaving ? "Saving..." : "Save Order"}
+                        {isSaving ? t("rulesTable.saving") : t("rulesTable.saveOrder")}
                     </Button>
                 </div>
             )}
@@ -502,14 +505,14 @@ export function RoutingRulesTable({
                 ) : (
                     <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
                         <HiOutlineMap className="w-12 h-12 opacity-50 mb-4" />
-                        <p>No routing rules configured</p>
+                        <p>{t("rulesTable.empty")}</p>
                     </div>
                 )}
             </div>
 
             {/* Desktop view */}
             <TooltipProvider delayDuration={200}>
-                <div className="hidden md:block rounded-2xl border bg-card/50 backdrop-blur-sm border-white/5 overflow-hidden">
+                <div className="hidden md:block rounded-2xl border bg-card border-white/5 overflow-hidden">
                     {!isEmpty ? (
                         <div className="overflow-x-auto">
                             <DndContext
@@ -523,14 +526,14 @@ export function RoutingRulesTable({
                                         <TableRow className="bg-muted/50">
                                             <TableHead className="w-10 text-center">#</TableHead>
                                             <TableHead className="w-8 px-0"></TableHead>
-                                            <TableHead className="max-w-[140px]">Tag</TableHead>
-                                            <TableHead className="max-w-[100px]">Network</TableHead>
-                                            <TableHead className="max-w-[180px]">Domain</TableHead>
+                                            <TableHead className="max-w-[140px]">{t("rulesTable.colTag")}</TableHead>
+                                            <TableHead className="max-w-[100px]">{t("rulesTable.colNetwork")}</TableHead>
+                                            <TableHead className="max-w-[180px]">{t("rulesTable.colDomain")}</TableHead>
                                             <TableHead className="max-w-[140px]">IP</TableHead>
-                                            <TableHead className="max-w-[80px]">Port</TableHead>
-                                            <TableHead className="max-w-[100px]">Inbound</TableHead>
-                                            <TableHead className="max-w-[120px]">Outbound</TableHead>
-                                            <TableHead>Status</TableHead>
+                                            <TableHead className="max-w-[80px]">{t("rulesTable.colPort")}</TableHead>
+                                            <TableHead className="max-w-[100px]">{t("rulesTable.colInbound")}</TableHead>
+                                            <TableHead className="max-w-[120px]">{t("rulesTable.colOutbound")}</TableHead>
+                                            <TableHead>{t("rulesTable.colStatus")}</TableHead>
                                             <TableHead className="w-[100px]"></TableHead>
                                         </TableRow>
                                     </TableHeader>
@@ -579,7 +582,7 @@ export function RoutingRulesTable({
                     ) : (
                         <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
                             <HiOutlineMap className="w-12 h-12 opacity-50 mb-4" />
-                            <p>No routing rules configured</p>
+                            <p>{t("rulesTable.empty")}</p>
                         </div>
                     )}
                 </div>

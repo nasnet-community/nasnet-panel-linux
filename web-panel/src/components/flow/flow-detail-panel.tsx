@@ -1,5 +1,6 @@
 import { Check, Copy } from "lucide-react"
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -33,15 +34,16 @@ interface FlowDetailPanelProps {
 }
 
 export function FlowDetailPanel({ node, mismatches, onClose }: FlowDetailPanelProps) {
+    const { t } = useTranslation("routing")
     return (
         <Sheet open={!!node} onOpenChange={(open) => !open && onClose()}>
             <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-md">
                 {node && (
                     <>
                         <SheetHeader>
-                            <div className="flex items-center justify-between gap-3 pr-6">
+                            <div className="flex items-center justify-between gap-3 pe-6">
                                 <SheetTitle>{node.label}</SheetTitle>
-                                <Badge variant={statusVariant(node.status)}>{node.status}</Badge>
+                                <Badge variant={statusVariant(node.status)}>{t(`flow.status.${node.status}`, { defaultValue: node.status })}</Badge>
                             </div>
                             {node.sublabel && <SheetDescription>{node.sublabel}</SheetDescription>}
                         </SheetHeader>
@@ -62,12 +64,12 @@ export function FlowDetailPanel({ node, mismatches, onClose }: FlowDetailPanelPr
                                         <span className="block">{m.message}</span>
                                         {m.expected && (
                                             <span className="text-text-secondary mt-1 block font-mono text-xs">
-                                                expected: {m.expected}
+                                                {t("flow.detail.expected")} <span dir="ltr">{m.expected}</span>
                                             </span>
                                         )}
                                         {m.actual && (
                                             <span className="text-text-secondary block font-mono text-xs">
-                                                actual: {m.actual}
+                                                {t("flow.detail.actual")} <span dir="ltr">{m.actual}</span>
                                             </span>
                                         )}
                                     </AlertDescription>
@@ -92,6 +94,7 @@ export function FlowDetailPanel({ node, mismatches, onClose }: FlowDetailPanelPr
 // Raw kernel text, selectable and copyable: debugging means pasting this
 // somewhere else.
 function DetailSection({ title, lines }: { title: string; lines: string[] }) {
+    const { t } = useTranslation("routing")
     const [copied, setCopied] = useState(false)
 
     function copy() {
@@ -112,10 +115,10 @@ function DetailSection({ title, lines }: { title: string; lines: string[] }) {
                     ) : (
                         <Copy className="h-3 w-3" />
                     )}
-                    <span className="sr-only">Copy {title}</span>
+                    <span className="sr-only">{t("flow.detail.copy", { title })}</span>
                 </Button>
             </div>
-            <pre className="bg-surface-2 overflow-x-auto rounded-md p-2 font-mono text-xs break-all whitespace-pre-wrap select-all">
+            <pre dir="ltr" className="bg-surface-2 overflow-x-auto rounded-md p-2 font-mono text-xs break-all whitespace-pre-wrap select-all">
                 {lines.join("\n")}
             </pre>
         </section>

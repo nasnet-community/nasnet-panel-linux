@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { Checkbox } from "@/components/ui/checkbox"
 import type { MtprotoSettings, MtprotoModes } from "@/lib/types/cores"
 import {
@@ -10,14 +11,11 @@ import {
 } from "./settings-fields"
 import { FormSection } from "./shared-fields"
 
+// label and hint are keys under cores:mtproto.
 const MODE_LABELS: { key: keyof MtprotoModes; label: string; hint: string }[] = [
-    {
-        key: "classic",
-        label: "Classic",
-        hint: "Plain obfuscation. Detectable by modern DPI — legacy clients only.",
-    },
-    { key: "secure", label: "Secure (dd)", hint: "Random-padding obfuscation." },
-    { key: "tls", label: "FakeTLS (ee)", hint: "Looks like a real TLS visit to the SNI below." },
+    { key: "classic", label: "modeClassic", hint: "modeClassicHint" },
+    { key: "secure", label: "modeSecure", hint: "modeSecureHint" },
+    { key: "tls", label: "modeTls", hint: "modeTlsHint" },
 ]
 
 /** Mbps <-> bytes/sec, the unit telemt's rate limiter takes. */
@@ -38,6 +36,7 @@ export function MtprotoForm({
     builtIn: boolean
     errors?: Record<string, string>
 }) {
+    const { t } = useTranslation("cores")
     const set = (patch: Partial<MtprotoSettings>) => onChange({ ...value, ...patch })
     const modes: MtprotoModes = value.modes ?? { classic: true, secure: true, tls: true }
     const setMode = (key: keyof MtprotoModes, on: boolean) =>
@@ -63,8 +62,8 @@ export function MtprotoForm({
     return (
         <div className="space-y-5">
             <FormSection
-                title="Camouflage modes"
-                description="What the proxy accepts on the wire. The client link encodes the mode, so this also decides what users are handed."
+                title={t("mtproto.camouflageTitle")}
+                description={t("mtproto.camouflageDescription")}
             >
                 <div className="space-y-2">
                     {MODE_LABELS.map(({ key, label, hint }) => (
@@ -77,8 +76,8 @@ export function MtprotoForm({
                                 onCheckedChange={(c) => setMode(key, c === true)}
                             />
                             <div>
-                                <div className="text-sm font-medium">{label}</div>
-                                <div className="text-xs text-muted-foreground">{hint}</div>
+                                <div className="text-sm font-medium">{t(`mtproto.${label}`)}</div>
+                                <div className="text-xs text-muted-foreground">{t(`mtproto.${hint}`)}</div>
                             </div>
                         </label>
                     ))}
@@ -88,130 +87,129 @@ export function MtprotoForm({
                 {modes.tls && (
                     <>
                         <TextSetting
-                            label="FakeTLS SNI domain"
+                            label={t("mtproto.sniDomain")}
                             value={value.tls_domain || ""}
                             onChange={(v) => set({ tls_domain: v })}
-                            placeholder="e.g. www.cloudflare.com"
+                            placeholder={t("mtproto.sniPlaceholder")}
                             mono
                             error={errors.tls_domain}
-                            description="The site the proxy impersonates. Pick one that is popular and reachable from your users' network."
+                            description={t("mtproto.sniDescription")}
                         />
                         <ListSetting
-                            label="Extra SNI domains"
+                            label={t("mtproto.extraSni")}
                             values={extraDomains}
                             onChange={(v) => set({ tls_domains_extra: v })}
                             placeholder="another.example.com"
-                            description="Optional. Each domain gets its own client link, so users can switch if one is blocked."
+                            description={t("mtproto.extraSniDescription")}
                         />
                         <TextSetting
-                            label="Mask host"
+                            label={t("mtproto.maskHost")}
                             value={value.mask_host || ""}
                             onChange={(v) => set({ mask_host: v })}
-                            placeholder="defaults to the SNI domain"
+                            placeholder={t("mtproto.maskHostPlaceholder")}
                             mono
-                            description="Where a failed probe is forwarded, so a scanner sees a real site instead of a closed port."
+                            description={t("mtproto.maskHostDescription")}
                         />
                         <SelectSetting
-                            label="Unknown SNI"
+                            label={t("mtproto.unknownSni")}
                             value={value.unknown_sni_action ?? "accept"}
                             onChange={(v) =>
                                 set({ unknown_sni_action: v as "accept" | "drop" })
                             }
                             options={[
-                                { value: "accept", label: "Accept — forward to the mask host" },
-                                { value: "drop", label: "Drop the connection" },
+                                { value: "accept", label: t("mtproto.unknownSniAccept") },
+                                { value: "drop", label: t("mtproto.unknownSniDrop") },
                             ]}
-                            description="Accept is safer: dropping is itself a signal to a probe."
+                            description={t("mtproto.unknownSniDescription")}
                         />
                         <SwitchSetting
-                            label="Mask bad clients"
+                            label={t("mtproto.maskBad")}
                             checked={value.mask ?? true}
                             onChange={(v) => set({ mask: v })}
-                            description="Proxy unauthenticated clients to the mask host rather than closing on them."
+                            description={t("mtproto.maskBadDescription")}
                         />
                         <SwitchSetting
-                            label="TLS fingerprint emulation"
+                            label={t("mtproto.tlsEmulation")}
                             checked={value.tls_emulation ?? true}
                             onChange={(v) => set({ tls_emulation: v })}
-                            description="Mirror the real site's TLS handshake shape."
+                            description={t("mtproto.tlsEmulationDescription")}
                         />
                     </>
                 )}
             </FormSection>
 
             <FormSection
-                title="Client links"
-                description="An MTProto secret carries its mode: classic is bare, secure is dd-prefixed, FakeTLS is ee-prefixed with the SNI."
+                title={t("mtproto.linksTitle")}
+                description={t("mtproto.linksDescription")}
             >
                 <SelectSetting
-                    label="Issue links for"
+                    label={t("mtproto.issueLinksFor")}
                     value={linkMode}
                     onChange={(v) => set({ link_mode: v as MtprotoSettings["link_mode"] })}
                     options={[
-                        { value: "auto", label: "Auto — strongest enabled mode" },
-                        { value: "tls", label: "FakeTLS (ee)" },
-                        { value: "secure", label: "Secure (dd)" },
-                        { value: "classic", label: "Classic" },
+                        { value: "auto", label: t("mtproto.linkAuto") },
+                        { value: "tls", label: t("mtproto.modeTls") },
+                        { value: "secure", label: t("mtproto.modeSecure") },
+                        { value: "classic", label: t("mtproto.modeClassic") },
                     ]}
                     error={errors.link_mode}
                     description={
                         effectiveLinkMode
-                            ? `Users will get a ${effectiveLinkMode} link.`
-                            : "No mode is currently usable — users would get no link."
+                            ? t("mtproto.usersGet", { mode: effectiveLinkMode })
+                            : t("mtproto.noUsableMode")
                     }
                 />
                 <SwitchSetting
-                    label="Offer every mode"
+                    label={t("mtproto.offerEvery")}
                     checked={value.link_all_modes ?? false}
                     onChange={(v) => set({ link_all_modes: v })}
-                    description="Hand out one link per enabled mode (and per SNI domain) so a user blocked on one can fall back."
+                    description={t("mtproto.offerEveryDescription")}
                 />
             </FormSection>
 
-            <FormSection title="Routing">
+            <FormSection title={t("mtproto.routing")}>
                 {builtIn ? (
                     <div className="rounded-lg border border-primary/30 bg-primary/5 p-3 text-xs text-muted-foreground">
-                        On a router's built-in node the proxy reaches Telegram through the VPN pool, so the
-                        middle proxy and ad tag are unavailable: their connections would bypass it.
+                        {t("mtproto.builtInNote")}
                     </div>
                 ) : (
                     <>
                         <SwitchSetting
-                            label="Telegram middle proxy"
+                            label={t("mtproto.middleProxy")}
                             checked={value.middle_proxy ?? false}
                             onChange={(v) => set({ middle_proxy: v })}
-                            description="Route via Telegram's official middle proxies (required for promoted channels). Needs direct reachability to Telegram's ME servers — it will not come up on a network that blocks them."
+                            description={t("mtproto.middleProxyDescription")}
                         />
                         <TextSetting
-                            label="Ad tag"
+                            label={t("mtproto.adTag")}
                             value={value.adtag_default || ""}
                             onChange={(v) => set({ adtag_default: v })}
-                            placeholder="promoted-channel tag (optional)"
+                            placeholder={t("mtproto.adTagPlaceholder")}
                             mono
                             error={errors.adtag_default}
-                            description="Only delivered through the middle proxy — ignored without it."
+                            description={t("mtproto.adTagDescription")}
                         />
                     </>
                 )}
             </FormSection>
 
             <FormSection
-                title="Limits"
-                description="Applied to every user on this tunnel. A subscription's own speed limit takes precedence when set."
+                title={t("mtproto.limits")}
+                description={t("mtproto.limitsDescription")}
             >
                 <SettingRow
-                    label="Speed cap"
-                    description="0 leaves the tunnel uncapped."
+                    label={t("mtproto.speedCap")}
+                    description={t("mtproto.speedCapDescription")}
                 >
                     <div className="grid grid-cols-2 gap-3">
                         <NumberSetting
-                            label="Upload (Mbps)"
+                            label={t("mtproto.uploadMbps")}
                             value={toMbps(value.rate_limit_up_bps)}
                             onChange={(v) => set({ rate_limit_up_bps: fromMbps(v) })}
                             min={0}
                         />
                         <NumberSetting
-                            label="Download (Mbps)"
+                            label={t("mtproto.downloadMbps")}
                             value={toMbps(value.rate_limit_down_bps)}
                             onChange={(v) => set({ rate_limit_down_bps: fromMbps(v) })}
                             min={0}
@@ -219,52 +217,52 @@ export function MtprotoForm({
                     </div>
                 </SettingRow>
                 <NumberSetting
-                    label="Device-limit window (seconds)"
+                    label={t("mtproto.deviceWindow")}
                     value={value.unique_ip_window_secs ?? 0}
                     onChange={(v) => set({ unique_ip_window_secs: v })}
                     min={0}
-                    description="How long an IP keeps counting against a user's device limit. 0 uses the proxy's default."
+                    description={t("mtproto.deviceWindowDescription")}
                 />
             </FormSection>
 
-            <FormSection title="Advanced">
+            <FormSection title={t("mtproto.advanced")}>
                 <SelectSetting
-                    label="Proxy log level"
+                    label={t("mtproto.logLevel")}
                     value={value.log_level ?? "normal"}
                     onChange={(v) => set({ log_level: v as MtprotoSettings["log_level"] })}
                     options={[
-                        { value: "silent", label: "Silent" },
-                        { value: "normal", label: "Normal" },
-                        { value: "verbose", label: "Verbose" },
-                        { value: "debug", label: "Debug" },
+                        { value: "silent", label: t("mtproto.logSilent") },
+                        { value: "normal", label: t("mtproto.logNormal") },
+                        { value: "verbose", label: t("mtproto.logVerbose") },
+                        { value: "debug", label: t("mtproto.logDebug") },
                     ]}
-                    description="Raise to debug handshake failures on the node."
+                    description={t("mtproto.logLevelDescription")}
                 />
                 <NumberSetting
-                    label="Listen backlog"
+                    label={t("mtproto.backlog")}
                     value={value.listen_backlog ?? 0}
                     onChange={(v) => set({ listen_backlog: v })}
                     min={0}
-                    description="0 uses the proxy's default."
+                    description={t("mtproto.backlogDescription")}
                 />
                 <SettingRow
-                    label="Loopback ports"
-                    description="Leave empty to auto-assign (metrics 14300+, egress 12300+). The egress port is only used on a router's built-in node; with Xray egress, Xray's SOCKS inbound takes that port."
+                    label={t("mtproto.loopbackPorts")}
+                    description={t("mtproto.loopbackPortsDescription")}
                 >
                     <div className="grid grid-cols-2 gap-3">
                         <NumberSetting
-                            label="Metrics port"
+                            label={t("mtproto.metricsPort")}
                             value={value.metrics_port ?? 0}
                             onChange={(v) => set({ metrics_port: v })}
                             min={0}
-                            zeroLabel="Auto"
+                            zeroLabel={t("mtproto.auto")}
                         />
                         <NumberSetting
-                            label="Egress port"
+                            label={t("mtproto.egressPort")}
                             value={value.socks_port ?? 0}
                             onChange={(v) => set({ socks_port: v })}
                             min={0}
-                            zeroLabel="Auto"
+                            zeroLabel={t("mtproto.auto")}
                         />
                     </div>
                 </SettingRow>

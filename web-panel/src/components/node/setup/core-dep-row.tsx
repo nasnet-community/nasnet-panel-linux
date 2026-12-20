@@ -6,8 +6,9 @@ import type { CoreDepReport, DepStatus } from "@/lib/api/core-deps"
 import type { CoreProtocol } from "@/lib/types/cores"
 import { CoreProtocolIcon } from "@/components/cores/core-protocol-badge"
 import { PACKAGES_CELL, SETUP_GRID, STATUS_CELL } from "./setup-grid"
+import { useTranslation } from "react-i18next"
 
-const kindLabels: Record<string, string> = { binary: "Binary" }
+const kindLabels: Record<string, string> = { binary: "binary" }
 
 interface CoreDepRowProps {
     report: CoreDepReport
@@ -21,35 +22,36 @@ interface CoreDepRowProps {
 }
 
 export function CoreDepRow({ report, label, family, expanded, disabled, onToggleExpand, onInstall, onUninstall }: CoreDepRowProps) {
+    const { t } = useTranslation("node")
     const missing = report.deps.filter(dep => !dep.present && !dep.optional)
     const installed = report.deps.some(dep => dep.present)
     const panelId = `core-dep-panel-${report.core_type}`
-    const statusText = report.ready ? "Ready" : `${missing.length} missing`
+    const statusText = report.ready ? t("depRow.ready") : t("depRow.missingCount", { count: missing.length })
     const statusTone = report.ready ? "text-emerald-600 dark:text-emerald-400" : "text-amber-600 dark:text-amber-400"
 
     return (
         <div
             role="group"
-            aria-label={`${label} dependencies`}
+            aria-label={t("depRow.dependencies", { name: label })}
             className="border-t border-border first:border-t-0 transition-colors hover:bg-muted/40"
         >
             {/* Header. The div carries the click target; the chevron carries the
                 name and state for anyone not using a mouse. */}
-            <div onClick={onToggleExpand} className={cn(SETUP_GRID, "min-h-14 cursor-pointer pl-2 pr-3")}>
+            <div onClick={onToggleExpand} className={cn(SETUP_GRID, "min-h-14 cursor-pointer ps-2 pe-3")}>
                 <button
                     type="button"
-                    aria-label={expanded ? `Collapse ${label}` : `Expand ${label}`}
+                    aria-label={expanded ? t("depRow.collapse", { name: label }) : t("depRow.expand", { name: label })}
                     aria-expanded={expanded}
                     aria-controls={panelId}
                     onClick={event => { event.stopPropagation(); onToggleExpand() }}
                     className="flex h-7 w-7 items-center justify-center rounded-md text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                    <ChevronRight className={cn("size-4 transition-transform duration-200", expanded && "rotate-90")} />
+                    <ChevronRight className={cn("size-4 transition-transform duration-200", expanded ? "rotate-90" : "rtl:rotate-180")} />
                 </button>
 
                 {/* Ready or not. Missing packages is a to-do, so amber is earned here. */}
                 <span
-                    title={report.ready ? "Ready" : "Needs setup"}
+                    title={report.ready ? t("depRow.ready") : t("depRow.needsSetup")}
                     className={cn("size-2.5 shrink-0 rounded-full", report.ready ? "bg-emerald-500 ring-4 ring-emerald-500/15" : "bg-amber-500 ring-4 ring-amber-500/15")}
                 />
 
@@ -73,7 +75,7 @@ export function CoreDepRow({ report, label, family, expanded, disabled, onToggle
                             return (
                                 <span
                                     key={`${dep.kind}:${dep.name}`}
-                                    title={`${kindLabels[dep.kind] ?? dep.kind}${blocking ? " · missing" : dep.present ? " · installed" : " · optional"}`}
+                                    title={`${kindLabels[dep.kind] ? t(`depRow.kind.${kindLabels[dep.kind]}`) : dep.kind}${blocking ? t("depRow.dotMissing") : dep.present ? t("depRow.dotInstalled") : t("depRow.dotOptional")}`}
                                     className={cn(
                                         "inline-block max-w-full truncate rounded-md border px-1.5 py-0.5 font-mono text-[12px] leading-4",
                                         blocking
@@ -96,17 +98,17 @@ export function CoreDepRow({ report, label, family, expanded, disabled, onToggle
                 {/* The kebab keeps its slot even when absent, so Install lines up down the list. */}
                 <div className="flex items-center justify-end gap-1" onClick={event => event.stopPropagation()}>
                     {!report.ready && (
-                        <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" disabled={disabled} onClick={onInstall}>Install</Button>
+                        <Button variant="outline" size="sm" className="h-7 px-2.5 text-xs" disabled={disabled} onClick={onInstall}>{t("depRow.install")}</Button>
                     )}
                     <div className="size-7 shrink-0">
                         {installed && (
                             <DropdownMenu>
                                 <DropdownMenuTrigger asChild>
-                                    <Button size="icon" variant="ghost" className="size-7" aria-label={`${label} options`}><MoreHorizontal className="size-3.5" /></Button>
+                                    <Button size="icon" variant="ghost" className="size-7" aria-label={t("depRow.options", { name: label })}><MoreHorizontal className="size-3.5" /></Button>
                                 </DropdownMenuTrigger>
                                 <DropdownMenuContent align="end">
                                     <DropdownMenuItem disabled={disabled} className="text-destructive" onSelect={onUninstall}>
-                                        <Trash2 className="size-3.5" />Uninstall
+                                        <Trash2 className="size-3.5" />{t("setup.uninstall")}
                                     </DropdownMenuItem>
                                 </DropdownMenuContent>
                             </DropdownMenu>
@@ -127,6 +129,7 @@ export function CoreDepRow({ report, label, family, expanded, disabled, onToggle
 }
 
 function DepLine({ dep }: { dep: DepStatus }) {
+    const { t } = useTranslation("node")
     const required = !dep.present && !dep.optional
     return (
         <li className="flex items-start gap-2 text-xs">
@@ -136,12 +139,12 @@ function DepLine({ dep }: { dep: DepStatus }) {
             <div className="min-w-0 flex-1">
                 <p className="font-mono">
                     {dep.name}
-                    {dep.optional && <span className="ml-1.5 font-sans text-[11px] text-muted-foreground">optional</span>}
+                    {dep.optional && <span className="ms-1.5 font-sans text-[11px] text-muted-foreground">{t("depRow.optional")}</span>}
                 </p>
                 <p className="mt-0.5 text-[11px] text-muted-foreground">
-                    {kindLabels[dep.kind] ?? dep.kind}
-                    {dep.version && <span className="ml-2 break-all font-mono">{dep.version}</span>}
-                    {required && <span className="ml-2 text-amber-600 dark:text-amber-400">missing</span>}
+                    {kindLabels[dep.kind] ? t(`depRow.kind.${kindLabels[dep.kind]}`) : dep.kind}
+                    {dep.version && <span className="ms-2 break-all font-mono" dir="ltr">{dep.version}</span>}
+                    {required && <span className="ms-2 text-amber-600 dark:text-amber-400">{t("depRow.missing")}</span>}
                 </p>
             </div>
         </li>

@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { WidgetWrapper } from "./widget-wrapper"
 import { MetricBar } from "@/components/ui/metric-bar"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -11,17 +12,18 @@ interface SystemHealthProps {
 }
 
 export function SystemHealth({ isEditMode }: SystemHealthProps) {
+    const { t } = useTranslation("dashboard")
     const { data, isLoading } = useNodeAggregateStats()
 
     return (
         <WidgetWrapper
-            title="System Health"
+            title={t("widgets.systemHealth")}
             icon={<Server className="w-4 h-4 text-blue-500" />}
             isEditMode={isEditMode}
             headerRight={
                 data && (
                     <span className="text-[11px] text-muted-foreground">
-                        {data.nodes.filter((n) => n.isOnline).length}/{data.nodes.length} online
+                        {t("systemHealth.online", { online: data.nodes.filter((n) => n.isOnline).length, total: data.nodes.length })}
                     </span>
                 )
             }
@@ -35,7 +37,7 @@ export function SystemHealth({ isEditMode }: SystemHealthProps) {
                 </div>
             ) : !data?.nodes?.length ? (
                 <div className="flex items-center justify-center h-full min-h-[200px] text-sm text-muted-foreground">
-                    No nodes configured
+                    {t("systemHealth.empty")}
                 </div>
             ) : (
                 <div className="divide-y divide-border/50">
@@ -69,13 +71,13 @@ export function SystemHealth({ isEditMode }: SystemHealthProps) {
                             </div>
                             {node.isOnline ? (
                                 <div className="grid grid-cols-3 gap-3">
-                                    <MetricBar value={node.cpuPercent} label="CPU" size="sm" />
-                                    <MetricBar value={node.memoryPercent} label="RAM" size="sm" />
-                                    <MetricBar value={node.diskPercent} label="Disk" size="sm" />
+                                    <MetricBar value={node.cpuPercent} label={t("systemHealth.cpu")} size="sm" />
+                                    <MetricBar value={node.memoryPercent} label={t("systemHealth.ram")} size="sm" />
+                                    <MetricBar value={node.diskPercent} label={t("systemHealth.disk")} size="sm" />
                                 </div>
                             ) : (
                                 <p className="text-[11px] text-muted-foreground">
-                                    {node.isOnline ? "No agent stats" : "Offline"}
+                                    {node.isOnline ? t("systemHealth.noAgentStats") : t("systemHealth.offline")}
                                 </p>
                             )}
                         </Link>

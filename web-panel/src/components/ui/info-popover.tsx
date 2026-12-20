@@ -5,6 +5,7 @@ import {
     PopoverTrigger,
 } from "@/components/ui/popover"
 import { cn } from "@/lib/utils"
+import i18n from "@/i18n"
 
 interface InfoPopoverProps {
     children: React.ReactNode
@@ -20,7 +21,7 @@ export function InfoPopover({ children, className, iconClassName, label }: InfoP
             <PopoverTrigger asChild>
                 <button
                     type="button"
-                    aria-label={label ?? "More information"}
+                    aria-label={label ?? i18n.t("common:actions.moreInfo")}
                     className={cn(
                         "inline-flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors",
                         iconClassName

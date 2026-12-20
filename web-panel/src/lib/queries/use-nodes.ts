@@ -64,6 +64,7 @@ import { queryKeys } from "./keys"
 import { useRefreshInterval } from "@/hooks/use-refresh-interval"
 import type { Node, Inbound, Outbound, RoutingRule, ReverseProxy, BalancingRule, OutboundTestResult, OutboundTestEntry, OutboundTestSettings, NodeDataPoint, NodeStats, StatsRange } from "@/lib/types"
 import { toast } from "@/lib/toast"
+import i18n from "@/i18n"
 
 // ==================== Queries ====================
 
@@ -484,7 +485,7 @@ export function useCreateNode() {
             return res.data!
         },
         onSuccess: () => {
-            toast.success("Node created successfully")
+            toast.success(i18n.t("lib:toast.nodes.nodeCreatedSuccessfully"))
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeList() })
         },
         onError: (error: Error) => {
@@ -503,7 +504,7 @@ export function useUpdateNode() {
             return res.data!
         },
         onSuccess: (_, { id }) => {
-            toast.success("Node updated successfully")
+            toast.success(i18n.t("lib:toast.nodes.nodeUpdatedSuccessfully"))
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeDetails(id) })
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeList() })
         },
@@ -524,7 +525,7 @@ export function useDeleteNode() {
             }
         },
         onSuccess: () => {
-            toast.success("Node deleted")
+            toast.success(i18n.t("lib:toast.nodes.nodeDeleted"))
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeList() })
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeStatsBulkAll() })
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeStatsHistoryBulkAll() })
@@ -550,9 +551,9 @@ export function useCheckNodeHealth() {
         },
         onSuccess: (data, id) => {
             if (data.healthy) {
-                toast.success(data.message || "Node is healthy")
+                toast.success(data.message || i18n.t("lib:toast.nodes.healthy"))
             } else {
-                toast.error(data.message || "Node is unhealthy")
+                toast.error(data.message || i18n.t("lib:toast.nodes.unhealthy"))
             }
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeList() })
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeDetails(id) })
@@ -592,14 +593,14 @@ function summariseBulk(label: string, res: NodeBulkActionResponse) {
     const { total, succeeded, results } = res
     const failed = total - succeeded
     if (failed === 0) {
-        toast.success(`${label}: ${succeeded}/${total} nodes`)
+        toast.success(i18n.t("lib:toast.nodes.bulkDone", { label, succeeded, total }))
         return
     }
     // List up to 3 failures so the toast stays readable.
     const failedEntries = Object.entries(results).filter(([, r]) => !r.success)
-    const preview = failedEntries.slice(0, 3).map(([id, r]) => `#${id}: ${r.error || "failed"}`).join("\n")
-    const more = failedEntries.length > 3 ? `\n… +${failedEntries.length - 3} more` : ""
-    toast.error(`${label}: ${succeeded}/${total} succeeded`, { description: preview + more })
+    const preview = failedEntries.slice(0, 3).map(([id, r]) => `#${id}: ${r.error || i18n.t("lib:toast.nodes.failed")}`).join("\n")
+    const more = failedEntries.length > 3 ? `\n${i18n.t("lib:toast.nodes.more", { n: failedEntries.length - 3 })}` : ""
+    toast.error(i18n.t("lib:toast.nodes.bulkPartial", { label, succeeded, total }), { description: preview + more })
 }
 
 export function useBulkRestartNodes() {
@@ -611,7 +612,7 @@ export function useBulkRestartNodes() {
             return res.data!
         },
         onSuccess: (data) => {
-            summariseBulk("Restart Xray", data)
+            summariseBulk(i18n.t("lib:toast.nodes.restartXray"), data)
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeList() })
         },
         onError: (error: Error) => toast.error(error.message),
@@ -627,7 +628,7 @@ export function useBulkPushNodeConfig() {
             return res.data!
         },
         onSuccess: (data) => {
-            summariseBulk("Push config", data)
+            summariseBulk(i18n.t("lib:toast.nodes.pushConfig"), data)
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeList() })
         },
         onError: (error: Error) => toast.error(error.message),
@@ -643,7 +644,7 @@ export function useBulkCheckNodeHealth() {
             return res.data!
         },
         onSuccess: (data) => {
-            summariseBulk("Health check", data)
+            summariseBulk(i18n.t("lib:toast.nodes.healthCheck"), data)
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeList() })
         },
         onError: (error: Error) => toast.error(error.message),
@@ -664,7 +665,7 @@ export function useBulkUpdateXrayVersion() {
             return res.data!
         },
         onSuccess: (data, args) => {
-            summariseBulk(`Update Xray → v${args.version}`, data)
+            summariseBulk(i18n.t("lib:toast.nodes.updateXray", { version: args.version }), data)
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeList() })
         },
         onError: (error: Error) => toast.error(error.message),
@@ -681,7 +682,7 @@ export function useDiscoverInbounds() {
             return res.data!
         },
         onSuccess: (data, nodeId) => {
-            toast.success(`Discovered ${data.length} inbounds`)
+            toast.success(i18n.t("lib:toast.nodes.discovered", { n: data.length }))
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeInbounds(nodeId) })
         },
         onError: (error: Error) => {
@@ -699,7 +700,7 @@ export function useSyncInbounds() {
             if (!res.success) throw new Error(res.error || "Failed to sync inbounds")
         },
         onSuccess: (_, nodeId) => {
-            toast.success("Inbounds synced successfully")
+            toast.success(i18n.t("lib:toast.nodes.inboundsSyncedSuccessfully"))
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeInbounds(nodeId) })
         },
         onError: (error: Error) => {
@@ -718,7 +719,7 @@ export function useAddInbound() {
             return res.data!
         },
         onSuccess: (_, { nodeId }) => {
-            toast.success("Inbound added")
+            toast.success(i18n.t("lib:toast.nodes.inboundAdded"))
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeInbounds(nodeId) })
         },
         onError: (error: Error) => {
@@ -737,7 +738,7 @@ export function useUpdateInbound() {
             return res.data!
         },
         onSuccess: (_, { nodeId }) => {
-            toast.success("Inbound updated")
+            toast.success(i18n.t("lib:toast.nodes.inboundUpdated"))
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeInbounds(nodeId) })
         },
         onError: (error: Error) => {
@@ -755,7 +756,7 @@ export function useDeleteInbound() {
             if (!res.success) throw new Error(res.error || "Failed to delete inbound")
         },
         onSuccess: (_, { nodeId }) => {
-            toast.success("Inbound deleted")
+            toast.success(i18n.t("lib:toast.nodes.inboundDeleted"))
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeInbounds(nodeId) })
         },
         onError: (error: Error) => {
@@ -773,11 +774,11 @@ export function useMigrateInbound() {
             return res.data!
         },
         onSuccess: (data) => {
-            const parts = [`Migrated ${data.migrated_accounts} accounts`]
-            if (data.skipped_accounts > 0) parts.push(`${data.skipped_accounts} skipped`)
-            if (data.failed_accounts > 0) parts.push(`${data.failed_accounts} failed`)
-            parts.push(`${data.updated_plans} plans updated`)
-            toast.success(parts.join(", "))
+            const parts = [i18n.t("lib:toast.nodes.migrated", { n: data.migrated_accounts })]
+            if (data.skipped_accounts > 0) parts.push(i18n.t("lib:toast.nodes.migrateSkipped", { n: data.skipped_accounts }))
+            if (data.failed_accounts > 0) parts.push(i18n.t("lib:toast.nodes.migrateFailed", { n: data.failed_accounts }))
+            parts.push(i18n.t("lib:toast.nodes.plansUpdated", { n: data.updated_plans }))
+            toast.success(parts.join(i18n.t("lib:toast.listSeparator")))
             // Migration shuffles accounts between nodes — refresh inbound
             // lists (both source + target), plus account caches.
             queryClient.invalidateQueries({ queryKey: [...queryKeys.nodes, 'inbounds'], exact: false })
@@ -799,7 +800,7 @@ export function useToggleInbound(nodeId: number) {
             return { result: res.data!, prevDisabled: inbound.is_disabled }
         },
         onSuccess: ({ prevDisabled }) => {
-            toast.success(prevDisabled ? "Inbound enabled" : "Inbound disabled")
+            toast.success(prevDisabled ? i18n.t("lib:toast.nodes.inboundEnabled") : i18n.t("lib:toast.nodes.inboundDisabled"))
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeInbounds(nodeId) })
         },
         onError: (error: Error) => {
@@ -820,7 +821,7 @@ export function useAddOutbound(nodeId: number) {
             return res.data!
         },
         onSuccess: () => {
-            toast.success("Outbound created")
+            toast.success(i18n.t("lib:toast.nodes.outboundCreated"))
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeOutbounds(nodeId) })
         },
         onError: (error: Error) => toast.error(error.message),
@@ -836,7 +837,7 @@ export function useUpdateOutbound(nodeId: number) {
             return res.data!
         },
         onSuccess: () => {
-            toast.success("Outbound updated")
+            toast.success(i18n.t("lib:toast.nodes.outboundUpdated"))
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeOutbounds(nodeId) })
         },
         onError: (error: Error) => toast.error(error.message),
@@ -851,7 +852,7 @@ export function useDeleteOutbound(nodeId: number) {
             if (!res.success) throw new Error(res.error || "Failed to delete outbound")
         },
         onSuccess: () => {
-            toast.success("Outbound deleted")
+            toast.success(i18n.t("lib:toast.nodes.outboundDeleted"))
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeOutbounds(nodeId) })
         },
         onError: (error: Error) => toast.error(error.message),
@@ -867,7 +868,7 @@ export function useToggleOutbound(nodeId: number) {
             return { result: res.data!, prevDisabled: outbound.is_disabled }
         },
         onSuccess: ({ prevDisabled }) => {
-            toast.success(prevDisabled ? "Outbound enabled" : "Outbound disabled")
+            toast.success(prevDisabled ? i18n.t("lib:toast.nodes.outboundEnabled") : i18n.t("lib:toast.nodes.outboundDisabled"))
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeOutbounds(nodeId) })
         },
         onError: (error: Error) => toast.error(error.message),
@@ -906,7 +907,7 @@ export function useUpdateOutboundTestSettings(nodeId: number) {
             return res.data!
         },
         onSuccess: () => {
-            toast.success("Outbound test settings saved")
+            toast.success(i18n.t("lib:toast.nodes.outboundTestSettingsSaved"))
             queryClient.invalidateQueries({ queryKey: queryKeys.outboundTestSettings(nodeId) })
             queryClient.invalidateQueries({ queryKey: queryKeys.nodes })
         },
@@ -925,7 +926,7 @@ export function useAddRoutingRule(nodeId: number) {
             return res.data!
         },
         onSuccess: () => {
-            toast.success("Routing rule created")
+            toast.success(i18n.t("lib:toast.nodes.routingRuleCreated"))
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeRouting(nodeId) })
         },
         onError: (error: Error) => toast.error(error.message),
@@ -941,7 +942,7 @@ export function useUpdateRoutingRule(nodeId: number) {
             return res.data!
         },
         onSuccess: () => {
-            toast.success("Routing rule updated")
+            toast.success(i18n.t("lib:toast.nodes.routingRuleUpdated"))
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeRouting(nodeId) })
         },
         onError: (error: Error) => toast.error(error.message),
@@ -956,7 +957,7 @@ export function useDeleteRoutingRule(nodeId: number) {
             if (!res.success) throw new Error(res.error || "Failed to delete routing rule")
         },
         onSuccess: () => {
-            toast.success("Routing rule deleted")
+            toast.success(i18n.t("lib:toast.nodes.routingRuleDeleted"))
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeRouting(nodeId) })
         },
         onError: (error: Error) => toast.error(error.message),
@@ -972,7 +973,7 @@ export function useToggleRoutingRule(nodeId: number) {
             return { result: res.data!, prevEnabled: rule.enabled, tag: rule.rule_tag }
         },
         onSuccess: ({ prevEnabled, tag }) => {
-            toast.success(`Rule "${tag}" ${prevEnabled ? "disabled" : "enabled"}`)
+            toast.success(i18n.t(prevEnabled ? "lib:toast.nodes.ruleDisabled" : "lib:toast.nodes.ruleEnabled", { tag }))
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeRouting(nodeId) })
         },
         onError: (error: Error) => toast.error(error.message),
@@ -1016,7 +1017,7 @@ export function useAddReverseProxy(nodeId: number) {
             return res.data!
         },
         onSuccess: () => {
-            toast.success("Reverse proxy added")
+            toast.success(i18n.t("lib:toast.nodes.reverseProxyAdded"))
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeReverseProxies(nodeId) })
         },
         onError: (error: Error) => toast.error(error.message),
@@ -1032,7 +1033,7 @@ export function useUpdateReverseProxy(nodeId: number) {
             return res.data!
         },
         onSuccess: () => {
-            toast.success("Reverse proxy updated")
+            toast.success(i18n.t("lib:toast.nodes.reverseProxyUpdated"))
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeReverseProxies(nodeId) })
         },
         onError: (error: Error) => toast.error(error.message),
@@ -1047,7 +1048,7 @@ export function useDeleteReverseProxy(nodeId: number) {
             if (!res.success) throw new Error(res.error || "Failed to delete reverse proxy")
         },
         onSuccess: () => {
-            toast.success("Reverse proxy deleted")
+            toast.success(i18n.t("lib:toast.nodes.reverseProxyDeleted"))
             queryClient.invalidateQueries({ queryKey: queryKeys.nodeReverseProxies(nodeId) })
         },
         onError: (error: Error) => toast.error(error.message),

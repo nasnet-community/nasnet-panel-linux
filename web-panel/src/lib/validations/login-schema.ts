@@ -1,15 +1,17 @@
 import { z } from "zod"
 
+// Messages are translation keys under login:.
+
 export const loginSchema = z.object({
     username: z
         .string()
         .trim()
-        .min(1, "Username is required")
-        .min(3, "Username must be at least 3 characters"),
+        .min(1, "errors.usernameRequired")
+        .min(3, "errors.usernameShort"),
     password: z
         .string()
-        .min(1, "Password is required")
-        .min(6, "Password must be at least 6 characters"),
+        .min(1, "errors.passwordRequired")
+        .min(6, "errors.passwordShort"),
     rememberMe: z.boolean(),
 })
 

@@ -1,23 +1,16 @@
 interface PageHeaderProps {
+    /** Read by screen readers only; pages show no visible title. */
     title: string
+    /** Kept for callers; not shown. */
     description?: string
     actions?: React.ReactNode
 }
 
-export function PageHeader({ title, description, actions }: PageHeaderProps) {
+export function PageHeader({ title, actions }: PageHeaderProps) {
     return (
-        <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
-            <div className="min-w-0">
-                <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">{title}</h1>
-                {description && (
-                    <p className="text-sm text-muted-foreground mt-1">{description}</p>
-                )}
-            </div>
-            {actions && (
-                <div className="flex items-center gap-2 shrink-0 sm:pt-1">
-                    {actions}
-                </div>
-            )}
-        </div>
+        <>
+            <h1 className="sr-only">{title}</h1>
+            {actions && <div className="flex flex-wrap items-center justify-end gap-2">{actions}</div>}
+        </>
     )
 }

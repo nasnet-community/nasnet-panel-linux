@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import type { StarlinkStatus } from "@/lib/types"
 import {
     actuatorStateLabel,
@@ -63,6 +64,7 @@ function TickRing({ cx, cy, r }: { cx: number; cy: number; r: number }) {
 
 // ─── Rotation: plan view of the dish, needle = boresight azimuth ────
 function RotationDial({ status }: { status: StarlinkStatus }) {
+    const { t } = useTranslation("starlink")
     const size = 200
     const c = size / 2
     const ringR = c - 18 // leaves the rim clear of the N/E/S/W letters
@@ -79,8 +81,8 @@ function RotationDial({ status }: { status: StarlinkStatus }) {
         Math.abs(((desiredAz - az + 540) % 360) - 180) > 1.5
 
     return (
-        <svg viewBox={`0 0 ${size} ${size}`} className="h-auto w-full max-w-[112px]" role="img"
-            aria-label={`Dish rotation ${az.toFixed(0)} degrees, ${bearingToCardinal(az)}`}>
+        <svg viewBox={`0 0 ${size} ${size}`} className="h-auto w-full max-w-[112px]" role="img" style={{ direction: "ltr" }}
+            aria-label={t("alignment.rotationAria", { deg: az.toFixed(0), cardinal: bearingToCardinal(az) })}>
             <TickRing cx={c} cy={c} r={ringR} />
 
             {unc > 0.5 && (
@@ -113,6 +115,7 @@ function RotationDial({ status }: { status: StarlinkStatus }) {
 
 // ─── Tilt: side view, needle = boresight elevation above the horizon ──
 function TiltDial({ status }: { status: StarlinkStatus }) {
+    const { t } = useTranslation("starlink")
     const size = 200
     // Pivot sits low and left of centre so the dish reads as tilting up off
     // its mast, as it does on the dish's own alignment screen. cx/r are then
@@ -153,8 +156,8 @@ function TiltDial({ status }: { status: StarlinkStatus }) {
     const [zenithLx, zenithLy] = polar(cx, cy, r - 16, bearing(90))
 
     return (
-        <svg viewBox={`0 0 ${size} ${size}`} className="h-auto w-full max-w-[112px]" role="img"
-            aria-label={`Dish elevation ${el.toFixed(0)} degrees, tilt ${status.tilt_angle_deg.toFixed(0)} degrees from vertical`}>
+        <svg viewBox={`0 0 ${size} ${size}`} className="h-auto w-full max-w-[112px]" role="img" style={{ direction: "ltr" }}
+            aria-label={t("alignment.tiltAria", { el: el.toFixed(0), tilt: status.tilt_angle_deg.toFixed(0) })}>
             <g className="text-foreground">{ticks}</g>
 
             {unc > 0.5 && (
@@ -181,6 +184,7 @@ function TiltDial({ status }: { status: StarlinkStatus }) {
 }
 
 export function StarlinkAlignment({ status }: StarlinkAlignmentProps) {
+    const { t } = useTranslation("starlink")
     const hasTelemetry = hasAlignmentTelemetry(status)
     // Without the extended fields there is nothing to be red about — the dish
     // heading itself is still reported, only the filter state is missing.
@@ -189,20 +193,20 @@ export function StarlinkAlignment({ status }: StarlinkAlignmentProps) {
 
     return (
         <StarlinkCard
-            title="Alignment"
+            title={t("alignment.title")}
             // A bare amber dot in this slot told the reader nothing. The
             // sentence it stood for is short enough to just print.
             aside={
                 <span className={`${T.meta} truncate`}>
                     {hasTelemetry ? (
                         <>
-                            Attitude <span className={`font-semibold ${TONE_TEXT[tone]}`}>{attitudeStateLabel(status.attitude_estimation_state)}</span>
+                            {t("skyCard.attitude")} <span className={`font-semibold ${TONE_TEXT[tone]}`}>{attitudeStateLabel(status.attitude_estimation_state)}</span>
                             {status.attitude_uncertainty_deg > 0 && (
                                 <span className="tabular-nums"> ±{status.attitude_uncertainty_deg.toFixed(1)}°</span>
                             )}
                         </>
                     ) : (
-                        "Attitude detail needs a newer node agent"
+                        t("alignment.needsAgent")
                     )}
                 </span>
             }
@@ -212,7 +216,7 @@ export function StarlinkAlignment({ status }: StarlinkAlignmentProps) {
                     <RotationDial status={status} />
                     <span className={`${T.meta} whitespace-nowrap`}>
                         <span className="font-semibold tabular-nums text-foreground">{status.boresight_azimuth_deg.toFixed(0)}°</span>
-                        {" "}azimuth · {bearingToCardinal(status.boresight_azimuth_deg)}
+                        {" "}{t("alignment.azimuthLower")} · {bearingToCardinal(status.boresight_azimuth_deg)}
                     </span>
                 </div>
 
@@ -220,19 +224,19 @@ export function StarlinkAlignment({ status }: StarlinkAlignmentProps) {
                     <TiltDial status={status} />
                     <span className={`${T.meta} whitespace-nowrap`}>
                         <span className="font-semibold tabular-nums text-foreground">{status.boresight_elevation_deg.toFixed(0)}°</span>
-                        {" "}elevation
+                        {" "}{t("alignment.elevationLower")}
                     </span>
                 </div>
 
                 <div className="col-span-2 flex min-w-0 flex-1 flex-col gap-2 sm:col-auto">
-                    <KeyValue label="Tilt">{status.tilt_angle_deg.toFixed(1)}°</KeyValue>
-                    <KeyValue label="Mast">
+                    <KeyValue label={t("alignment.tilt")}>{status.tilt_angle_deg.toFixed(1)}°</KeyValue>
+                    <KeyValue label={t("alignment.mast")}>
                         {status.alert_mast_not_near_vertical
-                            ? <span className="text-amber-400">Off vertical</span>
-                            : <span className="text-emerald-400">Near vertical</span>}
+                            ? <span className="text-amber-400">{t("alignment.offVertical")}</span>
+                            : <span className="text-emerald-400">{t("alignment.nearVertical")}</span>}
                     </KeyValue>
                     {hasActuators && (
-                        <KeyValue label="Motors">{actuatorStateLabel(status.actuator_state)}</KeyValue>
+                        <KeyValue label={t("alignment.motors")}>{actuatorStateLabel(status.actuator_state)}</KeyValue>
                     )}
                 </div>
             </div>

@@ -1,4 +1,7 @@
 import { useState, useMemo, useCallback, useEffect } from "react"
+import { useTranslation } from "react-i18next"
+import i18n from "@/i18n"
+import { intlLocale } from "@/i18n/format"
 import { useQuery } from "@tanstack/react-query"
 import {
     Dialog,
@@ -73,7 +76,7 @@ function tunnelMeta(protocol: string) {
 
 /** "MTProto · port 443" */
 function tunnelLabel(t: CoreInbound): string {
-    return `${tunnelMeta(t.protocol)?.label ?? t.protocol} · port ${t.port}`
+    return i18n.t("subscriptions:create.tunnelLabel", { name: tunnelMeta(t.protocol)?.label ?? t.protocol, port: t.port })
 }
 
 /** The tunnel's remark and, for MTProto, its cover site. */
@@ -88,27 +91,26 @@ function tunnelMatches(t: CoreInbound, q: string): boolean {
     )
 }
 
-function plural(n: number, word: string): string {
-    return `${n} ${word}${n !== 1 ? "s" : ""}`
-}
-
 /** "2 inbounds · 1 tunnel", leaving out a kind the node has none of. */
 function accessCountLabel(inbounds: number, tunnels: number): string {
     const parts: string[] = []
-    if (inbounds > 0) parts.push(plural(inbounds, "inbound"))
-    if (tunnels > 0) parts.push(plural(tunnels, "tunnel"))
+    if (inbounds > 0) parts.push(i18n.t("subscriptions:tree.inboundCount", { count: inbounds }))
+    if (tunnels > 0) parts.push(i18n.t("subscriptions:create.tunnelCount", { count: tunnels }))
     return parts.join(" · ")
 }
 
 // ==================== Step Indicator ====================
 
+const STEPS = ["servers", "user", "configure", "review"] as const
+
 function StepIndicator({ currentStep }: { currentStep: number }) {
-    const steps = ["Servers", "User", "Configure", "Review"]
+    const { t } = useTranslation("subscriptions")
+    const steps = STEPS
 
     return (
         <div className="flex items-center justify-center gap-1.5 sm:gap-2 py-2">
-            {steps.map((label, index) => (
-                <div key={label} className="flex items-center gap-1.5 sm:gap-2">
+            {steps.map((step, index) => (
+                <div key={step} className="flex items-center gap-1.5 sm:gap-2">
                     <div className="flex items-center gap-1 sm:gap-1.5">
                         <div
                             className={cn(
@@ -128,7 +130,7 @@ function StepIndicator({ currentStep }: { currentStep: number }) {
                                     : "text-muted-foreground hidden sm:inline"
                             )}
                         >
-                            {label}
+                            {t(`create.steps.${step}`)}
                         </span>
                     </div>
                     {index < steps.length - 1 && (
@@ -188,6 +190,7 @@ function TunnelBadge({ protocol }: { protocol: string }) {
 }
 
 function TunnelRow({ tunnel, selected, onToggle }: { tunnel: CoreInbound; selected: boolean; onToggle: () => void }) {
+    const { t } = useTranslation("subscriptions")
     const detail = tunnelDetail(tunnel)
     return (
         <label
@@ -206,7 +209,7 @@ function TunnelRow({ tunnel, selected, onToggle }: { tunnel: CoreInbound; select
             <div className="flex items-center gap-2 flex-1 min-w-0">
                 <TunnelBadge protocol={tunnel.protocol} />
                 <span className="inline-flex items-center rounded-md bg-muted/80 px-1.5 py-0.5 text-[12px] font-mono text-muted-foreground">
-                    port {tunnel.port}
+                    {t("create.port", { port: tunnel.port })}
                 </span>
             </div>
             {detail && (
@@ -239,6 +242,7 @@ function StepSelectServers({
     isLoading: boolean
     isError: boolean
 }) {
+    const { t } = useTranslation("subscriptions")
     const [search, setSearch] = useState("")
     // Auto-expand if there's only one node
     const [expandedNodes, setExpandedNodes] = useState<Set<number>>(() => {
@@ -302,8 +306,8 @@ function StepSelectServers({
                 <div className="w-12 h-12 rounded-full bg-red-500/10 flex items-center justify-center mb-4">
                     <AlertCircle className="w-6 h-6 text-red-500" />
                 </div>
-                <p className="text-sm font-medium text-foreground">Failed to load nodes</p>
-                <p className="text-xs mt-1.5 text-muted-foreground">Check your connection and try again.</p>
+                <p className="text-sm font-medium text-foreground">{t("create.loadNodesFailed")}</p>
+                <p className="text-xs mt-1.5 text-muted-foreground">{t("create.checkConnection")}</p>
             </div>
         )
     }
@@ -313,12 +317,12 @@ function StepSelectServers({
             {/* Search + Count Header */}
             <div className="flex items-center gap-3 shrink-0">
                 <div className="relative flex-1">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+                    <Search className="absolute start-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
                     <Input
-                        placeholder="Search nodes, protocols or tunnels..."
+                        placeholder={t("create.searchPlaceholder")}
                         value={search}
                         onChange={(e) => setSearch(e.target.value)}
-                        className="pl-9 h-10"
+                        className="ps-9 h-10"
                     />
                 </div>
                 <Badge
@@ -328,23 +332,23 @@ function StepSelectServers({
                         selectedCount > 0 && "shadow-sm shadow-primary/20"
                     )}
                 >
-                    {selectedCount} selected
+                    {t("page.selected", { count: selectedCount })}
                 </Badge>
             </div>
 
             {/* Node List */}
-            <ScrollArea className="flex-1 min-h-0 pr-1">
+            <ScrollArea className="flex-1 min-h-0 pe-1">
                 {filteredNodes.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-16 text-muted-foreground">
                         <div className="w-12 h-12 rounded-full bg-muted/50 flex items-center justify-center mb-3">
                             <Server className="w-5 h-5 opacity-50" />
                         </div>
                         <p className="text-sm font-medium text-foreground/70">
-                            {search ? "No nodes match your search" : "No nodes available"}
+                            {search ? t("tree.noMatch") : t("tree.noNodes")}
                         </p>
                         {search && (
                             <p className="text-xs mt-1 text-muted-foreground">
-                                Try a different search term
+                                {t("tree.tryDifferent")}
                             </p>
                         )}
                     </div>
@@ -374,7 +378,7 @@ function StepSelectServers({
                                     <button
                                         type="button"
                                         className={cn(
-                                            "w-full flex items-center gap-3 px-4 py-3.5 transition-colors text-left group",
+                                            "w-full flex items-center gap-3 px-4 py-3.5 transition-colors text-start group",
                                             "hover:bg-muted/40"
                                         )}
                                         onClick={() => toggleExpanded(node.id)}
@@ -382,7 +386,7 @@ function StepSelectServers({
                                         <div className={cn(
                                             "w-5 h-5 flex items-center justify-center transition-transform duration-200",
                                             isExpanded && "rotate-0",
-                                            !isExpanded && "-rotate-90"
+                                            !isExpanded && "-rotate-90 rtl:rotate-90"
                                         )}>
                                             <ChevronDown className="w-4 h-4 text-muted-foreground group-hover:text-foreground transition-colors" />
                                         </div>
@@ -410,7 +414,7 @@ function StepSelectServers({
                                                     "text-[12px] font-medium hidden sm:inline",
                                                     node.is_online ? "text-emerald-500" : "text-red-500"
                                                 )}>
-                                                    {node.is_online ? "Online" : "Offline"}
+                                                    {node.is_online ? t("status.online") : t("status.offline")}
                                                 </span>
                                             </div>
                                         </div>
@@ -441,8 +445,8 @@ function StepSelectServers({
                                                         onToggleNode(node.id, inbounds, tunnels, !allSelected)
                                                     }}
                                                 >
-                                                    <span className="hidden sm:inline">{allSelected ? "Deselect All" : "Select All"}</span>
-                                                    <span className="sm:hidden">{allSelected ? "None" : "All"}</span>
+                                                    <span className="hidden sm:inline">{allSelected ? t("tree.deselectAll") : t("tree.selectAll")}</span>
+                                                    <span className="sm:hidden">{allSelected ? t("tree.none") : t("tree.all")}</span>
                                                 </Button>
                                             )}
                                         </div>
@@ -454,7 +458,7 @@ function StepSelectServers({
                                             {total === 0 ? (
                                                 <div className="flex items-center justify-center gap-2 py-6 text-muted-foreground">
                                                     <Server className="w-4 h-4 opacity-40" />
-                                                    <p className="text-xs">No inbounds configured</p>
+                                                    <p className="text-xs">{t("tree.noInbounds")}</p>
                                                 </div>
                                             ) : (
                                                 <div className="p-2 space-y-1">
@@ -517,7 +521,7 @@ function StepSelectServers({
                                                     })}
                                                     {inbounds.length > 0 && tunnels.length > 0 && (
                                                         <p className="px-3 pt-2 pb-0.5 text-[11px] uppercase tracking-wider text-muted-foreground">
-                                                            Tunnels
+                                                            {t("tunnels.title")}
                                                         </p>
                                                     )}
                                                     {tunnels.map((tunnel) => (
@@ -568,19 +572,20 @@ function StepSelectUser({
     newUserForm: NewUserForm
     onNewUserFormChange: (form: NewUserForm) => void
 }) {
+    const { t } = useTranslation("subscriptions")
     return (
-        <ScrollArea className="h-full pr-1">
+        <ScrollArea className="h-full pe-1">
             <div className="space-y-4 pb-2">
                 <p className="text-sm text-muted-foreground">
-                    Optionally link this subscription to a user account.
+                    {t("create.userIntro")}
                 </p>
 
                 {/* Mode Selection */}
                 <div className="grid grid-cols-3 gap-2">
                     {([
-                        { value: "none" as const, label: "No User", icon: UserIcon, desc: "Manual only" },
-                        { value: "existing" as const, label: "Existing", icon: Search, desc: "Search users" },
-                        { value: "create" as const, label: "New User", icon: UserPlus, desc: "Create account" },
+                        { value: "none" as const, label: t("create.modeNone"), icon: UserIcon, desc: t("create.modeNoneDesc") },
+                        { value: "existing" as const, label: t("create.modeExisting"), icon: Search, desc: t("create.modeExistingDesc") },
+                        { value: "create" as const, label: t("create.modeNew"), icon: UserPlus, desc: t("create.modeNewDesc") },
                     ]).map((opt) => (
                         <button
                             key={opt.value}
@@ -616,12 +621,12 @@ function StepSelectUser({
                     <div className="space-y-2">
                         <Label className="flex items-center gap-2">
                             <Search className="w-4 h-4 text-primary" />
-                            Find User
+                            {t("create.findUser")}
                         </Label>
                         <UserSearchSelect
                             value={selectedUser}
                             onChange={onSelectedUserChange}
-                            placeholder="Search by username, name, or Telegram ID..."
+                            placeholder={t("create.findUserPlaceholder")}
                         />
                     </div>
                 )}
@@ -632,11 +637,11 @@ function StepSelectUser({
                         <div className="space-y-2">
                             <Label htmlFor="new-username" className="flex items-center gap-2">
                                 <UserIcon className="w-4 h-4 text-primary" />
-                                Username <span className="text-red-500">*</span>
+                                {t("create.username")} <span className="text-red-500">*</span>
                             </Label>
                             <Input
                                 id="new-username"
-                                placeholder="e.g. john_doe"
+                                placeholder={t("create.usernamePlaceholder")}
                                 value={newUserForm.username}
                                 onChange={(e) => onNewUserFormChange({ ...newUserForm, username: e.target.value })}
                             />
@@ -644,20 +649,20 @@ function StepSelectUser({
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-2">
                                 <Label htmlFor="new-firstname">
-                                    First Name
+                                    {t("create.firstName")}
                                 </Label>
                                 <Input
                                     id="new-firstname"
-                                    placeholder="John"
+                                    placeholder={t("create.firstNamePlaceholder")}
                                     value={newUserForm.firstName}
                                     onChange={(e) => onNewUserFormChange({ ...newUserForm, firstName: e.target.value })}
                                 />
                             </div>
                             <div className="space-y-2">
-                                <Label htmlFor="new-lastname">Last Name</Label>
+                                <Label htmlFor="new-lastname">{t("create.lastName")}</Label>
                                 <Input
                                     id="new-lastname"
-                                    placeholder="Doe"
+                                    placeholder={t("create.lastNamePlaceholder")}
                                     value={newUserForm.lastName}
                                     onChange={(e) => onNewUserFormChange({ ...newUserForm, lastName: e.target.value })}
                                 />
@@ -666,17 +671,17 @@ function StepSelectUser({
                         <div className="space-y-2">
                             <Label htmlFor="new-telegram" className="flex items-center gap-2">
                                 <FaTelegram className="w-4 h-4 text-[#229ED9]" />
-                                Telegram Chat ID
+                                {t("create.telegramChatId")}
                             </Label>
                             <Input
                                 id="new-telegram"
                                 type="number"
-                                placeholder="Optional"
+                                placeholder={t("create.optional")}
                                 value={newUserForm.telegramId}
                                 onChange={(e) => onNewUserFormChange({ ...newUserForm, telegramId: e.target.value })}
                             />
                             <p className="text-xs text-muted-foreground">
-                                Leave empty if the user doesn&apos;t have Telegram. They will be notified when linked.
+                                {t("create.telegramHint")}
                             </p>
                         </div>
                     </div>
@@ -686,8 +691,7 @@ function StepSelectUser({
                 {userMode === "none" && (
                     <Card className="p-4 bg-muted/30 border-dashed">
                         <p className="text-sm text-muted-foreground text-center">
-                            The subscription will be created without a linked user.
-                            You can assign a user later from the subscription details.
+                            {t("create.noUserInfo")}
                         </p>
                     </Card>
                 )}
@@ -729,6 +733,7 @@ function StepConfigure({
     maxDevices: string
     onMaxDevicesChange: (v: string) => void
 }) {
+    const { t } = useTranslation("subscriptions")
     const addDaysToNow = useCallback(
         (days: number) => {
             const d = new Date()
@@ -748,22 +753,22 @@ function StepConfigure({
     )
 
     return (
-        <ScrollArea className="h-full pr-1">
+        <ScrollArea className="h-full pe-1">
             <div className="space-y-6 pb-2">
                 {/* Label */}
                 <div className="space-y-2">
                     <Label htmlFor="sub-label" className="flex items-center gap-2">
                         <Tag className="w-4 h-4 text-primary" />
-                        Label
+                        {t("table.label")}
                     </Label>
                     <Input
                         id="sub-label"
-                        placeholder="e.g. John's VPN, Office Connection..."
+                        placeholder={t("create.labelPlaceholder")}
                         value={label}
                         onChange={(e) => onLabelChange(e.target.value)}
                     />
                     <p className="text-xs text-muted-foreground">
-                        A descriptive name for this subscription.
+                        {t("create.labelHint")}
                     </p>
                 </div>
 
@@ -774,11 +779,11 @@ function StepConfigure({
                     <div className="flex items-center justify-between">
                         <Label className="flex items-center gap-2">
                             <HardDrive className="w-4 h-4 text-primary" />
-                            Data Limit
+                            {t("actions.dataLimit")}
                         </Label>
                         <div className="flex items-center gap-2">
                             <span className="text-xs text-muted-foreground">
-                                {hasDataLimit ? "Limited" : "Unlimited"}
+                                {hasDataLimit ? t("create.limited") : t("usage.unlimited")}
                             </span>
                             <Switch
                                 checked={hasDataLimit}
@@ -787,13 +792,13 @@ function StepConfigure({
                         </div>
                     </div>
                     {hasDataLimit && (
-                        <div className="space-y-3 pl-6 border-l-2 border-primary/20">
+                        <div className="space-y-3 ps-6 border-s-2 border-primary/20">
                             <div className="flex items-center gap-2">
                                 <Input
                                     type="number"
                                     min="1"
                                     step="1"
-                                    placeholder="Data limit"
+                                    placeholder={t("create.dataLimitPlaceholder")}
                                     value={dataLimitGb}
                                     onChange={(e) => onDataLimitGbChange(e.target.value)}
                                     className="flex-1"
@@ -831,7 +836,7 @@ function StepConfigure({
                     <select
                         value={bandwidthLimit}
                         onChange={(e) => onBandwidthLimitChange(e.target.value)}
-                        className="w-full h-9 rounded-md border border-input bg-background px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                        className="w-full h-9 rounded-md border border-border bg-surface-alt px-3 text-sm ring-offset-background focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
                     >
                         {BANDWIDTH_OPTIONS.map((opt) => (
                             <option key={opt.value} value={String(opt.value)}>
@@ -852,11 +857,11 @@ function StepConfigure({
                     <div className="flex items-center justify-between">
                         <Label className="flex items-center gap-2">
                             <Calendar className="w-4 h-4 text-primary" />
-                            Expiration
+                            {t("limits.expiration")}
                         </Label>
                         <div className="flex items-center gap-2">
                             <span className="text-xs text-muted-foreground">
-                                {hasExpiry ? "Set Date" : "No Expiry"}
+                                {hasExpiry ? t("create.setDate") : t("create.noExpiry")}
                             </span>
                             <Switch
                                 checked={hasExpiry}
@@ -865,7 +870,7 @@ function StepConfigure({
                         </div>
                     </div>
                     {hasExpiry && (
-                        <div className="space-y-3 pl-6 border-l-2 border-primary/20">
+                        <div className="space-y-3 ps-6 border-s-2 border-primary/20">
                             <Input
                                 type="date"
                                 value={endDate}
@@ -874,11 +879,11 @@ function StepConfigure({
                             />
                             <div className="flex flex-wrap gap-1.5">
                                 {[
-                                    { label: "+30d", fn: () => addDaysToNow(30) },
-                                    { label: "+60d", fn: () => addDaysToNow(60) },
-                                    { label: "+90d", fn: () => addDaysToNow(90) },
-                                    { label: "+6mo", fn: () => addMonthsToNow(6) },
-                                    { label: "+1yr", fn: () => addMonthsToNow(12) },
+                                    { label: t("create.plusDaysShort", { n: 30 }), fn: () => addDaysToNow(30) },
+                                    { label: t("create.plusDaysShort", { n: 60 }), fn: () => addDaysToNow(60) },
+                                    { label: t("create.plusDaysShort", { n: 90 }), fn: () => addDaysToNow(90) },
+                                    { label: t("create.plusMonthsShort", { n: 6 }), fn: () => addMonthsToNow(6) },
+                                    { label: t("create.plusYearShort", { n: 1 }), fn: () => addMonthsToNow(12) },
                                 ].map((opt) => (
                                     <Button
                                         key={opt.label}
@@ -902,7 +907,7 @@ function StepConfigure({
                 <div className="space-y-2">
                     <Label htmlFor="max-devices" className="flex items-center gap-2">
                         <Smartphone className="w-4 h-4 text-primary" />
-                        Max Devices
+                        {t("create.maxDevices")}
                     </Label>
                     <Input
                         id="max-devices"
@@ -912,8 +917,7 @@ function StepConfigure({
                         onChange={(e) => onMaxDevicesChange(e.target.value)}
                     />
                     <p className="text-xs text-muted-foreground">
-                        Max concurrent WireGuard devices. 0 = inherit the plan's limit
-                        (or 1 if no plan is attached).
+                        {t("create.maxDevicesHint")}
                     </p>
                 </div>
             </div>
@@ -950,27 +954,28 @@ function StepReview({
     selectedUser: User | null
     newUserForm: NewUserForm
 }) {
+    const { t } = useTranslation("subscriptions")
     const deviceCount = parseInt(maxDevices) || 0
 
     return (
-        <ScrollArea className="h-full pr-1">
+        <ScrollArea className="h-full pe-1">
             <div className="space-y-4 pb-2">
                 {/* Summary Card */}
-                <Card className="p-4 bg-card/50 border-primary/20 space-y-3">
+                <Card className="p-4 bg-card border-primary/20 space-y-3">
                     <h4 className="text-sm font-medium flex items-center gap-2">
                         <Settings className="w-4 h-4 text-primary" />
-                        Subscription Summary
+                        {t("create.summary")}
                     </h4>
                     <div className="grid grid-cols-2 gap-3">
                         <div className="space-y-1">
                             <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                                Label
+                                {t("table.label")}
                             </p>
                             <p className="text-sm font-medium">{label || "—"}</p>
                         </div>
                         <div className="space-y-1">
                             <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                                Servers
+                                {t("create.steps.servers")}
                             </p>
                             <p className="text-sm font-medium">
                                 {accessCountLabel(selectedInbounds.length, selectedTunnels.length)}
@@ -978,58 +983,58 @@ function StepReview({
                         </div>
                         <div className="space-y-1">
                             <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                                Data Limit
+                                {t("actions.dataLimit")}
                             </p>
                             <p className="text-sm font-medium">
-                                {hasDataLimit && dataLimitGb ? `${dataLimitGb} GB` : "Unlimited"}
+                                {hasDataLimit && dataLimitGb ? `${dataLimitGb} GB` : t("usage.unlimited")}
                             </p>
                         </div>
                         <div className="space-y-1">
                             <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                                Speed Limit
+                                {t("create.speedLimit")}
                             </p>
                             <p className="text-sm font-medium">
-                                {parseInt(bandwidthLimit) > 0 ? `${bandwidthLimit} Mbps` : "Unlimited"}
+                                {parseInt(bandwidthLimit) > 0 ? `${bandwidthLimit} Mbps` : t("usage.unlimited")}
                             </p>
                         </div>
                         <div className="space-y-1">
                             <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                                Expiration
+                                {t("limits.expiration")}
                             </p>
                             <p className="text-sm font-medium">
                                 {hasExpiry && endDate
-                                    ? new Date(endDate).toLocaleDateString(undefined, {
+                                    ? new Date(endDate).toLocaleDateString(intlLocale(), {
                                         month: "short",
                                         day: "numeric",
                                         year: "numeric",
                                     })
-                                    : "No Expiry"}
+                                    : t("create.noExpiry")}
                             </p>
                         </div>
                         <div className="space-y-1">
                             <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                                Max Devices
+                                {t("create.maxDevices")}
                             </p>
                             <p className="text-sm font-medium">
-                                {deviceCount === 0 ? "Unlimited" : deviceCount}
+                                {deviceCount === 0 ? t("usage.unlimited") : deviceCount.toLocaleString(intlLocale())}
                             </p>
                         </div>
                         <div className="space-y-1">
                             <p className="text-[11px] uppercase tracking-wider text-muted-foreground">
-                                User
+                                {t("table.user")}
                             </p>
                             <p className="text-sm font-medium">
-                                {userMode === "none" && "No User"}
+                                {userMode === "none" && t("create.modeNone")}
                                 {userMode === "existing" && selectedUser && (
                                     <span className="flex items-center gap-1.5">
                                         <UserIcon className="w-3.5 h-3.5" />
-                                        {selectedUser.username || `User #${selectedUser.id}`}
+                                        {selectedUser.username || t("table.userFallback", { id: selectedUser.id })}
                                     </span>
                                 )}
                                 {userMode === "create" && (
                                     <span className="flex items-center gap-1.5">
                                         <UserPlus className="w-3.5 h-3.5" />
-                                        {newUserForm.username} (new)
+                                        {t("create.newUsername", { name: newUserForm.username })}
                                     </span>
                                 )}
                             </p>
@@ -1039,10 +1044,10 @@ function StepReview({
 
                 {/* Selected Inbounds */}
                 {selectedInbounds.length > 0 && (
-                    <section aria-label="Selected inbounds" className="space-y-2">
+                    <section aria-label={t("create.selectedInboundsRegion")} className="space-y-2">
                         <h4 className="text-sm font-medium flex items-center gap-2">
                             <Globe className="w-4 h-4 text-primary" />
-                            Selected Inbounds
+                            {t("create.selectedInbounds")}
                         </h4>
                         <Card className="overflow-hidden divide-y divide-border/50">
                             {selectedInbounds.map(({ inbound, nodeName, nodeCountry }) => (
@@ -1076,10 +1081,10 @@ function StepReview({
 
                 {/* Selected Tunnels */}
                 {selectedTunnels.length > 0 && (
-                    <section aria-label="Selected tunnels" className="space-y-2">
+                    <section aria-label={t("create.selectedTunnelsRegion")} className="space-y-2">
                         <h4 className="text-sm font-medium flex items-center gap-2">
                             <Wifi className="w-4 h-4 text-primary" />
-                            Selected Tunnels
+                            {t("create.selectedTunnels")}
                         </h4>
                         <Card className="overflow-hidden divide-y divide-border/50">
                             {selectedTunnels.map(({ tunnel, nodeName, nodeCountry }) => (
@@ -1103,6 +1108,7 @@ function StepReview({
 // ==================== Main Dialog ====================
 
 export function CreateManualSubscriptionDialog() {
+    const { t } = useTranslation("subscriptions")
     const { createManualDialog, closeCreateManualDialog } = useSubscriptionsStore()
     const { open, userId: presetUserId, user: presetUser } = createManualDialog
 
@@ -1296,11 +1302,11 @@ export function CreateManualSubscriptionDialog() {
                     telegram_id: newUserForm.telegramId ? parseInt(newUserForm.telegramId) : undefined,
                 })
                 if (!res.success || !res.data) {
-                    throw new Error(res.error || "Failed to create user")
+                    throw new Error(res.error || t("create.createUserFailed"))
                 }
                 userId = res.data.id
             } catch (err) {
-                toast.error(err instanceof Error ? err.message : "Failed to create user")
+                toast.error(err instanceof Error ? err.message : t("create.createUserFailed"))
                 setCreatingUser(false)
                 return
             }
@@ -1340,6 +1346,7 @@ export function CreateManualSubscriptionDialog() {
         selectedUser,
         newUserForm,
         handleClose,
+        t,
     ])
 
     // Validation
@@ -1359,10 +1366,10 @@ export function CreateManualSubscriptionDialog() {
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             <Server className="w-5 h-5 text-primary" />
-                            Create Manual Subscription
+                            {t("create.title")}
                         </DialogTitle>
                         <DialogDescription>
-                            Create a VPN subscription, optionally linked to a user account.
+                            {t("create.description")}
                         </DialogDescription>
                     </DialogHeader>
                     <StepIndicator currentStep={step} />
@@ -1441,8 +1448,8 @@ export function CreateManualSubscriptionDialog() {
                         disabled={step === 0}
                         className={cn(step === 0 && "invisible")}
                     >
-                        <ArrowLeft className="w-4 h-4 mr-2" />
-                        Back
+                        <ArrowLeft className="w-4 h-4 me-2 rtl:rotate-180" />
+                        {t("create.back")}
                     </Button>
 
                     {isLastStep ? (
@@ -1452,13 +1459,13 @@ export function CreateManualSubscriptionDialog() {
                         >
                             {createMutation.isPending || creatingUser ? (
                                 <>
-                                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                                    {creatingUser ? "Creating User..." : "Creating..."}
+                                    <Loader2 className="w-4 h-4 me-2 animate-spin" />
+                                    {creatingUser ? t("create.creatingUser") : t("create.creating")}
                                 </>
                             ) : (
                                 <>
-                                    <Check className="w-4 h-4 mr-2" />
-                                    Create Subscription
+                                    <Check className="w-4 h-4 me-2" />
+                                    {t("create.createSubscription")}
                                 </>
                             )}
                         </Button>
@@ -1471,8 +1478,8 @@ export function CreateManualSubscriptionDialog() {
                                 (step === 2 && !canProceedStep2)
                             }
                         >
-                            Next
-                            <ArrowRight className="w-4 h-4 ml-2" />
+                            {t("create.next")}
+                            <ArrowRight className="w-4 h-4 ms-2 rtl:rotate-180" />
                         </Button>
                     )}
                 </div>

@@ -15,6 +15,7 @@ import type {
     MuxSettings,
     ProxySettingsConfig,
 } from "./inbounds"
+import i18n from "@/i18n"
 
 // Freedom Fragment for anti-censorship
 export interface FreedomFragment {
@@ -63,8 +64,8 @@ export interface LoopbackSettings {
 }
 
 export const OUTBOUND_PROTOCOLS = [
-    { value: 'freedom', label: 'Freedom (Direct)' },
-    { value: 'blackhole', label: 'Blackhole (Block)' },
+    { value: 'freedom', get label() { return i18n.t("lib:options.freedom") } },
+    { value: 'blackhole', get label() { return i18n.t("lib:options.blackhole") } },
     { value: 'vless', label: 'VLESS' },
     { value: 'vmess', label: 'VMess' },
     { value: 'trojan', label: 'Trojan' },

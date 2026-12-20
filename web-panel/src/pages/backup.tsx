@@ -1,6 +1,7 @@
-import { useState, useRef, useCallback } from "react"
+import { useState, useRef, useCallback, useMemo } from "react"
+import { Trans, useTranslation } from "react-i18next"
 import { PageHeader } from "@/components/shared/page-header"
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Button } from "@/components/ui/button"
 import { Alert, AlertDescription } from "@/components/ui/alert"
@@ -18,7 +19,11 @@ import { useBackups, useCreateBackup, useDeleteBackup, useRestoreBackup, useRest
 import { getBackupDownloadUrl } from "@/lib/api/backup"
 import { formatDateTime } from "@/lib/utils"
 import { toast } from "@/lib/toast"
-import { Loader2 } from "lucide-react"
+import { Download, Loader2, SlidersHorizontal, Upload } from "lucide-react"
+import { ImportSettingsDialog } from "@/components/settings/import-settings-dialog"
+import { useExportSettings, useSettings } from "@/lib/queries/use-settings"
+import { flattenSettings } from "@/lib/domain/setting"
+import { Skeleton } from "@/components/ui/skeleton"
 import {
     HiOutlineDatabase,
     HiOutlineDownload,
@@ -32,6 +37,11 @@ import {
 } from "react-icons/hi"
 
 export default function BackupPage() {
+    const { t } = useTranslation("settings")
+    const exportSettings = useExportSettings()
+    const { data: settings } = useSettings()
+    const settingsValues = useMemo(() => flattenSettings(settings), [settings])
+    const [importOpen, setImportOpen] = useState(false)
     const { data: backups = [], isLoading } = useBackups()
     const createBackup = useCreateBackup()
     const deleteBackup = useDeleteBackup()
@@ -58,13 +68,13 @@ export default function BackupPage() {
 
     const handleFileSelect = useCallback((file: File) => {
         if (!file.name.endsWith(".sql")) {
-            toast.error("Only .sql files are accepted")
+            toast.error(t("backup.onlySql"))
             return
         }
         setRestoreFile(file)
         setConfirmText("")
         setRestoreDialogOpen(true)
-    }, [])
+    }, [t])
 
     const handleFileInputChange = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
         const file = e.target.files?.[0]
@@ -137,7 +147,7 @@ export default function BackupPage() {
             const url = getBackupDownloadUrl(filename)
             const response = await fetch(url, { credentials: "include" })
             if (!response.ok) {
-                throw new Error(`Download failed: ${response.statusText}`)
+                throw new Error(t("backup.downloadFailedStatus", { status: response.statusText }))
             }
             const blob = await response.blob()
             const a = document.createElement("a")
@@ -148,21 +158,21 @@ export default function BackupPage() {
             document.body.removeChild(a)
             URL.revokeObjectURL(a.href)
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : "Download failed")
+            toast.error(err instanceof Error ? err.message : t("backup.downloadFailed"))
         }
-    }, [])
+    }, [t])
 
     const handleDelete = useCallback(async (filename: string) => {
         const ok = await confirm({
-            title: "Delete Backup",
-            description: `Are you sure you want to delete "${filename}"? This cannot be undone.`,
-            confirmLabel: "Delete",
+            title: t("backup.deleteTitle"),
+            description: t("backup.deleteText", { filename }),
+            confirmLabel: t("backup.delete"),
             variant: "destructive",
         })
         if (ok) {
             deleteBackup.mutate(filename)
         }
-    }, [confirm, deleteBackup])
+    }, [confirm, deleteBackup, t])
 
     const formatFileSize = (bytes: number) => {
         if (restoreFile && bytes === restoreFile.size) {
@@ -184,8 +194,8 @@ export default function BackupPage() {
         <div className="space-y-6 animate-in fade-in duration-500">
             {/* Page Header */}
             <PageHeader
-                title="Database Backup"
-                description="Create backups, download, or restore your database"
+                title={t("backup.title")}
+                description={t("backup.description")}
             />
 
             {/* Restart Required Banner */}
@@ -193,8 +203,7 @@ export default function BackupPage() {
                 <Alert variant="destructive">
                     <HiOutlineExclamation className="w-4 h-4" />
                     <AlertDescription>
-                        Database restored successfully. <strong>Server restart is required</strong> for
-                        changes to take full effect. The server may restart automatically.
+                        <Trans t={t} i18nKey="backup.restored" components={{ b: <strong /> }} />
                     </AlertDescription>
                 </Alert>
             )}
@@ -206,27 +215,27 @@ export default function BackupPage() {
                     <CardHeader>
                         <CardTitle className="flex items-center gap-2">
                             <HiOutlineDatabase className="w-5 h-5" />
-                            Create Backup
+                            {t("backup.create.title")}
                         </CardTitle>
                         <CardDescription>
-                            Create a new database backup (pg_dump)
+                            {t("backup.create.description")}
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
-                        <Button
+                        <Button variant="success"
                             onClick={() => createBackup.mutate()}
                             disabled={isBusy}
                             className="w-full"
                         >
                             {createBackup.isPending ? (
                                 <>
-                                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
-                                    Creating Backup...
+                                    <Loader2 className="w-4 h-4 me-2 animate-spin" />
+                                    {t("backup.create.creating")}
                                 </>
                             ) : (
                                 <>
-                                    <HiOutlinePlus className="w-4 h-4 mr-2" />
-                                    Create Backup Now
+                                    <HiOutlinePlus className="w-4 h-4 me-2" />
+                                    {t("backup.create.button")}
                                 </>
                             )}
                         </Button>
@@ -238,10 +247,10 @@ export default function BackupPage() {
                     <CardHeader>
                         <CardTitle className="flex items-center gap-2">
                             <HiOutlineUpload className="w-5 h-5" />
-                            Restore from Backup
+                            {t("backup.restore.title")}
                         </CardTitle>
                         <CardDescription>
-                            Upload a .sql backup file to restore
+                            {t("backup.restore.description")}
                         </CardDescription>
                     </CardHeader>
                     <CardContent>
@@ -269,50 +278,76 @@ export default function BackupPage() {
                         >
                             <HiOutlineUpload className="w-8 h-8 mx-auto mb-2 text-muted-foreground" />
                             <p className="text-sm text-muted-foreground">
-                                Drop a .sql file here or click to browse
+                                {t("backup.restore.drop")}
                             </p>
                         </div>
                         {(restoreBackup.isPending || restoreFromExisting.isPending) && (
                             <div className="flex items-center gap-2 mt-3 text-sm text-muted-foreground">
                                 <Loader2 className="w-4 h-4 animate-spin" />
-                                Restoring database...
+                                {t("backup.restore.restoring")}
                             </div>
                         )}
                     </CardContent>
                 </Card>
             </div>
 
+            {/* Settings file: copy settings between panels */}
+            <Card>
+                <CardHeader>
+                    <CardTitle className="flex items-center gap-2">
+                        <SlidersHorizontal className="w-5 h-5" />
+                        {t("backup.settingsFile.title")}
+                    </CardTitle>
+                    <CardDescription>
+                        {t("backup.settingsFile.description")}
+                    </CardDescription>
+                    <CardAction className="flex flex-wrap gap-2">
+                        <Button variant="outline" onClick={() => exportSettings.mutate()} disabled={exportSettings.isPending}>
+                            {exportSettings.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : <Download className="w-4 h-4" />}
+                            {t("backup.settingsFile.export")}
+                        </Button>
+                        <Button variant="outline" onClick={() => setImportOpen(true)} disabled={!settings}>
+                            <Upload className="w-4 h-4" />
+                            {t("backup.settingsFile.import")}
+                        </Button>
+                    </CardAction>
+                </CardHeader>
+            </Card>
+            <ImportSettingsDialog open={importOpen} onOpenChange={setImportOpen} values={settingsValues} />
+
             {/* Backup History */}
             <Card>
                 <CardHeader>
                     <CardTitle className="flex items-center gap-2">
                         <HiOutlineArchive className="w-5 h-5" />
-                        Backup History
+                        {t("backup.history.title")}
                     </CardTitle>
                     <CardDescription>
-                        {backups.length} backup{backups.length !== 1 ? "s" : ""} available
+                        {t("backup.history.count", { count: backups.length })}
                     </CardDescription>
                 </CardHeader>
                 <CardContent>
                     {isLoading ? (
-                        <div className="flex items-center justify-center py-12">
-                            <Loader2 className="w-6 h-6 animate-spin text-muted-foreground" />
+                        <div role="status" aria-busy="true" className="space-y-2">
+                            {Array.from({ length: 4 }, (_, i) => (
+                                <Skeleton key={i} className="h-14 w-full rounded-md" />
+                            ))}
                         </div>
                     ) : backups.length === 0 ? (
                         <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
                             <HiOutlineArchive className="w-12 h-12 mb-3 opacity-50" />
-                            <p className="text-sm font-medium">No backups yet</p>
-                            <p className="text-xs mt-1">Create your first backup using the button above</p>
+                            <p className="text-sm font-medium">{t("backup.history.empty")}</p>
+                            <p className="text-xs mt-1">{t("backup.history.emptyHint")}</p>
                         </div>
                     ) : (
-                        <div className="rounded-md border">
+                        <div>
                             <Table>
                                 <TableHeader>
                                     <TableRow>
-                                        <TableHead>Filename</TableHead>
-                                        <TableHead>Size</TableHead>
-                                        <TableHead>Created</TableHead>
-                                        <TableHead className="text-right">Actions</TableHead>
+                                        <TableHead>{t("backup.history.filename")}</TableHead>
+                                        <TableHead>{t("backup.history.size")}</TableHead>
+                                        <TableHead>{t("backup.history.created")}</TableHead>
+                                        <TableHead className="text-end">{t("backup.history.actions")}</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>
@@ -321,16 +356,16 @@ export default function BackupPage() {
                                             <TableCell className="font-mono text-sm">
                                                 {backup.filename}
                                             </TableCell>
-                                            <TableCell>{backup.size_human}</TableCell>
+                                            <TableCell><span dir="ltr">{backup.size_human}</span></TableCell>
                                             <TableCell>{formatDateTime(backup.created_at)}</TableCell>
-                                            <TableCell className="text-right">
+                                            <TableCell className="text-end">
                                                 <div className="flex items-center justify-end gap-1">
                                                     <Button
                                                         variant="ghost"
                                                         size="icon"
                                                         onClick={() => handleRestoreFromExisting(backup.filename)}
                                                         disabled={isBusy}
-                                                        title="Restore this backup"
+                                                        title={t("backup.history.restoreThis")}
                                                     >
                                                         <HiOutlineRefresh className="w-4 h-4" />
                                                     </Button>
@@ -339,7 +374,7 @@ export default function BackupPage() {
                                                         size="icon"
                                                         onClick={() => handleDownload(backup.filename)}
                                                         disabled={isBusy}
-                                                        title="Download"
+                                                        title={t("backup.history.download")}
                                                     >
                                                         <HiOutlineDownload className="w-4 h-4" />
                                                     </Button>
@@ -348,7 +383,7 @@ export default function BackupPage() {
                                                         size="icon"
                                                         onClick={() => handleDelete(backup.filename)}
                                                         disabled={isBusy}
-                                                        title="Delete"
+                                                        title={t("backup.delete")}
                                                         className="text-destructive hover:text-destructive"
                                                     >
                                                         <HiOutlineTrash className="w-4 h-4" />
@@ -376,37 +411,37 @@ export default function BackupPage() {
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             <HiOutlineExclamation className="w-5 h-5 text-destructive" />
-                            Restore Database
+                            {t("backup.dialog.title")}
                         </DialogTitle>
                         <DialogDescription>
-                            This action is destructive and will replace your current database.
+                            {t("backup.dialog.description")}
                         </DialogDescription>
                     </DialogHeader>
 
                     <div className="space-y-4">
                         <Alert variant="destructive">
                             <AlertDescription>
-                                This will <strong>REPLACE ALL DATA</strong> in your database with the contents of the backup file.
+                                <Trans t={t} i18nKey="backup.dialog.replaceAll" components={{ b: <strong /> }} />
                             </AlertDescription>
                         </Alert>
 
                         <Alert>
                             <HiOutlineShieldCheck className="w-4 h-4" />
                             <AlertDescription>
-                                An automatic safety backup will be created before restoring.
+                                {t("backup.dialog.safety")}
                             </AlertDescription>
                         </Alert>
 
                         {restoreFile && (
                             <div className="text-sm space-y-1 p-3 rounded-md bg-muted">
-                                <div><span className="text-muted-foreground">File:</span> <span className="font-mono">{restoreFile.name}</span></div>
-                                <div><span className="text-muted-foreground">Size:</span> {formatFileSize(restoreFile.size)}</div>
+                                <div><span className="text-muted-foreground">{t("backup.dialog.file")}</span> <span dir="ltr" className="font-mono">{restoreFile.name}</span></div>
+                                <div><span className="text-muted-foreground">{t("backup.dialog.size")}</span> <span dir="ltr">{formatFileSize(restoreFile.size)}</span></div>
                             </div>
                         )}
 
                         <div className="space-y-2">
                             <label className="text-sm font-medium">
-                                Type <span className="font-mono font-bold">RESTORE</span> to confirm
+                                <Trans t={t} i18nKey="backup.dialog.typeToConfirm" values={{ word: "RESTORE" }} components={{ word: <span className="font-mono font-bold" /> }} />
                             </label>
                             <Input
                                 value={confirmText}
@@ -426,14 +461,14 @@ export default function BackupPage() {
                                 setConfirmText("")
                             }}
                         >
-                            Cancel
+                            {t("backup.dialog.cancel")}
                         </Button>
                         <Button
                             variant="destructive"
                             onClick={handleRestore}
                             disabled={confirmText !== "RESTORE"}
                         >
-                            Restore Database
+                            {t("backup.dialog.title")}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
@@ -451,36 +486,36 @@ export default function BackupPage() {
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2">
                             <HiOutlineExclamation className="w-5 h-5 text-destructive" />
-                            Restore Database
+                            {t("backup.dialog.title")}
                         </DialogTitle>
                         <DialogDescription>
-                            This action is destructive and will replace your current database.
+                            {t("backup.dialog.description")}
                         </DialogDescription>
                     </DialogHeader>
 
                     <div className="space-y-4">
                         <Alert variant="destructive">
                             <AlertDescription>
-                                This will <strong>REPLACE ALL DATA</strong> in your database with the contents of the backup file.
+                                <Trans t={t} i18nKey="backup.dialog.replaceAll" components={{ b: <strong /> }} />
                             </AlertDescription>
                         </Alert>
 
                         <Alert>
                             <HiOutlineShieldCheck className="w-4 h-4" />
                             <AlertDescription>
-                                An automatic safety backup will be created before restoring.
+                                {t("backup.dialog.safety")}
                             </AlertDescription>
                         </Alert>
 
                         {restoreExistingFilename && (
                             <div className="text-sm space-y-1 p-3 rounded-md bg-muted">
-                                <div><span className="text-muted-foreground">File:</span> <span className="font-mono">{restoreExistingFilename}</span></div>
+                                <div><span className="text-muted-foreground">{t("backup.dialog.file")}</span> <span dir="ltr" className="font-mono">{restoreExistingFilename}</span></div>
                             </div>
                         )}
 
                         <div className="space-y-2">
                             <label className="text-sm font-medium">
-                                Type <span className="font-mono font-bold">RESTORE</span> to confirm
+                                <Trans t={t} i18nKey="backup.dialog.typeToConfirm" values={{ word: "RESTORE" }} components={{ word: <span className="font-mono font-bold" /> }} />
                             </label>
                             <Input
                                 value={confirmExistingText}
@@ -500,14 +535,14 @@ export default function BackupPage() {
                                 setConfirmExistingText("")
                             }}
                         >
-                            Cancel
+                            {t("backup.dialog.cancel")}
                         </Button>
                         <Button
                             variant="destructive"
                             onClick={executeRestoreFromExisting}
                             disabled={confirmExistingText !== "RESTORE"}
                         >
-                            Restore Database
+                            {t("backup.dialog.title")}
                         </Button>
                     </DialogFooter>
                 </DialogContent>

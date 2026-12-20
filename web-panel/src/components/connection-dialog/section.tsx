@@ -111,12 +111,12 @@ export function Disclosure({ title, summary, defaultOpen = false, open, onOpenCh
                 type="button"
                 onClick={toggle}
                 aria-expanded={isOpen}
-                className="flex w-full items-center gap-2 rounded-md px-3 py-2.5 text-left transition-colors hover:bg-accent/40"
+                className="flex w-full items-center gap-2 rounded-md px-3 py-2.5 text-start transition-colors hover:bg-accent/40"
             >
-                <ChevronRight className={cn("h-4 w-4 shrink-0 text-text-tertiary transition-transform", isOpen && "rotate-90")} />
+                <ChevronRight className={cn("h-4 w-4 shrink-0 text-text-tertiary transition-transform", isOpen ? "rotate-90" : "rtl:rotate-180")} />
                 <span className="text-[14px] font-medium leading-[18px]">{title}</span>
                 {summary && !isOpen && (
-                    <span className="ml-auto truncate text-xs text-text-tertiary">{summary}</span>
+                    <span className="ms-auto truncate text-xs text-text-tertiary">{summary}</span>
                 )}
             </button>
             {isOpen && (

@@ -8,7 +8,9 @@ import { cn, copyToClipboard, formatRelativeTime } from "@/lib/utils"
 import { QRDialog } from "./qr-dialog"
 import type { SubPanelServer } from "@/lib/types/sub-panel"
 import { ImportToAppSheet } from "./import-to-app-sheet"
-import { cleanServerName } from "./plan-state"
+import { cleanServerName, relativeAgo } from "./plan-state"
+import { useTranslation } from "react-i18next"
+import { isFarsi } from "@/i18n/format"
 
 const FOCUS_RING =
     "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60 focus-visible:ring-inset"
@@ -84,17 +86,18 @@ function metaLine(server: SubPanelServer): string {
 }
 
 function ServerNode({ server, isFirst }: { server: SubPanelServer; isFirst: boolean }) {
+    const { t } = useTranslation("customer")
     const [copied, setCopied] = useState(false)
     const [qrOpen, setQrOpen] = useState(false)
 
     const handleCopy = async () => {
         const ok = await copyToClipboard(server.link)
         if (!ok) {
-            toast.error("Couldn’t copy — long-press the link to copy manually")
+            toast.error(t("servers.copyFailedManual"))
             return
         }
         setCopied(true)
-        toast.success("Server link copied", { description: cleanServerName(server) })
+        toast.success(t("servers.linkCopied"), { description: cleanServerName(server) })
         setTimeout(() => setCopied(false), 2000)
     }
 
@@ -114,8 +117,8 @@ function ServerNode({ server, isFirst }: { server: SubPanelServer; isFirst: bool
                 </span>
 
                 <div className="min-w-0 flex-1">
-                    <p className="text-sm font-semibold tracking-tight truncate">{name}</p>
-                    <p className="text-xs text-muted-foreground truncate">{metaLine(server)}</p>
+                    <p className="text-sm font-semibold tracking-tight truncate" dir="auto">{name}</p>
+                    <p className="text-xs text-muted-foreground truncate" dir="ltr">{metaLine(server)}</p>
                 </div>
 
                 {/* When this subscription last used the server. A grey "offline" dot
@@ -123,11 +126,11 @@ function ServerNode({ server, isFirst }: { server: SubPanelServer; isFirst: bool
                 {server.is_online ? (
                     <span className="flex items-center gap-1.5 shrink-0 text-xs font-medium text-emerald-700 dark:text-emerald-400">
                         <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden />
-                        Online
+                        {t("servers.online")}
                     </span>
                 ) : server.last_activity_at ? (
-                    <span className="shrink-0 text-xs text-muted-foreground" title="Last used">
-                        {formatRelativeTime(server.last_activity_at)}
+                    <span className="shrink-0 text-xs text-muted-foreground" title={t("servers.lastUsed")}>
+                        {isFarsi() ? relativeAgo(new Date(server.last_activity_at).getTime()) : formatRelativeTime(server.last_activity_at)}
                     </span>
                 ) : null}
 
@@ -138,8 +141,8 @@ function ServerNode({ server, isFirst }: { server: SubPanelServer; isFirst: bool
                     <button
                         type="button"
                         onClick={handleCopy}
-                        aria-label={`Copy link for ${name}`}
-                        title="Copy link"
+                        aria-label={t("servers.copyLinkFor", { name })}
+                        title={t("core.copyLink")}
                         className={cn(
                             "grid place-items-center size-8 rounded-md text-muted-foreground",
                             "hover:text-foreground hover:bg-muted/60 transition-colors",
@@ -152,8 +155,8 @@ function ServerNode({ server, isFirst }: { server: SubPanelServer; isFirst: bool
                         type="button"
                         whileTap={{ scale: 0.92 }}
                         onClick={() => setQrOpen(true)}
-                        aria-label={`Show QR code for ${name}`}
-                        title="QR code"
+                        aria-label={t("servers.showQrFor", { name })}
+                        title={t("servers.qrCode")}
                         className={cn(
                             "grid place-items-center size-8 rounded-md text-muted-foreground",
                             "hover:text-foreground hover:bg-muted/60 transition-colors",
@@ -174,7 +177,7 @@ function InfoRow({ text, isFirst }: { text: string; isFirst: boolean }) {
     return (
         <li className={cn("flex items-start gap-2.5 px-3.5 md:px-4 py-3", !isFirst && "border-t border-border/40")}>
             <Info className="h-4 w-4 shrink-0 mt-0.5 text-sky-600 dark:text-sky-400" aria-hidden />
-            <p className="text-sm text-muted-foreground">{text}</p>
+            <p className="text-sm text-muted-foreground" dir="auto">{text}</p>
         </li>
     )
 }
@@ -187,6 +190,7 @@ interface ServerListProps {
 }
 
 export function ServerList({ servers, subscriptionUrl, label }: ServerListProps) {
+    const { t } = useTranslation("customer")
     const [importSheetOpen, setImportSheetOpen] = useState(false)
     const [allCopied, setAllCopied] = useState(false)
 
@@ -199,11 +203,11 @@ export function ServerList({ servers, subscriptionUrl, label }: ServerListProps)
         const allLinks = realServers.map((s) => s.link).join("\n")
         const ok = await copyToClipboard(allLinks)
         if (!ok) {
-            toast.error("Couldn’t copy")
+            toast.error(t("ips.copyFailed"))
             return
         }
         setAllCopied(true)
-        toast.success(`Copied ${realServers.length} server links`)
+        toast.success(t("servers.copiedAll", { count: realServers.length }))
         setTimeout(() => setAllCopied(false), 2000)
     }
 
@@ -215,10 +219,9 @@ export function ServerList({ servers, subscriptionUrl, label }: ServerListProps)
                         <ServerOff className="h-5 w-5 text-amber-500" aria-hidden />
                     </div>
                     <div className="space-y-1">
-                        <h2 className="text-sm md:text-base font-semibold">No servers linked</h2>
+                        <h2 className="text-sm md:text-base font-semibold">{t("servers.noneTitle")}</h2>
                         <p className="text-xs md:text-sm text-muted-foreground max-w-sm">
-                            This subscription isn't linked to any active servers yet, so there are no connection
-                            configs to import. Please contact support to have servers assigned.
+                            {t("servers.noneDescription")}
                         </p>
                     </div>
                 </CardContent>
@@ -228,12 +231,12 @@ export function ServerList({ servers, subscriptionUrl, label }: ServerListProps)
 
     return (
         <>
-            <Card className="border-border/50 bg-card/60 backdrop-blur-md py-0 gap-0 overflow-hidden">
+            <Card className="border-border/50 bg-card py-0 gap-0 overflow-hidden">
                 <CardContent className="p-0">
                     {/* Section header inside card */}
                     <div className="flex items-center justify-between gap-2 px-3.5 md:px-4 pt-3 md:pt-3.5 pb-2 md:pb-2.5">
                         <h2 className="text-sm font-medium text-muted-foreground whitespace-nowrap">
-                            Servers <span className="font-semibold text-foreground">{realServers.length}</span>
+                            {t("servers.title")} <span className="font-semibold text-foreground">{realServers.length}</span>
                         </h2>
                         {realServers.length > 0 && (
                             <motion.div whileTap={{ scale: 0.95 }}>
@@ -245,7 +248,7 @@ export function ServerList({ servers, subscriptionUrl, label }: ServerListProps)
                                 >
                                     <CopyIconMorph copied={allCopied} />
                                     <span className={cn(allCopied && "text-emerald-500")}>
-                                        {allCopied ? "Copied!" : "Copy all"}
+                                        {allCopied ? t("servers.copiedShort") : t("ips.copyAll")}
                                     </span>
                                 </Button>
                             </motion.div>
@@ -287,7 +290,7 @@ export function ServerList({ servers, subscriptionUrl, label }: ServerListProps)
                                     onClick={() => setImportSheetOpen(true)}
                                 >
                                     <Smartphone className="h-4 w-4" />
-                                    Add to app
+                                    {t("servers.addToApp")}
                                 </Button>
                             </motion.div>
                         </div>

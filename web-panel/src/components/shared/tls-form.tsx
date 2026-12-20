@@ -7,6 +7,7 @@ import { Callout, Disclosure } from "@/components/connection-dialog/section"
 import { TLSSettings, TLS_FINGERPRINTS, AgentCertificate, TLSCertificate, SNI } from "@/lib/types"
 import { useCertificates, useSNIs } from "@/lib/queries"
 import * as React from "react"
+import { useTranslation } from "react-i18next"
 
 const TLS_VERSIONS = [
     { value: "", label: "Default" },
@@ -23,12 +24,13 @@ const toSelectValue = (v?: string) => (v ? v : DEFAULT_SENTINEL)
 const fromSelectValue = (v: string) => (v === DEFAULT_SENTINEL ? "" : v)
 
 function TLSVersionSelect({ value, onChange }: { value?: string; onChange: (v: string) => void }) {
+    const { t } = useTranslation("common")
     return (
         <Select value={toSelectValue(value)} onValueChange={(v) => onChange(fromSelectValue(v))}>
             <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
             <SelectContent>
                 {TLS_VERSIONS.map((o) => (
-                    <SelectItem key={o.value || "default"} value={o.value || DEFAULT_SENTINEL}>{o.label}</SelectItem>
+                    <SelectItem key={o.value || "default"} value={o.value || DEFAULT_SENTINEL}>{o.value ? o.label : t("tls.default")}</SelectItem>
                 ))}
             </SelectContent>
         </Select>
@@ -47,6 +49,7 @@ export function TLSForm({
     isOutbound = false,
 }: TLSFormProps) {
     const data = settings || {}
+    const { t } = useTranslation("common")
     const { data: certificates = [] } = useCertificates()
     const { data: domains = [] } = useSNIs()
 
@@ -116,7 +119,7 @@ export function TLSForm({
         <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                    <Label>Server Name (SNI)</Label>
+                    <Label>{t("tls.serverName")}</Label>
                     <Input
                         placeholder="example.com"
                         value={data.serverName || ""}
@@ -124,7 +127,7 @@ export function TLSForm({
                     />
                 </div>
                 <div className="space-y-2">
-                    <Label>Fingerprint</Label>
+                    <Label>{t("tls.fingerprint")}</Label>
                     <Select
                         value={data.fingerprint || "chrome"}
                         onValueChange={(v) => onChange({ ...data, fingerprint: v })}
@@ -137,7 +140,7 @@ export function TLSForm({
                         </SelectContent>
                     </Select>
                     <p className="text-xs text-muted-foreground">
-                        Client-side hint for generated links; ignored by the server.
+                        {t("tls.fingerprintHelp")}
                     </p>
                 </div>
             </div>
@@ -166,9 +169,9 @@ export function TLSForm({
             {!isOutbound && (
                 <div className="space-y-4 rounded-md border p-4">
                     <div className="flex items-center justify-between">
-                        <Label>Certificate Source</Label>
-                        <div className="flex items-center space-x-2">
-                            <span className={!isManagedMode ? "font-bold" : "text-muted-foreground"}>File Path</span>
+                        <Label>{t("tls.certSource")}</Label>
+                        <div className="flex items-center gap-2">
+                            <span className={!isManagedMode ? "font-bold" : "text-muted-foreground"}>{t("tls.filePath")}</span>
                             <Switch
                                 checked={isManagedMode}
                                 onCheckedChange={(checked) => {
@@ -182,38 +185,38 @@ export function TLSForm({
                                     }
                                 }}
                             />
-                            <span className={isManagedMode ? "font-bold" : "text-muted-foreground"}>Managed</span>
+                            <span className={isManagedMode ? "font-bold" : "text-muted-foreground"}>{t("tls.managed")}</span>
                         </div>
                     </div>
 
                     {isManagedMode ? (
                         <div className="space-y-2">
-                            <Label>Select Certificate</Label>
+                            <Label>{t("tls.selectCert")}</Label>
                             {!hasAnyManaged ? (
                                 <Callout tone="warning">
-                                    No managed certificates yet. Issue one on the Certificates page or add a domain.
+                                    {t("tls.noManaged")}
                                 </Callout>
                             ) : (
                                 <Select value={getManagedValue()} onValueChange={handleManagedSelect}>
                                     <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="0">Select a certificate…</SelectItem>
+                                        <SelectItem value="0">{t("tls.selectCertPlaceholder")}</SelectItem>
                                         {availableDomains.length > 0 && (
                                             <SelectGroup>
-                                                <SelectLabel>Domains</SelectLabel>
+                                                <SelectLabel>{t("tls.domains")}</SelectLabel>
                                                 {availableDomains.map((d: SNI) => (
                                                     <SelectItem key={`sni-${d.id}`} value={`sni-${d.id}`}>
-                                                        {d.domain}{d.expires_at && d.expires_at !== "0001-01-01T00:00:00Z" ? ` (expires ${d.expires_at.split('T')[0]})` : ""}
+                                                        {d.domain}{d.expires_at && d.expires_at !== "0001-01-01T00:00:00Z" ? ` ${t("tls.expires", { date: d.expires_at.split('T')[0] })}` : ""}
                                                     </SelectItem>
                                                 ))}
                                             </SelectGroup>
                                         )}
                                         {availableCerts.length > 0 && (
                                             <SelectGroup>
-                                                <SelectLabel>Certificates</SelectLabel>
+                                                <SelectLabel>{t("tls.certificates")}</SelectLabel>
                                                 {availableCerts.map((c: AgentCertificate) => (
                                                     <SelectItem key={`cert-${c.id}`} value={`cert-${c.id}`}>
-                                                        {c.common_name} (expires {c.not_after.split('T')[0]})
+                                                        {c.common_name} {t("tls.expires", { date: c.not_after.split('T')[0] })}
                                                     </SelectItem>
                                                 ))}
                                             </SelectGroup>
@@ -225,7 +228,7 @@ export function TLSForm({
                     ) : (
                         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                             <div className="space-y-2">
-                                <Label>Certificate File</Label>
+                                <Label>{t("tls.certFile")}</Label>
                                 <Input
                                     placeholder="/etc/ssl/certs/server.crt"
                                     value={currentCert.certificateFile || ""}
@@ -233,7 +236,7 @@ export function TLSForm({
                                 />
                             </div>
                             <div className="space-y-2">
-                                <Label>Key File</Label>
+                                <Label>{t("tls.keyFile")}</Label>
                                 <Input
                                     placeholder="/etc/ssl/private/server.key"
                                     value={currentCert.keyFile || ""}
@@ -245,46 +248,46 @@ export function TLSForm({
 
                     {/* Per-certificate options; apply regardless of source (managed or file path) */}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t">
-                        <div className="flex items-center space-x-2 pt-2">
+                        <div className="flex items-center gap-2 pt-2">
                             <Switch
                                 id="cert-buildChain"
                                 checked={currentCert.buildChain ?? false}
                                 onCheckedChange={(checked) => handleCertChange({ buildChain: checked })}
                             />
-                            <Label htmlFor="cert-buildChain">Build Chain</Label>
+                            <Label htmlFor="cert-buildChain">{t("tls.buildChain")}</Label>
                         </div>
-                        <div className="flex items-center space-x-2 pt-2">
+                        <div className="flex items-center gap-2 pt-2">
                             <Switch
                                 id="cert-oneTimeLoading"
                                 checked={currentCert.oneTimeLoading ?? false}
                                 onCheckedChange={(checked) => handleCertChange({ oneTimeLoading: checked })}
                             />
-                            <Label htmlFor="cert-oneTimeLoading">One-Time Loading</Label>
+                            <Label htmlFor="cert-oneTimeLoading">{t("tls.oneTimeLoading")}</Label>
                         </div>
                     </div>
                     <div className="space-y-2">
-                        <Label>OCSP Stapling (s)</Label>
+                        <Label>{t("tls.ocsp")}</Label>
                         <Input
                             type="number"
                             placeholder="0"
                             value={currentCert.ocspStapling ?? ""}
                             onChange={(e) => handleCertChange({ ocspStapling: parseInt(e.target.value) || 0 })}
                         />
-                        <p className="text-xs text-muted-foreground">Refresh interval in seconds; 0 disables OCSP stapling.</p>
+                        <p className="text-xs text-muted-foreground">{t("tls.ocspHelp")}</p>
                     </div>
                 </div>
             )}
 
             {isOutbound && (
                 <p className="text-xs text-muted-foreground">
-                    For a self-signed server, configure Pinned Peer Certificate SHA256 below.
+                    {t("tls.selfSignedHint")}
                 </p>
             )}
 
             <div className="flex items-center justify-between">
                 <div>
-                    <Label>Reject Unknown SNI</Label>
-                    <p className="text-xs text-muted-foreground">Block connections with unknown SNI</p>
+                    <Label>{t("tls.rejectUnknownSni")}</Label>
+                    <p className="text-xs text-muted-foreground">{t("tls.rejectUnknownSniHelp")}</p>
                 </div>
                 <Switch
                     checked={data.rejectUnknownSni ?? false}
@@ -299,6 +302,7 @@ export function TLSForm({
 }
 
 function AdvancedTLSSection({ data, onChange, isOutbound }: { data: TLSSettings; onChange: (s: TLSSettings) => void; isOutbound: boolean }) {
+    const { t } = useTranslation("common")
     // Local text state for curve preferences to prevent comma from being
     // eaten during typing (same trick as ALPN above).
     const [curveText, setCurveText] = React.useState(() => (data.curvePreferences || []).join(", "))
@@ -311,9 +315,9 @@ function AdvancedTLSSection({ data, onChange, isOutbound }: { data: TLSSettings;
     }, [curveKey])
 
     return (
-        <Disclosure title="Advanced TLS" summary="Versions, ciphers, curves, session resumption">
+        <Disclosure title={t("tls.advanced")} summary={t("tls.advancedSummary")}>
                     <div className="flex items-center justify-between">
-                        <Label>Enable Session Resumption</Label>
+                        <Label>{t("tls.sessionResumption")}</Label>
                         <Switch
                             checked={data.enableSessionResumption ?? false}
                             onCheckedChange={(checked) => onChange({ ...data, enableSessionResumption: checked })}
@@ -323,7 +327,7 @@ function AdvancedTLSSection({ data, onChange, isOutbound }: { data: TLSSettings;
                         outbound (client trust store) but xray accepts it
                         on inbound configs too — show on both. */}
                     <div className="flex items-center justify-between">
-                        <Label>Disable System Root CAs</Label>
+                        <Label>{t("tls.disableSystemRoot")}</Label>
                         <Switch
                             checked={data.disableSystemRoot ?? false}
                             onCheckedChange={(checked) => onChange({ ...data, disableSystemRoot: checked })}
@@ -332,9 +336,9 @@ function AdvancedTLSSection({ data, onChange, isOutbound }: { data: TLSSettings;
                     {isOutbound && !data.disableSystemRoot && (
                         <div className="flex items-center justify-between gap-4">
                             <div className="space-y-0.5">
-                                <Label>Use the OS trust store</Label>
+                                <Label>{t("tls.useSystemCa")}</Label>
                                 <p className="text-xs text-muted-foreground">
-                                    Xray 26.10.10+ checks servers against its own root bundle. Turn on for servers signed by a private CA.
+                                    {t("tls.useSystemCaHelp")}
                                 </p>
                             </div>
                             <Switch
@@ -345,16 +349,16 @@ function AdvancedTLSSection({ data, onChange, isOutbound }: { data: TLSSettings;
                     )}
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-2">
-                            <Label>Min TLS Version</Label>
+                            <Label>{t("tls.minVersion")}</Label>
                             <TLSVersionSelect value={data.minVersion} onChange={(v) => onChange({ ...data, minVersion: v })} />
                         </div>
                         <div className="space-y-2">
-                            <Label>Max TLS Version</Label>
+                            <Label>{t("tls.maxVersion")}</Label>
                             <TLSVersionSelect value={data.maxVersion} onChange={(v) => onChange({ ...data, maxVersion: v })} />
                         </div>
                     </div>
                     <div className="space-y-2">
-                        <Label>Cipher Suites</Label>
+                        <Label>{t("tls.cipherSuites")}</Label>
                         <Input
                             placeholder="TLS_AES_128_GCM_SHA256:TLS_AES_256_GCM_SHA384"
                             value={data.cipherSuites || ""}
@@ -363,25 +367,25 @@ function AdvancedTLSSection({ data, onChange, isOutbound }: { data: TLSSettings;
                     </div>
                     {isOutbound && (
                         <div className="space-y-2">
-                            <Label>Pinned Peer Cert SHA256</Label>
+                            <Label>{t("tls.pinnedPeer")}</Label>
                             <Input
-                                placeholder="Comma-separated hex hashes"
+                                placeholder={t("tls.pinnedPeerPlaceholder")}
                                 value={data.pinnedPeerCertSha256 || ""}
                                 onChange={(e) => onChange({ ...data, pinnedPeerCertSha256: e.target.value })}
                             />
                         </div>
                     )}
                     <div className="space-y-2">
-                        <Label>Verify Peer Cert By Name</Label>
+                        <Label>{t("tls.verifyByName")}</Label>
                         <Input
                             placeholder="example.com"
                             value={data.verifyPeerCertByName || ""}
                             onChange={(e) => onChange({ ...data, verifyPeerCertByName: e.target.value })}
                         />
-                        <p className="text-xs text-muted-foreground">Sanctioned replacement for allowInsecure — verify cert against this name</p>
+                        <p className="text-xs text-muted-foreground">{t("tls.verifyByNameHelp")}</p>
                     </div>
                     <div className="space-y-2">
-                        <Label>Curve Preferences</Label>
+                        <Label>{t("tls.curves")}</Label>
                         <Input
                             placeholder="X25519, CurveP256"
                             value={curveText}
@@ -399,26 +403,27 @@ function AdvancedTLSSection({ data, onChange, isOutbound }: { data: TLSSettings;
                                 setCurveText(parsed.join(", "))
                             }}
                         />
-                        <p className="text-xs text-muted-foreground">Comma-separated elliptic curve preference order</p>
+                        <p className="text-xs text-muted-foreground">{t("tls.curvesHelp")}</p>
                     </div>
                     <div className="space-y-2">
-                        <Label>Master Key Log</Label>
+                        <Label>{t("tls.masterKeyLog")}</Label>
                         <Input
                             placeholder="/path/to/keylog.txt"
                             value={data.masterKeyLog || ""}
                             onChange={(e) => onChange({ ...data, masterKeyLog: e.target.value })}
                         />
-                        <p className="text-xs text-muted-foreground">TLS key log file for debugging</p>
+                        <p className="text-xs text-muted-foreground">{t("tls.masterKeyLogHelp")}</p>
                     </div>
         </Disclosure>
     )
 }
 
 function ECHSection({ data, onChange }: { data: TLSSettings; onChange: (s: TLSSettings) => void }) {
+    const { t } = useTranslation("common")
     return (
-        <Disclosure title="Encrypted Client Hello (ECH)" summary={data.ech ? "configured" : "off"} defaultOpen={!!data.ech}>
+        <Disclosure title={t("tls.ech")} summary={data.ech ? t("tls.echConfigured") : t("tls.echOff")} defaultOpen={!!data.ech}>
                     <div className="space-y-2">
-                        <Label>ECH Configuration (JSON)</Label>
+                        <Label>{t("tls.echConfig")}</Label>
                         <Textarea
                             placeholder='{"selfKey": [{"privateKey": "...", "config": "..."}]}'
                             value={data.ech || ""}
@@ -426,7 +431,7 @@ function ECHSection({ data, onChange }: { data: TLSSettings; onChange: (s: TLSSe
                             rows={4}
                             className="font-mono text-xs"
                         />
-                        <p className="text-xs text-muted-foreground">ECH settings as JSON object. See xray-core docs for supported fields.</p>
+                        <p className="text-xs text-muted-foreground">{t("tls.echHelp")}</p>
                     </div>
         </Disclosure>
     )

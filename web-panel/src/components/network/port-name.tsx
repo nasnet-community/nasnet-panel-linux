@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Check, Pencil, X } from "lucide-react"
 import { toast } from "@/lib/toast"
+import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { useSetInterfaceLabel } from "@/lib/queries/use-network"
@@ -20,6 +21,7 @@ export function PortName({
     iface: NetworkInterfaceView
     variant?: Variant
 }) {
+    const { t } = useTranslation("router")
     const save = useSetInterfaceLabel()
     const [editing, setEditing] = useState(false)
     const [draft, setDraft] = useState("")
@@ -29,9 +31,9 @@ export function PortName({
         try {
             await save.mutateAsync({ key: iface.key, label })
             setEditing(false)
-            toast.success(label ? "Name saved" : "Name removed")
+            toast.success(label ? t("devices.nameSaved") : t("devices.nameRemoved"))
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Failed to save the name")
+            toast.error(e instanceof Error ? e.message : t("devices.nameFailed"))
         }
     }
 
@@ -46,8 +48,8 @@ export function PortName({
                         if (e.key === "Enter") void commit()
                         if (e.key === "Escape") setEditing(false)
                     }}
-                    placeholder="Name this port"
-                    aria-label={`Name for ${iface.if_name}`}
+                    placeholder={t("portName.placeholder")}
+                    aria-label={t("devices.nameAria", { mac: iface.if_name })}
                     className="h-7 max-w-[13rem] text-sm"
                     maxLength={63}
                 />
@@ -55,7 +57,7 @@ export function PortName({
                     size="icon"
                     variant="ghost"
                     className="h-7 w-7"
-                    aria-label="Save the name"
+                    aria-label={t("devices.saveName")}
                     onClick={() => void commit()}
                 >
                     <Check className="h-3.5 w-3.5" />
@@ -64,7 +66,7 @@ export function PortName({
                     size="icon"
                     variant="ghost"
                     className="h-7 w-7"
-                    aria-label="Discard"
+                    aria-label={t("devices.discard")}
                     onClick={() => setEditing(false)}
                 >
                     <X className="h-3.5 w-3.5" />
@@ -88,7 +90,7 @@ export function PortName({
         ) : iface.label ? (
             <span className="text-text-secondary truncate text-xs">{iface.label}</span>
         ) : (
-            <span className="text-text-tertiary text-xs">Unnamed</span>
+            <span className="text-text-tertiary text-xs">{t("portName.unnamed")}</span>
         )
 
     return (
@@ -97,7 +99,7 @@ export function PortName({
             <Button
                 size="icon"
                 variant="ghost"
-                aria-label={iface.label ? `Rename ${iface.if_name}` : `Name ${iface.if_name}`}
+                aria-label={iface.label ? t("devices.rename", { name: iface.if_name }) : t("portName.name", { name: iface.if_name })}
                 className="h-6 w-6 shrink-0 opacity-0 transition-opacity group-hover/name:opacity-100 focus-visible:opacity-100"
                 onClick={() => {
                     setDraft(iface.label)

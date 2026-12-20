@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import {
     Sheet,
     SheetContent,
@@ -29,6 +30,7 @@ interface HostTemplateDialogProps {
 }
 
 export function HostTemplateDialog({ open, onOpenChange }: HostTemplateDialogProps) {
+    const { t, i18n } = useTranslation("nodes")
     const { data: templates = [] } = useHostTemplates()
     const createMutation = useCreateHostTemplateMutation()
     const updateMutation = useUpdateHostTemplateMutation()
@@ -155,13 +157,13 @@ export function HostTemplateDialog({ open, onOpenChange }: HostTemplateDialogPro
 
     return (
         <Sheet open={open} onOpenChange={(v) => { if (!v) { setShowForm(false); resetForm() } onOpenChange(v) }}>
-            <SheetContent side="right" className="sm:max-w-[520px] overflow-y-auto">
+            <SheetContent side={i18n.dir() === "rtl" ? "left" : "right"} className="sm:max-w-[520px] overflow-y-auto">
                 <SheetHeader>
-                    <SheetTitle>{showForm ? (editingTemplate ? "Edit Template" : "New Template") : "Host Templates"}</SheetTitle>
+                    <SheetTitle>{showForm ? (editingTemplate ? t("templates.edit") : t("templates.new")) : t("templates.title")}</SheetTitle>
                     <SheetDescription>
                         {showForm
-                            ? "Configure template fields. Only checked fields will be included."
-                            : "Manage reusable host presets for quick host creation."
+                            ? t("templates.formDescription")
+                            : t("templates.description")
                         }
                     </SheetDescription>
                 </SheetHeader>
@@ -169,116 +171,117 @@ export function HostTemplateDialog({ open, onOpenChange }: HostTemplateDialogPro
                 {!showForm ? (
                     <div className="space-y-3 py-2 px-4">
                         {templates.length === 0 && (
-                            <p className="text-sm text-muted-foreground text-center py-4">No templates yet.</p>
+                            <p className="text-sm text-muted-foreground text-center py-4">{t("templates.empty")}</p>
                         )}
-                        {templates.map((t) => (
-                            <div key={t.id} className="flex items-center justify-between p-3 rounded-lg border">
+                        {templates.map((tpl) => (
+                            <div key={tpl.id} className="flex items-center justify-between p-3 rounded-lg border">
                                 <div className="min-w-0">
-                                    <div className="font-medium text-sm">{t.name}</div>
-                                    {t.description && (
-                                        <div className="text-xs text-muted-foreground mt-0.5">{t.description}</div>
+                                    <div className="font-medium text-sm">{tpl.name}</div>
+                                    {tpl.description && (
+                                        <div className="text-xs text-muted-foreground mt-0.5">{tpl.description}</div>
                                     )}
                                     <div className="flex flex-wrap gap-1 mt-1">
-                                        {t.address && <Badge variant="secondary" className="text-[11px] h-4 px-1">{t.address}</Badge>}
-                                        {t.security && <Badge variant="outline" className="text-[11px] h-4 px-1">{t.security}</Badge>}
-                                        {t.sni && <Badge variant="outline" className="text-[11px] h-4 px-1">SNI: {t.sni}</Badge>}
+                                        {tpl.address && <Badge variant="secondary" className="text-[11px] h-4 px-1">{tpl.address}</Badge>}
+                                        {tpl.security && <Badge variant="outline" className="text-[11px] h-4 px-1">{tpl.security}</Badge>}
+                                        {tpl.sni && <Badge variant="outline" className="text-[11px] h-4 px-1">SNI: {tpl.sni}</Badge>}
                                     </div>
                                 </div>
                                 <div className="flex items-center gap-1 shrink-0">
-                                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEditForm(t)}>
+                                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => openEditForm(tpl)} aria-label={t("hosts.edit")}>
                                         <HiOutlinePencil className="h-3.5 w-3.5" />
                                     </Button>
                                     <Button
                                         variant="ghost"
                                         size="icon"
                                         className="h-7 w-7 text-destructive hover:text-destructive"
-                                        onClick={() => deleteMutation.mutate(t.id)}
+                                        onClick={() => deleteMutation.mutate(tpl.id)}
+                                        aria-label={t("page.delete.confirm")}
                                     >
                                         <HiOutlineTrash className="h-3.5 w-3.5" />
                                     </Button>
                                 </div>
                             </div>
                         ))}
-                        <Button variant="outline" className="w-full gap-1.5" onClick={openCreateForm}>
+                        <Button variant="success" className="w-full gap-1.5" onClick={openCreateForm}>
                             <HiOutlinePlus className="h-4 w-4" />
-                            New Template
+                            {t("templates.new")}
                         </Button>
                     </div>
                 ) : (
                     <div className="space-y-3 py-2 px-4">
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1.5">
-                                <Label className="text-xs">Name *</Label>
+                                <Label className="text-xs">{t("templates.name")}</Label>
                                 <Input
                                     value={name}
                                     onChange={(e) => setName(e.target.value)}
-                                    placeholder="Template name"
+                                    placeholder={t("templates.namePlaceholder")}
                                     className="h-9 text-sm"
                                 />
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-xs">Description</Label>
+                                <Label className="text-xs">{t("templates.descriptionLabel")}</Label>
                                 <Input
                                     value={description}
                                     onChange={(e) => setDescription(e.target.value)}
-                                    placeholder="Optional description"
+                                    placeholder={t("templates.descriptionPlaceholder")}
                                     className="h-9 text-sm"
                                 />
                             </div>
                         </div>
 
                         <div className="border-t pt-3 space-y-2.5">
-                            <p className="text-xs text-muted-foreground">Check fields to include in this template:</p>
+                            <p className="text-xs text-muted-foreground">{t("templates.checkFields")}</p>
 
-                            <TemplateFieldRow label="Remark" included={includeRemark} onToggle={setIncludeRemark}>
-                                <Input value={remark} onChange={(e) => setRemark(e.target.value)} placeholder="Remark template" className="h-9 text-sm" disabled={!includeRemark} />
+                            <TemplateFieldRow label={t("templates.remark")} included={includeRemark} onToggle={setIncludeRemark}>
+                                <Input value={remark} onChange={(e) => setRemark(e.target.value)} placeholder={t("templates.remarkPlaceholder")} className="h-9 text-sm" disabled={!includeRemark} />
                             </TemplateFieldRow>
 
-                            <TemplateFieldRow label="Address" included={includeAddress} onToggle={setIncludeAddress}>
-                                <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder="CDN or IP" className="h-9 text-sm" disabled={!includeAddress} />
+                            <TemplateFieldRow label={t("hostFields.address")} included={includeAddress} onToggle={setIncludeAddress}>
+                                <Input value={address} onChange={(e) => setAddress(e.target.value)} placeholder={t("hostFields.addressPlaceholder")} className="h-9 text-sm" disabled={!includeAddress} />
                             </TemplateFieldRow>
 
-                            <TemplateFieldRow label="Port" included={includePort} onToggle={setIncludePort}>
-                                <Input type="number" value={port} onChange={(e) => setPort(e.target.value)} placeholder="Port" className="h-9 text-sm" disabled={!includePort} />
+                            <TemplateFieldRow label={t("hostFields.port")} included={includePort} onToggle={setIncludePort}>
+                                <Input type="number" value={port} onChange={(e) => setPort(e.target.value)} placeholder={t("hostFields.port")} className="h-9 text-sm" disabled={!includePort} />
                             </TemplateFieldRow>
 
                             <TemplateFieldRow label="SNI" included={includeSni} onToggle={setIncludeSni}>
-                                <Input value={sni} onChange={(e) => setSni(e.target.value)} placeholder="Server name" className="h-9 text-sm" disabled={!includeSni} />
+                                <Input value={sni} onChange={(e) => setSni(e.target.value)} placeholder={t("hostFields.serverName")} className="h-9 text-sm" disabled={!includeSni} />
                             </TemplateFieldRow>
 
-                            <TemplateFieldRow label="Security" included={includeSecurity} onToggle={setIncludeSecurity}>
+                            <TemplateFieldRow label={t("hostFields.security")} included={includeSecurity} onToggle={setIncludeSecurity}>
                                 <Select value={security} onValueChange={setSecurity} disabled={!includeSecurity}>
-                                    <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Select..." /></SelectTrigger>
+                                    <SelectTrigger className="h-9 text-sm"><SelectValue placeholder={t("hostFields.selectPlaceholder")} /></SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="inherit">Inherit</SelectItem>
+                                        <SelectItem value="inherit">{t("hostFields.inherit")}</SelectItem>
                                         {SECURITY_TYPES.map((s) => <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>)}
                                     </SelectContent>
                                 </Select>
                             </TemplateFieldRow>
 
-                            <TemplateFieldRow label="Host" included={includeHost} onToggle={setIncludeHost}>
-                                <Input value={hostField} onChange={(e) => setHostField(e.target.value)} placeholder="Transport host" className="h-9 text-sm" disabled={!includeHost} />
+                            <TemplateFieldRow label={t("hostFields.host")} included={includeHost} onToggle={setIncludeHost}>
+                                <Input value={hostField} onChange={(e) => setHostField(e.target.value)} placeholder={t("hostFields.transportHost")} className="h-9 text-sm" disabled={!includeHost} />
                             </TemplateFieldRow>
 
-                            <TemplateFieldRow label="Path" included={includePath} onToggle={setIncludePath}>
-                                <Input value={path} onChange={(e) => setPath(e.target.value)} placeholder="Transport path" className="h-9 text-sm" disabled={!includePath} />
+                            <TemplateFieldRow label={t("hostFields.path")} included={includePath} onToggle={setIncludePath}>
+                                <Input value={path} onChange={(e) => setPath(e.target.value)} placeholder={t("hostFields.transportPath")} className="h-9 text-sm" disabled={!includePath} />
                             </TemplateFieldRow>
 
                             <TemplateFieldRow label="ALPN" included={includeAlpn} onToggle={setIncludeAlpn}>
                                 <Input value={alpn} onChange={(e) => setAlpn(e.target.value)} placeholder="h2,http/1.1" className="h-9 text-sm" disabled={!includeAlpn} />
                             </TemplateFieldRow>
 
-                            <TemplateFieldRow label="Fingerprint" included={includeFingerprint} onToggle={setIncludeFingerprint}>
+                            <TemplateFieldRow label={t("hostFields.fingerprint")} included={includeFingerprint} onToggle={setIncludeFingerprint}>
                                 <Select value={fingerprint} onValueChange={setFingerprint} disabled={!includeFingerprint}>
-                                    <SelectTrigger className="h-9 text-sm"><SelectValue placeholder="Select..." /></SelectTrigger>
+                                    <SelectTrigger className="h-9 text-sm"><SelectValue placeholder={t("hostFields.selectPlaceholder")} /></SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value="inherit">Inherit</SelectItem>
+                                        <SelectItem value="inherit">{t("hostFields.inherit")}</SelectItem>
                                         {TLS_FINGERPRINTS.map((fp) => <SelectItem key={fp.value} value={fp.value}>{fp.label}</SelectItem>)}
                                     </SelectContent>
                                 </Select>
                             </TemplateFieldRow>
 
-                            <TemplateFieldRow label="Priority" included={includePriority} onToggle={setIncludePriority}>
+                            <TemplateFieldRow label={t("hostFields.priority")} included={includePriority} onToggle={setIncludePriority}>
                                 <Input type="number" value={priority} onChange={(e) => setPriority(e.target.value)} placeholder="0" className="h-9 text-sm" disabled={!includePriority} />
                             </TemplateFieldRow>
                         </div>
@@ -289,15 +292,15 @@ export function HostTemplateDialog({ open, onOpenChange }: HostTemplateDialogPro
                     {showForm ? (
                         <>
                             <Button variant="outline" onClick={() => { setShowForm(false); resetForm() }}>
-                                Back
+                                {t("templates.back")}
                             </Button>
                             <Button onClick={handleSave} disabled={!name.trim() || isPending}>
-                                {isPending ? "Saving..." : editingTemplate ? "Update" : "Create"}
+                                {isPending ? t("hostSettings.saving") : editingTemplate ? t("hostSettings.update") : t("hostSettings.create")}
                             </Button>
                         </>
                     ) : (
                         <Button variant="outline" onClick={() => onOpenChange(false)}>
-                            Close
+                            {t("templates.close")}
                         </Button>
                     )}
                 </SheetFooter>

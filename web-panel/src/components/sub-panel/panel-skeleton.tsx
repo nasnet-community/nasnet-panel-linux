@@ -90,8 +90,8 @@ export function PanelSkeleton() {
                                 <div className="flex items-center gap-3 bg-muted/40 rounded-lg px-3 py-2.5">
                                     <Skeleton className="h-4 w-4 rounded shrink-0" />
                                     <Skeleton className="h-5 md:h-6 w-16 md:w-20" />
-                                    <Skeleton className="h-3 w-8 ml-1" />
-                                    <Skeleton className="h-3 w-10 ml-auto" />
+                                    <Skeleton className="h-3 w-8 ms-1" />
+                                    <Skeleton className="h-3 w-10 ms-auto" />
                                 </div>
                             </div>
                             {/* Action buttons */}

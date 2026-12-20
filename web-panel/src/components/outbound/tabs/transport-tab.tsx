@@ -1,4 +1,5 @@
 import { type UseFormReturn } from "react-hook-form"
+import { useTranslation } from "react-i18next"
 import { type OutboundFormData } from "@/lib/validations/outbound-schema"
 import { NETWORK_TYPES, SECURITY_TYPES } from "@/lib/types"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
@@ -28,6 +29,7 @@ interface TransportTabProps {
 // Network, its transport settings and the security layer on one page,
 // mirroring the remote server's inbound.
 export function TransportTab({ form, sectionVisibility }: TransportTabProps) {
+    const { t } = useTranslation("nodeNet")
     const protocol = form.watch("protocol")
     const network = form.watch("network") || "tcp"
     const security = protocol === "hysteria2" ? "tls" : (form.watch("security") || "none")
@@ -44,8 +46,8 @@ export function TransportTab({ form, sectionVisibility }: TransportTabProps) {
         return (
             <Callout>
                 {protocol === "wireguard"
-                    ? "WireGuard carries its own encryption and runs straight over UDP. There are no network or TLS settings for it."
-                    : "This outbound does not dial a remote server, so there are no network or TLS settings."}
+                    ? t("transport.wireguardNote")
+                    : t("transport.noRemoteServer")}
             </Callout>
         )
     }
@@ -54,19 +56,19 @@ export function TransportTab({ form, sectionVisibility }: TransportTabProps) {
         <div className="space-y-7">
             {protocol === "hysteria2" && (
                 <Callout>
-                    Hysteria2 runs over QUIC with TLS built in. Only the TLS settings below apply.
+                    {t("transport.hysteriaOutboundNote")}
                 </Callout>
             )}
 
             {sectionVisibility.network && (
-                <FormSection title="Stream">
+                <FormSection title={t("transport.stream")}>
                     <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                         <FormField
                             control={form.control}
                             name="network"
                             render={({ field }) => (
                                 <FormItem>
-                                    <FormLabel>Network</FormLabel>
+                                    <FormLabel>{t("transport.network")}</FormLabel>
                                     <Select value={field.value || "tcp"} onValueChange={field.onChange}>
                                         <FormControl>
                                             <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
@@ -77,7 +79,7 @@ export function TransportTab({ form, sectionVisibility }: TransportTabProps) {
                                             ))}
                                         </SelectContent>
                                     </Select>
-                                    <FormDescription className="text-xs">Must match the remote inbound.</FormDescription>
+                                    <FormDescription className="text-xs">{t("transport.mustMatchRemote")}</FormDescription>
                                     <FormMessage />
                                 </FormItem>
                             )}
@@ -87,7 +89,7 @@ export function TransportTab({ form, sectionVisibility }: TransportTabProps) {
                             name="security"
                             render={({ field }) => (
                                 <FormItem>
-                                    <FormLabel>Security</FormLabel>
+                                    <FormLabel>{t("inboundPanel.security")}</FormLabel>
                                     <Select
                                         value={field.value || "none"}
                                         onValueChange={(val) => {
@@ -106,7 +108,7 @@ export function TransportTab({ form, sectionVisibility }: TransportTabProps) {
                                             ))}
                                         </SelectContent>
                                     </Select>
-                                    <FormDescription className="text-xs">Reality only runs over TCP, XHTTP or gRPC.</FormDescription>
+                                    <FormDescription className="text-xs">{t("transport.securityHint")}</FormDescription>
                                     <FormMessage />
                                 </FormItem>
                             )}
@@ -116,7 +118,7 @@ export function TransportTab({ form, sectionVisibility }: TransportTabProps) {
             )}
 
             {sectionVisibility.transportSettings && (
-                <FormSection title={`${networkLabel} settings`}>
+                <FormSection title={t("transport.networkSettings", { network: networkLabel })}>
                     <TransportForm
                         network={network}
                         settings={transportSettings}

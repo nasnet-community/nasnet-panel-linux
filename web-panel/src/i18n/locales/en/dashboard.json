@@ -1,0 +1,126 @@
+{
+  "page": {
+    "title": "Dashboard",
+    "justNow": "just now",
+    "secondsAgo": "{{n}}s ago",
+    "minutesAgo": "{{n}}m ago",
+    "hoursAgo": "{{n}}h ago",
+    "reset": "Reset",
+    "lockLayout": "Lock Layout",
+    "editLayout": "Edit Layout",
+    "editingMode": "Layout editing mode",
+    "editingHint": "— Drag widgets to rearrange, click Lock Layout when done"
+  },
+  "widgetError": {
+    "failed": "Failed to load {{name}}",
+    "description": "An error occurred while rendering this widget",
+    "retry": "Retry"
+  },
+  "widgets": {
+    "stats": "Stats",
+    "networkTraffic": "Network Traffic",
+    "systemHealth": "System Health",
+    "activityFeed": "Activity Feed",
+    "activityHeatmap": "Activity Heatmap",
+    "peakHours": "Peak Hours",
+    "blockedDomains": "Blocked Domains"
+  },
+  "period": {
+    "days": "{{days}}d"
+  },
+  "statsRow": {
+    "empty": "No stats available",
+    "totalUsers": "Total Users",
+    "activeUsers": "{{n}} active",
+    "subscriptions": "Subscriptions",
+    "expiredSubscriptions": "{{n}} expired",
+    "onlineNow": "Online Now",
+    "connectedUsers": "Connected users"
+  },
+  "systemHealth": {
+    "online": "{{online}}/{{total}} online",
+    "empty": "No nodes configured",
+    "cpu": "CPU",
+    "ram": "RAM",
+    "disk": "Disk",
+    "noAgentStats": "No agent stats",
+    "offline": "Offline"
+  },
+  "activityFeed": {
+    "events_one": "{{count}} events",
+    "events_other": "{{count}} events",
+    "waiting": "Waiting for events...",
+    "waitingHint": "Events will appear here in real-time",
+    "labels": {
+      "node": "NODE",
+      "payment": "PAY",
+      "subscription": "SUB",
+      "system": "SYS",
+      "other": "EVT"
+    },
+    "messages": {
+      "nodeOnline": "Node \"{{name}}\" came online",
+      "nodeOffline": "Node \"{{name}}\" went offline",
+      "paymentCreated": "New payment ${{amount}} from {{username}}",
+      "paymentCompleted": "Payment ${{amount}} completed",
+      "paymentFailed": "Payment ${{amount}} failed",
+      "subscriptionCreated": "New subscription: {{plan}}",
+      "subscriptionExpiring": "Subscription expiring: {{plan}}",
+      "subscriptionExpired": "Subscription expired: {{plan}}",
+      "systemAlert": "System alert",
+      "defaultUser": "user",
+      "defaultPlan": "plan"
+    }
+  },
+  "activityHeatmap": {
+    "less": "Less",
+    "more": "More",
+    "empty": "No activity data available",
+    "emptyHint": "Heatmap will populate when the API provides data",
+    "cellTitle": "{{day}} {{hour}}:00 — {{count}} connections",
+    "daysShort": {
+      "mon": "Mon",
+      "tue": "Tue",
+      "wed": "Wed",
+      "thu": "Thu",
+      "fri": "Fri",
+      "sat": "Sat",
+      "sun": "Sun"
+    },
+    "days": {
+      "mon": "Mon",
+      "tue": "Tue",
+      "wed": "Wed",
+      "thu": "Thu",
+      "fri": "Fri",
+      "sat": "Sat",
+      "sun": "Sun"
+    }
+  },
+  "networkTraffic": {
+    "nodesOnline_one": "{{count}} node online",
+    "nodesOnline_other": "{{count}} nodes online",
+    "totalTraffic": "Total Traffic",
+    "upload": "Upload",
+    "download": "Download",
+    "liveBandwidth": "Live Bandwidth",
+    "perNode": "Per-Node Breakdown",
+    "empty": "No traffic data available"
+  },
+  "peakHours": {
+    "totalConnections": "Total Connections",
+    "peakHour": "Peak Hour",
+    "empty": "No connection data available",
+    "accepted": "Accepted",
+    "rejected": "Rejected",
+    "am": "{{hour}}am",
+    "pm": "{{hour}}pm"
+  },
+  "blockedDomains": {
+    "rejected": "Rejected",
+    "accepted": "Accepted",
+    "blockRate": "Block Rate",
+    "empty": "No blocked domains recorded",
+    "rejections": "Rejections"
+  }
+}

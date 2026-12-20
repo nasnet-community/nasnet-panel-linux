@@ -2,12 +2,13 @@ import { useState } from "react"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
+import { useTranslation } from "react-i18next"
 import { toast } from "@/lib/toast"
 import { HiOutlinePlus, HiOutlinePencil, HiOutlineTrash } from "react-icons/hi"
 import { deleteBalancingRule } from "@/lib/api/routing"
 import {
     BalancingRuleDialog,
-    STRATEGIES,
+    strategyName,
     expandSelectorPrefixes,
     rulesUsingBalancer,
 } from "@/components/routing/balancing-rule-dialog"
@@ -25,6 +26,7 @@ interface BalancingRulesCardProps {
 }
 
 export function BalancingRulesCard({ nodeId, outbounds, tunnels, rules, routingRules = [], onRulesChanged }: BalancingRulesCardProps) {
+    const { t } = useTranslation("routing")
     const [dialogOpen, setDialogOpen] = useState(false)
     const [dialogMode, setDialogMode] = useState<"create" | "edit">("create")
     const [editing, setEditing] = useState<BalancingRule | null>(null)
@@ -47,22 +49,22 @@ export function BalancingRulesCard({ nodeId, outbounds, tunnels, rules, routingR
         const used = rulesUsingBalancer(rule.tag, routingRules)
         if (used.length > 0) {
             toast.error(
-                `${used.length} routing rule${used.length !== 1 ? "s" : ""} still target "${rule.tag}" (${used.map(r => r.rule_tag).join(", ")}). Repoint them first.`,
+                t("balancersCard.stillTargeted", { count: used.length, tag: rule.tag, rules: used.map(r => r.rule_tag).join(", ") }),
             )
             return
         }
-        if (!confirm(`Delete balancing rule "${rule.tag}"?`)) return
+        if (!confirm(t("balancersCard.confirmDelete", { tag: rule.tag }))) return
         try {
             const res = await deleteBalancingRule(rule.id)
-            if (!res.success) throw new Error(res.error || "Failed to delete")
-            toast.success("Balancing rule deleted")
+            if (!res.success) throw new Error(res.error || t("balancersCard.deleteFailed"))
+            toast.success(t("balancersCard.deleted"))
             onRulesChanged()
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : "Delete failed")
+            toast.error(err instanceof Error ? err.message : t("balancersCard.deleteFailedShort"))
         }
     }
 
-    const strategyLabel = (s: Strategy) => STRATEGIES.find(st => st.value === s)?.label ?? s
+    const strategyLabel = (s: Strategy) => strategyName(s)
 
     const strategyColor = (s: Strategy) => {
         switch (s) {
@@ -78,20 +80,20 @@ export function BalancingRulesCard({ nodeId, outbounds, tunnels, rules, routingR
             <Card>
                 <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-4">
                     <div>
-                        <CardTitle className="text-lg font-semibold">Balancing Rules</CardTitle>
+                        <CardTitle className="text-lg font-semibold">{t("balancersCard.title")}</CardTitle>
                         <p className="text-sm text-muted-foreground mt-0.5">
-                            Spread matched traffic across several outbounds
+                            {t("balancersCard.description")}
                         </p>
                     </div>
-                    <Button size="sm" onClick={openCreate}>
-                        <HiOutlinePlus className="w-4 h-4 mr-2" />
-                        Add Balancer
+                    <Button variant="success" size="sm" onClick={openCreate}>
+                        <HiOutlinePlus className="w-4 h-4 me-2" />
+                        {t("balancersCard.add")}
                     </Button>
                 </CardHeader>
                 <CardContent>
                     {rules.length === 0 ? (
                         <p className="text-sm text-muted-foreground text-center py-8">
-                            No balancing rules configured
+                            {t("balancersCard.empty")}
                         </p>
                     ) : (
                         <div className="space-y-3">
@@ -106,7 +108,7 @@ export function BalancingRulesCard({ nodeId, outbounds, tunnels, rules, routingR
                                 return (
                                     <div
                                         key={rule.id}
-                                        className="flex items-center gap-3 p-3 rounded-lg border bg-card/50 group"
+                                        className="flex items-center gap-3 p-3 rounded-lg border bg-card group"
                                     >
                                         <div className="flex-1 min-w-0">
                                             <div className="flex items-center gap-2 flex-wrap">
@@ -115,29 +117,29 @@ export function BalancingRulesCard({ nodeId, outbounds, tunnels, rules, routingR
                                                     {strategyLabel(rule.strategy)}
                                                 </Badge>
                                                 <Badge variant="secondary" className="text-xs">
-                                                    {matched} outbound{matched !== 1 ? "s" : ""}
+                                                    {t("common.outboundCount", { count: matched })}
                                                 </Badge>
                                                 {extras.length > 0 && (
                                                     <span className="text-[12px] text-amber-300">
-                                                        +{extras.length} by prefix
+                                                        {t("balancersCard.byPrefix", { count: extras.length })}
                                                     </span>
                                                 )}
                                                 {rule.fallback_tag && (
                                                     <span className="text-xs text-muted-foreground">
-                                                        fallback: <span className="font-mono">{rule.fallback_tag}</span>
+                                                        {t("balancersCard.fallback")} <span className="font-mono" dir="ltr">{rule.fallback_tag}</span>
                                                     </span>
                                                 )}
                                             </div>
                                             <p className="text-[12px] text-muted-foreground mt-1">
                                                 {used.length === 0 ? (
-                                                    "No routing rule targets it yet"
+                                                    t("balancersCard.unused")
                                                 ) : (
-                                                    <>Used by <span className="font-mono">{used.map(r => r.rule_tag).join(", ")}</span></>
+                                                    <>{t("balancersCard.usedBy")} <span className="font-mono" dir="ltr">{used.map(r => r.rule_tag).join(", ")}</span></>
                                                 )}
                                             </p>
                                         </div>
                                         <Badge variant={rule.enabled ? "success" : "secondary"} className="shrink-0">
-                                            {rule.enabled ? "Active" : "Disabled"}
+                                            {rule.enabled ? t("rulesTable.active") : t("common.disabled")}
                                         </Badge>
                                         <div className="flex gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
                                             <Button variant="ghost" size="icon" onClick={() => openEdit(rule)}>

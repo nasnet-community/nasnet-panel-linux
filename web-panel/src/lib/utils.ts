@@ -1,5 +1,7 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
+import i18n from "@/i18n"
+import { intlLocale, isFarsi } from "@/i18n/format"
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -27,7 +29,7 @@ export function formatBytes(bytes: number, decimals = 2) {
 
 // Format bytes for plan display (shows "Unlimited" for 0)
 export function formatDataLimit(bytes: number): string {
-  if (bytes === 0) return "Unlimited"
+  if (bytes === 0) return i18n.t("lib:utils.unlimited")
   const gb = bytes / (1024 * 1024 * 1024)
   if (gb >= 1) return `${gb.toFixed(0)} GB`
   const mb = bytes / (1024 * 1024)
@@ -43,16 +45,16 @@ export function formatSpeed(bytesPerSecond: number): string {
 }
 
 export function formatUptime(seconds: number): string {
-  if (seconds < 60) return `${seconds}s`
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${seconds % 60}s`
+  if (seconds < 60) return i18n.t("lib:utils.uptime.s", { s: seconds })
+  if (seconds < 3600) return i18n.t("lib:utils.uptime.ms", { m: Math.floor(seconds / 60), s: seconds % 60 })
   if (seconds < 86400) {
     const h = Math.floor(seconds / 3600)
     const m = Math.floor((seconds % 3600) / 60)
-    return `${h}h ${m}m`
+    return i18n.t("lib:utils.uptime.hm", { h, m })
   }
   const d = Math.floor(seconds / 86400)
   const h = Math.floor((seconds % 86400) / 3600)
-  return `${d}d ${h}h`
+  return i18n.t("lib:utils.uptime.dh", { d, h })
 }
 
 export function formatCompact(bytes: number): string {
@@ -68,29 +70,34 @@ export function formatCompact(bytes: number): string {
 // Get relative time label
 export function getRelativeTime(timestamp: number): string {
   const seconds = Math.floor((Date.now() - timestamp) / 1000)
-  if (seconds < 5) return "just now"
-  if (seconds < 60) return `${seconds}s ago`
-  if (seconds < 3600) return `${Math.floor(seconds / 60)}m ago`
-  if (seconds < 86400) return `${Math.floor(seconds / 3600)}h ago`
-  return `${Math.floor(seconds / 86400)}d ago`
+  if (seconds < 5) return i18n.t("lib:utils.justNow")
+  if (seconds < 60) return i18n.t("lib:utils.secondsAgo", { n: seconds })
+  if (seconds < 3600) return i18n.t("lib:utils.minutesAgo", { n: Math.floor(seconds / 60) })
+  if (seconds < 86400) return i18n.t("lib:utils.hoursAgo", { n: Math.floor(seconds / 3600) })
+  return i18n.t("lib:utils.daysAgo", { n: Math.floor(seconds / 86400) })
 }
 
 // Expiry info helper
 export function getExpiryInfo(expiresAt?: string): { text: string; variant: "default" | "secondary" | "warning" | "danger" } {
   if (!expiresAt) return { text: "\u221E", variant: "default" }
   const days = Math.ceil((new Date(expiresAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
-  if (days <= 0) return { text: "Expired", variant: "danger" }
-  if (days <= 3) return { text: `${days}d left`, variant: "danger" }
-  if (days <= 7) return { text: `${days}d left`, variant: "warning" }
-  return { text: `${days}d left`, variant: "default" }
+  if (days <= 0) return { text: i18n.t("lib:utils.expired"), variant: "danger" }
+  const text = i18n.t("lib:utils.daysLeft", { n: days })
+  if (days <= 3) return { text, variant: "danger" }
+  if (days <= 7) return { text, variant: "warning" }
+  return { text, variant: "default" }
+}
+
+function dateLocaleTag(): string {
+  return isFarsi() ? intlLocale() : "en-US"
 }
 
 export function formatDate(dateStr: string, style: "short" | "long" = "short"): string {
   const date = new Date(dateStr)
   if (style === "long") {
-    return date.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" })
+    return date.toLocaleDateString(dateLocaleTag(), { year: "numeric", month: "long", day: "numeric" })
   }
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" })
+  return date.toLocaleDateString(dateLocaleTag(), { month: "short", day: "numeric" })
 }
 
 export function formatCurrency(value: number): string {
@@ -100,7 +107,7 @@ export function formatCurrency(value: number): string {
 
 export function formatDateTime(dateStr: string): string {
   const date = new Date(dateStr)
-  return date.toLocaleString("en-US", {
+  return date.toLocaleString(dateLocaleTag(), {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -175,15 +182,15 @@ export function formatRelativeTime(dateStr: string): string {
   const absDiffMs = Math.abs(diffMs)
   const isPast = diffMs < 0
 
-  if (absDiffMs < 60000) return "just now"
+  if (absDiffMs < 60000) return i18n.t("lib:utils.justNow")
   if (absDiffMs < 3600000) {
-    const mins = Math.floor(absDiffMs / 60000)
-    return isPast ? `${mins}m ago` : `in ${mins}m`
+    const n = Math.floor(absDiffMs / 60000)
+    return isPast ? i18n.t("lib:utils.minutesAgo", { n }) : i18n.t("lib:utils.inMinutes", { n })
   }
   if (absDiffMs < 86400000) {
-    const hours = Math.floor(absDiffMs / 3600000)
-    return isPast ? `${hours}h ago` : `in ${hours}h`
+    const n = Math.floor(absDiffMs / 3600000)
+    return isPast ? i18n.t("lib:utils.hoursAgo", { n }) : i18n.t("lib:utils.inHours", { n })
   }
-  const days = Math.floor(absDiffMs / 86400000)
-  return isPast ? `${days}d ago` : `in ${days}d`
+  const n = Math.floor(absDiffMs / 86400000)
+  return isPast ? i18n.t("lib:utils.daysAgo", { n }) : i18n.t("lib:utils.inDays", { n })
 }

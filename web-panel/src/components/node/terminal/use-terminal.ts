@@ -145,7 +145,7 @@ export function useTerminal(options: Options) {
                 if (cancelled || !containerRef.current) return
                 const current = optionsRef.current
                 terminal = new Terminal({
-                    fontFamily: "'Geist Mono Variable', ui-monospace, 'SFMono-Regular', Consolas, monospace",
+                    fontFamily: "ui-monospace, 'SFMono-Regular', Consolas, monospace",
                     fontSize: current.preferences.fontSize, lineHeight: 1.35, cursorBlink: true,
                     theme: terminalTheme(current.dark), minimumContrastRatio: 4.5,
                     screenReaderMode: current.preferences.screenReaderMode,

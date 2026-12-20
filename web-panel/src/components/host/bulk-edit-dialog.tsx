@@ -1,4 +1,5 @@
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import {
     Dialog,
     DialogContent,
@@ -29,6 +30,7 @@ interface FieldState {
 }
 
 export function BulkEditDialog({ open, onOpenChange, selectedIds, onSuccess }: BulkEditDialogProps) {
+    const { t } = useTranslation("nodes")
     const bulkUpdateMutation = useBulkUpdateHostsMutation()
 
     const [address, setAddress] = useState<FieldState>({ enabled: false, value: "" })
@@ -87,29 +89,29 @@ export function BulkEditDialog({ open, onOpenChange, selectedIds, onSuccess }: B
         <Dialog open={open} onOpenChange={(v) => { if (!v) resetFields(); onOpenChange(v) }}>
             <DialogContent className="sm:max-w-[480px] max-h-[85vh] overflow-y-auto">
                 <DialogHeader>
-                    <DialogTitle>Edit {selectedIds.length} Hosts</DialogTitle>
+                    <DialogTitle>{t("bulkEdit.title", { count: selectedIds.length })}</DialogTitle>
                     <DialogDescription>
-                        Check the fields you want to update. Unchecked fields will be skipped.
+                        {t("bulkEdit.description")}
                     </DialogDescription>
                 </DialogHeader>
 
                 <div className="space-y-3 py-2">
-                    <FieldRow label="Address" state={address} onChange={setAddress}>
+                    <FieldRow label={t("hostFields.address")} state={address} onChange={setAddress}>
                         <Input
                             value={address.value}
                             onChange={(e) => setAddress({ ...address, value: e.target.value })}
-                            placeholder="CDN or IP"
+                            placeholder={t("hostFields.addressPlaceholder")}
                             className="h-9 text-sm"
                             disabled={!address.enabled}
                         />
                     </FieldRow>
 
-                    <FieldRow label="Port" state={port} onChange={setPort}>
+                    <FieldRow label={t("hostFields.port")} state={port} onChange={setPort}>
                         <Input
                             type="number"
                             value={port.value}
                             onChange={(e) => setPort({ ...port, value: e.target.value })}
-                            placeholder="Port"
+                            placeholder={t("hostFields.port")}
                             className="h-9 text-sm"
                             disabled={!port.enabled}
                         />
@@ -119,23 +121,23 @@ export function BulkEditDialog({ open, onOpenChange, selectedIds, onSuccess }: B
                         <Input
                             value={sni.value}
                             onChange={(e) => setSni({ ...sni, value: e.target.value })}
-                            placeholder="Server name"
+                            placeholder={t("hostFields.serverName")}
                             className="h-9 text-sm"
                             disabled={!sni.enabled}
                         />
                     </FieldRow>
 
-                    <FieldRow label="Security" state={security} onChange={setSecurity}>
+                    <FieldRow label={t("hostFields.security")} state={security} onChange={setSecurity}>
                         <Select
                             value={security.value}
                             onValueChange={(v) => setSecurity({ ...security, value: v })}
                             disabled={!security.enabled}
                         >
                             <SelectTrigger className="h-9 text-sm">
-                                <SelectValue placeholder="Select..." />
+                                <SelectValue placeholder={t("hostFields.selectPlaceholder")} />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="inherit">Inherit</SelectItem>
+                                <SelectItem value="inherit">{t("hostFields.inherit")}</SelectItem>
                                 {SECURITY_TYPES.map((s) => (
                                     <SelectItem key={s.value} value={s.value}>{s.label}</SelectItem>
                                 ))}
@@ -143,21 +145,21 @@ export function BulkEditDialog({ open, onOpenChange, selectedIds, onSuccess }: B
                         </Select>
                     </FieldRow>
 
-                    <FieldRow label="Host" state={hostField} onChange={setHostField}>
+                    <FieldRow label={t("hostFields.host")} state={hostField} onChange={setHostField}>
                         <Input
                             value={hostField.value}
                             onChange={(e) => setHostField({ ...hostField, value: e.target.value })}
-                            placeholder="Transport host"
+                            placeholder={t("hostFields.transportHost")}
                             className="h-9 text-sm"
                             disabled={!hostField.enabled}
                         />
                     </FieldRow>
 
-                    <FieldRow label="Path" state={path} onChange={setPath}>
+                    <FieldRow label={t("hostFields.path")} state={path} onChange={setPath}>
                         <Input
                             value={path.value}
                             onChange={(e) => setPath({ ...path, value: e.target.value })}
-                            placeholder="Transport path"
+                            placeholder={t("hostFields.transportPath")}
                             className="h-9 text-sm"
                             disabled={!path.enabled}
                         />
@@ -173,17 +175,17 @@ export function BulkEditDialog({ open, onOpenChange, selectedIds, onSuccess }: B
                         />
                     </FieldRow>
 
-                    <FieldRow label="Fingerprint" state={fingerprint} onChange={setFingerprint}>
+                    <FieldRow label={t("hostFields.fingerprint")} state={fingerprint} onChange={setFingerprint}>
                         <Select
                             value={fingerprint.value}
                             onValueChange={(v) => setFingerprint({ ...fingerprint, value: v })}
                             disabled={!fingerprint.enabled}
                         >
                             <SelectTrigger className="h-9 text-sm">
-                                <SelectValue placeholder="Select..." />
+                                <SelectValue placeholder={t("hostFields.selectPlaceholder")} />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value="inherit">Inherit</SelectItem>
+                                <SelectItem value="inherit">{t("hostFields.inherit")}</SelectItem>
                                 {TLS_FINGERPRINTS.map((fp) => (
                                     <SelectItem key={fp.value} value={fp.value}>{fp.label}</SelectItem>
                                 ))}
@@ -191,7 +193,7 @@ export function BulkEditDialog({ open, onOpenChange, selectedIds, onSuccess }: B
                         </Select>
                     </FieldRow>
 
-                    <FieldRow label="Priority" state={priority} onChange={setPriority}>
+                    <FieldRow label={t("hostFields.priority")} state={priority} onChange={setPriority}>
                         <Input
                             type="number"
                             value={priority.value}
@@ -205,13 +207,13 @@ export function BulkEditDialog({ open, onOpenChange, selectedIds, onSuccess }: B
 
                 <DialogFooter>
                     <Button variant="outline" onClick={() => { resetFields(); onOpenChange(false) }}>
-                        Cancel
+                        {t("page.cancel")}
                     </Button>
                     <Button
                         onClick={handleApply}
                         disabled={!hasEnabledField || bulkUpdateMutation.isPending}
                     >
-                        {bulkUpdateMutation.isPending ? "Applying..." : "Apply"}
+                        {bulkUpdateMutation.isPending ? t("bulkEdit.applying") : t("bulkEdit.apply")}
                     </Button>
                 </DialogFooter>
             </DialogContent>

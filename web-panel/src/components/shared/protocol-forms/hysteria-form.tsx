@@ -1,6 +1,7 @@
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import type { HysteriaSettings } from "@/lib/types"
+import { useTranslation } from "react-i18next"
 
 interface HysteriaFormProps {
     settings?: HysteriaSettings
@@ -9,15 +10,16 @@ interface HysteriaFormProps {
 }
 
 export function HysteriaForm({ settings, onChange, isOutbound = false }: HysteriaFormProps) {
+    const { t } = useTranslation("common")
     const data = settings || {}
 
     return (
         <div className="space-y-4">
             {isOutbound && (
                 <div className="space-y-2">
-                    <Label>Auth</Label>
+                    <Label>{t("protocol.auth")}</Label>
                     <Input
-                        placeholder="Authentication string"
+                        placeholder={t("protocol.authPlaceholder")}
                         value={data.auth || ""}
                         onChange={(e) => onChange({ ...data, auth: e.target.value })}
                     />
@@ -25,40 +27,40 @@ export function HysteriaForm({ settings, onChange, isOutbound = false }: Hysteri
             )}
             {!isOutbound && (
                 <p className="text-sm text-muted-foreground">
-                    Hysteria2 client authentication is managed through the user/subscription system.
+                    {t("protocol.hysteriaAuthHelp")}
                 </p>
             )}
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 {isOutbound && (
                     <div className="space-y-2">
-                        <Label>Congestion</Label>
+                        <Label>{t("protocol.congestion")}</Label>
                         <Input
-                            placeholder="bbr (optional)"
+                            placeholder={t("protocol.congestionPlaceholder")}
                             value={data.congestion || ""}
                             onChange={(e) => onChange({ ...data, congestion: e.target.value })}
                         />
                     </div>
                 )}
                 <div className="space-y-2">
-                    <Label>UDP Idle Timeout</Label>
+                    <Label>{t("protocol.udpIdleTimeout")}</Label>
                     <Input
                         type="number"
                         placeholder="60"
                         value={data.udpIdleTimeout ?? ""}
                         onChange={(e) => onChange({ ...data, udpIdleTimeout: parseInt(e.target.value) || 0 })}
                     />
-                    <p className="text-xs text-muted-foreground">2-600 seconds</p>
+                    <p className="text-xs text-muted-foreground">{t("protocol.udpIdleTimeoutHelp")}</p>
                 </div>
             </div>
             {isOutbound && (
                 <p className="text-xs text-muted-foreground">
-                    Upload and download rates apply to Brutal congestion. Explicit Advanced → FinalMask QUIC Params take precedence.
+                    {t("protocol.bandwidthHelp")}
                 </p>
             )}
             {isOutbound && (
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
-                        <Label>Upload Bandwidth</Label>
+                        <Label>{t("protocol.uploadBandwidth")}</Label>
                         <Input
                             placeholder="100 mbps"
                             value={data.up || ""}
@@ -66,7 +68,7 @@ export function HysteriaForm({ settings, onChange, isOutbound = false }: Hysteri
                         />
                     </div>
                     <div className="space-y-2">
-                        <Label>Download Bandwidth</Label>
+                        <Label>{t("protocol.downloadBandwidth")}</Label>
                         <Input
                             placeholder="200 mbps"
                             value={data.down || ""}
@@ -77,7 +79,7 @@ export function HysteriaForm({ settings, onChange, isOutbound = false }: Hysteri
             )}
             {!isOutbound && (data.congestion || data.up || data.down) && (
                 <p className="text-xs text-muted-foreground">
-                    Congestion / Up / Down are outbound-only — use Advanced &rarr; FinalMask for inbound.
+                    {t("protocol.outboundOnlyHelp")}
                 </p>
             )}
         </div>

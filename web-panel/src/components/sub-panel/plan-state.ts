@@ -1,4 +1,6 @@
 import { Minus, TrendingDown, TrendingUp } from "lucide-react"
+import i18n from "@/i18n"
+import { intlLocale } from "@/i18n/format"
 import type {
     SubPanelData,
     SubPanelExhaustionPrediction,
@@ -46,9 +48,9 @@ export function compactRemaining(data: SubPanelData): string {
     if (!Number.isFinite(ms)) return "∞"
     const days = Math.floor(ms / DAY_MS)
     const hours = Math.floor((ms % DAY_MS) / HOUR_MS)
-    if (days > 0) return hours > 0 ? `${days}d ${hours}h` : `${days}d`
-    if (hours > 0) return `${hours}h`
-    return `${Math.max(1, Math.floor(ms / 60_000))}m`
+    if (days > 0) return hours > 0 ? i18n.t("customer:units.daysHours", { days, hours }) : i18n.t("customer:units.days", { count: days })
+    if (hours > 0) return i18n.t("customer:units.hours", { count: hours })
+    return i18n.t("customer:units.minutes", { count: Math.max(1, Math.floor(ms / 60_000)) })
 }
 
 /**
@@ -90,22 +92,30 @@ export function dataTone(data: SubPanelData, prediction?: SubPanelExhaustionPred
 }
 
 export const TREND_STYLE = {
-    increasing: { icon: TrendingUp, label: "Going up", color: "text-amber-700 dark:text-amber-400" },
-    decreasing: { icon: TrendingDown, label: "Going down", color: "text-emerald-700 dark:text-emerald-400" },
-    stable: { icon: Minus, label: "Steady", color: "text-muted-foreground" },
+    increasing: { icon: TrendingUp, get label() { return i18n.t("customer:trend.increasing") }, color: "text-amber-700 dark:text-amber-400" },
+    decreasing: { icon: TrendingDown, get label() { return i18n.t("customer:trend.decreasing") }, color: "text-emerald-700 dark:text-emerald-400" },
+    stable: { icon: Minus, get label() { return i18n.t("customer:trend.stable") }, color: "text-muted-foreground" },
 }
 
 /** "Nov 11", with the year only when it isn't this year. */
 export function shortDate(d: Date): string {
     const sameYear = d.getFullYear() === new Date().getFullYear()
-    return d.toLocaleDateString("en-US", { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) })
+    return d.toLocaleDateString(intlLocale(), { month: "short", day: "numeric", ...(sameYear ? {} : { year: "numeric" }) })
 }
 
 export function hourLabel(h: number): string {
-    if (h === 0) return "12 am"
-    if (h < 12) return `${h} am`
-    if (h === 12) return "12 pm"
-    return `${h - 12} pm`
+    const hour = h % 12 === 0 ? 12 : h % 12
+    return i18n.t(h < 12 ? "customer:hour.am" : "customer:hour.pm", { hour, h24: h })
+}
+
+/** "5m ago", "just now": how long ago a timestamp was. */
+export function relativeAgo(timestamp: number): string {
+    const seconds = Math.floor((Date.now() - timestamp) / 1000)
+    if (seconds < 5) return i18n.t("customer:ago.justNow")
+    if (seconds < 60) return i18n.t("customer:ago.seconds", { count: seconds })
+    if (seconds < 3600) return i18n.t("customer:ago.minutes", { count: Math.floor(seconds / 60) })
+    if (seconds < 86400) return i18n.t("customer:ago.hours", { count: Math.floor(seconds / 3600) })
+    return i18n.t("customer:ago.days", { count: Math.floor(seconds / 86400) })
 }
 
 /**

@@ -1,4 +1,5 @@
 import { Settings2, Activity, Users as UsersIcon, Trash2 } from "lucide-react"
+import { useTranslation } from "react-i18next"
 import { Dialog, DialogContent } from "@/components/ui/dialog"
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet"
 import { Button } from "@/components/ui/button"
@@ -29,16 +30,17 @@ function DetailHeader({
     onEdit: (inbound: CoreInbound) => void
     onDelete: () => void
 }) {
+    const { t } = useTranslation("cores")
     const meta = coreProtocolMeta(inbound.protocol)
     return (
-        // pr-10 reserves space for the dialog's absolute top-right close (X) so
+        // pe-10 reserves space for the dialog's absolute top-end close (X) so
         // the action buttons don't collide with it.
-        <div className="flex items-start gap-3 pr-10">
+        <div className="flex items-start gap-3 pe-10">
             <CoreProtocolIcon protocol={inbound.protocol} size="lg" />
             <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                     <h2 className="truncate text-lg font-semibold">{meta.label}</h2>
-                    <span className="font-mono text-sm text-muted-foreground">:{inbound.port}</span>
+                    <span className="font-mono text-sm text-muted-foreground" dir="ltr">:{inbound.port}</span>
                 </div>
                 {inbound.remark && (
                     <p className="truncate text-sm text-muted-foreground">{inbound.remark}</p>
@@ -50,14 +52,14 @@ function DetailHeader({
             <div className="flex items-center gap-2">
                 <Button variant="outline" size="sm" onClick={() => onEdit(inbound)}>
                     <Settings2 className="size-4" />
-                    Edit
+                    {t("detail.edit")}
                 </Button>
                 <Button
                     variant="outline"
                     size="sm"
                     className="text-muted-foreground hover:border-red-500/40 hover:text-red-500"
                     onClick={onDelete}
-                    aria-label="Delete tunnel"
+                    aria-label={t("detail.deleteTunnel")}
                 >
                     <Trash2 className="size-4" />
                 </Button>
@@ -67,19 +69,20 @@ function DetailHeader({
 }
 
 function LiveStatusRow({ inbound, online }: { inbound: CoreInbound; online: boolean }) {
+    const { t } = useTranslation("cores")
     const { data, isError } = useCoreInboundStatus(inbound.id, online && !inbound.is_disabled)
     if (!online || isError || !data) return null
     return (
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1 rounded-lg border bg-card px-3 py-2 text-xs">
             <span className="flex items-center gap-1.5">
                 <Activity className={data.running ? "size-3.5 text-emerald-500" : "size-3.5 text-muted-foreground"} />
-                <span className="font-medium">{data.running ? "Running" : "Stopped"}</span>
+                <span className="font-medium">{data.running ? t("detail.running") : t("detail.stopped")}</span>
                 {data.version && <span className="text-muted-foreground">· {data.version}</span>}
             </span>
             <span className="flex items-center gap-1.5 text-muted-foreground">
                 <UsersIcon className="size-3.5" />
-                <span className="font-medium text-foreground">{data.live_sessions}</span> live ·{" "}
-                <span className="font-medium text-foreground">{data.distinct_devices}</span> devices
+                <span className="font-medium text-foreground">{data.live_sessions}</span> {t("detail.live")} ·{" "}
+                <span className="font-medium text-foreground">{data.distinct_devices}</span> {t("detail.devices", { count: data.distinct_devices })}
             </span>
             {data.detail && <span className="basis-full text-muted-foreground">{data.detail}</span>}
         </div>
@@ -117,6 +120,7 @@ export function CoreDetailModal({
     onOpenChange,
     onEdit,
 }: CoreDetailModalProps) {
+    const { t } = useTranslation("cores")
     const isMobile = useIsMobile()
     const confirm = useConfirm()
     const del = useDeleteCoreInbound(nodeId)
@@ -125,9 +129,9 @@ export function CoreDetailModal({
 
     const handleDelete = async () => {
         const ok = await confirm({
-            title: "Delete tunnel?",
-            description: `This removes the ${meta.label} tunnel on port ${inbound.port} and tears it down on the node. This cannot be undone.`,
-            confirmLabel: "Delete tunnel",
+            title: t("detail.deleteTitle"),
+            description: t("detail.deleteDescription", { protocol: meta.label, port: String(inbound.port) }),
+            confirmLabel: t("detail.deleteTunnel"),
             variant: "destructive",
         })
         if (!ok) return
@@ -145,10 +149,10 @@ export function CoreDetailModal({
                 <SheetContent side="bottom" className="flex h-[92dvh] flex-col rounded-t-xl p-0">
                     <div className="border-b p-4">
                         <SheetTitle className="sr-only">
-                            {meta.label} tunnel on port {inbound.port}
+                            {t("detail.srTitle", { protocol: meta.label, port: String(inbound.port) })}
                         </SheetTitle>
                         <SheetDescription className="sr-only">
-                            Manage users and client config for this tunnel.
+                            {t("detail.srDescription")}
                         </SheetDescription>
                         <DetailHeader inbound={inbound} onEdit={onEdit} onDelete={handleDelete} />
                     </div>

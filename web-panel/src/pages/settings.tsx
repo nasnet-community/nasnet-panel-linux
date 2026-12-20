@@ -1,16 +1,18 @@
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react"
 import { useLocation, useNavigate, useParams } from "react-router"
-import { ArrowLeft, ChevronRight, Search, TriangleAlert, X } from "lucide-react"
+import { ArrowLeft, Bell, ChevronRight, TriangleAlert } from "lucide-react"
+import { AlertRulesCard } from "@/components/alerts/alert-rules-card"
+import { useTranslation } from "react-i18next"
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@nasnet-community/ui"
+import i18n from "@/i18n"
 import { Button } from "@/components/ui/button"
-import { Input } from "@/components/ui/input"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useIsMobile } from "@/hooks/use-is-mobile"
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes"
 import { useSettings, useSettingsStatus } from "@/lib/queries/use-settings"
-import type { SettingsGrouped } from "@/lib/domain/setting"
-import { SettingsPage as OnePage, SettingsSection, type SettingsSectionMeta } from "@/components/settings-page/settings-page"
-import { SECTIONS, CARDS, cardById, cardsIn, matchCard, sectionNote, type Ctx, type SectionId, type Values } from "@/components/settings/catalog"
+import { flattenSettings } from "@/lib/domain/setting"
+import { SECTIONS, cardById, cardsIn, sectionNote, type Ctx, type SectionId } from "@/components/settings/catalog"
 import { SettingsPageProvider, type Draft } from "@/components/settings/settings-card"
 import { CardView } from "@/components/settings/card-view"
 import { DangerZone } from "@/components/settings/danger-zone"
@@ -18,7 +20,20 @@ import { RouterDangerZone } from "@/components/settings/router-danger-zone"
 import { SettingsHeader } from "@/components/settings/settings-header"
 import { cn } from "@/lib/utils"
 
-const DANGER = { id: "danger", title: "Danger zone", icon: TriangleAlert, description: "Erase customer data, wipe or nuke this router" } as const
+const DANGER = {
+    id: "danger" as const,
+    get title() { return i18n.t("settings:page.danger.title") },
+    icon: TriangleAlert,
+    get description() { return i18n.t("settings:page.danger.description") },
+}
+
+// Alert rules: not catalog settings, so a tab of their own like Danger zone.
+const ALERTS = {
+    id: "alerts" as const,
+    get title() { return i18n.t("settings:page.alerts.title") },
+    icon: Bell,
+    get description() { return i18n.t("settings:page.alerts.description") },
+}
 
 function DangerCards() {
     return (
@@ -28,13 +43,7 @@ function DangerCards() {
         </>
     )
 }
-type PageSection = SectionId | "danger"
-
-function flatten(grouped?: SettingsGrouped): Values {
-    const out: Values = {}
-    for (const list of Object.values(grouped ?? {})) for (const s of list) out[s.key] = s.value
-    return out
-}
+type PageSection = SectionId | "danger" | "alerts"
 
 /** Scrolls a card into view and rings it for a moment. */
 function flashCard(id: string) {
@@ -50,15 +59,15 @@ function flashCard(id: string) {
 
 export default function SettingsRoute() {
     const { section: param } = useParams<{ section?: string }>()
+    const { t } = useTranslation("settings")
     const location = useLocation()
     const navigate = useNavigate()
     const phone = useIsMobile()
     const { data: grouped, isLoading, refetch } = useSettings()
     const { data: status } = useSettingsStatus()
-    const values = useMemo(() => flatten(grouped), [grouped])
+    const values = useMemo(() => flattenSettings(grouped), [grouped])
     const ctx = useMemo<Ctx>(() => ({ values, status }), [values, status])
     const loaded = !!grouped
-    const [query, setQuery] = useState("")
     const [dirty, setDirty] = useState<ReadonlySet<string>>(() => new Set())
     const [drafts, setDrafts] = useState<Record<string, Draft>>({})
     const setDraft = useCallback((id: string, fn: (d: Draft | undefined) => Draft | undefined) => {
@@ -72,7 +81,9 @@ export default function SettingsRoute() {
         })
     }, [])
     const unsaved = useUnsavedChanges(dirty.size > 0)
-    const section: PageSection | undefined = param === "danger" ? "danger" : SECTIONS.find(s => s.id === param)?.id
+    const section: PageSection | undefined = param === "danger" || param === "alerts" ? param : SECTIONS.find(s => s.id === param)?.id
+    // The section on screen: phones show a list until one is opened; wide screens open the first tab.
+    const shownSection = phone ? section : (section ?? SECTIONS[0].id)
 
     const report = useCallback((id: string, isDirty: boolean) => {
         setDirty(prev => {
@@ -86,13 +97,12 @@ export default function SettingsRoute() {
 
     const goto = useCallback((cardId: string) => {
         const card = cardById(cardId)
-        setQuery("")
-        if (phone && card && card.section !== section) {
+        if (card && card.section !== shownSection) {
             navigate(`/settings/${card.section}#${cardId}`)
             return
         }
         setTimeout(() => flashCard(cardId), 50)
-    }, [phone, section, navigate])
+    }, [shownSection, navigate])
 
     // /settings#<card> from ⌘K and other pages
     useEffect(() => {
@@ -100,60 +110,37 @@ export default function SettingsRoute() {
         try { id = decodeURIComponent(location.hash.slice(1)) } catch { /* a mangled link */ }
         const card = cardById(id)
         if (!loaded || !card) return
-        if (phone && card.section !== section) {
+        if (card.section !== shownSection) {
             navigate(`/settings/${card.section}#${id}`, { replace: true })
             return
         }
         const t = setTimeout(() => flashCard(id), 80)
         return () => clearTimeout(t)
-    }, [location.hash, loaded, phone, section, navigate])
-
-    // /settings/<section> on a wide screen is the same page, scrolled there
-    useEffect(() => {
-        if (phone || !loaded || !section || location.hash) return
-        document.getElementById(`settings-section-${section}`)?.scrollIntoView({ block: "start" })
-    }, [phone, loaded, section, location.hash])
-
-    const matches = useMemo(() => new Map(CARDS.map(c => [c.id, matchCard(c, query, values)])), [query, values])
-    const searching = query.trim() !== ""
-    const hits = useMemo(() => {
-        let cards = 0, rows = 0
-        for (const m of matches.values()) if (m) { cards++; rows += m === "all" ? 1 : m.size }
-        return { cards, rows }
-    }, [matches])
+    }, [location.hash, loaded, shownSection, navigate])
 
     if (isLoading) return <SettingsSkeleton />
     // a failed background refetch keeps the cached settings; only a page with none shows the error
     if (!grouped) {
         return (
             <div className="space-y-4">
-                <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Settings</h1>
-                <p className="text-sm text-muted-foreground">Settings didn't load.</p>
-                <Button variant="outline" onClick={() => refetch()}>Try again</Button>
+                <h1 className="sr-only">{t("page.title")}</h1>
+                <p className="text-sm text-muted-foreground">{t("page.loadFailed")}</p>
+                <Button variant="outline" onClick={() => refetch()}>{t("page.tryAgain")}</Button>
             </div>
         )
     }
 
-    const cardsOf = (id: SectionId) => cardsIn(id).filter(c => matches.get(c.id))
-        .map(c => <CardView key={c.id} card={c} match={matches.get(c.id)!} />)
-    const searchBox = <SearchBox query={query} onChange={setQuery} hits={searching ? hits : null} />
+    const cardsOf = (id: SectionId) => cardsIn(id).map(c => <CardView key={c.id} card={c} />)
 
-    const found = SECTIONS.filter(s => cardsIn(s.id).some(c => matches.get(c.id)))
     let body: ReactNode
-    if (searching && !found.length) {
-        body = <p className="rounded-xl border border-dashed border-border p-8 text-center text-sm text-muted-foreground">Nothing matches “{query.trim()}”.</p>
-    } else if (searching && phone) {
-        body = <div className="@container space-y-7">{found.map(s => (
-            <SettingsSection key={s.id} id={s.id} title={s.title} icon={s.icon}>{cardsOf(s.id)}</SettingsSection>
-        ))}</div>
-    } else if (phone && !section) {
+    if (phone && !section) {
         body = <SectionList ctx={ctx} dirty={dirty} onOpen={id => navigate(`/settings/${id}`)} />
     } else if (phone && section) {
-        const meta = section === "danger" ? DANGER : SECTIONS.find(s => s.id === section)!
+        const meta = section === "danger" ? DANGER : section === "alerts" ? ALERTS : SECTIONS.find(s => s.id === section)!
         body = (
             <div className="space-y-4">
-                <Button variant="ghost" size="sm" className="-ml-2 h-8 gap-1.5 px-2 text-muted-foreground" onClick={() => navigate("/settings")}>
-                    <ArrowLeft className="size-4" />Settings
+                <Button variant="ghost" size="sm" className="-ms-2 h-8 gap-1.5 px-2 text-muted-foreground" onClick={() => navigate("/settings")}>
+                    <ArrowLeft className="size-4 rtl:rotate-180" />{t("page.title")}
                 </Button>
                 <div className="flex items-center gap-3">
                     <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", section === "danger" ? "bg-red-500/10 text-red-500" : "bg-muted text-muted-foreground")}>
@@ -164,49 +151,56 @@ export default function SettingsRoute() {
                         <p className="text-sm text-muted-foreground">{meta.description}</p>
                     </div>
                 </div>
-                <div className="@container space-y-2.5">{section === "danger" ? <DangerCards /> : cardsOf(section)}</div>
+                <div className="@container space-y-2.5">{section === "danger" ? <DangerCards /> : section === "alerts" ? <AlertRulesCard /> : cardsOf(section)}</div>
             </div>
         )
     } else {
-        // a search keeps this layout and narrows it to the cards that match
-        const metas: SettingsSectionMeta[] = [
-            ...found.map(s => ({
-                id: s.id, title: s.title, icon: s.icon,
-                note: sectionNote(s.id, ctx),
-                dirty: cardsIn(s.id).some(c => dirty.has(c.id)),
-            })),
-            ...(searching ? [] : [{ id: DANGER.id, title: DANGER.title, icon: DANGER.icon, danger: true }]),
+        // Wide screens: one tab per section on the left, its settings on the right, as on Logs.
+        const active: PageSection = section ?? SECTIONS[0].id
+        const tabs = [
+            ...SECTIONS.flatMap(s => {
+                const tab = { id: s.id as PageSection, title: s.title, icon: s.icon, note: sectionNote(s.id, ctx), dirty: cardsIn(s.id).some(c => dirty.has(c.id)) }
+                return s.id === "telegram" ? [tab, { id: ALERTS.id as PageSection, title: ALERTS.title, icon: ALERTS.icon, note: undefined, dirty: false }] : [tab]
+            }),
+            { id: DANGER.id as PageSection, title: DANGER.title, icon: DANGER.icon, note: undefined, dirty: false },
         ]
         body = (
-            <OnePage sections={metas}>
-                {found.map(s => (
-                    <SettingsSection key={s.id} id={s.id} title={s.title} icon={s.icon}>{cardsOf(s.id)}</SettingsSection>
-                ))}
-                {!searching && (
-                    <SettingsSection id={DANGER.id} title={DANGER.title} icon={DANGER.icon} hideTitle>
-                        <div className="space-y-2.5"><DangerCards /></div>
-                    </SettingsSection>
-                )}
-            </OnePage>
+            <Tabs orientation="vertical" value={active} onValueChange={id => navigate(`/settings/${id}`)}>
+                <TabsList aria-label={t("nav.sections")}>
+                    {tabs.map(tab => (
+                        <TabsTrigger key={tab.id} value={tab.id} title={tab.note} className={cn(tab.id === "danger" && "text-destructive-text data-[state=active]:text-destructive-text")}>
+                            <tab.icon />
+                            <span className="flex-1 text-start">{tab.title}</span>
+                            {tab.dirty
+                                ? <span className="size-1.5 rounded-full bg-warning" role="img" aria-label={t("nav.unsaved")} />
+                                : tab.note && <span className="size-1.5 rounded-full bg-warning/60" aria-hidden />}
+                        </TabsTrigger>
+                    ))}
+                </TabsList>
+                <TabsContent value={active} className="@container min-w-0">
+                    <div className="space-y-4">
+                        {active === "danger" ? <DangerCards /> : active === "alerts" ? <AlertRulesCard /> : cardsOf(active)}
+                    </div>
+                </TabsContent>
+            </Tabs>
         )
     }
 
     return (
-        <SettingsPageProvider value={{ ctx, query, goto, report, drafts, setDraft }}>
+        <SettingsPageProvider value={{ ctx, goto, report, drafts, setDraft }}>
             <div className="space-y-5 animate-in fade-in duration-300">
                 <SettingsHeader ctx={ctx} phone={phone} />
-                {searchBox}
                 {body}
             </div>
             <Dialog open={unsaved.showDialog} onOpenChange={o => { if (!o) unsaved.cancelNavigation() }}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Leave with unsaved changes?</DialogTitle>
-                        <DialogDescription>Edits you haven't saved are lost.</DialogDescription>
+                        <DialogTitle>{t("page.leaveTitle")}</DialogTitle>
+                        <DialogDescription>{t("page.leaveText")}</DialogDescription>
                     </DialogHeader>
                     <DialogFooter>
-                        <Button variant="outline" onClick={unsaved.cancelNavigation}>Keep editing</Button>
-                        <Button variant="destructive" onClick={unsaved.confirmNavigation}>Discard and leave</Button>
+                        <Button variant="outline" onClick={unsaved.cancelNavigation}>{t("page.keepEditing")}</Button>
+                        <Button variant="destructive" onClick={unsaved.confirmNavigation}>{t("page.discard")}</Button>
                     </DialogFooter>
                 </DialogContent>
             </Dialog>
@@ -214,43 +208,25 @@ export default function SettingsRoute() {
     )
 }
 
-function SearchBox({ query, onChange, hits }: { query: string; onChange: (q: string) => void; hits: { cards: number; rows: number } | null }) {
-    return (
-        <div className="space-y-2">
-            <div className="relative max-w-md">
-                <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" aria-hidden />
-                <Input
-                    value={query} onChange={e => onChange(e.target.value)} placeholder="Search settings"
-                    aria-label="Search settings" className="h-10 pl-9 pr-9" spellCheck={false}
-                    onKeyDown={e => { if (e.key === "Escape") onChange("") }}
-                />
-                {query && (
-                    <Button variant="ghost" size="icon" className="absolute right-1 top-1/2 size-8 -translate-y-1/2" aria-label="Clear search" onClick={() => onChange("")}>
-                        <X className="size-3.5" />
-                    </Button>
-                )}
-            </div>
-            {hits && hits.cards > 0 && (
-                <p className="text-xs text-muted-foreground">
-                    {hits.rows === 1 ? "1 match" : `${hits.rows} matches`} in {hits.cards === 1 ? "1 card" : `${hits.cards} cards`}
-                </p>
-            )}
-        </div>
-    )
-}
-
 /** Phones: the sections as a list; each opens as its own page. */
 function SectionList({ ctx, dirty, onOpen }: { ctx: Ctx; dirty: ReadonlySet<string>; onOpen: (id: PageSection) => void }) {
-    const rows = [...SECTIONS.map(s => ({ ...s, note: sectionNote(s.id, ctx) })), { ...DANGER, note: undefined }]
+    const { t } = useTranslation("settings")
+    const rows = [
+        ...SECTIONS.flatMap(s => {
+            const row = { ...s, note: sectionNote(s.id, ctx) }
+            return s.id === "telegram" ? [row, { ...ALERTS, note: undefined }] : [row]
+        }),
+        { ...DANGER, note: undefined },
+    ]
     return (
-        <nav aria-label="Settings sections" className="overflow-hidden rounded-xl border border-border/60 bg-card">
+        <nav aria-label={t("nav.sections")} className="overflow-hidden rounded-xl border border-border/60 bg-card">
             {rows.map((s, i) => {
                 const danger = s.id === "danger"
-                const unsaved = !danger && cardsIn(s.id as SectionId).some(c => dirty.has(c.id))
+                const unsaved = !danger && s.id !== "alerts" && cardsIn(s.id as SectionId).some(c => dirty.has(c.id))
                 return (
                     <button
                         key={s.id} type="button" onClick={() => onOpen(s.id)}
-                        className={cn("flex w-full items-center gap-3 px-3.5 py-3 text-left transition-colors active:bg-muted/60", i > 0 && "border-t border-border/40")}
+                        className={cn("flex w-full items-center gap-3 px-3.5 py-3 text-start transition-colors active:bg-muted/60", i > 0 && "border-t border-border/40")}
                     >
                         <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg",
                             danger ? "bg-red-500/10 text-red-500" : s.note ? "bg-amber-500/10 text-amber-500" : "bg-muted text-muted-foreground")}>
@@ -260,8 +236,8 @@ function SectionList({ ctx, dirty, onOpen }: { ctx: Ctx; dirty: ReadonlySet<stri
                             <span className={cn("block text-[15px] font-medium", danger && "text-red-500")}>{s.title}</span>
                             <span className={cn("block text-[13px] leading-[17px]", s.note ? "text-amber-600 dark:text-amber-500" : "text-muted-foreground")}>{s.note ?? s.description}</span>
                         </span>
-                        {unsaved && <span className="flex items-center gap-1.5 text-xs text-amber-500"><span className="size-1.5 rounded-full bg-amber-500" />Unsaved</span>}
-                        <ChevronRight className="size-4 shrink-0 text-muted-foreground" aria-hidden />
+                        {unsaved && <span className="flex items-center gap-1.5 text-xs text-amber-500"><span className="size-1.5 rounded-full bg-amber-500" />{t("nav.unsaved")}</span>}
+                        <ChevronRight className="size-4 shrink-0 text-muted-foreground rtl:rotate-180" aria-hidden />
                     </button>
                 )
             })}

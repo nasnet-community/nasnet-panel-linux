@@ -1,12 +1,15 @@
 import { useMemo, useState } from "react"
 import type { DateRange } from "react-day-picker"
-import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
 import type { Node } from "@/lib/types"
 import { DateRangePicker } from "@/components/subscription/access-history/date-range-picker"
 import { FieldLabel } from "./bits"
 import { WhoPicker, type PickedSubscription } from "./who-picker"
 import { syncDotClass, syncTitle, type NodeSync } from "./sync-badge"
+import { useTranslation } from "react-i18next"
+
+// Same look as the labels of the shared Filters dropdown.
+const LABEL = "text-xs font-medium normal-case tracking-normal"
 
 export type RangePreset = "24h" | "7d" | "14d" | "30d" | "custom"
 
@@ -39,12 +42,12 @@ interface Props {
     nodes: Node[]
     syncs: NodeSync[]
     retentionDays: number
-    /** Bigger touch targets for the phone sheet. */
-    touch?: boolean
     className?: string
 }
 
-export function FilterRail({ value, onChange, nodes, syncs, retentionDays, touch, className }: Props) {
+/** Range, who and nodes, laid out for the page's Filters dropdown. */
+export function FilterRail({ value, onChange, nodes, syncs, retentionDays, className }: Props) {
+    const { t } = useTranslation("logs")
     const update = (patch: Partial<FilterRailValue>) => onChange({ ...value, ...patch })
     // A range with only its start picked stays here until the end is chosen,
     // so the window on screen never goes empty mid-pick.
@@ -61,23 +64,12 @@ export function FilterRail({ value, onChange, nodes, syncs, retentionDays, touch
     }, [retentionDays])
 
     const who = value.subscriptions.length + value.emails.length
-    const btn = touch ? "h-11 text-sm" : "h-8 text-[13px]"
+    const btn = "h-8 text-[13px]"
 
     return (
-        <Card className={cn("gap-[18px] p-5", touch && "border-0 bg-transparent p-0 shadow-none", className)}>
-            {!touch && (
-                <div className="flex items-center justify-between">
-                    <FieldLabel as="h3">Filters</FieldLabel>
-                    {activeFilterCount(value) > 0 && (
-                        <button type="button" onClick={() => onChange(EMPTY_RAIL)} className="text-[13px] text-muted-foreground transition-colors hover:text-foreground">
-                            Clear all
-                        </button>
-                    )}
-                </div>
-            )}
-
+        <div className={cn("flex flex-col gap-4", className)}>
             <section className="space-y-2">
-                <FieldLabel>Range</FieldLabel>
+                <FieldLabel className={LABEL}>{t("accessHistory.rail.range")}</FieldLabel>
                 <div className="grid grid-cols-4 gap-1">
                     {PRESETS.map(p => (
                         <button
@@ -93,7 +85,7 @@ export function FilterRail({ value, onChange, nodes, syncs, retentionDays, touch
                                     : "border-input bg-transparent hover:bg-accent dark:bg-input/30 dark:hover:bg-input/50",
                             )}
                         >
-                            {p.label}
+                            {t(`accessHistory.presets.${p.key}`, { defaultValue: p.label })}
                         </button>
                     ))}
                 </div>
@@ -109,10 +101,10 @@ export function FilterRail({ value, onChange, nodes, syncs, retentionDays, touch
                     }}
                     minDate={minDate}
                     maxDate={new Date()}
-                    placeholder="Custom range"
+                    placeholder={t("accessHistory.rail.customRange")}
                     className={cn(
                         "w-full justify-start font-normal",
-                        touch ? "h-11" : "h-8 text-[13px]",
+                        "h-8 text-[13px]",
                         value.preset === "custom" ? "border-primary" : "border-dashed text-muted-foreground",
                     )}
                 />
@@ -123,34 +115,33 @@ export function FilterRail({ value, onChange, nodes, syncs, retentionDays, touch
             <section className="space-y-2">
                 <div className="flex items-center justify-between">
                     <span className="flex items-center gap-2">
-                        <FieldLabel as="label" htmlFor={touch ? "who-sheet" : "who-rail"}>Who</FieldLabel>
+                        <FieldLabel as="label" htmlFor="who-rail" className={LABEL}>{t("accessHistory.rail.who")}</FieldLabel>
                         {who > 0 && <span className="rounded bg-muted px-1.5 font-mono text-[11px] font-semibold">{who}</span>}
                     </span>
                     {who > 0 && (
                         <button type="button" onClick={() => update({ subscriptions: [], emails: [] })} className="text-[12px] text-muted-foreground hover:text-foreground">
-                            Clear
+                            {t("accessHistory.rail.clear")}
                         </button>
                     )}
                 </div>
                 <WhoPicker
-                    touch={touch}
-                    inputId={touch ? "who-sheet" : "who-rail"}
+                    inputId="who-rail"
                     subscriptions={value.subscriptions}
                     emails={value.emails}
                     onSubscriptions={subscriptions => update({ subscriptions })}
                     onEmails={emails => update({ emails })}
                 />
-                {who === 0 && <p className="text-[13px] text-muted-foreground">Everyone. Pick someone to narrow the search or open their profile.</p>}
+                {who === 0 && <p className="text-[13px] text-muted-foreground">{t("accessHistory.rail.everyone")}</p>}
             </section>
 
             <div className="h-px bg-border" />
 
             <section className="space-y-2">
                 <div className="flex items-center justify-between">
-                    <FieldLabel>Nodes</FieldLabel>
+                    <FieldLabel className={LABEL}>{t("accessHistory.rail.nodes")}</FieldLabel>
                     {value.nodeIDs.length > 0 && (
                         <button type="button" onClick={() => update({ nodeIDs: [] })} className="text-[12px] text-muted-foreground hover:text-foreground">
-                            Clear
+                            {t("accessHistory.rail.clear")}
                         </button>
                     )}
                 </div>
@@ -167,7 +158,7 @@ export function FilterRail({ value, onChange, nodes, syncs, retentionDays, touch
                                 onClick={() => update({ nodeIDs: on ? value.nodeIDs.filter(id => id !== n.id) : [...value.nodeIDs, n.id] })}
                                 className={cn(
                                     "inline-flex items-center gap-1.5 rounded-md border px-2.5 transition-colors",
-                                    touch ? "h-10 text-sm" : "h-7 text-[13px]",
+                                    "h-7 text-[13px]",
                                     on ? "border-primary bg-primary text-primary-foreground" : "border-border bg-background hover:border-foreground/40",
                                 )}
                             >
@@ -176,9 +167,9 @@ export function FilterRail({ value, onChange, nodes, syncs, retentionDays, touch
                             </button>
                         )
                     })}
-                    {listed.length === 0 && <p className="text-[13px] text-muted-foreground">No node collects access logs.</p>}
+                    {listed.length === 0 && <p className="text-[13px] text-muted-foreground">{t("accessHistory.rail.noNodes")}</p>}
                 </div>
             </section>
-        </Card>
+        </div>
     )
 }

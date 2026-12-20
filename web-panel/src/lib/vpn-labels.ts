@@ -1,23 +1,24 @@
 import type { PoolStrategy, TunnelStatus, VPNProfile } from "@/lib/types/network"
 import type { TunnelHealth } from "@/lib/types/health"
+import i18n from "@/i18n"
 
 /** handshakeLabel turns the only liveness signal WireGuard offers into words.
  *  There is no link state to read: the interface is up whether or not anyone
  *  is on the other end. */
 export function handshakeLabel(status: { handshake_age_seconds: number | null }): string {
-    if (status.handshake_age_seconds === null) return "No handshake yet"
+    if (status.handshake_age_seconds === null) return i18n.t("lib:vpn.handshake.none")
     const s = status.handshake_age_seconds
-    if (s < 60) return "Last handshake just now"
-    if (s < 3600) return `Last handshake ${Math.floor(s / 60)} min ago`
-    return `Last handshake ${Math.floor(s / 3600)} h ago`
+    if (s < 60) return i18n.t("lib:vpn.handshake.justNow")
+    if (s < 3600) return i18n.t("lib:vpn.handshake.minutes", { n: Math.floor(s / 60) })
+    return i18n.t("lib:vpn.handshake.hours", { n: Math.floor(s / 3600) })
 }
 
 /** The table's compact form of the same signal. */
 export function handshakeShort(age: number | null): string {
-    if (age === null) return "never"
-    if (age < 60) return "just now"
-    if (age < 3600) return `${Math.floor(age / 60)}m ago`
-    return `${Math.floor(age / 3600)}h ago`
+    if (age === null) return i18n.t("lib:vpn.never")
+    if (age < 60) return i18n.t("lib:utils.justNow")
+    if (age < 3600) return i18n.t("lib:utils.minutesAgo", { n: Math.floor(age / 60) })
+    return i18n.t("lib:utils.hoursAgo", { n: Math.floor(age / 3600) })
 }
 
 export function formatBytes(n: number): string {
@@ -45,18 +46,18 @@ export function detectFormat(raw: string): "uri" | "conf" | "" {
 export const POOL_STRATEGIES: { value: PoolStrategy; label: string; blurb: string }[] = [
     {
         value: "spread",
-        label: "Share evenly",
-        blurb: "Every VPN carries a share of the traffic. One connection stays on the VPN it started on.",
+        get label() { return i18n.t("lib:vpn.strategy.spread.label") },
+        get blurb() { return i18n.t("lib:vpn.strategy.spread.blurb") },
     },
     {
         value: "order",
-        label: "In order",
-        blurb: "The first VPN carries everything. If it stops answering the next one takes over, and hands it back when it returns.",
+        get label() { return i18n.t("lib:vpn.strategy.order.label") },
+        get blurb() { return i18n.t("lib:vpn.strategy.order.blurb") },
     },
     {
         value: "fastest",
-        label: "Fastest first",
-        blurb: "The quickest VPN carries everything. The box keeps measuring and moves traffic when another is clearly faster.",
+        get label() { return i18n.t("lib:vpn.strategy.fastest.label") },
+        get blurb() { return i18n.t("lib:vpn.strategy.fastest.blurb") },
     },
 ]
 
@@ -90,10 +91,10 @@ export function poolRowCondition(
 }
 
 export const POOL_STATE_LABEL: Record<PoolRowState, string> = {
-    "carrying": "carrying",
-    "next-up": "next up",
-    "standby": "standby",
-    "not-answering": "not answering",
-    "checking": "checking",
-    "off": "off",
+    get "carrying"() { return i18n.t("lib:vpn.poolState.carrying") },
+    get "next-up"() { return i18n.t("lib:vpn.poolState.nextUp") },
+    get "standby"() { return i18n.t("lib:vpn.poolState.standby") },
+    get "not-answering"() { return i18n.t("lib:vpn.poolState.notAnswering") },
+    get "checking"() { return i18n.t("lib:vpn.poolState.checking") },
+    get "off"() { return i18n.t("lib:vpn.poolState.off") },
 }

@@ -1,3 +1,4 @@
+import i18n from "@/i18n"
 import { ApiError } from "@/lib/api"
 import type { CertType, DomainSource, NodeCertRow, StrictBlockerReason } from "@/lib/types"
 import { formatRelativeTime } from "@/lib/utils"
@@ -18,13 +19,6 @@ export const toneText: Record<Tone, string> = {
     muted: "text-muted-foreground",
 }
 
-export const toneBar: Record<Tone, string> = {
-    ok: "bg-emerald-500",
-    warn: "bg-amber-500",
-    danger: "bg-red-500",
-    muted: "bg-muted-foreground/40",
-}
-
 export const toneBadge: Record<Tone, string> = {
     ok: "border-emerald-400/30 text-emerald-500",
     warn: "border-amber-400/30 text-amber-500",
@@ -34,17 +28,9 @@ export const toneBadge: Record<Tone, string> = {
 
 export function daysLabel(days: number | null | undefined): string {
     if (days == null) return "—"
-    if (days < 0) return "Expired"
-    if (days === 0) return "Today"
-    return `${days}d`
-}
-
-/** Share of the validity window still ahead, 0–100. */
-export function lifeLeftPct(notBefore: string, notAfter: string): number {
-    const start = new Date(notBefore).getTime()
-    const end = new Date(notAfter).getTime()
-    if (!(end > start)) return 0
-    return Math.max(0, Math.min(100, ((end - Date.now()) / (end - start)) * 100))
+    if (days < 0) return i18n.t("certificates:helpers.expired")
+    if (days === 0) return i18n.t("certificates:helpers.today")
+    return i18n.t("certificates:helpers.days", { days })
 }
 
 export interface PresentedState {
@@ -56,34 +42,34 @@ export interface PresentedState {
 export function presentedState(row: NodeCertRow): PresentedState {
     const p = row.presented
     if (!p && row.is_stealth) {
-        return { label: "Renews on restart", tone: "muted", hint: "Stealth agents fetch a fresh certificate every time they start." }
+        return { label: i18n.t("certificates:helpers.renewsOnRestart"), tone: "muted", hint: i18n.t("certificates:helpers.renewsOnRestartHint") }
     }
     if (!p) {
         return {
-            label: "Not seen yet",
+            label: i18n.t("certificates:helpers.notSeenYet"),
             tone: "muted",
-            hint: row.online ? "The panel has not connected to this node since the update." : "The node is offline.",
+            hint: row.online ? i18n.t("certificates:helpers.notConnectedSinceUpdate") : i18n.t("certificates:helpers.nodeOffline"),
         }
     }
     if (p.match === "current") {
-        return { label: "Presents current", tone: "ok", hint: `Seen ${formatRelativeTime(p.seen_at)} over ${p.mode}.` }
+        return { label: i18n.t("certificates:helpers.presentsCurrent"), tone: "ok", hint: i18n.t("certificates:helpers.presentsCurrentHint", { time: formatRelativeTime(p.seen_at), mode: p.mode }) }
     }
     if (p.match === "older") {
         return {
-            label: p.revoked ? "Presents revoked cert" : "Presents older cert",
+            label: p.revoked ? i18n.t("certificates:helpers.presentsRevoked") : i18n.t("certificates:helpers.presentsOlder"),
             tone: p.revoked ? "danger" : "warn",
-            hint: "The node still uses a certificate that has been replaced. Rotate it.",
+            hint: i18n.t("certificates:helpers.presentsOlderHint"),
         }
     }
-    return { label: "Unknown cert", tone: "danger", hint: "The node presents a certificate the panel has no record of. Rotate it." }
+    return { label: i18n.t("certificates:helpers.unknownCert"), tone: "danger", hint: i18n.t("certificates:helpers.unknownCertHint") }
 }
 
 export function blockerLabel(reason: StrictBlockerReason): string {
     switch (reason) {
-        case "not_seen": return "not seen yet"
-        case "presents_revoked": return "presents a revoked cert"
-        case "presents_unknown": return "presents an unknown cert"
-        case "id_mismatch": return "cert belongs to another node"
+        case "not_seen": return i18n.t("certificates:helpers.blocker.not_seen")
+        case "presents_revoked": return i18n.t("certificates:helpers.blocker.presents_revoked")
+        case "presents_unknown": return i18n.t("certificates:helpers.blocker.presents_unknown")
+        case "id_mismatch": return i18n.t("certificates:helpers.blocker.id_mismatch")
     }
 }
 
@@ -91,34 +77,34 @@ export function sourceLabel(source: DomainSource, nodes: string[]): string {
     switch (source) {
         case "acme-http": return "ACME · HTTP"
         case "acme-dns": return "ACME · DNS"
-        case "file": return nodes.length ? `File on ${nodes.join(", ")}` : "File on node"
-        case "uploaded": return "Uploaded"
+        case "file": return nodes.length ? i18n.t("certificates:helpers.fileOn", { nodes: nodes.join(i18n.t("certificates:shared.listSeparator")) }) : i18n.t("certificates:helpers.fileOnNode")
+        case "uploaded": return i18n.t("certificates:helpers.uploaded")
     }
 }
 
 export function certTypeLabel(type: CertType): string {
     switch (type) {
-        case "ca": return "CA"
-        case "agent": return "Node"
-        case "master": return "Master (legacy)"
-        case "public": return "Public (legacy)"
+        case "ca": return i18n.t("certificates:helpers.type.ca")
+        case "agent": return i18n.t("certificates:helpers.type.agent")
+        case "master": return i18n.t("certificates:helpers.type.master")
+        case "public": return i18n.t("certificates:helpers.type.public")
     }
 }
 
 export function certErrorMessage(err: unknown): string {
     if (err instanceof ApiError) {
         switch (err.code) {
-            case "CERT_AGENT_OUTDATED": return "Update the node agent to rotate its certificate."
-            case "NODE_OFFLINE": return "The node is not connected."
-            case "NODE_STEALTH": return "Stealth nodes get a new certificate every time they restart."
+            case "CERT_AGENT_OUTDATED": return i18n.t("certificates:helpers.errors.agentOutdated")
+            case "NODE_OFFLINE": return i18n.t("certificates:helpers.errors.nodeNotConnected")
+            case "NODE_STEALTH": return i18n.t("certificates:helpers.errors.stealth")
             case "CERT_INSTALL_REJECTED": return err.message
-            case "STRICT_MODE_NOT_READY": return "Some nodes are not ready for strict mode yet."
-            case "CA_PROTECTED": return "The CA certificate can't be revoked or deleted."
-            case "CERT_CONFIRM_MISMATCH": return "The confirmation text does not match."
+            case "STRICT_MODE_NOT_READY": return i18n.t("certificates:helpers.errors.strictNotReady")
+            case "CA_PROTECTED": return i18n.t("certificates:helpers.errors.caProtected")
+            case "CERT_CONFIRM_MISMATCH": return i18n.t("certificates:helpers.errors.confirmMismatch")
         }
         return err.message
     }
-    return err instanceof Error ? err.message : "Something went wrong"
+    return err instanceof Error ? err.message : i18n.t("certificates:helpers.errors.generic")
 }
 
 /** True when the server refused because the cert is a live node's current one. */

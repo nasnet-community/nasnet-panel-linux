@@ -1,4 +1,6 @@
 import { useMemo, useState, type ComponentType } from "react"
+import { useTranslation } from "react-i18next"
+import type { TFunction } from "i18next"
 import { Bell, Globe, Loader2, ShieldCheck, UserPlus } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -9,42 +11,35 @@ import { fmtUTC } from "@/components/access-history/format"
 import { fmtClock, fmtDayHeader } from "./format"
 import { Tag } from "./subscription-panel"
 
-const CHIPS: { kind?: TimelineKind; label: string; dot?: string }[] = [
-    { label: "All" },
-    { kind: "service", label: "Service", dot: "bg-blue-400" },
-    { kind: "notice", label: "Notices", dot: "bg-violet-400" },
-    { kind: "admin", label: "Admin", dot: "bg-zinc-400" },
+const CHIPS: { kind?: TimelineKind; labelKey: string; dot?: string }[] = [
+    { labelKey: "timeline.all" },
+    { kind: "service", labelKey: "timeline.service", dot: "bg-blue-400" },
+    { kind: "notice", labelKey: "timeline.notices", dot: "bg-violet-400" },
+    { kind: "admin", labelKey: "timeline.admin", dot: "bg-zinc-400" },
 ]
 
-const AUDIT_TITLES: Record<string, string> = {
-    "user.ban": "Banned",
-    "user.unban": "Unbanned",
-    "user.toggle_admin": "Bot admin changed",
-    "user.update_notes": "Notes updated",
-    "subscription.extend": "Extended",
-    "subscription.revoke": "Revoked",
-    "subscription.pause": "Paused",
-    "subscription.resume": "Resumed",
-    "subscription.set_data": "Data usage set",
-    "subscription.add_data": "Data added",
-    "subscription.reset_data": "Usage reset",
-    "subscription.set_expiry": "Expiry changed",
-    "subscription.regen_key": "Link regenerated",
-    "subscription.rename": "Renamed",
-    "subscription.delete": "Deleted",
-    "subscription.set_data_limit": "Data limit changed",
-    "subscription.view_access_history": "Viewed access history",
-    "subscription.search_access_history": "Searched access history",
-}
+const AUDIT_ACTIONS = new Set([
+    "user.ban",
+    "user.unban",
+    "user.toggle_admin",
+    "user.update_notes",
+    "subscription.extend",
+    "subscription.revoke",
+    "subscription.pause",
+    "subscription.resume",
+    "subscription.set_data",
+    "subscription.add_data",
+    "subscription.reset_data",
+    "subscription.set_expiry",
+    "subscription.regen_key",
+    "subscription.rename",
+    "subscription.delete",
+    "subscription.set_data_limit",
+    "subscription.view_access_history",
+    "subscription.search_access_history",
+])
 
-const NOTICES: Record<string, string> = {
-    expiry_7d: "expires in 7 days",
-    expiry_3d: "expires in 3 days",
-    expiry_1d: "expires tomorrow",
-    expired: "expired",
-    data_warning: "data running low",
-    data_exhausted: "data exhausted",
-}
+const NOTICES = new Set(["expiry_7d", "expiry_3d", "expiry_1d", "expired", "data_warning", "data_exhausted"])
 
 function humanize(action: string): string {
     const verb = action.split(".").pop() ?? action
@@ -74,6 +69,7 @@ function parseValues(v?: string): Record<string, unknown> | null {
 const show = (v: unknown) => (typeof v === "string" ? v : JSON.stringify(v))
 
 function Diff({ oldV, newV }: { oldV?: string; newV?: string }) {
+    const { t } = useTranslation("users")
     const o = parseValues(oldV)
     const n = parseValues(newV)
     if (!o && !n) {
@@ -81,7 +77,7 @@ function Diff({ oldV, newV }: { oldV?: string; newV?: string }) {
         return (
             <span className="mt-1.5 inline-flex gap-2 self-start rounded-lg bg-muted/40 px-2.5 py-1.5 font-mono text-[12px]">
                 {oldV && <span className="text-red-500 line-through">{oldV}</span>}
-                {oldV && newV && <span className="text-muted-foreground">to</span>}
+                {oldV && newV && <span className="text-muted-foreground">{t("timeline.to")}</span>}
                 {newV && <span className="text-emerald-600 dark:text-emerald-400">{newV}</span>}
             </span>
         )
@@ -94,7 +90,7 @@ function Diff({ oldV, newV }: { oldV?: string; newV?: string }) {
                     <span className="text-muted-foreground">{k}</span>
                     <span>
                         {o && k in o && <span className="text-red-500 line-through">{show(o[k])}</span>}
-                        {o && k in o && n && k in n && <span className="text-muted-foreground"> to </span>}
+                        {o && k in o && n && k in n && <span className="text-muted-foreground"> {t("timeline.to")} </span>}
                         {n && k in n && <span className="text-emerald-600 dark:text-emerald-400">{show(n[k])}</span>}
                     </span>
                 </span>
@@ -103,29 +99,32 @@ function Diff({ oldV, newV }: { oldV?: string; newV?: string }) {
     )
 }
 
-function describe(e: TimelineEvent): { title: string; detail: string; look: Look; tag?: { kind: "warn" | "bad" | "muted"; text: string }; diff?: boolean } {
+function describe(e: TimelineEvent, t: TFunction<"users">): { title: string; detail: string; look: Look; tag?: { kind: "warn" | "bad" | "muted"; text: string }; diff?: boolean } {
     switch (e.kind) {
-        case "notice":
-            return { title: `Notice sent: ${NOTICES[e.type.replace(/^notice\./, "")] ?? e.type}`, detail: "Telegram bot", look: LOOK.notice }
+        case "notice": {
+            const notice = e.type.replace(/^notice\./, "")
+            return { title: t("timeline.noticeSent", { notice: NOTICES.has(notice) ? t(`timeline.notice.${notice}`) : e.type }), detail: t("timeline.telegramBot"), look: LOOK.notice }
+        }
         case "admin": {
-            let detail = e.actor ? `By ${e.actor}` : ""
+            let detail = e.actor ? t("panel.byActor", { actor: e.actor }) : ""
             let diff = true
             const n = parseValues(e.new_values)
             const ids = (n?.paused_subscriptions ?? n?.resumed_subscriptions) as number[] | undefined
             if ((e.type === "user.ban" || e.type === "user.unban") && Array.isArray(ids)) {
-                detail += ids.length ? `, ${e.type === "user.ban" ? "paused" : "resumed"} ${ids.map(id => `#${id}`).join(", ")}` : ""
+                detail += ids.length ? t(e.type === "user.ban" ? "timeline.pausedIds" : "timeline.resumedIds", { ids: ids.map(id => `#${id}`).join(", ") }) : ""
                 diff = false
             }
-            return { title: AUDIT_TITLES[e.type] ?? humanize(e.type), detail, look: LOOK.admin, diff }
+            return { title: AUDIT_ACTIONS.has(e.type) ? t(`timeline.audit.${e.type.replace(/\./g, "_")}`) : humanize(e.type), detail, look: LOOK.admin, diff }
         }
         default:
-            if (e.type === "user.joined") return { title: "Joined", detail: "Started the Telegram bot", look: LOOK.joined }
-            if (e.type === "subscription.ended") return { title: e.status === "cancelled" ? "Subscription cancelled" : "Subscription expired", detail: e.description ?? "", look: LOOK.service }
-            return { title: "Subscription created", detail: e.description ?? "", look: LOOK.service }
+            if (e.type === "user.joined") return { title: t("columns.joined"), detail: t("timeline.startedBot"), look: LOOK.joined }
+            if (e.type === "subscription.ended") return { title: e.status === "cancelled" ? t("timeline.subCancelled") : t("timeline.subExpired"), detail: e.description ?? "", look: LOOK.service }
+            return { title: t("timeline.subCreated"), detail: e.description ?? "", look: LOOK.service }
     }
 }
 
 export function Timeline({ userId, onOpenSubscription }: { userId: number; onOpenSubscription: (id: number) => void }) {
+    const { t } = useTranslation("users")
     const [kind, setKind] = useState<TimelineKind | undefined>()
     const [views, setViews] = useState(false)
     const { data, isLoading, fetchNextPage, hasNextPage, isFetchingNextPage } = useUserTimeline(userId, kind, views)
@@ -150,7 +149,7 @@ export function Timeline({ userId, onOpenSubscription }: { userId: number; onOpe
                         const n = counts ? (c.kind ? counts[c.kind] : counts.all) : undefined
                         return (
                             <button
-                                key={c.label}
+                                key={c.labelKey}
                                 type="button"
                                 aria-pressed={on}
                                 onClick={() => setKind(c.kind)}
@@ -160,7 +159,7 @@ export function Timeline({ userId, onOpenSubscription }: { userId: number; onOpe
                                 )}
                             >
                                 {c.dot && <span className={cn("size-[7px] rounded-full", c.dot)} />}
-                                {c.label}
+                                {t(c.labelKey)}
                                 {n != null && <span className="font-mono text-xs opacity-70">{n}</span>}
                             </button>
                         )
@@ -168,17 +167,17 @@ export function Timeline({ userId, onOpenSubscription }: { userId: number; onOpe
                 </div>
                 <label className="inline-flex cursor-pointer items-center gap-2 text-[13px] text-muted-foreground">
                     <input type="checkbox" checked={views} onChange={(e) => setViews(e.target.checked)} className="size-4 accent-zinc-400" />
-                    Show admin views{counts && !views && counts.views > 0 ? ` (${counts.views})` : ""}
+                    {t("timeline.showViews")}{counts && !views && counts.views > 0 ? ` (${counts.views})` : ""}
                 </label>
             </div>
 
-            <section aria-label="Timeline" className="rounded-xl border-border sm:border sm:bg-card sm:py-2">
+            <section aria-label={t("timeline.label")} className="rounded-xl border-border sm:border sm:bg-card sm:py-2">
                 {isLoading && (
                     <div className="space-y-4 p-5">
                         {[0, 1, 2].map(i => <div key={i} className="flex gap-3"><Skeleton className="size-[30px] rounded-full" /><div className="flex-1 space-y-1.5"><Skeleton className="h-4 w-48" /><Skeleton className="h-3 w-32" /></div></div>)}
                     </div>
                 )}
-                {!isLoading && events.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">Nothing here yet.</p>}
+                {!isLoading && events.length === 0 && <p className="py-10 text-center text-sm text-muted-foreground">{t("timeline.empty")}</p>}
                 {groups.map(g => (
                     <div key={g.key}>
                         <div className="flex items-center gap-3 pb-1.5 pt-3.5 sm:px-5">
@@ -192,10 +191,10 @@ export function Timeline({ userId, onOpenSubscription }: { userId: number; onOpe
                     <div className="flex items-center justify-center gap-2 px-5 pb-2 pt-4 text-[12px] text-muted-foreground">
                         {hasNextPage ? (
                             <Button variant="outline" size="sm" onClick={() => fetchNextPage()} disabled={isFetchingNextPage} className="h-9">
-                                {isFetchingNextPage && <Loader2 className="mr-1.5 size-3.5 animate-spin" />}Load older
+                                {isFetchingNextPage && <Loader2 className="me-1.5 size-3.5 animate-spin" />}{t("timeline.loadOlder")}
                             </Button>
                         ) : (
-                            <><span className="h-px w-10 bg-border/60" />Start of history<span className="h-px w-10 bg-border/60" /></>
+                            <><span className="h-px w-10 bg-border/60" />{t("timeline.start")}<span className="h-px w-10 bg-border/60" /></>
                         )}
                     </div>
                 )}
@@ -205,7 +204,8 @@ export function Timeline({ userId, onOpenSubscription }: { userId: number; onOpe
 }
 
 function Row({ e, onOpenSubscription }: { e: TimelineEvent; onOpenSubscription: (id: number) => void }) {
-    const d = describe(e)
+    const { t } = useTranslation("users")
+    const d = describe(e, t)
     const Icon = d.look.icon
     const title = <span className="text-sm font-medium">{d.title}</span>
     const chip = e.subscription_id != null && (
@@ -222,7 +222,7 @@ function Row({ e, onOpenSubscription }: { e: TimelineEvent; onOpenSubscription: 
                 <span className="mt-0.5 flex items-center gap-2 sm:hidden">{time}{chip}</span>
             </span>
             <span className="hidden items-center gap-2 pt-1 sm:flex">{chip}</span>
-            <span className="hidden pt-[5px] text-right sm:block">{time}</span>
+            <span className="hidden pt-[5px] text-end sm:block">{time}</span>
         </div>
     )
 }

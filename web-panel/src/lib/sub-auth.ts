@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from '@/lib/config'
+import i18n from "@/i18n"
 
 const API_BASE_URL = getApiBaseUrl()
 
@@ -56,12 +57,12 @@ export async function verifySubPassword(
         if (typeof json.error === "string") {
             errMsg = json.error
         } else if (json.error && typeof json.error === "object") {
-            errMsg = json.error.message || "Invalid password"
+            errMsg = json.error.message || i18n.t("lib:subAuth.invalidPassword")
         } else {
-            errMsg = "Invalid password"
+            errMsg = i18n.t("lib:subAuth.invalidPassword")
         }
         return { success: false, error: errMsg }
     } catch {
-        return { success: false, error: "Network error" }
+        return { success: false, error: i18n.t("lib:subAuth.networkError") }
     }
 }

@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { toast } from "@/lib/toast"
+import { useTranslation } from "react-i18next"
 import { ShieldAlert, TriangleAlert } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { VpnPool } from "@/components/network/vpn-pool"
@@ -20,6 +21,7 @@ interface Props {
 }
 
 export function VpnTab({ armed, onApplied }: Props) {
+    const { t } = useTranslation("router")
     const profiles = useVPNProfiles()
     const status = useVPNStatus()
     const health = useRouterHealth()
@@ -41,13 +43,13 @@ export function VpnTab({ armed, onApplied }: Props) {
             const vs = verdictsFromError(err)
             setVerdicts(vs)
             if (vs.length === 0) {
-                toast.error(err instanceof Error ? err.message : "The change did not apply")
+                toast.error(err instanceof Error ? err.message : t("vpnTab.applyFailed"))
             }
         }
     }
 
     function name(id: number): string {
-        return profiles.data?.find((p) => p.id === id)?.name ?? "The VPN"
+        return profiles.data?.find((p) => p.id === id)?.name ?? t("vpnTab.theVpn")
     }
 
     const st = status.data
@@ -55,7 +57,7 @@ export function VpnTab({ armed, onApplied }: Props) {
     // Unread status is not an empty pool: claiming either way would be a guess.
     const known = !status.isLoading && !status.isError && !!st
     const on = tunnels.length > 0
-    const connected = tunnels.some((t) => t.connected)
+    const connected = tunnels.some((tn) => tn.connected)
     // A dead uplink and a dead pool look the same from the tunnel's side.
     const uplinksDown = (st?.uplinks?.length ?? 0) > 0 && !st?.uplinks.some((u) => u.up)
 
@@ -67,8 +69,7 @@ export function VpnTab({ armed, onApplied }: Props) {
                 <Alert variant="warning">
                     <ShieldAlert className="h-4 w-4" />
                     <AlertDescription>
-                        Nothing goes out over the secondary uplink until a VPN is turned on. That
-                        uplink never carries traffic in the open, so with no VPN it carries nothing.
+                        {t("vpnTab.noVpn")}
                     </AlertDescription>
                 </Alert>
             ) : (
@@ -78,11 +79,8 @@ export function VpnTab({ armed, onApplied }: Props) {
                         <TriangleAlert className="h-4 w-4" />
                         <AlertDescription>
                             {uplinksDown
-                                ? "Every secondary uplink is down, so the VPNs have nothing to run over. " +
-                                  "Traffic bound for that uplink is being dropped until one returns."
-                                : "None of the pool's VPNs are answering, so traffic bound for the " +
-                                  "secondary uplink is being dropped. It resumes on its own when one " +
-                                  "comes back."}
+                                ? t("vpnTab.uplinksDown")
+                                : t("vpnTab.noneAnswering")}
                         </AlertDescription>
                     </Alert>
                 )
@@ -92,7 +90,7 @@ export function VpnTab({ armed, onApplied }: Props) {
                 <Alert variant="warning">
                     <TriangleAlert className="h-4 w-4" />
                     <AlertDescription>
-                        The VPN profiles could not be read. {profiles.error?.message}
+                        {t("vpnTab.profilesError")} {profiles.error?.message}
                     </AlertDescription>
                 </Alert>
             )}
@@ -101,7 +99,7 @@ export function VpnTab({ armed, onApplied }: Props) {
                 <Alert variant="warning">
                     <TriangleAlert className="h-4 w-4" />
                     <AlertDescription>
-                        The VPN status could not be read. {status.error?.message}
+                        {t("vpnTab.statusError")} {status.error?.message}
                     </AlertDescription>
                 </Alert>
             )}
@@ -129,10 +127,10 @@ export function VpnTab({ armed, onApplied }: Props) {
                 armed={armed}
                 busy={enable.isPending || disable.isPending}
                 onEnable={(id) =>
-                    void run(() => enable.mutateAsync(id), `${name(id)} added to the pool`)
+                    void run(() => enable.mutateAsync(id), t("vpnTab.added", { name: name(id) }))
                 }
                 onDisable={(id) =>
-                    void run(() => disable.mutateAsync(id), `${name(id)} removed from the pool`)
+                    void run(() => disable.mutateAsync(id), t("vpnTab.removed", { name: name(id) }))
                 }
             />
         </div>

@@ -1,0 +1,103 @@
+/* =============================================================================
+ * The panel's own token names, mapped onto @nasnet-community/ui tokens.
+ * -----------------------------------------------------------------------------
+ * nasnet-ui supplies the colours, both themes, radii, type and fonts. The panel
+ * still uses some names nasnet-ui does not have (status-*, surface-1/2/3,
+ * text-text-*, sub-*, border-subtle). They point at nasnet-ui values here, so
+ * every page takes the new look at once. As pages move to nasnet-ui's names
+ * (success, success-text, surface, surface-alt, muted-foreground ...), the
+ * matching lines below go, and then this file.
+ * ========================================================================== */
+
+/* The theme class sits on <html>, so one block resolves for light and dark. */
+:root {
+  --surface-1: var(--background);
+  --surface-2: var(--surface);
+  --surface-3: var(--accent);
+
+  --text-primary: var(--foreground);
+  --text-secondary: color-mix(in oklab, var(--foreground) 45%, var(--muted-foreground));
+  --text-tertiary: var(--muted-foreground);
+  --text-disabled: color-mix(in oklab, var(--muted-foreground) 60%, transparent);
+
+  --border-subtle: color-mix(in oklab, var(--border) 60%, transparent);
+
+  --status-success: var(--success);
+  --status-success-soft: var(--success-soft);
+  --status-success-foreground: var(--success-foreground);
+  --status-warning: var(--warning);
+  --status-warning-soft: var(--warning-soft);
+  --status-warning-foreground: var(--warning-foreground);
+  --status-danger: var(--destructive);
+  --status-danger-soft: var(--destructive-soft);
+  --status-danger-foreground: var(--destructive-foreground);
+  --status-info: var(--info);
+  --status-info-soft: var(--info-soft);
+  --status-info-foreground: var(--info-foreground);
+  --status-neutral: var(--muted-foreground);
+  --status-neutral-soft: var(--neutral-soft);
+  --status-neutral-foreground: var(--background);
+
+  --sub-active: var(--success);
+  --sub-expiring: var(--warning);
+  --sub-exhausted: var(--destructive);
+  --sub-expired: var(--destructive-text);
+  --sub-paused: var(--muted-foreground);
+  --sub-cancelled: color-mix(in oklab, var(--muted-foreground) 70%, var(--foreground));
+
+  --primary-glow: color-mix(in oklab, var(--primary) 40%, transparent);
+  --shadow-glow: 0 0 0 1px var(--ring), 0 0 16px -2px color-mix(in oklab, var(--ring) 45%, transparent);
+  --dur-ambient: 500ms;
+  --ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+
+  --toast-surface: var(--popover);
+  --toast-border: var(--border);
+  --toast-shadow: var(--elevation-lg);
+  --toast-glyph-success: var(--success-text);
+  --toast-glyph-danger: var(--destructive-text);
+  --toast-glyph-warning: var(--warning-text);
+  --toast-glyph-info: var(--info-text);
+}
+
+@theme inline {
+  --color-surface-1: var(--surface-1);
+  --color-surface-2: var(--surface-2);
+  --color-surface-3: var(--surface-3);
+
+  --color-text-primary: var(--text-primary);
+  --color-text-secondary: var(--text-secondary);
+  --color-text-tertiary: var(--text-tertiary);
+  --color-text-disabled: var(--text-disabled);
+
+  --color-border-subtle: var(--border-subtle);
+
+  --color-status-success: var(--status-success);
+  --color-status-success-soft: var(--status-success-soft);
+  --color-status-success-foreground: var(--status-success-foreground);
+  --color-status-warning: var(--status-warning);
+  --color-status-warning-soft: var(--status-warning-soft);
+  --color-status-warning-foreground: var(--status-warning-foreground);
+  --color-status-danger: var(--status-danger);
+  --color-status-danger-soft: var(--status-danger-soft);
+  --color-status-danger-foreground: var(--status-danger-foreground);
+  --color-status-info: var(--status-info);
+  --color-status-info-soft: var(--status-info-soft);
+  --color-status-info-foreground: var(--status-info-foreground);
+  --color-status-neutral: var(--status-neutral);
+  --color-status-neutral-soft: var(--status-neutral-soft);
+  --color-status-neutral-foreground: var(--status-neutral-foreground);
+
+  --color-sub-active: var(--sub-active);
+  --color-sub-expiring: var(--sub-expiring);
+  --color-sub-exhausted: var(--sub-exhausted);
+  --color-sub-expired: var(--sub-expired);
+  --color-sub-paused: var(--sub-paused);
+  --color-sub-cancelled: var(--sub-cancelled);
+
+  --animate-duration-fast: var(--dur-fast);
+  --animate-duration-base: var(--dur-base);
+  --animate-duration-slow: var(--dur-slow);
+  --animate-duration-ambient: var(--dur-ambient);
+  --ease-spring: var(--ease-spring);
+  --shadow-glow: var(--shadow-glow);
+}

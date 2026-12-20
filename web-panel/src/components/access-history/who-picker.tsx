@@ -6,6 +6,7 @@ import { useUsers } from "@/lib/queries/use-users"
 import { getUserSubscriptions } from "@/lib/api/users"
 import { subscriptionLabel, userDisplayName } from "@/lib/subscription-label"
 import { cn } from "@/lib/utils"
+import { useTranslation } from "react-i18next"
 
 export interface PickedSubscription {
     id: number
@@ -28,6 +29,7 @@ interface Props {
  * their subscriptions) and, as a last resort, an exact client email.
  */
 export function WhoPicker({ subscriptions, emails, onSubscriptions, onEmails, inputId, touch, className }: Props) {
+    const { t } = useTranslation("logs")
     const [raw, setRaw] = useState("")
     const [search, setSearch] = useState("")
     const [open, setOpen] = useState(false)
@@ -63,7 +65,7 @@ export function WhoPicker({ subscriptions, emails, onSubscriptions, onEmails, in
     const addUser = async (userId: number, name: string) => {
         const res = await getUserSubscriptions(userId)
         if (!res.success) {
-            toast.error(res.error || `Couldn't load ${name}'s subscriptions`)
+            toast.error(res.error || t("accessHistory.who.loadFailed", { name }))
             return
         }
         const add = (res.data ?? [])
@@ -80,12 +82,12 @@ export function WhoPicker({ subscriptions, emails, onSubscriptions, onEmails, in
         setOpen(false)
     }
 
-    const optionClass = "flex w-full items-center gap-2 rounded-md px-2 py-[7px] text-left text-sm transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none"
+    const optionClass = "flex w-full items-center gap-2 rounded-md px-2 py-[7px] text-start text-sm transition-colors hover:bg-muted/60 focus-visible:bg-muted/60 focus-visible:outline-none"
 
     return (
         <div className={cn("space-y-2", className)}>
             <div ref={boxRef} className="relative">
-                <Search className="pointer-events-none absolute left-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
+                <Search className="pointer-events-none absolute start-2.5 top-1/2 size-3.5 -translate-y-1/2 text-muted-foreground" />
                 <input
                     id={inputId}
                     value={raw}
@@ -101,14 +103,14 @@ export function WhoPicker({ subscriptions, emails, onSubscriptions, onEmails, in
                             else if (text) addEmail()
                         }
                     }}
-                    placeholder={subscriptions.length > 0 ? "Add a subscription, user or email" : "Subscription, user or client email"}
+                    placeholder={subscriptions.length > 0 ? t("accessHistory.who.addPlaceholder") : t("accessHistory.who.placeholder")}
                     aria-expanded={open}
                     autoComplete="off"
-                    className={cn(touch ? "h-11 text-base" : "h-8 text-[13px]", "w-full rounded-md border border-input bg-transparent pl-8 pr-2.5 shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 dark:bg-input/30")}
+                    className={cn(touch ? "h-11 text-base" : "h-8 text-[13px]", "w-full rounded-md border border-border bg-surface ps-8 pe-2.5 outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50 ")}
                 />
                 {open && (subOptions.length > 0 || userOptions.length > 0 || text) && (
                     <div className="absolute inset-x-0 top-[calc(100%+6px)] z-30 flex max-h-80 flex-col gap-0.5 overflow-y-auto rounded-lg border border-border bg-popover p-1.5 shadow-lg">
-                        {subOptions.length > 0 && <span className="px-2 pb-1 pt-1.5 text-[12px] text-muted-foreground">Subscriptions</span>}
+                        {subOptions.length > 0 && <span className="px-2 pb-1 pt-1.5 text-[12px] text-muted-foreground">{t("accessHistory.who.subscriptions")}</span>}
                         {subOptions.map(o => (
                             <button key={o.id} type="button" className={optionClass} onMouseDown={e => e.preventDefault()} onClick={() => addSub(o)}>
                                 <span className="font-mono text-[13px] text-muted-foreground">#{o.id}</span>
@@ -116,16 +118,16 @@ export function WhoPicker({ subscriptions, emails, onSubscriptions, onEmails, in
                             </button>
                         ))}
                         {userOptions.length > 0 && (
-                            <span className="mt-1 border-t border-border/60 px-2 pb-1 pt-2 text-[12px] text-muted-foreground">Users</span>
+                            <span className="mt-1 border-t border-border/60 px-2 pb-1 pt-2 text-[12px] text-muted-foreground">{t("accessHistory.who.users")}</span>
                         )}
                         {userOptions.map(u => {
-                            const name = userDisplayName(u) || `User #${u.id}`
+                            const name = userDisplayName(u) || t("accessHistory.who.userId", { id: u.id })
                             return (
                                 <button key={u.id} type="button" className={optionClass} onMouseDown={e => e.preventDefault()} onClick={() => addUser(u.id, name)}>
                                     <UserIcon className="size-3.5 shrink-0 text-muted-foreground" />
                                     <span className="flex-1 truncate">{name}</span>
                                     <span className="shrink-0 text-[13px] text-muted-foreground">
-                                        {u.total_subscriptions} subscription{u.total_subscriptions === 1 ? "" : "s"}
+                                        {t("accessHistory.who.subscriptionCount", { count: u.total_subscriptions })}
                                     </span>
                                 </button>
                             )
@@ -137,7 +139,7 @@ export function WhoPicker({ subscriptions, emails, onSubscriptions, onEmails, in
                                 onMouseDown={e => e.preventDefault()}
                                 onClick={addEmail}
                             >
-                                Match client email exactly: <span className="truncate font-mono text-foreground">{text}</span>
+                                {t("accessHistory.who.matchEmail")} <span className="truncate font-mono text-foreground">{text}</span>
                             </button>
                         )}
                     </div>
@@ -146,12 +148,12 @@ export function WhoPicker({ subscriptions, emails, onSubscriptions, onEmails, in
             {(subscriptions.length > 0 || emails.length > 0) && (
                 <div className="flex flex-wrap gap-1.5">
                     {subscriptions.map(s => (
-                        <span key={s.id} className="inline-flex h-[26px] max-w-full items-center gap-1.5 rounded-full bg-muted pl-2.5 pr-1 text-[13px]">
+                        <span key={s.id} className="inline-flex h-[26px] max-w-full items-center gap-1.5 rounded-full bg-muted ps-2.5 pe-1 text-[13px]">
                             <span className="font-mono text-muted-foreground">#{s.id}</span>
                             <span className="truncate font-medium">{s.label}</span>
                             <button
                                 type="button"
-                                aria-label={`Remove ${s.label}`}
+                                aria-label={t("accessHistory.who.remove", { name: s.label })}
                                 onClick={() => onSubscriptions(subscriptions.filter(x => x.id !== s.id))}
                                 className="flex size-[18px] items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
                             >
@@ -160,11 +162,11 @@ export function WhoPicker({ subscriptions, emails, onSubscriptions, onEmails, in
                         </span>
                     ))}
                     {emails.map(e => (
-                        <span key={e} className="inline-flex h-[26px] max-w-full items-center gap-1.5 rounded-full bg-muted pl-2.5 pr-1 font-mono text-[12px]">
+                        <span key={e} className="inline-flex h-[26px] max-w-full items-center gap-1.5 rounded-full bg-muted ps-2.5 pe-1 font-mono text-[12px]">
                             <span className="truncate">{e}</span>
                             <button
                                 type="button"
-                                aria-label={`Remove ${e}`}
+                                aria-label={t("accessHistory.who.remove", { name: e })}
                                 onClick={() => onEmails(emails.filter(x => x !== e))}
                                 className="flex size-[18px] items-center justify-center rounded-full text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
                             >

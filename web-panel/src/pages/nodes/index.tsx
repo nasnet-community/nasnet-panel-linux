@@ -1,9 +1,11 @@
 import { useState, useCallback, useEffect, useMemo, useRef, type MouseEvent } from "react"
 import { useNavigate } from "react-router"
 import { useQueryClient } from "@tanstack/react-query"
-import { ArrowLeftRight, Loader2, Plus, Server, ShieldAlert, SquareCheck, Trash2 } from "lucide-react"
+import { useTranslation } from "react-i18next"
+import { ArrowLeftRight, Loader2, Plus, Server, ShieldAlert, Trash2 } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import {
@@ -22,10 +24,8 @@ import { BulkNodeActionsBar } from "@/components/node/bulk-node-actions-bar"
 import { WipeConfirmBody } from "@/components/node/wipe-confirm-body"
 import { useEventsStatus } from "@/components/providers/events-provider"
 import { FleetTiles } from "@/components/nodes-list/fleet-tiles"
-import { NodeCard, NodeCardSkeleton } from "@/components/nodes-list/node-card"
 import { NodesTable, NodeRowsPhone } from "@/components/nodes-list/nodes-table"
 import { MaintenanceDialog } from "@/components/nodes-list/maintenance-dialog"
-import { ViewSwitch, type NodesView } from "@/components/nodes-list/view-switch"
 import type { NodeActions } from "@/components/nodes-list/node-menu"
 import { buildView, DEFAULT_SORT, firstDir, orderViews, type NodeView, type Sort, type SortKey } from "@/components/nodes-list/facts"
 import { useIsMobile } from "@/hooks/use-is-mobile"
@@ -53,14 +53,17 @@ function useNow(intervalMs: number) {
 }
 
 function Reconnecting({ className }: { className?: string }) {
+    const { t } = useTranslation("nodes")
     return (
         <span role="status" className={cn("inline-flex items-center gap-1.5 whitespace-nowrap text-[13px] text-muted-foreground", className)}>
-            <Loader2 className="size-3.5 animate-spin" aria-hidden /> Reconnecting…
+            <Loader2 className="size-3.5 animate-spin" aria-hidden /> {t("page.reconnecting")}
         </span>
     )
 }
 
 export default function NodesPage() {
+    const { t, i18n } = useTranslation("nodes")
+    const lang = i18n.resolvedLanguage
     const navigate = useNavigate()
     const queryClient = useQueryClient()
     const isMobile = useIsMobile()
@@ -85,7 +88,6 @@ export default function NodesPage() {
     const deleteNodeMutation = useDeleteNode()
     const checkHealthMutation = useCheckNodeHealth()
 
-    const [view, setView] = useLocalStorage<NodesView>("nodes:view", "cards")
     const [sort, setSort] = useLocalStorage<Sort>("nodes:list-sort", DEFAULT_SORT)
 
     const views = useMemo(() => nodes.map((n) => {
@@ -93,11 +95,9 @@ export default function NodesPage() {
         // A node that just went down keeps the readings the browser already had.
         const reading = bulkStats?.[key]?.stats ?? queryClient.getQueryData<NodeStats>(queryKeys.nodeStats(n.id))
         return buildView(n, reading, digests?.[key], !!agentDue?.[key], now)
-    }), [nodes, bulkStats, digests, agentDue, now, queryClient])
+    }), [nodes, bulkStats, digests, agentDue, now, queryClient, lang])
 
-    const cardsOrder = useMemo(() => orderViews(views), [views])
-    const listOrder = useMemo(() => orderViews(views, sort), [views, sort])
-    const shown = view === "list" ? listOrder : cardsOrder
+    const shown = useMemo(() => orderViews(views, sort), [views, sort])
 
     const {
         addDialogOpen, openAddDialog, closeAddDialog,
@@ -113,7 +113,7 @@ export default function NodesPage() {
 
     // Esc leaves select mode, unless a field or dialog has the key.
     useEffect(() => {
-        if (!selectMode) return
+        if (!selectMode && selectedIds.size === 0) return
         const onKey = (e: KeyboardEvent) => {
             if (e.key !== "Escape" || e.defaultPrevented) return
             const el = document.activeElement
@@ -122,15 +122,15 @@ export default function NodesPage() {
         }
         window.addEventListener("keydown", onKey)
         return () => window.removeEventListener("keydown", onKey)
-    }, [selectMode, stopSelecting])
+    }, [selectMode, selectedIds, stopSelecting])
 
     const shownIds = useMemo(() => shown.map((v) => v.node.id), [shown])
 
     const onActivate = useCallback((v: NodeView, e: MouseEvent) => {
         const id = v.node.id
+        // Phone select mode (long press): a tap picks. Shift-click picks a range.
         if (selectMode || e.shiftKey) {
-            if (!selectMode) startSelecting(id)
-            else if (e.shiftKey && lastSelectedId != null) selectRange(lastSelectedId, id, shownIds)
+            if (e.shiftKey && lastSelectedId != null) selectRange(lastSelectedId, id, shownIds)
             else toggleSelected(id)
             return
         }
@@ -139,7 +139,7 @@ export default function NodesPage() {
             return
         }
         navigate(`/nodes/${id}`)
-    }, [selectMode, lastSelectedId, shownIds, startSelecting, selectRange, toggleSelected, navigate])
+    }, [selectMode, lastSelectedId, shownIds, selectRange, toggleSelected, navigate])
 
     const onToggle = useCallback((v: NodeView) => toggleSelected(v.node.id), [toggleSelected])
     const onLongPress = useCallback((v: NodeView) => {
@@ -167,10 +167,10 @@ export default function NodesPage() {
         alsoRemoveHubRecordRef.current = false
         await confirm({
             variant: "warning",
-            title: "Wipe node data",
+            title: t("page.wipe.title"),
             typeToConfirm: node.name,
-            confirmLabel: "Wipe node",
-            cancelLabel: "Cancel",
+            confirmLabel: t("page.wipe.confirm"),
+            cancelLabel: t("page.cancel"),
             description: (
                 <WipeConfirmBody
                     nodeName={node.name}
@@ -181,18 +181,18 @@ export default function NodesPage() {
                 const alsoRemove = alsoRemoveHubRecordRef.current
                 const result = await wipeNode(node.id, { alsoRemoveHubRecord: alsoRemove })
                 if (result.error) {
-                    toast.error(`Wipe error: ${result.error}`, { duration: 8000 })
+                    toast.error(t("page.wipe.error", { error: result.error }), { duration: 8000 })
                     throw new Error(result.error)
                 }
                 if (alsoRemove) {
-                    toast.success(`${node.name} wiped and removed from the panel`)
+                    toast.success(t("page.wipe.removed", { name: node.name }))
                     queryClient.invalidateQueries({ queryKey: queryKeys.nodeList() })
                 } else {
-                    toast.success(`${node.name} wiped successfully`)
+                    toast.success(t("page.wipe.done", { name: node.name }))
                 }
             },
         })
-    }, [confirm, queryClient])
+    }, [confirm, queryClient, t])
 
     const handleCheckHealth = useCallback((nodeId: number) => {
         setCheckingHealth(nodeId)
@@ -201,9 +201,9 @@ export default function NodesPage() {
 
     const handleDeleteNode = useCallback(async (node: Node) => {
         const confirmed = await confirm({
-            title: "Delete node",
-            description: `Delete "${node.name}"? This can't be undone.`,
-            confirmLabel: "Delete",
+            title: t("page.delete.title"),
+            description: t("page.delete.description", { name: node.name }),
+            confirmLabel: t("page.delete.confirm"),
             variant: "destructive",
         })
         if (!confirmed) return
@@ -212,26 +212,26 @@ export default function NodesPage() {
                 if ((error as { code?: string })?.code === "NODE_HAS_CHILDREN") setDeleteConflictNode(node)
             },
         })
-    }, [confirm, deleteNodeMutation])
+    }, [confirm, deleteNodeMutation, t])
 
     const setMaintenance = useCallback(async (node: Node, enabled: boolean, message: string) => {
         setMaintenancePending(true)
         try {
             const r = await setNodeMaintenance(node.id, { enabled, message })
             if (!r.success) {
-                toast.error(r.error || "Couldn't change maintenance")
+                toast.error(r.error || t("page.maintenance.failed"))
                 return
             }
-            toast.success(enabled ? `${node.name} is in maintenance` : `Maintenance ended on ${node.name}`)
+            toast.success(enabled ? t("page.maintenance.started", { name: node.name }) : t("page.maintenance.ended", { name: node.name }))
             setMaintenanceNode(null)
             queryClient.invalidateQueries({ queryKey: queryKeys.nodes })
             queryClient.invalidateQueries({ queryKey: ["maintenance"] })
         } catch (e) {
-            toast.error(`Couldn't change maintenance: ${(e as Error).message}`)
+            toast.error(t("page.maintenance.failedWith", { error: (e as Error).message }))
         } finally {
             setMaintenancePending(false)
         }
-    }, [queryClient])
+    }, [queryClient, t])
 
     const actions: NodeActions = useMemo(() => ({
         checkConnection: (n) => handleCheckHealth(n.id),
@@ -276,51 +276,18 @@ export default function NodesPage() {
         })
     }
 
-    const toggleSelectMode = () => (selectMode ? stopSelecting() : startSelecting())
     const empty = !isLoading && nodes.length === 0
     const selectedSet: ReadonlySet<number> = selectedIds
 
     return (
         <div className="space-y-6 animate-in fade-in duration-500">
-            {/* Phone header */}
-            <div className="flex items-center justify-between gap-2 px-4 py-2 md:hidden">
-                <div className="grid">
-                    <h1 className="text-xl font-bold tracking-tight">Nodes</h1>
-                    {reconnecting && <Reconnecting className="text-xs" />}
-                </div>
-                <div className="flex items-center gap-0.5">
-                    {!empty && <ViewSwitch value={view} onChange={setView} iconsOnly />}
-                    {!empty && (
-                        <Button variant="ghost" size="icon" className={cn("size-10", selectMode && "bg-muted")} onClick={toggleSelectMode} aria-pressed={selectMode} aria-label={selectMode ? "Done selecting" : "Select nodes"}>
-                            <SquareCheck className="size-[18px]" />
-                        </Button>
-                    )}
-                    <Button variant="ghost" size="icon" className="size-10" onClick={openAddDialog} aria-label="Add node">
-                        <Plus className="size-[18px]" />
-                    </Button>
-                </div>
-            </div>
+            <h1 className="sr-only">{t("page.title")}</h1>
 
-            {/* Desktop header */}
-            <div className="hidden items-center justify-between gap-4 md:flex">
-                <div className="flex min-w-0 items-baseline gap-3.5">
-                    <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">Nodes</h1>
-                    {reconnecting && <Reconnecting />}
-                </div>
-                <div className="flex shrink-0 items-center gap-2">
-                    {!empty && <ViewSwitch value={view} onChange={setView} />}
-                    {selectMode && (
-                        <Button variant="ghost" size="sm" onClick={() => setSelected(shownIds)}>Select all</Button>
-                    )}
-                    {!empty && (
-                        <Button variant="outline" size="sm" onClick={toggleSelectMode} aria-pressed={selectMode} className={cn(selectMode && "bg-muted")}>
-                            <SquareCheck className="size-3.5" />
-                            {selectMode ? "Done" : "Select"}
-                        </Button>
-                    )}
-                    <Button onClick={openAddDialog}>
-                        <Plus className="size-4" />
-                        Add node
+            {/* Phone header */}
+            <div className="flex items-center justify-end gap-2 px-4 py-2 md:hidden">
+                <div className="flex items-center gap-0.5">
+                    <Button variant="ghost" size="icon" className="size-10" onClick={openAddDialog} aria-label={t("page.addNode")}>
+                        <Plus className="size-[18px]" />
                     </Button>
                 </div>
             </div>
@@ -328,19 +295,33 @@ export default function NodesPage() {
             {empty ? (
                 <div className="grid justify-items-center gap-3 rounded-2xl border border-dashed px-6 py-16 text-center">
                     <Server className="size-9 text-muted-foreground/60" aria-hidden />
-                    <h2 className="text-base font-semibold">No nodes yet</h2>
+                    <h2 className="text-base font-semibold">{t("page.empty.title")}</h2>
                     <p className="max-w-[42ch] text-sm text-muted-foreground">
-                        A node is a server that runs the NasNet agent and carries your users' traffic. Add one, and the next step installs the agent.
+                        {t("page.empty.body")}
                     </p>
-                    <Button onClick={openAddDialog}><Plus className="size-4" />Add node</Button>
+                    <Button variant="success" onClick={openAddDialog}><Plus className="size-4" />{t("page.addNode")}</Button>
                 </div>
             ) : (
                 <>
                     <FleetTiles views={views} history={history} now={now} compact={isMobile} loading={isLoading} />
 
-                    <div className="pb-24 md:pb-20">
-                        {view === "list" ? (
-                            isMobile ? (
+                    <Card className="mb-24 md:mb-20">
+                        <CardHeader>
+                            <CardTitle>{t("page.title")}</CardTitle>
+                            <CardDescription className="flex items-center gap-3">
+                                {t("page.count", { count: nodes.length })}
+                                {reconnecting && <Reconnecting />}
+                            </CardDescription>
+                            <CardAction className="hidden md:flex">
+                                <Button variant="success" onClick={openAddDialog}>
+                                    <Plus className="size-4" />
+                                    {t("page.addNode")}
+                                </Button>
+                            </CardAction>
+                        </CardHeader>
+                        <CardContent>
+                            <BulkNodeActionsBar />
+                            {isMobile ? (
                                 <NodeRowsPhone
                                     views={shown}
                                     now={now}
@@ -358,37 +339,15 @@ export default function NodesPage() {
                                     sort={sort}
                                     onSort={onSort}
                                     actions={actions}
-                                    selectMode={selectMode}
+                                    selectMode
                                     selected={selectedSet}
                                     onToggle={onToggle}
                                     onToggleAll={(all) => (all ? setSelected(shownIds) : setSelected([]))}
                                     onActivate={onActivate}
                                 />
-                            )
-                        ) : (
-                            // Two across up to four nodes, three from five, by the grid's own width.
-                            <div className="@container">
-                            <div className={cn("grid grid-cols-1 gap-3 md:gap-4 @min-[700px]:grid-cols-2", nodes.length > 4 && "@min-[1040px]:grid-cols-3")}>
-                                {isLoading
-                                    ? Array.from({ length: 2 }, (_, i) => <NodeCardSkeleton key={i} />)
-                                    : shown.map((v) => (
-                                        <NodeCard
-                                            key={v.node.id}
-                                            view={v}
-                                            now={now}
-                                            actions={actions}
-                                            selectMode={selectMode}
-                                            selected={selectedSet.has(v.node.id)}
-                                            compact={isMobile}
-                                            onActivate={onActivate}
-                                            onToggle={onToggle}
-                                            onLongPress={onLongPress}
-                                        />
-                                    ))}
-                            </div>
-                            </div>
-                        )}
-                    </div>
+                            )}
+                        </CardContent>
+                    </Card>
                 </>
             )}
 
@@ -396,23 +355,23 @@ export default function NodesPage() {
             <Dialog open={addDialogOpen} onOpenChange={(open) => (open ? openAddDialog() : closeAddDialog())}>
                 <DialogContent>
                     <DialogHeader>
-                        <DialogTitle>Add node</DialogTitle>
-                        <DialogDescription>A remote machine that runs the NasNet agent.</DialogDescription>
+                        <DialogTitle>{t("page.addNode")}</DialogTitle>
+                        <DialogDescription>{t("page.add.description")}</DialogDescription>
                     </DialogHeader>
                     <div className="space-y-4 py-4">
                         <div className="space-y-2">
-                            <Label htmlFor="name">Name</Label>
-                            <Input id="name" placeholder="Frankfurt VPS" value={newNode.name} onChange={(e) => updateNewNode({ name: e.target.value })} />
+                            <Label htmlFor="name">{t("page.add.name")}</Label>
+                            <Input id="name" placeholder={t("page.add.namePlaceholder")} value={newNode.name} onChange={(e) => updateNewNode({ name: e.target.value })} />
                         </div>
                         <div className="space-y-2">
-                            <Label htmlFor="ip">Node address</Label>
+                            <Label htmlFor="ip">{t("page.add.address")}</Label>
                             <Input id="ip" className="font-mono" placeholder="203.0.113.24" value={newNode.ip} onChange={(e) => updateNewNode({ ip: e.target.value })} />
                         </div>
                         <fieldset className="space-y-2">
-                            <legend className="text-sm font-medium">How the panel reaches it</legend>
+                            <legend className="text-sm font-medium">{t("page.add.connectMode")}</legend>
                             {([
-                                { value: "direct", label: "Direct", hint: "This router dials the node's agent port. Works from behind NAT." },
-                                { value: "reverse", label: "Reverse", hint: "The node dials this panel. Needs reverse connections on and a panel address the node can reach." },
+                                { value: "direct", label: t("page.add.direct"), hint: t("page.add.directHint") },
+                                { value: "reverse", label: t("page.add.reverse"), hint: t("page.add.reverseHint") },
                             ] as const).map((m) => (
                                 <label
                                     key={m.value}
@@ -437,14 +396,14 @@ export default function NodesPage() {
                             ))}
                         </fieldset>
                         <div className="space-y-2">
-                            <Label htmlFor="agent_port">Agent port</Label>
+                            <Label htmlFor="agent_port">{t("page.add.agentPort")}</Label>
                             <Input id="agent_port" type="number" className="w-32 font-mono" placeholder="9090" value={newNode.agent_port} onChange={(e) => updateNewNode({ agent_port: e.target.value })} />
                         </div>
                     </div>
                     <DialogFooter>
-                        <Button variant="outline" onClick={closeAddDialog}>Cancel</Button>
+                        <Button variant="outline" onClick={closeAddDialog}>{t("page.cancel")}</Button>
                         <Button onClick={handleAddNode} disabled={createNodeMutation.isPending}>
-                            {createNodeMutation.isPending ? "Adding..." : "Add and deploy"}
+                            {createNodeMutation.isPending ? t("page.add.adding") : t("page.add.submit")}
                         </Button>
                     </DialogFooter>
                 </DialogContent>
@@ -477,13 +436,13 @@ export default function NodesPage() {
             {/* Delete Conflict Dialog */}
             <Dialog open={!!deleteConflictNode} onOpenChange={(open) => !open && setDeleteConflictNode(null)}>
                 <DialogContent className="sm:max-w-lg">
-                    <DialogHeader className="text-left">
-                        <DialogTitle className="flex items-center gap-2 pr-6">
+                    <DialogHeader className="text-start">
+                        <DialogTitle className="flex items-center gap-2 pe-6">
                             <ShieldAlert aria-hidden="true" className="h-5 w-5 shrink-0 text-destructive" />
-                            Cannot Delete Node
+                            {t("page.conflict.title")}
                         </DialogTitle>
                         <DialogDescription>
-                            Move this node’s active accounts before deleting it.
+                            {t("page.conflict.description")}
                         </DialogDescription>
                     </DialogHeader>
 
@@ -493,15 +452,15 @@ export default function NodesPage() {
                             <p className="truncate text-sm font-medium" title={deleteConflictNode?.name}>{deleteConflictNode?.name}</p>
                             <p className="truncate font-mono text-xs text-muted-foreground">{deleteConflictNode?.ip}</p>
                         </div>
-                        <Badge variant="outline" className="shrink-0 text-[11px] font-medium text-muted-foreground">Active accounts</Badge>
+                        <Badge variant="outline" className="shrink-0 text-[11px] font-medium text-muted-foreground">{t("page.conflict.activeAccounts")}</Badge>
                     </div>
 
                     <div className="flex items-start gap-3 py-1">
                         <ArrowLeftRight aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
                         <div className="space-y-1">
-                            <p className="text-sm font-medium">Migrate accounts first</p>
+                            <p className="text-sm font-medium">{t("page.conflict.migrateFirst")}</p>
                             <p className="text-sm leading-relaxed text-muted-foreground">
-                                Transfer accounts to another node, then return here to delete this one.
+                                {t("page.conflict.migrateHint")}
                             </p>
                         </div>
                     </div>
@@ -509,13 +468,13 @@ export default function NodesPage() {
                     <DialogFooter className="gap-2 border-t border-border/40 pt-4 sm:justify-between sm:space-x-0">
                         <Button variant="ghost" onClick={handleForceDelete} disabled={deleteNodeMutation.isPending} className="text-destructive hover:bg-destructive/10 hover:text-destructive">
                             {deleteNodeMutation.isPending ? <Loader2 aria-hidden="true" className="h-4 w-4 animate-spin" /> : <Trash2 aria-hidden="true" className="h-4 w-4" />}
-                            {deleteNodeMutation.isPending ? "Deleting…" : "Force Delete"}
+                            {deleteNodeMutation.isPending ? t("page.conflict.deleting") : t("page.conflict.forceDelete")}
                         </Button>
                         <div className="flex flex-col-reverse gap-2 sm:flex-row">
-                            <Button variant="outline" onClick={() => setDeleteConflictNode(null)} disabled={deleteNodeMutation.isPending}>Keep Node</Button>
+                            <Button variant="outline" onClick={() => setDeleteConflictNode(null)} disabled={deleteNodeMutation.isPending}>{t("page.conflict.keep")}</Button>
                             <Button onClick={handleMigrate} disabled={deleteNodeMutation.isPending}>
                                 <ArrowLeftRight aria-hidden="true" className="h-4 w-4" />
-                                Migrate Accounts
+                                {t("page.conflict.migrate")}
                             </Button>
                         </div>
                     </DialogFooter>
@@ -526,10 +485,9 @@ export default function NodesPage() {
                 sourceNode={migrationNode}
                 open={!!migrationNode}
                 onOpenChange={(open) => !open && setMigrationNode(null)}
-                onSuccess={() => { toast.success("Accounts migrated. You can now safe delete the node."); setMigrationNode(null) }}
+                onSuccess={() => { toast.success(t("page.migrated")); setMigrationNode(null) }}
             />
 
-            <BulkNodeActionsBar />
         </div>
     )
 }

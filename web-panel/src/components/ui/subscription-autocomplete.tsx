@@ -4,6 +4,7 @@ import { ScrollArea } from "@/components/ui/scroll-area"
 import { Search, Loader2 } from "lucide-react"
 import { listSubscriptions } from "@/lib/api/subscriptions"
 import { cn } from "@/lib/utils"
+import { useTranslation } from "react-i18next"
 
 interface Suggestion {
     email: string
@@ -28,9 +29,11 @@ export function SubscriptionAutocomplete({
     onChange,
     onSelect,
     localEmails = [],
-    placeholder = "Filter subscription...",
+    placeholder,
     className,
 }: SubscriptionAutocompleteProps) {
+    const { t } = useTranslation("common")
+    placeholder ??= t("subscriptionAutocomplete.placeholder")
     const [open, setOpen] = useState(false)
     const [apiResults, setApiResults] = useState<Suggestion[]>([])
     const [loading, setLoading] = useState(false)
@@ -177,7 +180,7 @@ export function SubscriptionAutocomplete({
 
     return (
         <div ref={containerRef} className="relative">
-            <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
+            <Search className="absolute start-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-muted-foreground pointer-events-none" />
             <Input
                 ref={inputRef}
                 placeholder={placeholder}
@@ -185,15 +188,15 @@ export function SubscriptionAutocomplete({
                 onChange={e => { onChange(e.target.value); setOpen(true) }}
                 onFocus={() => setOpen(true)}
                 onKeyDown={handleKeyDown}
-                className={cn("pl-8", className)}
+                className={cn("ps-8", className)}
                 autoComplete="off"
             />
             {loading && (
-                <Loader2 className="absolute right-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 animate-spin text-muted-foreground" />
+                <Loader2 className="absolute end-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 animate-spin text-muted-foreground" />
             )}
 
             {showDropdown && (
-                <div className="absolute z-50 top-full left-0 min-w-[280px] mt-1 rounded-md border bg-popover shadow-md overflow-hidden">
+                <div className="absolute z-50 top-full start-0 min-w-[280px] mt-1 rounded-md border bg-popover shadow-md overflow-hidden">
                     <ScrollArea className="max-h-[220px]">
                         <div className="py-1">
                             {suggestions.map((s, i) => {
@@ -207,7 +210,7 @@ export function SubscriptionAutocomplete({
                                         key={s.email}
                                         type="button"
                                         className={cn(
-                                            "w-full flex flex-col gap-0.5 px-3 py-1.5 text-left transition-colors",
+                                            "w-full flex flex-col gap-0.5 px-3 py-1.5 text-start transition-colors",
                                             i === activeIndex
                                                 ? "bg-accent text-accent-foreground"
                                                 : "hover:bg-muted/50"

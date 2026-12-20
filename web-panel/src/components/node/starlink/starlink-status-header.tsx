@@ -1,4 +1,6 @@
 import { type ReactNode, useEffect, useState } from "react"
+import { useTranslation } from "react-i18next"
+import i18n from "@/i18n"
 import { AlertOctagon, Bell, ChevronRight, ShieldAlert, ShieldCheck, ShieldX } from "lucide-react"
 import type { StarlinkStatus } from "@/lib/types"
 import { formatUptime, getActiveAlerts, healthDotColor } from "./starlink-helpers"
@@ -12,37 +14,32 @@ interface StarlinkStatusHeaderProps {
     actions?: ReactNode
 }
 
-function formatRelative(ts: number, now: number): string {
-    const diff = Math.max(0, Math.floor((now - ts) / 1000))
-    if (diff < 60) return `${diff}s ago`
-    if (diff < 3600) return `${Math.floor(diff / 60)}m ago`
-    if (diff < 86400) return `${Math.floor(diff / 3600)}h ago`
-    return `${Math.floor(diff / 86400)}d ago`
-}
 
 // The strip this replaces was the only tinted, ring-bordered, 12px-radius
 // element on the tab, and its five label/value cells used a type pairing
 // (9px mono label over an 11px value) that appeared nowhere else. Health is
 // the one thing worth a coloured surface, so only the pill keeps one.
+// `word` is a key under starlink:header.
 const SEM = {
     emerald: {
         pill: "bg-emerald-500/10 border-emerald-500/25 text-emerald-300",
         Icon: ShieldCheck,
-        word: "Normal",
+        word: "normal",
     },
     amber: {
         pill: "bg-amber-500/10 border-amber-500/25 text-amber-300",
         Icon: ShieldAlert,
-        word: "Degraded",
+        word: "degraded",
     },
     red: {
         pill: "bg-red-500/10 border-red-500/30 text-red-300",
         Icon: ShieldX,
-        word: "Critical",
+        word: "critical",
     },
 } as const
 
 export function StarlinkStatusHeader({ status, onAlertsClick, dataUpdatedAt, actions }: StarlinkStatusHeaderProps) {
+    const { t } = useTranslation("starlink")
     const color = healthDotColor(status)
     const sem = SEM[color]
     const alerts = getActiveAlerts(status)
@@ -57,7 +54,7 @@ export function StarlinkStatusHeader({ status, onAlertsClick, dataUpdatedAt, act
     const freshness: "live" | "stale" | "error" =
         !status.available ? "error" : ageSec < 30 ? "live" : "stale"
 
-    const connectivity = !status.available ? "Disconnected" : color === "amber" ? "Degraded" : "Connected"
+    const connectivity = !status.available ? t("header.disconnected") : color === "amber" ? t("header.degraded") : t("header.connected")
     const isUpdating = !!status.software_update_state && status.software_update_state !== "IDLE" && status.software_update_state !== ""
     const updatePct = Math.max(0, Math.min(100, status.software_update_progress * 100))
     // outage_cause is empty when DishOutage is nil; UNKNOWN is the proto zero
@@ -74,14 +71,14 @@ export function StarlinkStatusHeader({ status, onAlertsClick, dataUpdatedAt, act
                     className={`order-1 flex h-7 shrink-0 items-center gap-2 rounded-lg border px-2.5 text-xs font-semibold ${sem.pill}`}
                 >
                     <sem.Icon className="h-3.5 w-3.5" aria-hidden />
-                    {sem.word} · {connectivity}
+                    {t(`header.${sem.word}`)} · {connectivity}
                 </span>
 
                 <div className={`order-3 flex w-full min-w-0 flex-wrap items-center gap-x-2 gap-y-1 sm:order-2 sm:w-auto sm:flex-1 ${T.body} text-muted-foreground`}>
                         {status.available && (
                             <>
                                 <span>
-                                    <span className="font-medium tabular-nums text-foreground">{formatUptime(status.uptime_s)}</span> uptime
+                                    <span className="font-medium tabular-nums text-foreground">{formatUptime(status.uptime_s)}</span> {t("header.uptime")}
                                 </span>
                                 <Dot />
                             </>
@@ -94,9 +91,8 @@ export function StarlinkStatusHeader({ status, onAlertsClick, dataUpdatedAt, act
                                     : freshness === "stale" ? "font-medium text-amber-300"
                                         : "font-medium text-red-300"
                             }>
-                                {freshness === "error" ? "No feed" : freshness === "live" ? "Live" : "Stale"}
+                                {freshness === "error" ? t("header.noFeed") : freshness === "live" ? t("header.live") : t("header.stale")}
                             </span>
-                            {dataUpdatedAt && <span>updated {formatRelative(dataUpdatedAt, now)}</span>}
                         </span>
 
                         {status.available && status.software_version && (
@@ -110,11 +106,11 @@ export function StarlinkStatusHeader({ status, onAlertsClick, dataUpdatedAt, act
                             <>
                                 <Dot />
                                 <span className="flex items-center gap-2">
-                                    <span className="font-medium text-blue-300">Updating</span>
+                                    <span className="font-medium text-blue-300">{t("header.updating")}</span>
                                     <span
                                         className="h-1 w-16 overflow-hidden rounded-full bg-blue-500/15"
                                         role="progressbar"
-                                        aria-label={`Software update ${updatePct.toFixed(0)}%`}
+                                        aria-label={t("header.updateAria", { pct: updatePct.toFixed(0) })}
                                         aria-valuenow={updatePct}
                                         aria-valuemin={0}
                                         aria-valuemax={100}
@@ -127,17 +123,17 @@ export function StarlinkStatusHeader({ status, onAlertsClick, dataUpdatedAt, act
                         )}
                 </div>
 
-                <div className="order-2 ml-auto flex shrink-0 items-center gap-2 sm:order-3">
+                <div className="order-2 ms-auto flex shrink-0 items-center gap-2 sm:order-3">
                     {/* Alerts was a cell in the strip with no affordance at all. It
                         opens a drawer, so it looks like the page header's buttons. */}
                     <button
                         type="button"
                         onClick={onAlertsClick}
-                        aria-label={`${alerts.length} active alerts. Open alerts panel.`}
+                        aria-label={t("header.alertsAria", { count: alerts.length })}
                         className="flex h-11 shrink-0 items-center gap-2 rounded-lg border border-border bg-muted/40 px-2.5 text-xs font-medium transition-colors hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:h-7"
                     >
                         <Bell className={`h-3.5 w-3.5 ${alerts.length === 0 ? "text-muted-foreground" : hasCritical ? "text-red-400" : "text-amber-400"}`} aria-hidden />
-                        Alerts
+                        {t("header.alerts")}
                         <span className={`inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1.5 text-[12px] font-semibold tabular-nums ${
                             alerts.length === 0
                                 ? "bg-foreground/10 text-muted-foreground"
@@ -147,7 +143,7 @@ export function StarlinkStatusHeader({ status, onAlertsClick, dataUpdatedAt, act
                         }`}>
                             {alerts.length}
                         </span>
-                        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60" aria-hidden />
+                        <ChevronRight className="h-3.5 w-3.5 text-muted-foreground/60 rtl:rotate-180" aria-hidden />
                     </button>
                     {actions}
                 </div>
@@ -157,7 +153,7 @@ export function StarlinkStatusHeader({ status, onAlertsClick, dataUpdatedAt, act
             {hasOutage && (
                 <div className="relative overflow-hidden rounded-xl ring-1 ring-red-500/25 bg-red-500/[0.07]">
                     <div
-                        className="absolute top-0 right-0 w-16 h-full opacity-40 pointer-events-none"
+                        className="absolute top-0 end-0 w-16 h-full opacity-40 pointer-events-none"
                         style={{
                             backgroundImage: "repeating-linear-gradient(45deg, rgba(239,68,68,0.3) 0 6px, transparent 6px 12px)",
                         }}
@@ -166,12 +162,12 @@ export function StarlinkStatusHeader({ status, onAlertsClick, dataUpdatedAt, act
                     <div className="relative flex items-center gap-3 px-4 py-2.5">
                         <AlertOctagon className="w-4 h-4 text-red-400 shrink-0" aria-hidden />
                         <div className="flex min-w-0 grow flex-col">
-                            <span className={T.eyebrow}>Active outage</span>
+                            <span className={T.eyebrow}>{t("header.activeOutage")}</span>
                             <span className="truncate text-xs font-bold text-red-300">
                                 {status.outage_cause}
                                 {status.outage_duration_ns > 0 && (
-                                    <span className="ml-2 font-normal tabular-nums text-red-400/70">
-                                        · {(status.outage_duration_ns / 1e9).toFixed(0)}s elapsed
+                                    <span className="ms-2 font-normal tabular-nums text-red-400/70">
+                                        · {t("header.elapsed", { s: Number((status.outage_duration_ns / 1e9).toFixed(0)) })}
                                     </span>
                                 )}
                             </span>

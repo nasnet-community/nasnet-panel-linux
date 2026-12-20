@@ -6,6 +6,7 @@ import {
     type CreateAccountRequest
 } from "@/lib/api/accounts"
 import { toast } from "@/lib/toast"
+import i18n from "@/i18n"
 
 export function useAccountsByNode(nodeId: number, options?: { refetchInterval?: number | false }) {
     return useQuery({
@@ -26,10 +27,10 @@ export function useCreateAccount(nodeId: number) {
         mutationFn: (data: Omit<CreateAccountRequest, "inbound_id"> & { inbound_id: number }) => createAccount(data),
         onSuccess: () => {
             queryClient.invalidateQueries({ queryKey: ["accounts", "node", nodeId] })
-            toast.success("Account created successfully")
+            toast.success(i18n.t("lib:toast.accounts.accountCreatedSuccessfully"))
         },
         onError: (error: Error) => {
-            toast.error(`Failed to create account: ${error.message}`)
+            toast.error(i18n.t("lib:toast.accounts.createFailed", { error: error.message }))
         }
     })
 }

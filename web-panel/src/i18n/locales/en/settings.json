@@ -1,0 +1,1205 @@
+{
+  "catalog": {
+    "sections": {
+      "service": {
+        "title": "Service",
+        "description": "Maintenance, the subscription page and how customers reach you"
+      },
+      "telegram": {
+        "title": "Telegram & alerts",
+        "description": "The bot, and where admin alerts go"
+      },
+      "panel": {
+        "title": "Panel",
+        "description": "Addresses, HTTPS, reverse connections and the outbound proxy"
+      },
+      "updates": {
+        "title": "Updates",
+        "description": "This panel's version, and the parts that update with it"
+      },
+      "router": {
+        "title": "Router",
+        "description": "Failover, and where uplink checks and the VPN pool are set"
+      },
+      "nodes": {
+        "title": "Nodes",
+        "description": "How the panel talks to nodes and watches Xray"
+      },
+      "security": {
+        "title": "Security",
+        "description": "The admin login and how long it lasts"
+      },
+      "data": {
+        "title": "Data",
+        "description": "Backups and how long history is kept"
+      }
+    },
+    "cards": {
+      "maintenance": {
+        "title": "Maintenance",
+        "description": "Pauses changes from the bot and subscription pages for everyone but admins.",
+        "master": {
+          "label": "Maintenance",
+          "off": "Customers can make changes as usual."
+        },
+        "fields": {
+          "maintenance_mode_enabled": {
+            "label": "Maintenance"
+          },
+          "maintenance_mode_message": {
+            "label": "Notice",
+            "placeholder": "Empty uses the default translated notice"
+          }
+        },
+        "onSince": "On since {{at}}",
+        "on": "On",
+        "onHint": "Customers can't make changes from the bot or their subscription page."
+      },
+      "subscription-page": {
+        "title": "Subscription page",
+        "description": "The web page behind each subscription link.",
+        "fields": {
+          "sub_panel_auth_enabled": {
+            "label": "Password",
+            "onText": "Required",
+            "offText": "Not required"
+          },
+          "sub_panel_password": {
+            "label": "Default password"
+          }
+        },
+        "needPassword": "Set a password first",
+        "effectOn": "Customers need the password to open their subscription page.",
+        "effect": "Applies the next time a subscription page is opened."
+      },
+      "support-chat": {
+        "title": "Support & chat",
+        "description": "How customers reach you.",
+        "fields": {
+          "support_contact": {
+            "label": "Support contact",
+            "hint": "Shown in the bot's Support message"
+          },
+          "chat_enabled": {
+            "label": "Chat",
+            "hint": "Customers can message you from their subscription page"
+          }
+        }
+      },
+      "bot": {
+        "title": "Bot",
+        "description": "The customer and admin bot.",
+        "confirm": {
+          "title": "Stop the bot answering?",
+          "label": "Stop answering"
+        },
+        "fields": {
+          "telegram_bot_enabled": {
+            "label": "Answering",
+            "offText": "Off · the bot ignores every message"
+          },
+          "traffic": {
+            "label": "Traffic"
+          },
+          "token": {
+            "label": "Token"
+          },
+          "telegram_proxy_enabled": {
+            "label": "Legacy proxy"
+          },
+          "telegram_proxy_host": {
+            "label": "Proxy host"
+          },
+          "telegram_proxy_port": {
+            "label": "Proxy port"
+          },
+          "telegram_proxy_username": {
+            "label": "Proxy user"
+          },
+          "telegram_proxy_password": {
+            "label": "Proxy password"
+          }
+        },
+        "running": "Running as @{{username}}",
+        "upSince": "Up since {{at}}",
+        "rejected": "Telegram refused the token",
+        "rejectedHint": "Fix TELEGRAM_BOT_TOKEN in .env and restart the panel.",
+        "starting": "Connecting to Telegram…",
+        "off": "Turned off in .env",
+        "viaProxy": "Through the outbound proxy",
+        "via": "Through {{proxy}}",
+        "direct": "Direct",
+        "effectStop": "The bot stops answering everyone, admins included, within 30 seconds.",
+        "effectProxy": "The proxy changes after a panel restart.",
+        "effect": "The bot picks it up within 30 seconds."
+      },
+      "alert-channels": {
+        "title": "Alert channels",
+        "description": "Where admin alerts go.",
+        "fields": {
+          "telegram": {
+            "label": "Telegram"
+          },
+          "notification_discord_webhook_url": {
+            "label": "Discord",
+            "placeholder": "https://discord.com/api/webhooks/…"
+          },
+          "notification_webhook_url": {
+            "label": "Webhook",
+            "placeholder": "https://"
+          },
+          "notification_webhook_secret": {
+            "label": "Signing secret",
+            "placeholder": "Signs each delivery with HMAC-SHA256"
+          }
+        },
+        "adminsChats_one": "The admins · {{count}} chat",
+        "adminsChats_other": "The admins · {{count}} chats",
+        "admins": "The admins",
+        "effect": "Applies to the next alert."
+      },
+      "alert-events": {
+        "title": "Alert events",
+        "description": "Which events send an alert.",
+        "effect": "Applies to the next event."
+      },
+      "urls": {
+        "title": "URLs & endpoints",
+        "description": "Where the panel is reached.",
+        "fields": {
+          "app_base_url": {
+            "label": "Base URL",
+            "hint": "In subscription links and deploy scripts"
+          },
+          "agent_hub_url": {
+            "label": "Address for nodes",
+            "placeholder": "Empty uses the base URL",
+            "hint": "Remote nodes reach the panel here. Set it when the base URL is a LAN address; one-line installs need an https:// address."
+          },
+          "sub_panel_url": {
+            "label": "Subscription page"
+          },
+          "panel_base_path": {
+            "label": "Panel path"
+          },
+          "apiPort": {
+            "label": "API port"
+          }
+        },
+        "slash": "Starts with /",
+        "effectPath": "Takes effect after a panel restart. The panel then moves to the new path.",
+        "effect": "New links and deploy scripts use it right away. Links already sent keep the old address."
+      },
+      "https": {
+        "title": "HTTPS",
+        "description": "How the panel serves TLS."
+      },
+      "reverse-hub": {
+        "title": "Reverse connections",
+        "description": "Lets nodes behind NAT dial in.",
+        "master": {
+          "label": "Reverse connections",
+          "off": "Nodes are reached directly only."
+        },
+        "fields": {
+          "hub_enabled": {
+            "label": "Reverse connections"
+          },
+          "hub_port": {
+            "label": "Port"
+          }
+        },
+        "listening_one": "Listening on :{{port}} · {{count}} reverse node connected",
+        "listening_other": "Listening on :{{port}} · {{count}} reverse nodes connected",
+        "notListening": "Not listening",
+        "notListeningHint": "It starts on the next panel restart, or check the panel log.",
+        "effect": "Takes effect after a panel restart. Reverse nodes reconnect on their own."
+      },
+      "outbound-proxy": {
+        "title": "Outbound proxy",
+        "description": "A SOCKS5 proxy for the panel's own outgoing traffic.",
+        "fields": {
+          "outbound_proxy_url": {
+            "label": "Proxy URL",
+            "placeholder": "socks5h://user:pass@host:1080"
+          },
+          "usedFor": {
+            "label": "Used for",
+            "items": {
+              "proxy_use_telegram": "Telegram",
+              "proxy_use_geofiles": "Geo files",
+              "proxy_use_xray_binary": "Xray downloads",
+              "proxy_use_core_binaries": "Tunnel downloads",
+              "proxy_use_geoip": "GeoIP lookups",
+              "proxy_use_github_api": "GitHub API",
+              "proxy_use_webhooks": "Webhooks",
+              "proxy_use_acme": "Let's Encrypt",
+              "proxy_use_panel_update": "Panel updates"
+            }
+          }
+        },
+        "noUrl": "No proxy URL is set, so everything ticked here connects directly.",
+        "effectBot": "New connections use it right away. The bot moves to it after a panel restart.",
+        "effect": "New connections use it right away."
+      },
+      "logging": {
+        "title": "Logging & metrics",
+        "description": "What the panel writes down and exposes.",
+        "fields": {
+          "log_level": {
+            "label": "Log level",
+            "options": {
+              "debug": "Debug",
+              "info": "Info",
+              "warn": "Warn",
+              "error": "Error"
+            }
+          },
+          "metrics_enabled": {
+            "label": "Prometheus"
+          },
+          "metrics_username": {
+            "label": "Metrics user",
+            "placeholder": "Empty = no sign-in"
+          },
+          "metrics_password": {
+            "label": "Metrics password"
+          }
+        },
+        "served": "Served at /metrics",
+        "needsEnv": "The /metrics endpoint also needs METRICS_ENABLED in .env",
+        "effectRestart": "The metrics sign-in changes after a panel restart."
+      },
+      "update-panel": {
+        "title": "Panel version",
+        "description": "Looks for new releases every 6 hours"
+      },
+      "update-notes": {
+        "title": "What's new",
+        "description": "From the signed release"
+      },
+      "update-parts": {
+        "title": "Other parts",
+        "description": "Updated from their own pages"
+      },
+      "update-settings": {
+        "title": "Update settings",
+        "description": "How the panel looks for releases",
+        "fields": {
+          "update_check_enabled": {
+            "label": "Check automatically",
+            "hint": "Every 6 hours. Check now always works."
+          },
+          "update_channel": {
+            "label": "Channel",
+            "hint": "Beta also offers prereleases such as v1.2.0-rc.1. Turning it off never goes back a version.",
+            "options": {
+              "stable": "Stable",
+              "beta": "Beta · includes prereleases"
+            }
+          },
+          "update_mirror_url": {
+            "label": "Mirror",
+            "placeholder": "https://ghproxy.example",
+            "hint": "A GitHub URL prefix, tried when github.com and the proxy fail."
+          },
+          "downloadRoute": {
+            "label": "Download route"
+          }
+        },
+        "effect": "Used from the next check."
+      },
+      "update-history": {
+        "title": "History",
+        "description": "Updates on this server"
+      },
+      "failover": {
+        "title": "Failover",
+        "description": "What happens to domestic traffic when the domestic line is down.",
+        "fields": {
+          "router_failover_domestic_to_vpn": {
+            "label": "Domestic over the VPN",
+            "onText": "While the domestic line is down",
+            "offText": "Never",
+            "hint": "Turn off if your domestic services refuse foreign addresses."
+          }
+        },
+        "effectOff": "Domestic traffic waits for the domestic line instead of using the VPN.",
+        "effect": "Applies at the next health check, within seconds."
+      },
+      "uplinks": {
+        "title": "Uplinks",
+        "description": "Set on the Router page, next to each line.",
+        "fields": {
+          "connectionChecks": {
+            "label": "Connection checks",
+            "link": "Open Router"
+          },
+          "vpnPool": {
+            "label": "VPN pool",
+            "link": "Open Router"
+          },
+          "portMapping": {
+            "label": "Port mapping",
+            "link": "Open Router"
+          }
+        },
+        "perLine": "Per line, under Checks"
+      },
+      "node-connectivity": {
+        "title": "Node connectivity",
+        "description": "When a node counts as offline.",
+        "fields": {
+          "node_offline_debounce_sec": {
+            "label": "Offline after",
+            "unit": "seconds of failures",
+            "hint": "Absorbs flapping links. The outage is recorded from when it started."
+          }
+        },
+        "effect": "Applies within 30 seconds."
+      },
+      "agent-certificates": {
+        "title": "Agent certificates",
+        "description": "The certificates nodes use to talk to the panel.",
+        "master": {
+          "label": "Auto-rotate",
+          "off": "Certificates are rotated by hand on Certificates."
+        },
+        "fields": {
+          "agent_cert_auto_rotate": {
+            "label": "Auto-rotate"
+          },
+          "agent_cert_rotate_days": {
+            "label": "Rotate at",
+            "unit": "days left"
+          },
+          "strictMode": {
+            "label": "Strict mode",
+            "link": "Open"
+          }
+        },
+        "setOnCerts": "Set on Certificates",
+        "effect": "Applies at the next rotation check."
+      },
+      "utls": {
+        "title": "uTLS",
+        "description": "Makes agent connections look like a browser.",
+        "master": {
+          "label": "uTLS",
+          "off": "Agent connections use Go's own TLS fingerprint."
+        },
+        "fields": {
+          "utls_enabled": {
+            "label": "uTLS"
+          },
+          "utls_fingerprint": {
+            "label": "Fingerprint",
+            "options": {
+              "chrome": "Chrome",
+              "firefox": "Firefox",
+              "safari": "Safari",
+              "edge": "Edge",
+              "ios": "iOS",
+              "android": "Android",
+              "random": "Random"
+            }
+          },
+          "utls_sni_override": {
+            "label": "SNI"
+          }
+        },
+        "effect": "New agent connections use it within 5 minutes."
+      },
+      "xray-monitoring": {
+        "title": "Xray monitoring",
+        "description": "What happens when Xray keeps crashing.",
+        "fields": {
+          "xray_crash_loop_threshold": {
+            "label": "Crash loop at",
+            "unit": "crashes"
+          },
+          "xray_stability_period": {
+            "label": "Counter resets",
+            "unit": "minutes stable"
+          },
+          "xray_crash_loop_cooldown": {
+            "label": "Alert cooldown",
+            "unit": "minutes"
+          },
+          "xray_auto_disable_enabled": {
+            "label": "Auto-disable"
+          },
+          "xray_auto_disable_max_failures": {
+            "label": "Disable after",
+            "unit": "failures"
+          }
+        },
+        "effect": "Applies within a minute."
+      },
+      "panel-password": {
+        "title": "Panel password",
+        "description": "The admin login."
+      },
+      "sessions": {
+        "title": "Sessions",
+        "description": "How long a sign-in lasts.",
+        "fields": {
+          "jwt_access_expiry": {
+            "label": "Access token",
+            "unit": "minutes"
+          },
+          "jwt_refresh_expiry": {
+            "label": "Stay signed in",
+            "unit": "hours"
+          }
+        },
+        "daysHours_one": "{{count}} days ({{hours}} h)",
+        "daysHours_other": "{{count}} days ({{hours}} h)",
+        "hours_one": "{{count}} hours",
+        "hours_other": "{{count}} hours",
+        "effect": "Applies at the next sign-in."
+      },
+      "backups": {
+        "title": "Backups",
+        "description": "Encrypted database backups, sent on Telegram.",
+        "master": {
+          "label": "Scheduled",
+          "off": "Backups run only when you start one."
+        },
+        "link": "Open backups",
+        "fields": {
+          "backup_enabled": {
+            "label": "Scheduled"
+          },
+          "backup_interval_hours": {
+            "label": "Every",
+            "unit": "hours"
+          },
+          "backup_retention_count": {
+            "label": "Keep",
+            "unit": "local copies",
+            "hint": "0 keeps every copy"
+          },
+          "backup_chat_id": {
+            "label": "Send to",
+            "placeholder": "Empty sends to the admins"
+          },
+          "backup_passphrase": {
+            "label": "Passphrase"
+          }
+        },
+        "toAdmins": "The admins (ADMIN_IDS)",
+        "needPassphrase": "Backups need a passphrase",
+        "effect": "Applies from the next run."
+      },
+      "retention": {
+        "title": "Retention",
+        "description": "How long each kind of history is kept.",
+        "effect": "The next cleanup removes what falls outside the new windows. It runs every 6 hours."
+      },
+      "access-history": {
+        "title": "Access history",
+        "description": "How agents summarise access logs.",
+        "fields": {
+          "access_log_grace_minutes": {
+            "label": "Grace window",
+            "unit": "minutes",
+            "hint": "How long agents hold a finished hour before sending it"
+          },
+          "access_log_max_domains_per_hour": {
+            "label": "Domains",
+            "unit": "per hour"
+          },
+          "access_log_max_rejected_domains_per_hour": {
+            "label": "Rejected domains",
+            "unit": "per hour"
+          },
+          "access_log_max_source_ips_per_hour": {
+            "label": "Source IPs",
+            "unit": "per hour"
+          }
+        },
+        "effect": "Agents pick it up with their next report."
+      }
+    },
+    "events": {
+      "groups": {
+        "servers": "Servers",
+        "xray": "Xray",
+        "subscriptions": "Subscriptions",
+        "panel": "Panel",
+        "other": "Other"
+      },
+      "items": {
+        "node_online": "Server online",
+        "node_offline": "Server offline",
+        "node_created": "Server created",
+        "node_deleted": "Server deleted",
+        "xray_down": "Xray down",
+        "xray_up": "Xray recovered",
+        "xray_crash_loop": "Crash loop",
+        "subscription_created": "Subscription created",
+        "subscription_renewed": "Renewed",
+        "subscription_cancelled": "Cancelled",
+        "subscription_expired": "Expired",
+        "panel_update_available": "Update available",
+        "panel_updated": "Updated or rolled back",
+        "panel_update_failed": "Update failed",
+        "panel_update_skipped": "Scheduled update skipped",
+        "user_registered": "User registered",
+        "system_alert": "System alert",
+        "chat_new_message": "New chat message"
+      }
+    },
+    "retention": {
+      "groups": {
+        "nodeMetrics": "Node metrics",
+        "subscriptions": "Subscriptions",
+        "operational": "Operational"
+      },
+      "rows": {
+        "retention_starlink_stats_days": "Starlink stats",
+        "retention_node_stats_days": "Node stats",
+        "retention_online_users_history_days": "Online users",
+        "retention_access_log_days": "Access log",
+        "retention_starlink_events_days": "Starlink events",
+        "retention_node_uptime_events_days": "Node uptime events",
+        "retention_node_daily_uptime_days": "Node daily uptime",
+        "retention_node_daily_traffic_days": "Node daily traffic",
+        "retention_ip_days": "Subscription IPs",
+        "retention_user_daily_usage_days": "User daily usage",
+        "retention_subscription_daily_usage_days": "Subscription daily usage",
+        "retention_provisioning_tasks_days": "Provisioning tasks",
+        "retention_alert_events_days": "Alert events",
+        "retention_audit_logs_days": "Audit log",
+        "retention_chat_messages_days": "Chat messages",
+        "retention_notification_logs_days": "Notification log",
+        "retention_hub_lifecycle_events_days": "Panel runs"
+      }
+    },
+    "channels": {
+      "telegram": "Telegram",
+      "webhook": "Webhook"
+    },
+    "since": {
+      "minutes_one": "{{count}} minute",
+      "minutes_other": "{{count}} minutes",
+      "hours_one": "{{count}} hour",
+      "hours_other": "{{count}} hours",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days"
+    },
+    "errors": {
+      "url": "Starts with http:// or https://"
+    },
+    "backup": {
+      "sentSize": "Last run {{at}} · sent ({{size}})",
+      "sent": "Last run {{at}} · sent",
+      "sentSome": "Last run {{at}} · sent to some admins, not all",
+      "tooBig": "Last run {{at}} · not sent: {{size}} is over Telegram's 50 MB limit",
+      "tooBigHint": "The plain dump stays on the server. Telegram bots can't send files over 50 MB.",
+      "botOff": "Last run {{at}} · not sent: the bot isn't running",
+      "dumpStays": "The plain dump stays on the server.",
+      "failed": "Last run {{at}} failed",
+      "lastRun": "Last run {{at}}"
+    },
+    "https": {
+      "plainError": "Serving plain HTTP: the certificate didn't load",
+      "plain": "Serving plain HTTP",
+      "plainHint": "Fine when a reverse proxy in front handles TLS.",
+      "acme": "Let's Encrypt",
+      "selfSigned": "Self-signed",
+      "files": "Certificate files",
+      "whatSelfSigned": "a self-signed certificate",
+      "whatCert": "a certificate",
+      "expired": "expired",
+      "inDays_one": "in {{count}} day",
+      "inDays_other": "in {{count}} days",
+      "serving": "Serving {{what}} · expires {{date}}, {{expiry}}",
+      "onDisk": "A renewed certificate (expires {{date}}) is on disk. Restart the panel to serve it.",
+      "hintFiles": "The panel reads the files at startup, so it needs a restart after each renewal.",
+      "hintSelfSigned": "Renews on its own a month before it expires. Browsers warn on the first visit from each device.",
+      "hintAcme": "Renews on its own before it expires."
+    },
+    "effects": {
+      "rightAway": "Applies right away.",
+      "restart": "Takes effect after a panel restart."
+    },
+    "notSet": "Not set",
+    "on": "On",
+    "off": "Off",
+    "notes": {
+      "restartPending": "Restart pending · {{cards}}",
+      "renewedWaits": "Renewed certificate waits for a restart",
+      "certExpires_one": "Certificate expires in {{count}} day",
+      "certExpires_other": "Certificate expires in {{count}} days",
+      "backupSome": "Last backup reached some admins",
+      "backupNotSent": "Last backup not sent",
+      "backupFailed": "Last backup failed",
+      "botDown": "The bot isn't running",
+      "maintenanceOn": "Maintenance is on",
+      "updateAvailable": "{{version}} available"
+    },
+    "listSep": ", ",
+    "route": {
+      "proxy": "the outbound proxy",
+      "mirror": "the mirror",
+      "then": ", then "
+    }
+  },
+  "card": {
+    "status": "Status",
+    "copy": "Copy",
+    "copyFailed": "Couldn't copy",
+    "envTitle": "Set in .env as {{name}}",
+    "restart": "restart",
+    "required": "Required",
+    "wholeNumber": "A whole number",
+    "atLeast": "At least {{n}}",
+    "atMost": "At most {{n}}",
+    "saveTitle": "Save {{title}}?",
+    "save": "Save",
+    "saved": "{{title}} saved",
+    "savedRestart": "It takes effect after a panel restart.",
+    "saveFailed": "Couldn't save.",
+    "set": "Set",
+    "notSet": "Not set",
+    "nothing": "Nothing",
+    "newValue": "New value · empty keeps the current one",
+    "keep": "Keep",
+    "removedOnSave": "Removed on save",
+    "undo": "Undo",
+    "replace": "Replace",
+    "remove": "Remove",
+    "on": "On",
+    "off": "Off",
+    "envHint": "Set {{name}} in .env and restart the panel to change it."
+  },
+  "alertEvents": {
+    "addUrl": "Add a URL",
+    "noWebhookUrl": "No webhook URL",
+    "noUrl": "No URL",
+    "picked_one": "{{count}} of {{total}} events",
+    "picked_other": "{{count}} of {{total}} events",
+    "event": "Event",
+    "onChannel": "{{event}} on {{channel}}",
+    "and": " and ",
+    "missingOne": "{{names}} gets a column here once it has a URL in Alert channels.",
+    "missingMany": "{{names}} get columns here once they have a URL in Alert channels."
+  },
+  "danger": {
+    "title": "Danger zone",
+    "note": "These act on the panel's data and can't be taken back.",
+    "cancel": "Cancel",
+    "erase": {
+      "title": "Erase customer data",
+      "text": "Deletes every non-admin user, their subscriptions with their accounts and tunnel users on nodes, usage history and the audit log. Nodes, inbounds, settings and certificates stay. A backup is taken first.",
+      "button": "Erase…",
+      "dialogTitle": "Erase customer data?",
+      "dialogText": "This can't be undone, except by restoring the backup taken first.",
+      "deleted": "Deleted",
+      "deletedUsers": "Users, except admins",
+      "deletedSubs": "Subscriptions, their accounts and tunnel users on nodes",
+      "deletedUsage": "Usage history, node stats",
+      "deletedLogs": "Audit and notification logs",
+      "kept": "Kept",
+      "keptNodes": "Nodes, inbounds and outbounds",
+      "keptSettings": "Settings and certificates",
+      "keptAdmins": "Admins",
+      "typeToConfirm": "Type <word>{{word}}</word> to confirm",
+      "backingUp": "Backing up…",
+      "erasing": "Erasing…",
+      "confirm": "Back up and erase",
+      "doneTitle": "Customer data erased",
+      "doneText": "The backup taken first is on the Backups page.",
+      "done": "Done",
+      "results": {
+        "accounts_removed": "Accounts removed from nodes",
+        "subscriptions_deleted": "Subscriptions",
+        "users_deleted": "Users",
+        "audit_logs_deleted": "Audit log entries",
+        "notification_logs_deleted": "Notification log entries",
+        "provisioning_tasks_deleted": "Provisioning tasks",
+        "user_daily_usage_deleted": "Daily usage records",
+        "node_stats_deleted": "Node stats",
+        "used_tokens_deleted": "Deployment tokens",
+        "conversations_deleted": "Bot conversations",
+        "admins_reset": "Admins reset"
+      }
+    }
+  },
+  "https": {
+    "email": "Account email",
+    "staging": "Staging",
+    "stagingOn": "On · test certificates only",
+    "certificate": "Certificate",
+    "privateKey": "Private key",
+    "needEmail": "Let's Encrypt needs an email",
+    "fullPath": "A full path on the panel's server",
+    "regenTitle": "Make a new certificate?",
+    "regenText": "Every browser and device that accepted the current one shows the warning again, and one-line node installs copied before now need a new command. The new certificate names this machine's addresses as they are now.",
+    "regenConfirm": "Make a new one",
+    "testFailed": "The test didn't run.",
+    "mode": "Mode",
+    "modeLabel": "HTTPS mode",
+    "modes": {
+      "off": "Off",
+      "acme": "Let's Encrypt",
+      "files": "Certificate files",
+      "self-signed": "Self-signed"
+    },
+    "selfSignedNote": "The panel makes its own certificate. Browsers warn on the first visit from each device, so compare the fingerprint they show with the one here. Subscription links stay on plain HTTP, where VPN apps can fetch them.",
+    "fingerprint": "Fingerprint",
+    "fingerprintHint": "SHA-256. Your browser shows it in the certificate's details.",
+    "names": "Names",
+    "regenHint": "For when this machine's addresses changed, or the key may have leaked.",
+    "regen": "Make a new certificate",
+    "test": "Test certificate",
+    "testResult": "{{issuer}} · {{domains}} · expires {{date}}",
+    "valid": "Valid",
+    "loadsFine": "Loads fine. "
+  },
+  "import": {
+    "empty": "empty",
+    "notExport": "That isn't a settings export. Pick a file from Export settings.",
+    "unchanged_one": "{{count}} unchanged",
+    "unchanged_other": "{{count}} unchanged",
+    "masked_one": "{{count}} masked secret",
+    "masked_other": "{{count}} masked secrets",
+    "unknown_one": "{{count}} key this panel doesn't have or can't change",
+    "unknown_other": "{{count}} keys this panel doesn't have or can't change",
+    "title": "Import settings",
+    "changes_one": "1 change",
+    "changes_other": "{{count}} changes",
+    "pick": "Pick a file made with Export settings. You see every change before it's applied.",
+    "choose": "Choose a file",
+    "setting": "Setting",
+    "now": "Now",
+    "inFile": "In the file",
+    "noDiff": "Nothing in this file differs from what's set.",
+    "leftOut": "Left out: {{skipped}}.",
+    "cancel": "Cancel",
+    "another": "Another file",
+    "applyCount_one": "Apply 1 change",
+    "applyCount_other": "Apply {{count}} changes",
+    "apply": "Apply"
+  },
+  "maintenance": {
+    "sends_one": "Sends the notice to {{count}} active user on Telegram.",
+    "sends_other": "Sends the notice to {{count}} active users on Telegram.",
+    "turnOnEffect": "Customers can't make changes until you turn it off.",
+    "turnOffEffect": "Customers can make changes again.",
+    "updateEffect": "Updates the notice. No new message is sent.",
+    "confirmTitle": "Turn maintenance on?",
+    "confirmLabel": "Turn on",
+    "telegram": "Telegram",
+    "noTelegram": "No active user has Telegram.",
+    "send": "Send the notice to active users",
+    "sendCount_one": "Send the notice to active users ({{count}})",
+    "sendCount_other": "Send the notice to active users ({{count}})"
+  },
+  "password": {
+    "username": "Username",
+    "password": "Password",
+    "change": "Change…",
+    "min_one": "At least {{count}} characters",
+    "min_other": "At least {{count}} characters",
+    "mismatch": "Doesn't match",
+    "dialogTitle": "Change the panel password",
+    "forUser": "For the <name>{{username}}</name> login.",
+    "forAdmin": "For the admin login.",
+    "current": "Current password",
+    "new": "New password",
+    "again": "Repeat the new password",
+    "cancel": "Cancel",
+    "submit": "Change password"
+  },
+  "retention": {
+    "invalid": "Days, 0 keeps forever",
+    "confirmTitle": "Run the cleanup now?",
+    "confirmText": "It deletes rows older than each dataset's window, the same as the scheduled cleanup every 6 hours. Deleted rows can't be brought back.",
+    "stale": "Past their window now: {{names}}.",
+    "confirmLabel": "Run cleanup",
+    "dataset": "Dataset",
+    "keep": "Keep",
+    "rows": "Rows",
+    "size": "Size",
+    "oldest": "Oldest",
+    "late": "Older rows weren't cleaned up",
+    "daysToKeep": "{{name}}: days to keep",
+    "days": "days",
+    "forever": "Forever",
+    "keepDays_one": "{{count}} day",
+    "keepDays_other": "{{count}} days",
+    "database": "Database {{size}} · ",
+    "schedule": "Cleanup runs every 6 hours",
+    "runNow": "Run cleanup now…",
+    "editNote": "Days. 0 keeps forever."
+  },
+  "routerDanger": {
+    "loadFailed": "Couldn't load this router's node.",
+    "loading": "Loading…",
+    "title": "This router",
+    "note": "These erase this router. The panel is deleted too, so this page stops working."
+  },
+  "header": {
+    "restartTitle": "Restart the panel?",
+    "restartWaiting": "Applies the change waiting in {{cards}}.",
+    "restartText": "The panel, the bot, subscription pages and this router's Xray are down for a few seconds. Remote nodes keep serving users, and reverse nodes reconnect on their own.",
+    "restartConfirm": "Restart",
+    "restartFailed": "The panel didn't restart",
+    "restarting": "Restarting the panel…",
+    "restartingText": "The page reloads when it's back.",
+    "notBack_one": "The panel hasn't come back after {{count}} seconds",
+    "notBack_other": "The panel hasn't come back after {{count}} seconds",
+    "notBackText": "Check the server. This page keeps trying.",
+    "pending": "Restart pending",
+    "restartServer": "Restart server",
+    "up": "Up {{duration}}",
+    "since": "since {{at}}",
+    "build": "build",
+    "updateTo": "Update to {{version}}"
+  },
+  "updateDialogs": {
+    "when": "When",
+    "now": "Now",
+    "atTime": "At a time",
+    "dateTime": "Date and time",
+    "browserTime": "Your browser's time. If the panel is down then, it skips the update and tells you.",
+    "updateTo": "Update to {{version}}",
+    "from": "From {{from}}, on the {{channel}} channel.",
+    "channels": {
+      "stable": "stable",
+      "beta": "beta"
+    },
+    "prerelease": "A prerelease from the beta channel. It's for testing and may change before it ships.",
+    "downloadsLater": "Downloads {{size}} at that time",
+    "downloadsFrom": "Downloads {{size}} from {{route}}",
+    "checks": "Checks the signature and every file before anything installs",
+    "backsUp": "Backs up the database first",
+    "putsBack_one": "Puts {{from}} back if {{version}} isn't healthy within {{count}} minutes",
+    "putsBack_other": "Puts {{from}} back if {{version}} isn't healthy within {{count}} minutes",
+    "downtime": "The panel, the bot, subscription pages and this router's Xray are down for about a minute. Remote nodes keep serving users, and reverse nodes reconnect on their own.",
+    "cancel": "Cancel",
+    "schedule": "Schedule",
+    "updateNow": "Update now",
+    "refusal": {
+      "unsigned": "This isn't a signed NasNet release",
+      "unsignedText": "Its signature doesn't match any key this panel trusts.",
+      "otherArch": "This bundle is for {{arch}}",
+      "otherArchText": "This server is {{arch}}. Upload nasnet-panel-offline-linux-{{arch}}.tar.gz.",
+      "older": "{{version}} is older than this panel",
+      "olderText": "You run {{current}}, and updates never go backwards.",
+      "tooBig": "The file is too big",
+      "tooBigText": "An update file is at most 300 MB. Pick the offline bundle for this server.",
+      "other": "This file can't be installed"
+    },
+    "uploadTitle": "Upload an update file",
+    "uploadText": "The offline bundle for this server's architecture: {{arch}}.",
+    "chooseFile": "Choose <file>{{file}}</file>",
+    "chooseHint": "Up to 300 MB. Download it from the release page on a computer that can reach GitHub. Nothing installs until it passes the signature check.",
+    "uploading": "Uploading · {{sent}} of {{total}}",
+    "checkingSignature": "Checking the signature…",
+    "signedFor": "Signed release, for {{arch}}",
+    "update": "Update",
+    "beta": "beta",
+    "nothingInstalled": "Nothing was installed, and the file was deleted from the server.",
+    "close": "Close",
+    "chooseAnother": "Choose another file",
+    "step": {
+      "running": "Running",
+      "done": "Done",
+      "failed": "Failed",
+      "waiting": "Waiting"
+    },
+    "toast": {
+      "rolledBack": "Rolled back to {{version}}",
+      "rolledBackText": "The database wasn't touched.",
+      "rollbackFailed": "The rollback didn't finish",
+      "updated": "Updated to {{version}}",
+      "updatedText_one": "Took {{took}}. Roll back stays open for {{count}} days.",
+      "updatedText_other": "Took {{took}}. Roll back stays open for {{count}} days.",
+      "failedBack": "Update failed, back on {{version}}",
+      "didntRun": "The update didn't run"
+    },
+    "jobGone": "The job is gone. Check Settings → Updates.",
+    "rollBackTo": "Roll back to {{version}}",
+    "keepsGoing": "It keeps going if you close this tab.",
+    "progress": "Progress",
+    "waitingBack": "Waiting for the panel to come back…",
+    "stillWaiting_one": "Still waiting · {{count}} min",
+    "stillWaiting_other": "Still waiting · {{count}} min",
+    "starting": "Starting…",
+    "notBack": "The panel hasn't come back. Check the server. This page keeps trying.",
+    "reload": "Reload the page",
+    "working": "Working…"
+  },
+  "updates": {
+    "beta": "beta",
+    "loadFailed": "Couldn't load the update status.",
+    "loading": "Loading…",
+    "cmd": {
+      "docker": "On the host",
+      "notRoot": "Once, from the CLI",
+      "cli": "From the CLI",
+      "dockerHint": "Run it in the folder with docker-compose.yml.",
+      "notRootHint": "Choose Auto-Update. It also switches the install to root.",
+      "cliHint": "Choose Update. It rebuilds from git."
+    },
+    "rollbackTitle": "Roll back to {{version}}?",
+    "rollbackText": "The panel restarts on {{version}}, with its node agents, Xray and system files. The database stays as it is; {{version}} ignores what {{current}} added. The panel, the bot, subscription pages and this router's Xray are down for about a minute.",
+    "rollbackConfirm": "Roll back",
+    "cancelTitle": "Cancel the scheduled update?",
+    "cancelText": "{{version}} won't install at {{at}}. You can update or schedule it again any time.",
+    "cancelConfirm": "Cancel update",
+    "keepIt": "Keep it",
+    "netPending": "Updates wait while a network change is armed. Keep or revert it first.",
+    "openRouter": "Open Router",
+    "notRoot": "This install runs the panel as a normal user. Update it once with sudo nasnet → Auto-Update, which also switches it to root. After that, updates run from here.",
+    "checkFailed": "Failed: {{error}}",
+    "through": "Through {{route}}",
+    "checksOff": "Automatic checks are off",
+    "progress": "Progress",
+    "showProgress": "Show progress",
+    "working": "Working…",
+    "running": "Running",
+    "inDocker": "In Docker",
+    "built": "Built {{date}}",
+    "previous": "Previous",
+    "previousHint": "You can go back until {{date}}. The database stays as it is.",
+    "rollback": "Roll back…",
+    "available": "Available",
+    "released": "Released {{date}}",
+    "toDownload": "{{size}} to download",
+    "tryAgain": "Try again…",
+    "updateNow": "Update now…",
+    "update": "Update…",
+    "scheduled": "Scheduled",
+    "scheduledHint": "Your time. If the panel is down then, it skips the update and tells you.",
+    "cancel": "Cancel…",
+    "lastCheck": "Last check",
+    "checkNow": "Check now",
+    "ago": "{{duration}} ago",
+    "never": "Never",
+    "offline": "Offline",
+    "offlineHint": "For a server that can't reach GitHub. Checked before anything installs.",
+    "upload": "Upload…",
+    "uploadFile": "Upload the update file",
+    "whatsNew": "What's new in {{version}}",
+    "onGithub": "On GitHub",
+    "noNotes": "This release has no notes.",
+    "parts": {
+      "builtIn": "the built-in node",
+      "and": " and ",
+      "andMore_one": "{{names}} and {{count}} more",
+      "andMore_other": "{{names}} and {{count}} more",
+      "openNodes": "Open Nodes",
+      "noRemote": "No remote nodes yet",
+      "agentsDue_one": "{{count}} of {{total}} remote nodes need an update",
+      "agentsDue_other": "{{count}} of {{total}} remote nodes need an update",
+      "agentsDueHint": "Their agent is older than the one this panel ships. Push it from Nodes.",
+      "oneCurrent": "The remote node is current",
+      "allCurrent_one": "All {{count}} remote nodes are current",
+      "allCurrent_other": "All {{count}} remote nodes are current",
+      "agentsHint": "They ship with the panel. Push them from Nodes.",
+      "noXray": "No node has reported its Xray yet",
+      "tested": "Tested with {{version}}.",
+      "newerOne": "{{names}} runs {{version}}, which isn't tested with this panel.",
+      "newerMany": "{{names}} run newer versions, which aren't tested with this panel.",
+      "older_one": "1 node runs an older Xray",
+      "older_other": "{{count}} nodes run an older Xray",
+      "builtInRuns": "The built-in node runs",
+      "nameRuns": "{{name}} runs",
+      "nodesRun_one": "{{count}} nodes run",
+      "nodesRun_other": "{{count}} nodes run",
+      "newer": "{{who}} a newer Xray",
+      "testedWith": "This panel is tested with {{version}}.",
+      "allTested": "All nodes run the tested {{version}}",
+      "agents": "Node agents",
+      "geofiles": "Geofiles",
+      "builtInFrom": "Built in, from {{date}}",
+      "builtInShort": "Built in",
+      "geofilesHint": "They update with the panel."
+    },
+    "history": {
+      "none": "No updates from the panel yet.",
+      "took": "Took {{took}}",
+      "updated": "Updated",
+      "rolledBack": "Rolled back",
+      "failed": "Failed"
+    }
+  },
+  "dangerCard": {
+    "title": "Danger zone",
+    "note": "These act on the server and can't be taken back."
+  },
+  "group": {
+    "editLabel": "Edit {{title}}",
+    "edit": "Edit",
+    "advancedHeld": "Stays open while it has unsaved changes",
+    "advanced_one": "Advanced · {{count}}",
+    "advanced_other": "Advanced · {{count}}",
+    "saving": "Saving…",
+    "editsKept": "Your edits are kept.",
+    "fixFields": "Fix the highlighted fields to save.",
+    "unsavedCount_one": "{{count}} unsaved change",
+    "unsavedCount_other": "{{count}} unsaved changes",
+    "nothingChanged": "Nothing changed yet",
+    "unsavedChanges": "Unsaved changes",
+    "cancel": "Cancel",
+    "save": "Save",
+    "on": "On",
+    "off": "Off",
+    "notSet": "Not set"
+  },
+  "nav": {
+    "jump": "Jump to a section. Now on {{title}}",
+    "unsaved": "Unsaved",
+    "unsavedChanges": "Unsaved changes",
+    "sections": "Settings sections",
+    "onThisPage": "On this page"
+  },
+  "address": {
+    "empty": "Enter an address.",
+    "same": "That's the current address.",
+    "invalid": "Use an IP address or a host name.",
+    "title": "Change the address",
+    "label": "New address",
+    "placeholder": "IP address or host name",
+    "hint": "With a host name, the next move only needs a DNS change.",
+    "cancel": "Cancel",
+    "submit": "Change address"
+  },
+  "country": {
+    "noFlag": "No flag",
+    "label": "Country",
+    "search": "Search countries",
+    "noMatch": "No match"
+  },
+  "page": {
+    "title": "Settings",
+    "danger": {
+      "title": "Danger zone",
+      "description": "Erase customer data, wipe or nuke this router"
+    },
+    "loadFailed": "Settings didn't load.",
+    "tryAgain": "Try again",
+    "leaveTitle": "Leave with unsaved changes?",
+    "leaveText": "Edits you haven't saved are lost.",
+    "keepEditing": "Keep editing",
+    "discard": "Discard and leave",
+    "alerts": {
+      "title": "Alerts",
+      "description": "When the panel sends an alert, and how sensitive each rule is."
+    }
+  },
+  "entityMaintenance": {
+    "updateFailed": "Failed to update maintenance",
+    "enabled": "Maintenance enabled",
+    "cleared": "Maintenance cleared",
+    "failed": "Failed: {{error}}",
+    "title": "Maintenance",
+    "save": "Save",
+    "saving": "Saving…",
+    "since": "since {{at}}",
+    "active": "Active",
+    "activeSince": "Active since {{at}}",
+    "compactPlaceholder": "Custom message (optional — leave empty for default notice)",
+    "compactHint": "Blocks purchase, renewal and config regeneration for linked users. Others unaffected.",
+    "mode": "Maintenance mode",
+    "message": "Message (optional)",
+    "placeholder": "Leave empty to use the default translated notice.",
+    "node": {
+      "inMaintenance": "Node in maintenance",
+      "put": "Put node in maintenance",
+      "toggle": "Toggle node maintenance",
+      "putThis": "Put this node in maintenance",
+      "description": "When enabled, users tied to this node see a maintenance notice on their subscription panel and Telegram bot. Purchase/renewal/config-regeneration actions are blocked. Other users are unaffected.",
+      "hint": "The node stays up, but customers on it see a maintenance notice."
+    },
+    "subscription": {
+      "inMaintenance": "Subscription in maintenance",
+      "put": "Put subscription in maintenance",
+      "toggle": "Toggle subscription maintenance",
+      "putThis": "Put this subscription in maintenance",
+      "description": "When enabled, users tied to this subscription see a maintenance notice on their subscription panel and Telegram bot. Purchase/renewal/config-regeneration actions are blocked. Other users are unaffected.",
+      "hint": "The subscription keeps working, but its user sees a maintenance notice and can't buy, renew or regenerate configs. Click Maintenance to edit the message."
+    }
+  },
+  "maintenanceBanner": {
+    "title": "Maintenance in progress",
+    "default": "Service maintenance is currently underway.",
+    "since": "Since {{at}}"
+  },
+  "backup": {
+    "onlySql": "Only .sql files are accepted",
+    "downloadFailedStatus": "Download failed: {{status}}",
+    "downloadFailed": "Download failed",
+    "deleteTitle": "Delete Backup",
+    "deleteText": "Are you sure you want to delete \"{{filename}}\"? This cannot be undone.",
+    "delete": "Delete",
+    "title": "Database Backup",
+    "description": "Create backups, download, or restore your database",
+    "restored": "Database restored successfully. <b>Server restart is required</b> for changes to take full effect. The server may restart automatically.",
+    "create": {
+      "title": "Create Backup",
+      "description": "Create a new database backup (pg_dump)",
+      "creating": "Creating Backup...",
+      "button": "Create Backup Now"
+    },
+    "restore": {
+      "title": "Restore from Backup",
+      "description": "Upload a .sql backup file to restore",
+      "drop": "Drop a .sql file here or click to browse",
+      "restoring": "Restoring database..."
+    },
+    "history": {
+      "title": "Backup History",
+      "count_one": "{{count}} backup available",
+      "count_other": "{{count}} backups available",
+      "empty": "No backups yet",
+      "emptyHint": "Create your first backup using the button above",
+      "filename": "Filename",
+      "size": "Size",
+      "created": "Created",
+      "actions": "Actions",
+      "restoreThis": "Restore this backup",
+      "download": "Download"
+    },
+    "dialog": {
+      "title": "Restore Database",
+      "description": "This action is destructive and will replace your current database.",
+      "replaceAll": "This will <b>REPLACE ALL DATA</b> in your database with the contents of the backup file.",
+      "safety": "An automatic safety backup will be created before restoring.",
+      "file": "File:",
+      "size": "Size:",
+      "typeToConfirm": "Type <word>{{word}}</word> to confirm",
+      "cancel": "Cancel"
+    },
+    "settingsFile": {
+      "title": "Settings",
+      "description": "Save the panel's settings to a file, or apply a file from another panel. Passwords and tokens are masked in the file, and you see every change before an import is applied.",
+      "export": "Export settings",
+      "import": "Import settings…"
+    }
+  },
+  "nodeForm": {
+    "invalidXray": "The server returned an invalid Xray configuration",
+    "loadXrayFailed": "Unable to load Xray settings",
+    "loadSshFailed": "Unable to load SSH status",
+    "settings": "Settings",
+    "unableToSave": "Unable to save {{label}}",
+    "saveFailed": "save failed",
+    "groups": {
+      "node": "Node configuration",
+      "xray": "Xray logging",
+      "maintenance": "Maintenance"
+    },
+    "reconnect": "Reconnect the agent before saving",
+    "readConfigFailed": "Unable to read the current configuration",
+    "sshOnline": "SSH requires an online server",
+    "sshRefresh": "Refresh SSH status before saving",
+    "notSaved": "{{label}} wasn't saved",
+    "saved": "{{label}} saved"
+  }
+}

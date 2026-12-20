@@ -13,6 +13,8 @@ import { cn, formatUptime } from "@/lib/utils"
 import { OverviewCard } from "./overview/overview-card"
 import { XrayLogo } from "./xray-logo"
 import { XrayVersionDialog } from "./xray-version-dialog"
+import { useTranslation } from "react-i18next"
+import { intlLocale } from "@/i18n/format"
 
 interface NodeXrayInfoProps {
     node: Node
@@ -36,6 +38,7 @@ export function cleanXrayVersion(raw?: string): string | undefined {
 const rowCls = "flex items-center justify-between gap-2"
 
 export function NodeXrayInfo({ node, stats, configState, isLoading, compact }: NodeXrayInfoProps) {
+    const { t } = useTranslation("node")
     const nodeId = node.id
     const confirm = useConfirm()
     const queryClient = useQueryClient()
@@ -98,16 +101,16 @@ export function NodeXrayInfo({ node, stats, configState, isLoading, compact }: N
                 : action === "stop" ? await stopXrayProcess(nodeId)
                 : await restartXrayProcess(nodeId)
             if (res.success) {
-                toast.success(action === "start" ? "Xray started" : action === "stop" ? "Xray stopped" : "Xray restarted")
+                toast.success(action === "start" ? t("xrayInfo.started") : action === "stop" ? t("xrayInfo.stopped") : t("xrayInfo.restarted"))
                 await refreshNow()
             } else {
-                setActionError(res.error || `Couldn't ${action} Xray`)
-                toast.error(`Couldn't ${action} Xray`)
+                setActionError(res.error || t(`xrayInfo.${action}Failed`))
+                toast.error(t(`xrayInfo.${action}Failed`))
                 setTimeout(() => void fetchErrorLogs(), 500)
                 setShowLogs(true)
             }
         } catch {
-            toast.error(`Couldn't ${action} Xray: the request failed`)
+            toast.error(t(`xrayInfo.${action}RequestFailed`))
         } finally {
             setBusy(null)
         }
@@ -115,20 +118,20 @@ export function NodeXrayInfo({ node, stats, configState, isLoading, compact }: N
 
     const askRestart = async () => {
         const ok = await confirm({
-            title: `Restart Xray on ${node.name}?`,
+            title: t("xrayInfo.restartTitle", { name: node.name }),
             description: connected > 0
-                ? `Xray restarts with its current config. The ${connected} ${connected === 1 ? "person" : "people"} connected right now drop for a few seconds, then reconnect on their own.`
-                : "Xray restarts with its current config. Anyone who connects in the next few seconds may need to retry.",
-            confirmLabel: "Restart Xray",
+                ? t("xrayInfo.restartConnected", { count: connected })
+                : t("xrayInfo.restartNobody"),
+            confirmLabel: t("xrayInfo.restartXray"),
         })
         if (ok) await run("restart")
     }
 
     const askStop = async () => {
         const ok = await confirm({
-            title: `Stop Xray on ${node.name}?`,
-            description: `${connected > 0 ? `All ${connected} connected ${connected === 1 ? "person loses their" : "people lose their"} connection, and n` : "N"}obody can connect to this node until you start Xray again.`,
-            confirmLabel: "Stop Xray",
+            title: t("xrayInfo.stopTitle", { name: node.name }),
+            description: connected > 0 ? t("xrayInfo.stopConnected", { count: connected }) : t("xrayInfo.stopNobody"),
+            confirmLabel: t("xrayInfo.stopXray"),
             variant: "destructive",
         })
         if (ok) await run("stop")
@@ -139,22 +142,22 @@ export function NodeXrayInfo({ node, stats, configState, isLoading, compact }: N
         try {
             const res = await pushNodeConfig(nodeId)
             if (res.success) {
-                toast.success("Config pushed")
+                toast.success(t("xrayInfo.pushed"))
                 await refreshNow()
             } else {
-                toast.error(res.error || "Couldn't push the config")
+                toast.error(res.error || t("xrayInfo.pushFailed"))
             }
         } catch {
-            toast.error("Couldn't push the config: the request failed")
+            toast.error(t("xrayInfo.pushRequestFailed"))
         } finally {
             setBusy(null)
         }
     }
 
-    const status = !online ? { label: "Unknown", tone: "text-muted-foreground", ring: "bg-muted/30 ring-muted-foreground/25 text-muted-foreground" }
-        : running ? { label: "Active", tone: "text-emerald-500", ring: "bg-emerald-500/10 ring-emerald-500/25 text-emerald-500" }
-        : stopped ? { label: "Stopped", tone: "text-red-500", ring: "bg-red-500/10 ring-red-500/25 text-red-500" }
-        : { label: "Checking", tone: "text-muted-foreground", ring: "bg-muted/30 ring-muted-foreground/25 text-muted-foreground" }
+    const status = !online ? { label: t("xrayInfo.status.unknown"), tone: "text-muted-foreground", ring: "bg-muted/30 ring-muted-foreground/25 text-muted-foreground" }
+        : running ? { label: t("xrayInfo.status.active"), tone: "text-emerald-500", ring: "bg-emerald-500/10 ring-emerald-500/25 text-emerald-500" }
+        : stopped ? { label: t("xrayInfo.status.stopped"), tone: "text-red-500", ring: "bg-red-500/10 ring-red-500/25 text-red-500" }
+        : { label: t("xrayInfo.status.checking"), tone: "text-muted-foreground", ring: "bg-muted/30 ring-muted-foreground/25 text-muted-foreground" }
 
     const drifted = online && configState === "drifted"
     const ctrl = compact ? "h-11 text-xs" : "h-7 text-[11px]"
@@ -163,11 +166,11 @@ export function NodeXrayInfo({ node, stats, configState, isLoading, compact }: N
     return (
         <OverviewCard
             glow="indigo"
-            title="Xray process"
+            title={t("xrayInfo.title")}
             aside={
                 <div className="flex items-center gap-1.5">
                     {(isLoading || busy) && <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" aria-hidden />}
-                    <XrayVersionDialog nodeId={nodeId} currentVersion={version ? `v${version}` : "Unknown"} isOnline={online} isLocal={isLocalNode(node)} onRefresh={() => void refreshNow()} />
+                    <XrayVersionDialog nodeId={nodeId} currentVersion={version ? `v${version}` : t("xrayInfo.status.unknown")} isOnline={online} isLocal={isLocalNode(node)} onRefresh={() => void refreshNow()} />
                 </div>
             }
             className="group"
@@ -179,28 +182,28 @@ export function NodeXrayInfo({ node, stats, configState, isLoading, compact }: N
                 <div className="flex min-w-0 flex-col">
                     <span className={cn("text-sm font-bold leading-[18px]", status.tone)}>{status.label}</span>
                     <span className="truncate font-mono text-[12px] leading-[14px] text-muted-foreground">
-                        {online ? (version ? `v${version}` : "—") : version ? `last seen v${version}` : "—"}
+                        {online ? (version ? `v${version}` : "—") : version ? t("xrayInfo.lastSeen", { version }) : "—"}
                     </span>
                 </div>
             </div>
 
             <div className={cn("flex flex-col border-t border-dashed border-border/70 pt-2.5 font-bold uppercase tracking-[0.06em]", compact ? "gap-2.5 text-xs" : "gap-[7px] text-[12px] leading-[14px]")}>
-                <div className={rowCls}><span className="text-muted-foreground">PID</span><span className="font-mono">{running && stats?.xray_pid ? stats.xray_pid : "—"}</span></div>
-                <div className={rowCls}><span className="text-muted-foreground">Uptime</span><span className="font-mono">{running && stats?.process_uptime ? formatUptime(stats.process_uptime) : "—"}</span></div>
+                <div className={rowCls}><span className="text-muted-foreground">{t("xrayInfo.pid")}</span><span className="font-mono">{running && stats?.xray_pid ? stats.xray_pid : "—"}</span></div>
+                <div className={rowCls}><span className="text-muted-foreground">{t("xrayInfo.uptime")}</span><span className="font-mono">{running && stats?.process_uptime ? formatUptime(stats.process_uptime) : "—"}</span></div>
                 <div className={rowCls}>
-                    <span className="text-muted-foreground">Config</span>
+                    <span className="text-muted-foreground">{t("xrayInfo.config")}</span>
                     <span className="inline-flex items-center gap-1.5">
                         {!online || configState === undefined || configState === "unknown"
                             ? <span className="text-muted-foreground">—</span>
-                            : drifted ? <span className="text-amber-500">Drifted</span>
-                            : <span>In sync</span>}
+                            : drifted ? <span className="text-amber-500">{t("xrayInfo.drifted")}</span>
+                            : <span>{t("xrayInfo.inSync")}</span>}
                         {drifted && !compact && (
                             <button
                                 type="button"
                                 onClick={() => void push()}
                                 disabled={busy !== null}
-                                title="Push config"
-                                aria-label="Push config to the node"
+                                title={t("xrayInfo.pushConfig")}
+                                aria-label={t("xrayInfo.pushConfigAria")}
                                 className="-my-1 inline-flex h-5 w-5 items-center justify-center rounded-[5px] border border-amber-500/35 bg-amber-500/10 text-amber-500 transition-colors hover:bg-amber-500/20 disabled:opacity-50"
                             >
                                 {busy === "push" ? <Loader2 className="h-3 w-3 animate-spin" /> : <Upload className="h-3 w-3" />}
@@ -221,17 +224,17 @@ export function NodeXrayInfo({ node, stats, configState, isLoading, compact }: N
                     >
                         <span className="flex items-center gap-1.5">
                             <TriangleAlert className="h-3 w-3" />
-                            {actionError ? "Startup error" : "Recent logs"}
+                            {actionError ? t("xrayInfo.startupError") : t("xrayInfo.recentLogs")}
                             {logsLoading && <Loader2 className="h-3 w-3 animate-spin" />}
                         </span>
                         {showLogs ? <ChevronUp className="h-3 w-3" /> : <ChevronDown className="h-3 w-3" />}
                     </button>
                     {showLogs && (
-                        <div className="mt-2 max-h-48 space-y-0.5 overflow-y-auto rounded-lg border border-red-500/10 bg-black/40 p-2">
+                        <div dir="ltr" className="mt-2 max-h-48 space-y-0.5 overflow-y-auto rounded-lg border border-red-500/10 bg-black/40 p-2">
                             {actionError && <div className="mb-1 whitespace-pre-wrap break-all border-b border-red-500/10 pb-1 font-mono text-[12px] text-red-400">{actionError}</div>}
                             {errorLogs.map((log, i) => (
                                 <div key={i} className={cn("break-all font-mono text-[12px] leading-relaxed", log.level === "error" ? "text-red-400" : log.level === "warning" ? "text-yellow-400" : "text-muted-foreground")}>
-                                    <span className="text-muted-foreground/50">{new Date(log.timestamp).toLocaleTimeString()} </span>
+                                    <span className="text-muted-foreground/50">{new Date(log.timestamp).toLocaleTimeString(intlLocale())} </span>
                                     {log.message}
                                 </div>
                             ))}
@@ -243,14 +246,14 @@ export function NodeXrayInfo({ node, stats, configState, isLoading, compact }: N
             <div className="mt-auto flex flex-col gap-2">
                 {drifted && compact && (
                     <Button variant="outline" onClick={() => void push()} disabled={busy !== null} className={cn(btnBase, "border-amber-500/35 bg-amber-500/5 text-amber-500 hover:bg-amber-500/10 hover:text-amber-500")}>
-                        {busy === "push" ? <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" /> : <Upload className="mr-1.5 h-3.5 w-3.5" />}
-                        Push config
+                        {busy === "push" ? <Loader2 className="me-1.5 h-3.5 w-3.5 animate-spin" /> : <Upload className="me-1.5 h-3.5 w-3.5" />}
+                        {t("xrayInfo.pushConfig")}
                     </Button>
                 )}
                 {stopped ? (
                     <Button onClick={() => void run("start")} disabled={busy !== null} className={cn(btnBase, "bg-emerald-600 text-white hover:bg-emerald-700")}>
-                        {busy === "start" ? <Loader2 className="mr-1.5 h-3 w-3 animate-spin" /> : <Play className="mr-1.5 h-3 w-3" />}
-                        Start Xray
+                        {busy === "start" ? <Loader2 className="me-1.5 h-3 w-3 animate-spin" /> : <Play className="me-1.5 h-3 w-3 rtl:-scale-x-100" />}
+                        {t("xrayInfo.startXray")}
                     </Button>
                 ) : (
                     <div className="grid grid-cols-2 gap-1.5">
@@ -258,21 +261,21 @@ export function NodeXrayInfo({ node, stats, configState, isLoading, compact }: N
                             variant="outline"
                             onClick={() => void askRestart()}
                             disabled={!running || busy !== null}
-                            title={online ? undefined : "Needs the node online"}
+                            title={online ? undefined : t("charts.needsOnline")}
                             className={cn(btnBase, "px-2")}
                         >
-                            {busy === "restart" ? <Loader2 className="mr-1.5 h-3 w-3 animate-spin" /> : <RotateCcw className="mr-1.5 h-3 w-3" />}
-                            Restart
+                            {busy === "restart" ? <Loader2 className="me-1.5 h-3 w-3 animate-spin" /> : <RotateCcw className="me-1.5 h-3 w-3" />}
+                            {t("xrayInfo.restart")}
                         </Button>
                         <Button
                             variant="outline"
                             onClick={() => void askStop()}
                             disabled={!running || busy !== null}
-                            title={online ? undefined : "Needs the node online"}
+                            title={online ? undefined : t("charts.needsOnline")}
                             className={cn(btnBase, "px-2", running && "border-red-500/25 text-red-500 hover:bg-red-500/10 hover:text-red-500")}
                         >
-                            {busy === "stop" ? <Loader2 className="mr-1.5 h-3 w-3 animate-spin" /> : <Square className="mr-1.5 h-3 w-3" />}
-                            Stop
+                            {busy === "stop" ? <Loader2 className="me-1.5 h-3 w-3 animate-spin" /> : <Square className="me-1.5 h-3 w-3" />}
+                            {t("xrayInfo.stop")}
                         </Button>
                     </div>
                 )}
