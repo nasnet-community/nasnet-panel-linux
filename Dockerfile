@@ -2,8 +2,16 @@
 FROM --platform=$BUILDPLATFORM node:24.20.0-alpine AS web-builder
 RUN npm install --global pnpm@12.3.4
 WORKDIR /web
-COPY web-panel/package.json web-panel/pnpm-lock.yaml web-panel/pnpm-workspace.yaml ./
-RUN pnpm install --frozen-lockfile
+COPY web-panel/package.json web-panel/pnpm-lock.yaml web-panel/pnpm-workspace.yaml web-panel/.npmrc ./
+# @nasnet-community/ui comes from GitHub Packages, which needs a token even to
+# read: pass one with --secret id=npm_token,env=NODE_AUTH_TOKEN (or src=<file>).
+# It is only mounted for this step and never lands in an image layer.
+RUN --mount=type=secret,id=npm_token \
+    if [ -s /run/secrets/npm_token ]; then \
+        echo "//npm.pkg.github.com/:_authToken=$(cat /run/secrets/npm_token)" > /root/.npmrc; \
+    fi && \
+    pnpm install --frozen-lockfile && \
+    rm -f /root/.npmrc
 COPY web-panel/ ./
 RUN pnpm build
 
