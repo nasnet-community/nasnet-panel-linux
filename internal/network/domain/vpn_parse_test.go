@@ -19,6 +19,7 @@ func TestDetectWGInput_TellsTheTwoFormatsApart(t *testing.T) {
 	for _, tc := range []struct{ in, want string }{
 		{"wireguard://key@host:51820", "uri"},
 		{"  WIREGUARD://key@host:51820  ", "uri"},
+		{"wg://key@host:51820", "uri"},
 		{"[Interface]\nPrivateKey = x\n", "conf"},
 		{"\n\n  [interface]\n", "conf"},
 		{"", ""},
@@ -96,6 +97,37 @@ func TestParseWireGuardURI_RejectsReserved(t *testing.T) {
 	}
 	if !strings.Contains(err.Error(), "userspace") {
 		t.Errorf("message does not say what to do instead: %v", err)
+	}
+}
+
+// v2rayNG writes reserved=0,0,0 into every link it shares. Three zero bytes are
+// what plain WireGuard sends anyway.
+func TestParseWireGuardURI_ZeroReservedIsPlainWireGuard(t *testing.T) {
+	for _, reserved := range []string{"0,0,0", "0%2C0%2C0", "0,%200,%200"} {
+		cfg, err := ParseWireGuardURI("wireguard://" + urlenc(testPriv) + "@1.2.3.4:51820" +
+			"?publickey=" + urlenc(testPub) + "&address=10.66.0.2/32&reserved=" + reserved)
+		if err != nil {
+			t.Errorf("reserved=%s was rejected: %v", reserved, err)
+			continue
+		}
+		if hasNotice(cfg.Notices, "reserved") {
+			t.Errorf("reserved=%s changes nothing, but got notices %v", reserved, cfg.Notices)
+		}
+	}
+}
+
+func TestParseWireGuardConfig_ShortScheme(t *testing.T) {
+	const slashKey = "bmFzbmV0Zml4dHVyZWtleQAAAAAAAAAAAAAAAAAA+/A="
+	for name, key := range map[string]string{"encoded": urlenc(slashKey), "unencoded": slashKey} {
+		cfg, err := ParseWireGuardConfig("wg://" + key + "@1.2.3.4:51820" +
+			"?publickey=" + urlenc(testPub) + "&address=10.66.0.2/32#Frankfurt")
+		if err != nil {
+			t.Errorf("%s key: %v", name, err)
+			continue
+		}
+		if cfg.PrivateKey != slashKey || cfg.Peer.Endpoint != "1.2.3.4:51820" || cfg.SuggestedName != "Frankfurt" {
+			t.Errorf("%s key: read %q at %q as %q", name, cfg.PrivateKey, cfg.Peer.Endpoint, cfg.SuggestedName)
+		}
 	}
 }
 

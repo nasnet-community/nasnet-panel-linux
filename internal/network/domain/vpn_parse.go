@@ -13,13 +13,23 @@ import (
 // Returns "uri", "conf", or "" for anything else.
 func DetectWGInput(s string) string {
 	t := strings.TrimSpace(s)
-	if strings.HasPrefix(strings.ToLower(t), "wireguard://") {
+	if _, _, ok := cutWGScheme(t); ok {
 		return "uri"
 	}
 	if strings.Contains(strings.ToLower(t), "[interface]") {
 		return "conf"
 	}
 	return ""
+}
+
+// cutWGScheme splits off wireguard:// or its short form, wg://.
+func cutWGScheme(s string) (scheme, rest string, ok bool) {
+	for _, scheme := range []string{"wireguard://", "wg://"} {
+		if len(s) >= len(scheme) && strings.EqualFold(s[:len(scheme)], scheme) {
+			return scheme, s[len(scheme):], true
+		}
+	}
+	return "", "", false
 }
 
 // ParseWireGuardConfig accepts either form.
@@ -56,11 +66,10 @@ var uriAliases = map[string]string{
 
 // encodeURIKey escapes the key so a "/" in it does not end the authority.
 func encodeURIKey(raw string) (string, bool) {
-	const scheme = "wireguard://"
-	if len(raw) <= len(scheme) || !strings.EqualFold(raw[:len(scheme)], scheme) {
+	scheme, rest, ok := cutWGScheme(raw)
+	if !ok {
 		return "", false
 	}
-	rest := raw[len(scheme):]
 	tail := ""
 	if end := strings.IndexAny(rest, "?#"); end >= 0 {
 		rest, tail = rest[:end], rest[end:]
@@ -76,6 +85,17 @@ func encodeURIKey(raw string) (string, bool) {
 	return scheme + url.User(key).String() + "@" + host + tail, true
 }
 
+// zeroReserved reports the 0,0,0 that v2rayNG adds to every link it shares.
+// Plain WireGuard sends those three zero bytes anyway.
+func zeroReserved(v string) bool {
+	for _, b := range strings.Split(v, ",") {
+		if strings.TrimSpace(b) != "0" {
+			return false
+		}
+	}
+	return true
+}
+
 // ParseWireGuardURI reads the v2rayN-family form:
 //
 //	wireguard://<urlencoded private key>@host:port?publickey=…&address=…#name
@@ -84,7 +104,7 @@ func ParseWireGuardURI(raw string) (WireGuardConfig, error) {
 	if err != nil {
 		return WireGuardConfig{}, fmt.Errorf("%w: %v", ErrNotWireGuard, err)
 	}
-	if !strings.EqualFold(u.Scheme, "wireguard") {
+	if !strings.EqualFold(u.Scheme, "wireguard") && !strings.EqualFold(u.Scheme, "wg") {
 		return WireGuardConfig{}, ErrNotWireGuard
 	}
 
@@ -124,6 +144,9 @@ func ParseWireGuardURI(raw string) (WireGuardConfig, error) {
 		case "keepalive":
 			cfg.Peer.PersistentKeepalive, _ = strconv.Atoi(v)
 		case "reserved":
+			if zeroReserved(v) {
+				continue
+			}
 			// Kernel WireGuard cannot prepend the reserved bytes WARP and
 			// AmneziaWG need, so the handshake would never complete. Silence
 			// here would look like a dead server.

@@ -395,6 +395,7 @@ describe("detectFormat", () => {
     it("tells a link from a config file", () => {
         expect(detectFormat("wireguard://key@host:51820")).toBe("uri")
         expect(detectFormat("  WIREGUARD://key@host:51820  ")).toBe("uri")
+        expect(detectFormat("wg://key@host:51820")).toBe("uri")
         expect(detectFormat("[Interface]\nPrivateKey = x")).toBe("conf")
         expect(detectFormat("\n [interface] \n")).toBe("conf")
         expect(detectFormat("hello")).toBe("")
