@@ -9,7 +9,7 @@
     "lockLayout": "قفل چیدمان",
     "editLayout": "ویرایش چیدمان",
     "editingMode": "حالت ویرایش چیدمان",
-    "editingHint": "— برای جابه‌جایی، ویجت‌ها را بکشید و در پایان روی «قفل چیدمان» کلیک کنید"
+    "editingHint": "— برای جابه جایی، ویجت ها را بکشید و در پایان روی «قفل چیدمان» کلیک کنید"
   },
   "widgetError": {
     "failed": "بارگذاری {{name}} ناموفق بود",
@@ -20,10 +20,10 @@
     "stats": "آمار",
     "networkTraffic": "ترافیک شبکه",
     "systemHealth": "سلامت سیستم",
-    "activityFeed": "فعالیت‌های اخیر",
+    "activityFeed": "فعالیت های اخیر",
     "activityHeatmap": "نقشه حرارتی فعالیت",
     "peakHours": "ساعات اوج",
-    "blockedDomains": "دامنه‌های مسدودشده"
+    "blockedDomains": "دامنه های مسدودشده"
   },
   "period": {
     "days": "{{days}} روز"
@@ -32,8 +32,8 @@
     "empty": "آماری در دسترس نیست",
     "totalUsers": "کل کاربران",
     "activeUsers": "{{n}} فعال",
-    "subscriptions": "اشتراک‌ها",
-    "expiredSubscriptions": "{{n}} منقضی‌شده",
+    "subscriptions": "اشتراک ها",
+    "expiredSubscriptions": "{{n}} منقضی شده",
     "onlineNow": "آنلاین",
     "connectedUsers": "کاربران متصل"
   },
@@ -50,7 +50,7 @@
     "events_one": "{{count}} رویداد",
     "events_other": "{{count}} رویداد",
     "waiting": "در انتظار رویدادها...",
-    "waitingHint": "رویدادها به‌صورت لحظه‌ای در اینجا نمایش داده می‌شوند",
+    "waitingHint": "رویدادها به صورت لحظه ای در اینجا نمایش داده می شوند",
     "labels": {
       "node": "نود",
       "payment": "پرداخت",
@@ -75,8 +75,8 @@
   "activityHeatmap": {
     "less": "کمتر",
     "more": "بیشتر",
-    "empty": "داده‌ای از فعالیت در دسترس نیست",
-    "emptyHint": "نقشه حرارتی پس از دریافت داده از API تکمیل می‌شود",
+    "empty": "داده ای از فعالیت در دسترس نیست",
+    "emptyHint": "نقشه حرارتی پس از دریافت داده از API تکمیل می شود",
     "cellTitle": "{{day}} ساعت {{hour}} — {{count}} اتصال",
     "daysShort": {
       "mon": "د",
@@ -89,7 +89,7 @@
     },
     "days": {
       "mon": "دوشنبه",
-      "tue": "سه‌شنبه",
+      "tue": "سه شنبه",
       "wed": "چهارشنبه",
       "thu": "پنجشنبه",
       "fri": "جمعه",
@@ -103,24 +103,24 @@
     "totalTraffic": "کل ترافیک",
     "upload": "آپلود",
     "download": "دانلود",
-    "liveBandwidth": "پهنای باند لحظه‌ای",
+    "liveBandwidth": "پهنای باند لحظه ای",
     "perNode": "تفکیک بر اساس نود",
-    "empty": "داده‌ای از ترافیک در دسترس نیست"
+    "empty": "داده ای از ترافیک در دسترس نیست"
   },
   "peakHours": {
-    "totalConnections": "کل اتصال‌ها",
+    "totalConnections": "کل اتصال ها",
     "peakHour": "ساعت اوج",
-    "empty": "داده‌ای از اتصال‌ها در دسترس نیست",
-    "accepted": "پذیرفته‌شده",
+    "empty": "داده ای از اتصال ها در دسترس نیست",
+    "accepted": "پذیرفته شده",
     "rejected": "ردشده",
     "am": "{{hour}} ق.ظ",
     "pm": "{{hour}} ب.ظ"
   },
   "blockedDomains": {
     "rejected": "ردشده",
-    "accepted": "پذیرفته‌شده",
+    "accepted": "پذیرفته شده",
     "blockRate": "نرخ مسدودسازی",
-    "empty": "هیچ دامنه مسدودشده‌ای ثبت نشده است",
-    "rejections": "ردشده‌ها"
+    "empty": "هیچ دامنه مسدودشده ای ثبت نشده است",
+    "rejections": "ردشده ها"
   }
 }
