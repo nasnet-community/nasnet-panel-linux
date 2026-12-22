@@ -4,7 +4,7 @@
 
 ## From your computer
 
-You can set up a router without typing commands. The NasNet Panel installer is an app for Windows and macOS: get it from the [nasnet-panel releases page](https://github.com/nasnet-community/nasnet-panel/releases). It connects to the machine over SSH and runs the installer on this page for you.
+You can set up a router without typing commands. The NasNet Panel installer is an app for Windows and macOS: get it from the [nasnet-panel releases page](https://github.com/nasnet-community/nasnet-panel/releases). It connects to the machine over SSH and runs the installer on this page for you. Its Linux support is in beta.
 
 1. Start the app and choose **Linux router**.
 2. Enter the machine's address, and a user with its password or SSH key. The user must be root or able to use sudo.

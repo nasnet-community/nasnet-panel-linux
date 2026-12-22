@@ -4351,7 +4351,9 @@ wizard_install() {
         local fingerprint=""
         if [[ "${WIZ_SELF_SIGNED:-false}" == true ]]; then
             fingerprint=$(panel_tls_fingerprint "$WIZ_APP_PORT")
-            if [[ -n "$fingerprint" ]]; then
+            if [[ "$PROGRESS" == true ]]; then
+                : # the app checks it and says what to expect
+            elif [[ -n "$fingerprint" ]]; then
                 step_info "Your browser warns on the first visit. Continue only if the certificate's SHA-256 fingerprint is:"
                 step_info "  ${fingerprint}"
             else
