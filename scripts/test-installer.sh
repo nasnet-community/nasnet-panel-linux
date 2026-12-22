@@ -1498,6 +1498,7 @@ test_progress_keeps_the_password_out_of_the_log() {
     local result; result=$(last_event "$PROJECT_DIR/out")
     [[ "$result" == *'"password":"fixture-generated-password"'* && "$result" == *'"fingerprint":"AB:CD","version":"v1.5.0"}' ]] || { fail "$result"; return 1; }
     [[ $(grep -c fixture-generated-password "$PROJECT_DIR/out") -eq 1 ]] || { fail 'password in the log'; return 1; }
+    [[ $(grep -ci 'AB:CD\|fingerprint' "$PROJECT_DIR/out") -eq 1 ]] || { fail 'fingerprint in the log'; return 1; }
 }
 test_offline_packages_come_from_the_bundle() {
     OFFLINE_MODE=true; WIZ_ROUTER_MODE=true; NASNET_OS_RELEASE="$PROJECT_DIR/os-release"
