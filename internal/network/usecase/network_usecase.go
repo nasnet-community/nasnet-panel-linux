@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"sort"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
@@ -156,6 +157,14 @@ type NetworkUsecase interface {
 	SetPoolOrder(ctx context.Context, ids []uint) error
 	VPNStatus(ctx context.Context) (*VPNPoolStatusView, error)
 
+	// The free NasNet VPN. A claim fetches and stores it; turning it on is the
+	// same EnableVPNProfile as any other.
+	NasNetVPN(ctx context.Context) (*NasNetVPNView, error)
+	ClaimNasNetVPN(ctx context.Context) (*NasNetVPNView, error)
+	ClaimNasNetVPNNow(ctx context.Context) (*VPNProfileView, error)
+	StopNasNetVPN(ctx context.Context) error
+	StartNasNetLoop(ctx context.Context)
+
 	// The flow page. All read-only: nothing here touches a packet.
 	FlowGraph(ctx context.Context) (*FlowView, error)
 	TraceFlow(ctx context.Context, req TraceRequest) (*TraceView, error)
@@ -186,6 +195,12 @@ type Deps struct {
 	// VPNRepo holds the profiles. Nil means nothing can be active, so the
 	// foreign group blackholes.
 	VPNRepo repository.VPNRepository
+	// NasNetRepo holds the claim of the free VPN. Nil turns the feature off.
+	NasNetRepo repository.NasNetRepository
+	// NasNetDeviceID signs this machine's ID. Nil means the build can't.
+	NasNetDeviceID func() (string, error)
+	// NasNetAPI asks for the account. Nil uses the live API; injected in tests.
+	NasNetAPI NasNetAPI
 	// Nil keeps the strategy for this process only.
 	PoolSettings PoolSettings
 	// WG owns the tunnel interface. Nil uses the live kernel; injected in tests.
@@ -259,6 +274,8 @@ type networkUsecase struct {
 	// stops a silent tunnel re-resolving its endpoint every tick.
 	tunnelWasUp       map[string]bool
 	tunnelLastResolve map[string]time.Time
+	// serverTries walks a silent NasNet tunnel along its servers, by profile ID.
+	serverTries map[uint]serverTry
 	// lastPoolKey detects nexthop-set changes; poolNH is the set as applied.
 	lastPoolKey  string
 	poolKeyKnown bool
@@ -301,6 +318,16 @@ type networkUsecase struct {
 	pmKick  chan struct{}
 	// pmDone closes once the loop has released every lease.
 	pmDone chan struct{}
+
+	// nasnetMu guards the claim's row and the profile it owns; nasnetTry lets
+	// one try run at a time.
+	nasnetMu       sync.Mutex
+	nasnetTry      sync.Mutex
+	nasnetBusy     atomic.Bool
+	nasnetKickOnce sync.Once
+	nasnetKick     chan struct{}
+	// nasnetMoved is set when a refresh changed a tunnel that is up.
+	nasnetMoved atomic.Bool
 }
 
 func (u *networkUsecase) dnsmasqStatus(ctx context.Context) system.DNSMasqStatus {

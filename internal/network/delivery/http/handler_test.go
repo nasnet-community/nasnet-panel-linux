@@ -21,6 +21,11 @@ import (
 )
 
 type stubUsecase struct {
+	nasnetView   *usecase.NasNetVPNView
+	nasnetErr    error
+	nasnetClaims int
+	nasnetStops  int
+
 	planCalled  bool
 	applyCalled bool
 	confirmedID uint
@@ -199,6 +204,22 @@ func (s *stubUsecase) SetPoolOrder(_ context.Context, ids []uint) error {
 	s.poolOrder = ids
 	return s.poolOrderErr
 }
+
+func (s *stubUsecase) NasNetVPN(context.Context) (*usecase.NasNetVPNView, error) {
+	return s.nasnetView, s.nasnetErr
+}
+func (s *stubUsecase) ClaimNasNetVPN(context.Context) (*usecase.NasNetVPNView, error) {
+	s.nasnetClaims++
+	return s.nasnetView, s.nasnetErr
+}
+func (s *stubUsecase) ClaimNasNetVPNNow(context.Context) (*usecase.VPNProfileView, error) {
+	return nil, s.nasnetErr
+}
+func (s *stubUsecase) StopNasNetVPN(context.Context) error {
+	s.nasnetStops++
+	return s.nasnetErr
+}
+func (s *stubUsecase) StartNasNetLoop(context.Context) {}
 
 func (s *stubUsecase) VPNStatus(context.Context) (*usecase.VPNPoolStatusView, error) {
 	if s.vpnStatus == nil {

@@ -89,6 +89,9 @@ func (u *networkUsecase) ensureHealthMaps() {
 		u.tunnelWasUp = map[string]bool{}
 		u.tunnelLastResolve = map[string]time.Time{}
 	}
+	if u.serverTries == nil {
+		u.serverTries = map[uint]serverTry{}
+	}
 	if u.viaByIf == nil {
 		u.viaByIf = map[string]string{}
 	}

@@ -27,6 +27,8 @@ type Config struct {
 // time only, never auto-detected. Off = no netmgr, /api/v1/network/* is 404.
 type RouterConfig struct {
 	Enabled bool // NASNET_ROUTER_MODE
+	// For testing only: claims the NasNet VPN of this device instead of ours.
+	NasNetDeviceID string // NASNET_DEVICE_ID
 }
 
 type MetricsConfig struct {
@@ -208,7 +210,8 @@ func Load() *Config {
 			ScrapePasswordFile: getEnv("METRICS_SCRAPE_PASSWORD_FILE", ""),
 		},
 		Router: RouterConfig{
-			Enabled: getEnvAsBool("NASNET_ROUTER_MODE", false),
+			Enabled:        getEnvAsBool("NASNET_ROUTER_MODE", false),
+			NasNetDeviceID: strings.TrimSpace(getEnv("NASNET_DEVICE_ID", "")),
 		},
 	}
 }

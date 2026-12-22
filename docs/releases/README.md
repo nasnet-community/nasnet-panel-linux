@@ -17,6 +17,10 @@ Every release is signed with an Ed25519 key, and panels refuse files no trusted 
 - **Rotate:** ship a release, signed by the old key, that lists both keys; switch the secret in the next one; drop the old key in the one after.
 - **What is signed:** `release.json` lists every asset with its SHA-256 and carries the notes; its `agents_gz` key lists each agent's gzipped copy with the checksum and signature of the plain binary it unpacks to; `bundle.json` inside each offline bundle lists every file in it, so an uploaded bundle checks itself; each agent binary has a `.sig` its nodes verify. A gzipped agent has no signature of its own: a node unpacks it and checks the plain binary.
 
+## The router key
+
+`ROUTER_KEY_SECRET` is a repository secret that goes into the panel binaries at build time. The router role signs its device ID with it to get a NasNet VPN, so it has to be the value the NasNet API checks. The workflow stops before building if it is missing.
+
 ## Upgrade steps
 
 A release that older panels can't jump to directly names the oldest version that may update straight to it, in a comment at the top of its notes:

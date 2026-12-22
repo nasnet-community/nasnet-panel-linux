@@ -43,8 +43,12 @@ tool:
 web:
 	cd web-panel && pnpm install && pnpm build
 
+# ROUTER_KEY_SECRET signs the router's ID for the NasNet VPN; a build without it
+# works, minus that VPN. The @ and -trimpath keep it out of the log and the binary's
+# build info.
 build: web geofiles
-	go build -o main .
+	@echo "Building ./main..."
+	@go build -trimpath -ldflags "-X 'github.com/nasnet-community/nasnet-panel-linux/cmd.RouterKeySecret=$$ROUTER_KEY_SECRET'" -o main .
 
 build-agent:
 	./scripts/build-agent.sh
