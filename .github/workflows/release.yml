@@ -11,6 +11,9 @@ permissions:
 jobs:
   release:
     runs-on: depot-ubuntu-24.04
+    permissions:
+      contents: write
+      packages: read
     steps:
       - name: Checkout
         uses: actions/checkout@v7.0.1
@@ -47,6 +50,13 @@ jobs:
           echo "version=${GITHUB_REF_NAME}" >> "$GITHUB_OUTPUT"
           echo "commit=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
           echo "build_time=$(date -u +"%Y-%m-%dT%H:%M:%SZ")" >> "$GITHUB_OUTPUT"
+
+      # @nasnet-community/ui comes from GitHub Packages, which needs a token
+      # even to read; the run's own token can read it.
+      - name: Log in to GitHub Packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}" >> ~/.npmrc
 
       - name: Build frontend (must run before Go build for go:embed)
         run: |
@@ -288,6 +298,8 @@ jobs:
             VERSION=${{ github.ref_name }}
             COMMIT=${{ steps.meta.outputs.commit }}
             BUILD_TIME=${{ steps.meta.outputs.build_time }}
+          secrets: |
+            npm_token=${{ secrets.GITHUB_TOKEN }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
           # Attestations would add unknown/unknown entries to the manifest list,

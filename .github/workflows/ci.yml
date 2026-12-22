@@ -88,6 +88,9 @@ jobs:
   web:
     name: Web
     runs-on: depot-ubuntu-24.04
+    permissions:
+      contents: read
+      packages: read
     defaults:
       run:
         working-directory: web-panel
@@ -103,6 +106,13 @@ jobs:
           node-version: "24.20.0"
           cache: pnpm
           cache-dependency-path: web-panel/pnpm-lock.yaml
+
+      # @nasnet-community/ui comes from GitHub Packages, which needs a token
+      # even to read; the run's own token can read it.
+      - name: Log in to GitHub Packages
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}" >> ~/.npmrc
 
       - run: pnpm install --frozen-lockfile
 
