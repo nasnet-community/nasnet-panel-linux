@@ -35,6 +35,8 @@ mkdir -p web-panel/dist && : > web-panel/dist/index.html
 | `make build-agent` | Builds `nasnet-agent` for amd64 and arm64 into `bin/agent/` |
 | `make proto` | Regenerates the gRPC code from `proto/` |
 
+A build from source can't get a NasNet VPN: that needs the `ROUTER_KEY_SECRET` official releases are built with. Everything else works. `make build` uses the secret when it is in the environment.
+
 ## Run it locally
 
 1. Create `.env` in the repository root:

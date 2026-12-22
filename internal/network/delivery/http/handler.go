@@ -60,6 +60,10 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 		n.PATCH("/vpn/pool/strategy", h.SetPoolStrategy)
 		n.PATCH("/vpn/pool/order", h.SetPoolOrder)
 		n.GET("/vpn/status", h.VPNStatus)
+		// The free NasNet VPN. A claim only fetches and stores it.
+		n.GET("/vpn/nasnet", h.NasNetVPN)
+		n.POST("/vpn/nasnet/claim", h.ClaimNasNetVPN)
+		n.DELETE("/vpn/nasnet", h.StopNasNetVPN)
 
 		// The probe ladder. Assembly only — never dials.
 		n.GET("/health", h.Health)

@@ -92,6 +92,8 @@ const (
 	EventVPNTunnelRehomed EventType = "vpn.tunnel_rehomed"
 	// Failover, failback, or a faster tunnel winning the election.
 	EventVPNCarrierSwitched EventType = "vpn.carrier_switched"
+	// Getting the free NasNet VPN moved on: getting, ready or failed.
+	EventVPNNasNet EventType = "vpn.nasnet"
 
 	// Panel self-update. Available fires once per version.
 	EventPanelUpdateAvailable EventType = "panel.update_available"

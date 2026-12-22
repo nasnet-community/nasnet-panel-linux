@@ -50,6 +50,11 @@ type VPNProfileView struct {
 	Priority int    `json:"priority"`
 	Weight   int    `json:"weight"`
 	WGSlot   *int   `json:"wg_slot"`
+	// Source is "nasnet" for the free VPN and "own" for everything else.
+	Source string `json:"source"`
+	// Server is the one in use out of Servers. Only a NasNet VPN has several.
+	Server  string   `json:"server,omitempty"`
+	Servers []string `json:"servers,omitempty"`
 	// Config carries the private key as stored. Anyone reading this already
 	// holds an admin session, which is the whole panel.
 	Config    domain.WireGuardConfig `json:"config"`
@@ -241,7 +246,7 @@ func (u *networkUsecase) ListVPNProfiles(ctx context.Context) ([]VPNProfileView,
 			r := rows[i]
 			out = append(out, VPNProfileView{
 				ID: r.ID, Name: r.Name, Type: r.Type, Enabled: r.Enabled,
-				Priority: r.Priority, Weight: r.Weight, WGSlot: r.WGSlot,
+				Priority: r.Priority, Weight: r.Weight, WGSlot: r.WGSlot, Source: sourceOf(&r),
 				CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 				Unreadable: err.Error(),
 			})
@@ -259,15 +264,23 @@ func profileView(p *domain.VPNProfile) (*VPNProfileView, error) {
 	}
 	v := &VPNProfileView{
 		ID: p.ID, Name: p.Name, Type: p.Type, Enabled: p.Enabled,
-		Priority: p.Priority, Weight: p.Weight, WGSlot: p.WGSlot,
+		Priority: p.Priority, Weight: p.Weight, WGSlot: p.WGSlot, Source: sourceOf(p),
 		Config: *cfg, CreatedAt: p.CreatedAt, UpdatedAt: p.UpdatedAt,
 	}
+	v.Server, v.Servers = serversOf(cfg)
 	// Derived, never stored: the operator pastes a private key and needs the
 	// public half to give their server.
 	if pub, err := domain.WGPublicKeyOf(cfg.PrivateKey); err == nil {
 		v.PublicKey = pub
 	}
 	return v, nil
+}
+
+func sourceOf(p *domain.VPNProfile) string {
+	if p.Source == "" {
+		return domain.VPNSourceOwn
+	}
+	return p.Source
 }
 
 // ParseVPNInput turns pasted text into a config without storing anything, so
@@ -308,7 +321,8 @@ func (u *networkUsecase) CreateVPNProfile(ctx context.Context, req CreateVPNProf
 	if err != nil {
 		return nil, err
 	}
-	p := &domain.VPNProfile{Name: name, Type: domain.VPNTypeWireGuard, Config: string(blob), Weight: 1}
+	p := &domain.VPNProfile{Name: name, Type: domain.VPNTypeWireGuard, Source: domain.VPNSourceOwn,
+		Config: string(blob), Weight: 1}
 	if err := u.VPNRepo.Create(ctx, p); err != nil {
 		return nil, err
 	}
@@ -327,6 +341,9 @@ func (u *networkUsecase) UpdateVPNProfile(ctx context.Context, id uint, req Crea
 	// enable pipeline rather than mutating under a live device.
 	if stored.Enabled {
 		return nil, fmt.Errorf("%w: turn this VPN off before editing it", ErrValidationFailed)
+	}
+	if stored.Source == domain.VPNSourceNasNet {
+		return u.renameNasNetProfile(ctx, id, req)
 	}
 
 	cfg, err := configFromRequest(req)
@@ -352,7 +369,20 @@ func (u *networkUsecase) DeleteVPNProfile(ctx context.Context, id uint) error {
 	if u.VPNRepo == nil {
 		return errors.New("no VPN storage configured")
 	}
-	return u.VPNRepo.Delete(ctx, id)
+	// Held across both, or a claim in flight stores the profile again.
+	u.nasnetMu.Lock()
+	defer u.nasnetMu.Unlock()
+	p, err := u.VPNRepo.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	if err := u.VPNRepo.Delete(ctx, id); err != nil {
+		return err
+	}
+	if p.Source == domain.VPNSourceNasNet {
+		return u.forgetNasNet(ctx)
+	}
+	return nil
 }
 
 func configFromRequest(req CreateVPNProfileRequest) (*domain.WireGuardConfig, error) {
@@ -366,6 +396,8 @@ func configFromRequest(req CreateVPNProfileRequest) (*domain.WireGuardConfig, er
 		cfg = parsed
 	case req.Config != nil:
 		cfg = *req.Config
+		// Servers come from NasNet, never from a form.
+		cfg.Endpoints = nil
 	default:
 		return nil, fmt.Errorf("%w: nothing to import", ErrValidationFailed)
 	}
@@ -475,13 +507,11 @@ func (u *networkUsecase) EnableVPNProfile(ctx context.Context, id uint) ([]domai
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %v", ErrValidationFailed, err)
 	}
-	addr, err := u.doh(ctx).Resolve(ctx, host)
-	if err != nil {
+	if err := u.pinServer(ctx, cfg); err != nil {
 		verdicts = append(verdicts, domain.Verdict{Rule: "V34", Level: domain.LevelReject,
 			Message: fmt.Sprintf("The endpoint %q could not be resolved: %v", host, err)})
 		return verdicts, nil, nil
 	}
-	cfg.PinnedEndpointIP = addr.String()
 
 	blob, err := json.Marshal(cfg)
 	if err != nil {
@@ -494,7 +524,9 @@ func (u *networkUsecase) EnableVPNProfile(ctx context.Context, id uint) ([]domai
 		system.Op{
 			Desc: fmt.Sprintf("add %q to the VPN pool", profile.Name),
 			Do: func(ctx context.Context) error {
-				if err := u.VPNRepo.Update(ctx, profile); err != nil {
+				if len(cfg.Endpoints) > 0 {
+					u.saveServer(ctx, profile.ID, cfg.Peer.Endpoint, cfg.PinnedEndpointIP)
+				} else if err := u.VPNRepo.Update(ctx, profile); err != nil {
 					return err
 				}
 				if err := u.VPNRepo.SetEnabled(ctx, profile.ID, true); err != nil {
@@ -684,6 +716,13 @@ func (u *networkUsecase) applyVPNDevices(ctx context.Context) error {
 // where the enable pinned the address already.
 func (u *networkUsecase) ensurePinnedEndpoint(ctx context.Context, t tunnel) error {
 	if t.Config.PinnedEndpointIP != "" {
+		return nil
+	}
+	if len(t.Config.Endpoints) > 0 {
+		if err := u.pinServer(ctx, t.Config); err != nil {
+			return fmt.Errorf("resolve the NasNet servers: %w", err)
+		}
+		u.saveServer(ctx, t.Profile.ID, t.Config.Peer.Endpoint, t.Config.PinnedEndpointIP)
 		return nil
 	}
 	host, err := domain.ParseWGEndpoint(t.Config.Peer.Endpoint)
@@ -950,11 +989,17 @@ func ApplyKillSwitchState(ctx context.Context, m *nft.Manager, uplinks []Uplink,
 			rs.KillSwitch = nil
 			return
 		}
+		// A reconcile in the middle of a claim must not cut it off.
+		var apiIPs []string
+		if rs.KillSwitch != nil {
+			apiIPs = rs.KillSwitch.APIIPs
+		}
 		rs.KillSwitch = &nft.KillSwitch{
 			Legs:         legs,
 			DishSubnet:   StarlinkDishSubnet,
 			MarkMask:     netmark.MaskPin,
 			BootstrapIPs: dohboot.BootstrapIPs(),
+			APIIPs:       apiIPs,
 			ProbeMark:    netmark.PinMark(netmark.PinProbe),
 			PortmapMark:  netmark.PinMark(netmark.PinPortmap),
 		}
@@ -1127,10 +1172,18 @@ func (u *networkUsecase) checkVPNHealth(ctx context.Context) {
 		return
 	}
 	defer unlock()
-	pool := u.vpnPoolNow(ctx)
-	present := map[string]bool{}
+	// Read before the pool, or a refresh in between is marked done unapplied.
+	moved := u.nasnetMoved.Swap(false)
+	pool, err := u.vpnPoolRead(ctx)
+	switch {
+	case moved && err != nil:
+		u.nasnetMoved.Store(true)
+	case moved:
+		u.applyRefreshedAccount(ctx, pool)
+	}
+	present, inPool := map[string]bool{}, map[uint]bool{}
 	for _, t := range pool.Tunnels {
-		present[t.IfName] = true
+		present[t.IfName], inPool[t.Profile.ID] = true, true
 	}
 	u.healthMu.Lock()
 	u.ensureHealthMaps()
@@ -1140,6 +1193,11 @@ func (u *networkUsecase) checkVPNHealth(ctx context.Context) {
 			gone = append(gone, name)
 			delete(u.tunnelWasUp, name)
 			delete(u.tunnelLastResolve, name)
+		}
+	}
+	for id := range u.serverTries {
+		if !inPool[id] {
+			delete(u.serverTries, id)
 		}
 	}
 	u.healthMu.Unlock()
@@ -1161,7 +1219,12 @@ func (u *networkUsecase) checkVPNHealth(ctx context.Context) {
 			}
 			u.emit(ev, map[string]any{"profile_id": t.Profile.ID, "name": t.Profile.Name})
 		}
-		if !up {
+		switch {
+		case len(t.Config.Endpoints) > 0 && up:
+			u.restartServerClock(t.Profile.ID, st.LastHandshake)
+		case len(t.Config.Endpoints) > 0:
+			u.tryNextServer(ctx, t)
+		case !up:
 			u.reresolveEndpoint(ctx, t)
 		}
 	}

@@ -206,6 +206,7 @@ func migrateModels(db *gorm.DB) error {
 		&networkDomain.PortMapRule{},
 		&networkDomain.LANDeviceLabel{},
 		&networkDomain.VPNProfile{},
+		&networkDomain.NasNetVPN{},
 		&networkDomain.ApplyRecord{},
 		&coreDomain.CoreInbound{},
 		&coreDomain.CoreUser{},
@@ -433,7 +434,8 @@ func runServe(cmd *cobra.Command, args []string) {
 			Agent: embedded.New(embeddedSrv), Bus: eventBus,
 			NetEvents: netEvents, Log: log,
 			PanelPort: cfg.App.Port, HubPort: firewallHubPort, NodeRepo: repos.Node, Tunnels: coreRepo, LocalNodeID: uc.Node.LocalNodeID, HTTPFactory: httpFactory,
-			PoolSettings: poolSettings{uc: uc.Setting},
+			PoolSettings:   poolSettings{uc: uc.Setting},
+			NasNetDeviceID: cfg.Router.NasNetDeviceID,
 		})
 		if rmErr != nil {
 			log.WithError(rmErr).Fatal("Router mode failed to start")
@@ -1195,6 +1197,8 @@ type routerModeDeps struct {
 	HTTPFactory *httpclient.Factory
 	// PoolSettings persists how traffic uses the VPN pool.
 	PoolSettings networkUsecase.PoolSettings
+	// NasNetDeviceID replaces this machine's own ID in tests of the free VPN.
+	NasNetDeviceID string
 }
 
 // The strategy lives in the settings table with the other router_ keys.
@@ -1240,6 +1244,10 @@ func startRouterMode(ctx context.Context, deps routerModeDeps) (networkUsecase.N
 		WifiRepo:     networkRepo.NewWifiRepository(deps.DB),
 		DeviceLabels: networkRepo.NewDeviceLabelRepository(deps.DB),
 		VPNRepo:      networkRepo.NewVPNRepository(deps.DB),
+		NasNetRepo:   networkRepo.NewNasNetRepository(deps.DB),
+		NasNetDeviceID: func() (string, error) {
+			return nasnetDeviceID(deps.NasNetDeviceID, RouterKeySecret, networkSystem.MachineID)
+		},
 		PoolSettings: deps.PoolSettings,
 		PanelPort:    deps.PanelPort,
 		HubPort:      deps.HubPort,
@@ -1265,6 +1273,7 @@ func startRouterMode(ctx context.Context, deps routerModeDeps) (networkUsecase.N
 	uc.StartHealthLoop(ctx, 5*time.Second)
 	uc.StartRangesRefreshLoop(ctx, 0)
 	uc.StartPortMapLoop(ctx, 0)
+	uc.StartNasNetLoop(ctx)
 	deps.Log.Info("Router mode active")
 	return uc, nil
 }

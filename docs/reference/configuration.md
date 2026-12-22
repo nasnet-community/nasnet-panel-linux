@@ -127,6 +127,10 @@ Relative paths are relative to the install folder.
 
 The router role is not set in `.env`. The installer puts `NASNET_ROUTER_MODE=1` in the systemd service. To change role, run the installer again with `--router` or `--vpn-server`.
 
+| Variable | Default | Meaning |
+|----------|---------|---------|
+| `NASNET_DEVICE_ID` | empty | For testing only. Gets the NasNet VPN of this device ID instead of the router's own. Two routers with the same ID share one tunnel address and break each other's connection |
+
 ## Ports
 
 | Port | Used by | When |

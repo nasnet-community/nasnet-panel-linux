@@ -79,6 +79,9 @@ type FilterInput struct {
 // resolved before the tunnel exists.
 const SetDoHBootstrap = "doh_bootstrap"
 
+// The NasNet API, while a claim is asking it for the VPN this box lacks.
+const SetNasNetAPI = "nasnet_api"
+
 // Targets the health probe may reach past the kill switch.
 // One set per secondary leg, so a line with its own checks cannot reach
 // another line's. Suffixed by uplink index, which is unique per slot.
@@ -120,6 +123,9 @@ type KillSwitch struct {
 	MarkMask uint32
 	// The DoH resolvers. Empty renders no exemption at all.
 	BootstrapIPs []string
+	// The NasNet API's addresses. Empty, which is nearly always, renders no
+	// exemption.
+	APIIPs []string
 	// The health probe's own traffic. Zero renders no exemption; the
 	// destinations live per leg.
 	ProbeMark uint32
@@ -213,6 +219,13 @@ func (r Ruleset) renderSets() string {
 			Name:     SetDoHBootstrap,
 			Family:   "ipv4_addr",
 			Elements: k.BootstrapIPs,
+		})
+	}
+	if k := r.KillSwitch; k != nil && len(k.APIIPs) > 0 {
+		sets = append(append([]Set(nil), sets...), Set{
+			Name:     SetNasNetAPI,
+			Family:   "ipv4_addr",
+			Elements: k.APIIPs,
 		})
 	}
 	if k := r.KillSwitch; k != nil && k.ProbeMark != 0 {
@@ -471,6 +484,13 @@ func (k *KillSwitch) exemptions() string {
 					leg.IfName, mask, netmark.Hex(leg.PinValue), SetDoHBootstrap)
 			}
 		}
+		if len(k.APIIPs) > 0 {
+			b.WriteString("\n\t\t# Asking NasNet for a VPN when there is none to ask through.\n")
+			for _, leg := range k.Legs {
+				fmt.Fprintf(&b, "\t\toifname %q meta mark and %s == %s tcp dport 443 ip daddr @%s accept\n",
+					leg.IfName, mask, netmark.Hex(leg.PinValue), SetNasNetAPI)
+			}
+		}
 	}
 	if k.ProbeMark != 0 {
 		wrote := false
@@ -585,6 +605,9 @@ func (r Ruleset) SetNames() []string {
 	}
 	if k := r.KillSwitch; k != nil && len(k.BootstrapIPs) > 0 {
 		out = append(out, SetDoHBootstrap)
+	}
+	if k := r.KillSwitch; k != nil && len(k.APIIPs) > 0 {
+		out = append(out, SetNasNetAPI)
 	}
 	if k := r.KillSwitch; k != nil && k.ProbeMark != 0 {
 		for _, leg := range k.Legs {

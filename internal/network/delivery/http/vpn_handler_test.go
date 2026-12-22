@@ -8,6 +8,7 @@ import (
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/usecase"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/nasnetapi"
 )
 
 func TestListVPNProfiles_ReturnsTheEnvelope(t *testing.T) {
@@ -239,11 +240,48 @@ func TestVPNRoutes_RequireRouterMode(t *testing.T) {
 		{"POST", "/api/v1/network/vpn/profiles/1/disable", ""},
 		{"PATCH", "/api/v1/network/vpn/profiles/1/role", `{"priority":0,"weight":1}`},
 		{"GET", "/api/v1/network/vpn/status", ""},
+		{"GET", "/api/v1/network/vpn/nasnet", ""},
+		{"POST", "/api/v1/network/vpn/nasnet/claim", ""},
+		{"DELETE", "/api/v1/network/vpn/nasnet", ""},
 	} {
 		w := do(t, newRouter(t, &stubUsecase{}, false), tc.method, tc.path, tc.body)
 		if w.Code == http.StatusOK {
 			t.Errorf("%s %s answered outside router mode", tc.method, tc.path)
 		}
+	}
+}
+
+func TestNasNetVPN_ClaimAnswersWithTheStatus(t *testing.T) {
+	uc := &stubUsecase{nasnetView: &usecase.NasNetVPNView{Status: domain.NasNetGetting, Supported: true}}
+	r := newRouter(t, uc, true)
+
+	// Looking must not start one.
+	w := do(t, r, "GET", "/api/v1/network/vpn/nasnet", "")
+	if w.Code != http.StatusOK || uc.nasnetClaims != 0 {
+		t.Fatalf("status = %d, %d claims: %s", w.Code, uc.nasnetClaims, w.Body.String())
+	}
+	w = do(t, r, "POST", "/api/v1/network/vpn/nasnet/claim", "")
+	if want := `{"data":{"status":"getting","supported":true,"enabled":false},"success":true}`; w.Body.String() != want {
+		t.Errorf("got %s\nwant %s", w.Body.String(), want)
+	}
+	if w.Code != http.StatusOK || uc.nasnetClaims != 1 {
+		t.Errorf("status = %d, %d claims", w.Code, uc.nasnetClaims)
+	}
+	if w = do(t, r, "DELETE", "/api/v1/network/vpn/nasnet", ""); w.Code != http.StatusOK || uc.nasnetStops != 1 {
+		t.Errorf("status = %d, %d stops", w.Code, uc.nasnetStops)
+	}
+}
+
+func TestNasNetVPN_ErrorsKeepTheirMeaning(t *testing.T) {
+	uc := &stubUsecase{nasnetErr: nasnetapi.ErrNoSecret}
+	w := do(t, newRouter(t, uc, true), "POST", "/api/v1/network/vpn/nasnet/claim", "")
+	if w.Code != http.StatusNotImplemented {
+		t.Errorf("a build that can't: status = %d, want 501: %s", w.Code, w.Body.String())
+	}
+	uc.nasnetErr = usecase.ErrValidationFailed
+	w = do(t, newRouter(t, uc, true), "DELETE", "/api/v1/network/vpn/nasnet", "")
+	if w.Code != http.StatusBadRequest {
+		t.Errorf("stopping a VPN that is there: status = %d, want 400: %s", w.Code, w.Body.String())
 	}
 }
 

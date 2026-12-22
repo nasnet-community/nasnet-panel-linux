@@ -34,6 +34,16 @@ jobs:
           go build -o release-sign ./cmd/release-sign
           ./release-sign check
 
+      - name: Check the router key
+        env:
+          ROUTER_KEY_SECRET: ${{ secrets.ROUTER_KEY_SECRET }}
+        run: |
+          # without it the release would build fine and never get a NasNet VPN
+          if [ -z "$ROUTER_KEY_SECRET" ]; then
+            echo "::error::ROUTER_KEY_SECRET is not set"
+            exit 1
+          fi
+
       - name: Set up Node
         uses: actions/setup-node@v7.0.0
         with:
@@ -70,14 +80,17 @@ jobs:
       - name: Build nasnet-panel binaries (with embedded frontend)
         env:
           CGO_ENABLED: "0"
+          ROUTER_KEY_SECRET: ${{ secrets.ROUTER_KEY_SECRET }}
         run: |
           LDFLAGS="-w -s \
+            -X 'github.com/nasnet-community/nasnet-panel-linux/cmd.RouterKeySecret=${ROUTER_KEY_SECRET}' \
             -X github.com/nasnet-community/nasnet-panel-linux/cmd.Version=${{ steps.meta.outputs.version }} \
             -X github.com/nasnet-community/nasnet-panel-linux/cmd.Commit=${{ steps.meta.outputs.commit }} \
             -X github.com/nasnet-community/nasnet-panel-linux/cmd.BuildTime=${{ steps.meta.outputs.build_time }}"
 
-          GOOS=linux GOARCH=amd64 go build -ldflags "$LDFLAGS" -o nasnet-panel-linux-amd64 .
-          GOOS=linux GOARCH=arm64 go build -ldflags "$LDFLAGS" -o nasnet-panel-linux-arm64 .
+          # -trimpath also keeps the flags, and the key in them, out of go version -m
+          GOOS=linux GOARCH=amd64 go build -trimpath -ldflags "$LDFLAGS" -o nasnet-panel-linux-amd64 .
+          GOOS=linux GOARCH=arm64 go build -trimpath -ldflags "$LDFLAGS" -o nasnet-panel-linux-arm64 .
 
       - name: Build nasnet-tool binaries
         env:

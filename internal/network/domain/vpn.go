@@ -28,6 +28,8 @@ type VPNProfile struct {
 
 	Name string `gorm:"not null" json:"name"`
 	Type string `gorm:"not null;default:'wireguard'" json:"type"`
+	// Source is VPNSourceOwn or VPNSourceNasNet. Written once, at create.
+	Source string `gorm:"not null;default:'own'" json:"source"`
 	// Enabled puts the profile in the pool. Priority is its position in the
 	// failover chain; weight is inert under the current pool strategies.
 	Enabled  bool `gorm:"not null;default:false" json:"enabled"`
@@ -62,6 +64,10 @@ type WireGuardConfig struct {
 	ListenPort int    `json:"listen_port,omitempty"` // 0 means the kernel picks
 
 	Peer WGPeerConfig `json:"peer"`
+
+	// Endpoints are servers that answer to the same keys, in the order to try;
+	// Peer.Endpoint is the one in use. Only a NasNet profile has them.
+	Endpoints []string `json:"endpoints,omitempty"`
 
 	// PinnedEndpointIP is what the endpoint hostname resolved to, kept so the
 	// tunnel can come up before any resolver does.

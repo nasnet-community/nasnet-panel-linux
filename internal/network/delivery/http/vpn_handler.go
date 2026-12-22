@@ -8,6 +8,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/usecase"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/nasnetapi"
 )
 
 func (h *Handler) ListVPNProfiles(c *gin.Context) {
@@ -226,6 +227,42 @@ func (h *Handler) VPNStatus(c *gin.Context) {
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": st})
+}
+
+func (h *Handler) NasNetVPN(c *gin.Context) {
+	v, err := h.uc.NasNetVPN(c.Request.Context())
+	if err != nil {
+		fail(c, http.StatusInternalServerError, err)
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": v})
+}
+
+// ClaimNasNetVPN answers before the VPN is here: a slow line can take minutes,
+// and the retries outlive the request anyway.
+func (h *Handler) ClaimNasNetVPN(c *gin.Context) {
+	v, err := h.uc.ClaimNasNetVPN(c.Request.Context())
+	switch {
+	case errors.Is(err, nasnetapi.ErrNoSecret):
+		fail(c, http.StatusNotImplemented, err)
+	case err != nil:
+		fail(c, http.StatusInternalServerError, err)
+	default:
+		c.JSON(http.StatusOK, gin.H{"success": true, "data": v})
+	}
+}
+
+// StopNasNetVPN ends the retries of a claim that has brought nothing yet.
+func (h *Handler) StopNasNetVPN(c *gin.Context) {
+	err := h.uc.StopNasNetVPN(c.Request.Context())
+	switch {
+	case errors.Is(err, usecase.ErrValidationFailed):
+		fail(c, http.StatusBadRequest, err)
+	case err != nil:
+		fail(c, http.StatusInternalServerError, err)
+	default:
+		c.JSON(http.StatusOK, gin.H{"success": true})
+	}
 }
 
 // respondVPNApply mirrors UpdateLAN: verdicts ride alongside the envelope, not

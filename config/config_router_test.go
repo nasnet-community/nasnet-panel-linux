@@ -27,3 +27,14 @@ func TestRouterMode_OnlyExactlyOneEnablesIt(t *testing.T) {
 		}
 	}
 }
+
+func TestRouterMode_NasNetDeviceIDIsEmptyByDefault(t *testing.T) {
+	t.Setenv("NASNET_DEVICE_ID", "")
+	if got := Load().Router.NasNetDeviceID; got != "" {
+		t.Errorf("device ID = %q", got)
+	}
+	t.Setenv("NASNET_DEVICE_ID", " 6e6e7001-7631-6d6b-abcd-aaaabbbbcccc ")
+	if got := Load().Router.NasNetDeviceID; got != "6e6e7001-7631-6d6b-abcd-aaaabbbbcccc" {
+		t.Errorf("device ID = %q", got)
+	}
+}

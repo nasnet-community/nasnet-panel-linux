@@ -1,6 +1,7 @@
 package nft
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -89,6 +90,48 @@ func TestRender_KillSwitchExemptsOnlyTheAllowlist(t *testing.T) {
 	}
 	if got := meaningfulLines(body); !equalLines(got, want) {
 		t.Errorf("killswitch_out =\n%s\nwant\n%s", strings.Join(got, "\n"), strings.Join(want, "\n"))
+	}
+}
+
+// A claim needs one address on one port, and only from its own sockets.
+func TestRender_KillSwitchNasNetAPIExemptionIsNarrow(t *testing.T) {
+	closed, open := killSwitchRuleset(), killSwitchRuleset()
+	open.KillSwitch.APIIPs = []string{"203.0.113.7", "203.0.113.8"}
+	before, after := closed.Render(), open.Render()
+
+	if strings.Contains(before, SetNasNetAPI) || slices.Contains(closed.SetNames(), SetNasNetAPI) {
+		t.Error("the exemption is there with nobody claiming")
+	}
+	if !slices.Contains(open.SetNames(), SetNasNetAPI) {
+		t.Error("the set is missing from the expected names, so it reads as drift")
+	}
+	if !strings.Contains(after, "elements = { 203.0.113.7, 203.0.113.8 }") {
+		t.Errorf("addresses missing from:\n%s", after)
+	}
+	if strings.Index(after, "set "+SetNasNetAPI+" {") > strings.Index(after, "@"+SetNasNetAPI) {
+		t.Error("the set is declared after the rule that uses it")
+	}
+
+	rule := `oifname "enp2s0" meta mark and ` + netmark.Hex(netmark.MaskPin) + ` == ` +
+		netmark.Hex(netmark.PinMark(2)) + ` tcp dport 443 ip daddr @nasnet_api accept`
+	var rest []string
+	found := 0
+	for _, l := range meaningfulLines(chainBody(t, after, "killswitch_out")) {
+		if l == rule {
+			found++
+			continue
+		}
+		rest = append(rest, l)
+	}
+	if found != 1 {
+		t.Errorf("the rule is there %d times, want once: %s", found, rule)
+	}
+	if want := meaningfulLines(chainBody(t, before, "killswitch_out")); !equalLines(rest, want) {
+		t.Errorf("more than one rule changed:\n%s\nwant\n%s", strings.Join(rest, "\n"), strings.Join(want, "\n"))
+	}
+	// Forwarded traffic is the LAN's, and it never asks for a VPN.
+	if chainBody(t, after, "killswitch_fwd") != chainBody(t, before, "killswitch_fwd") {
+		t.Error("the exemption reached the LAN's chain")
 	}
 }
 
