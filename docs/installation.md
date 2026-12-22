@@ -2,6 +2,21 @@
 
 [Getting started](./getting-started.md) covers the usual install. This page has every option, what ends up on the machine, and the other ways to install.
 
+## From your computer
+
+You can set up a router without typing commands. The NasNet Panel installer is an app for Windows and macOS: get it from the [nasnet-panel releases page](https://github.com/nasnet-community/nasnet-panel/releases). It connects to the machine over SSH and runs the installer on this page for you.
+
+1. Start the app and choose **Linux router**.
+2. Enter the machine's address, and a user with its password or SSH key. The user must be root or able to use sudo.
+3. The app checks the machine and says what would stop an install. Then it installs, and shows the panel's address and password.
+
+Good to know:
+
+- The machine needs **Ubuntu 24.04** and SSH access. The app installs the router role only.
+- If the machine cannot reach GitHub, the app downloads the [offline bundle](#offline-bundle) on your computer and copies it over.
+- On a machine that already has the panel, the app offers to update or uninstall it. Before an uninstall it saves the database and `.env` to your computer.
+- If an install stopped halfway, connect again and the app picks it up.
+
 ## The installer
 
 ```bash
@@ -21,12 +36,15 @@ bash <(curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-pane
 | `--offline` | Install from an [offline bundle](#offline-bundle) |
 | `--yes` | Skip the review screen |
 | `--use-copy` | Install with the data the last uninstall saved |
+| `--progress` | Ask nothing, and print progress lines a program can read |
 
 Requirements:
 
 - Linux on amd64 or arm64, with systemd and `apt-get` (Debian or Ubuntu).
 - A router needs **Ubuntu 24.04**, on the machine itself and not in a container, with systemd-networkd running. The installer checks this before it touches anything. Elsewhere it says what is missing and offers to install a VPN server instead; with `--yes` or without a terminal it stops with an error and prints that command.
 - Internet access to GitHub during the install, unless you use the offline bundle.
+
+To see whether a machine is ready for a router, without changing anything on it, run `bash nasnet-tool.sh check` as root with the script saved to a file as below. It prints a JSON report, with whatever would stop the install under `problems`.
 
 > 💡 **Why no `sudo` in front:** `sudo` cannot read `<(…)`. Run the line as it is, and the script calls sudo itself.
 
@@ -130,7 +148,7 @@ Good to know:
 
 ## Offline bundle
 
-For a machine that cannot reach GitHub, each release has `nasnet-panel-offline-linux-<arch>.tar.gz`. It holds the panel, Xray, the node agents and a PostgreSQL runtime.
+For a machine that cannot reach GitHub, each release has `nasnet-panel-offline-linux-<arch>.tar.gz`. It holds the panel, Xray, the node agents, a PostgreSQL runtime, and the Ubuntu 24.04 packages a router needs. A freshly installed Ubuntu 24.04 needs no internet at all.
 
 Download the one for your architecture (`uname -m`: `x86_64` is amd64, `aarch64` is arm64), copy it over, then:
 
@@ -140,11 +158,22 @@ cd nasnet-panel-offline-linux-amd64
 sudo ./install.sh
 ```
 
-`install.sh` checks the bundle and the machine, copies the files and starts the installer for a **router**. For a VPN server, run `sudo ./install.sh --vpn-server`. It also takes `--router`, `--postgres`, `--use-copy` and `--yes`.
+`install.sh` checks the bundle and the machine, copies the files and starts the installer for a **router**.
+
+| Option | Effect |
+|--------|--------|
+| `--yes` | Ask nothing |
+| `--vpn-server` | A VPN server instead of a router |
+| `--router` | A router even where the box looks like a cloud server |
+| `--postgres` | PostgreSQL instead of SQLite |
+| `--use-copy` | Install with the data the last uninstall saved |
+| `--progress` | Ask nothing, and print progress lines a program can read |
+| `--update` | Update the installed panel from this bundle |
+| `--rollback` | Go back to the version before the last `--update` |
 
 Offline installs differ in a few ways:
 
-- No system packages are installed. A router needs `nftables`, `dnsmasq`, `hostapd`, `iw`, `ethtool`, `conntrack` and `iwd` on the machine beforehand.
+- Missing system packages come from the bundle, not from the internet. They are for **Ubuntu 24.04** only. On another system, install `curl`, `openssl`, `sqlite3` and `apache2-utils` beforehand.
 - Let's Encrypt cannot work without internet. Use the self-made certificate.
 - Update later with `sudo ./install.sh --update` from a newer bundle, or upload the bundle in **Settings** → **Updates** ([Updates](./operate/updates.md)).
 
@@ -157,6 +186,8 @@ Offline installs differ in a few ways:
 `nasnet` → **Uninstall**, or `nasnet uninstall`, then type `UNINSTALL`. For Docker, run `./nasnet-tool.sh uninstall` in the project folder.
 
 Your data is saved first, to a folder such as `/var/backups/nasnet-panel/20260131_120000` that only root can read: the database, `.env`, certificates and backups. If that fails, nothing is removed. The uninstaller shows the folder at the end and asks once more whether to delete the data too; press Enter to keep it. The next install on the machine offers to use it.
+
+To have a copy on another machine as well, run `nasnet backup --output ~/nasnet-backup.tar.gz` first and move that file.
 
 | Option | Effect |
 |--------|--------|

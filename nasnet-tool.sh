@@ -3,6 +3,10 @@
 # Pure bash TUI with arrow-key navigation, colored output, spinners, and formatted tables.
 set -euo pipefail
 
+# The installer app (graphical-installer/) runs this script over SSH (check,
+# --progress) and looks for this line first.
+NASNET_APP_API=1
+
 # ──────────────────────────────────────────────────────────────────────────────
 # Section 1: Constants
 # ──────────────────────────────────────────────────────────────────────────────
@@ -146,6 +150,155 @@ DOT="${DIM}·${RESET}"
 WARN="${YELLOW}⚠${RESET}"
 
 # ──────────────────────────────────────────────────────────────────────────────
+# Section 1.5: Output for the installer app
+# ──────────────────────────────────────────────────────────────────────────────
+
+# --progress: a program runs this and nobody is there to answer. Lines that
+# start with "@nasnet " are events for it, everything else is its log.
+PROGRESS=false
+APP_STEP=""      # the step that is running
+APP_DETAIL=""    # what goes with its "ok"
+APP_REASON=""    # why it failed; the first one is the closest to the cause
+APP_CAUSE=""     # the failed command's own words
+APP_ENDED=false  # the result or the error is out
+WORK_DIR=""      # removed on exit
+
+# No meter, and a stalled download fails instead of hanging.
+APP_CURL_ARGS=(-fsSL --retry 3 --connect-timeout 20 --speed-limit 1024 --speed-time 60)
+
+start_progress() {
+    PROGRESS=true
+    exec </dev/null
+    RESET=""; BOLD=""; DIM=""; UNDERLINE=""; INVERT=""
+    RED=""; GREEN=""; YELLOW=""; BLUE=""; MAGENTA=""; CYAN=""; WHITE=""
+    BG_RED=""; BG_GREEN=""; BG_BLUE=""
+    CHECK="✔"; CROSS="✘"; ARROW="▸"; DOT="·"; WARN="⚠"
+    clear() { :; }
+    tput() { :; }
+    draw_box() { echo "$1"; }
+    draw_header() { echo ""; echo "── $1 ──"; }
+}
+
+# When the SSH connection drops, writing to it would kill whatever is running,
+# apt halfway through included. So everything goes through a process that keeps
+# reading after its own output is gone.
+RELAY_PID=""
+
+relay_output() {
+    local line
+    trap '' PIPE HUP INT TERM
+    while IFS= read -r line || [[ -n "$line" ]]; do
+        printf '%s\n' "$line" 2>/dev/null || { cat >/dev/null; return 0; }
+    done
+}
+
+detach_output() {
+    trap '' HUP
+    exec > >(relay_output) 2>&1
+    RELAY_PID="${!:-}"
+}
+
+# Lets the last lines out. Bounded: a stray child may still hold the pipe.
+close_output() {
+    local i
+    [[ -n "$RELAY_PID" ]] || return 0
+    exec >/dev/null 2>&1
+    for (( i=0; i<50; i++ )); do
+        kill -0 "$RELAY_PID" 2>/dev/null || return 0
+        sleep 0.1
+    done
+    kill -9 "$RELAY_PID" 2>/dev/null || true
+}
+
+# json_str TEXT: TEXT as a JSON string.
+json_str() {
+    local s="$1" bs='\' c code i
+    s=${s//"$bs"/"$bs$bs"}
+    s=${s//'"'/"$bs"'"'}
+    for (( i=1; i<32; i++ )); do
+        printf -v c "\\$(printf '%03o' "$i")"
+        [[ "$s" == *"$c"* ]] || continue
+        case $i in
+            9) code='\t' ;;
+            10) code='\n' ;;
+            13) code='\r' ;;
+            *) printf -v code '\\u%04x' "$i" ;;
+        esac
+        s=${s//"$c"/"$code"}
+    done
+    printf '"%s"' "$s"
+}
+
+emit() {
+    [[ "$PROGRESS" == true ]] || return 0
+    printf '@nasnet %s\n' "$1"
+}
+
+# app_event STEP STATUS [DETAIL]
+app_event() {
+    local detail=""
+    [[ "$PROGRESS" == true ]] || return 0
+    [[ -z "${3:-}" ]] || detail=",\"detail\":$(json_str "$3")"
+    emit "{\"event\":\"step\",\"id\":\"$1\",\"status\":\"$2\"${detail}}"
+}
+
+app_step() {
+    APP_STEP="$1"; APP_DETAIL=""; APP_REASON=""; APP_CAUSE=""
+    app_event "$1" running
+}
+
+app_step_ok() {
+    app_event "$APP_STEP" ok "$APP_DETAIL"
+    APP_STEP=""; APP_DETAIL=""; APP_REASON=""; APP_CAUSE=""
+}
+
+# app_reason TEXT: kept for the error event, unless this step already has one.
+app_reason() {
+    [[ "$PROGRESS" == true && -z "$APP_REASON" && "$1" != "Installation is incomplete"* ]] || return 0
+    APP_REASON="$1${APP_CAUSE:+: $APP_CAUSE}"
+    APP_CAUSE=""
+}
+
+# app_result FIELDS: the last event of a run that worked.
+app_result() {
+    emit "{\"event\":\"result\",$1}"
+    APP_ENDED=true
+}
+
+# The last event of a run that didn't, however it ended.
+app_error() {
+    [[ "$PROGRESS" == true && "$APP_ENDED" != true ]] || return 0
+    local why="${APP_REASON:-$APP_CAUSE}"
+    [[ -n "$why" ]] || why="The script stopped before it was done; the end of its log may say why"
+    [[ "$why" == *[.!?] ]] || why+="."
+    [[ -z "$APP_STEP" ]] || app_event "$APP_STEP" failed "$why"
+    emit "{\"event\":\"error\",\"message\":$(json_str "$why"),\"step\":\"${APP_STEP}\"}"
+    APP_ENDED=true
+}
+
+# The line of a command's output that says what went wrong.
+error_line() {
+    { grep -m1 '^E: ' "$1" || grep -v '^[[:space:]]*$' "$1" | tail -1; } \
+        | sed -E 's/^[[:space:]]*(E|Error): //; s/^[[:space:]]+//' | cut -c1-300 || true
+}
+
+# run_logged and spinner for the app: output goes to the log as it comes.
+_run_for_app() {
+    local msg="$1" out status=0
+    shift
+    step_info "$msg"
+    out=$(mktemp) || return 1
+    "$@" 2>&1 | tee "$out" || status=$?
+    APP_CAUSE=""
+    if [[ $status -ne 0 ]]; then
+        APP_CAUSE=$(error_line "$out")
+        echo "  ${CROSS} ${msg}"
+    fi
+    rm -f "$out"
+    return "$status"
+}
+
+# ──────────────────────────────────────────────────────────────────────────────
 # Section 2: UI Primitives
 # ──────────────────────────────────────────────────────────────────────────────
 
@@ -182,6 +335,7 @@ step_ok() {
 
 # step_fail "message"
 step_fail() {
+    app_reason "$1"
     echo -e "  ${CROSS} $1"
 }
 
@@ -198,6 +352,7 @@ step_info() {
 # spinner "message" command [args...]
 # Runs command in background and shows animated spinner
 spinner() {
+    if [[ "$PROGRESS" == true ]]; then _run_for_app "$@"; return; fi
     local msg="$1"
     shift
     local frames=('⠋' '⠙' '⠹' '⠸' '⠼' '⠴' '⠦' '⠧' '⠇' '⠏')
@@ -238,6 +393,7 @@ spinner() {
 # run_logged "message" command [args...]
 # Runs command with stdout/stderr streamed live, shows ✔/✘ after.
 run_logged() {
+    if [[ "$PROGRESS" == true ]]; then _run_for_app "$@"; return; fi
     local msg="$1"
     shift
     echo ""
@@ -344,6 +500,7 @@ draw_table() {
 
 # press_any_key
 press_any_key() {
+    [[ "$PROGRESS" != true ]] || return 0
     echo ""
     echo -ne "  ${DIM}Press any key to continue...${RESET}"
     read -rsn1
@@ -361,6 +518,8 @@ arrow_menu() {
     local title="$1"
     local result_var="$2"
     shift 2
+    # nobody to choose: the same as a closed terminal
+    if [[ "$PROGRESS" == true ]]; then printf -v "$result_var" '%s' -2; return; fi
     local options=("$@")
     local count=${#options[@]}
     local selected="${ARROW_MENU_DEFAULT:-0}"
@@ -572,15 +731,49 @@ _panel_url_ok() {
     return 1
 }
 
+# Why the panel gave up, from its own log.
+panel_start_error() {
+    local line error='error="(([^"\\]|\\.)*)"' msg='msg="(([^"\\]|\\.)*)"'
+    line=$(sudo journalctl -u "$BACKEND_SERVICE" -n 60 -o cat --no-pager 2>/dev/null | grep 'level=fatal' | tail -1) || return 0
+    if [[ "$line" =~ $error || "$line" =~ $msg ]]; then echo "${BASH_REMATCH[1]//\\\"/\"}"; fi
+}
+
+# The panel's process while its service runs, or nothing.
+_panel_pid() {
+    local state
+    [[ "$(_deploy_mode)" == systemd ]] || return 0
+    state=$(sudo systemctl show -p ActiveState -p MainPID "$BACKEND_SERVICE" 2>/dev/null) || return 0
+    [[ "$state" == *ActiveState=active* && "$state" =~ MainPID=([1-9][0-9]*) ]] && echo "${BASH_REMATCH[1]}"
+    return 0
+}
+
 wizard_verify_install() {
     local attempts="${NASNET_HEALTH_ATTEMPTS:-15}" i remaining
+    local begin=$SECONDS slow_limit="${NASNET_START_TIMEOUT:-300}" pid waited=false
     local deadline=$(( SECONDS + ${NASNET_HEALTH_TIMEOUT:-60} ))
-    local NASNET_PROBE_TIMEOUT=5
-    for (( i=0; i<attempts; i++ )); do
+    local NASNET_PROBE_TIMEOUT=5 answered=false
+    pid=$(_panel_pid)
+    for (( i=0; ; i++ )); do
+        if (( i >= attempts || SECONDS >= deadline )); then
+            # a slow PC: the same process still runs and hasn't answered yet
+            [[ "$waited" == false && "$answered" == false && -n "$pid" && "$(_panel_pid)" == "$pid" ]] || break
+            waited=true; attempts=100000; deadline=$(( begin + slow_limit ))
+            (( SECONDS < deadline )) || break
+            step_info "The panel is still starting. This can take up to $(( (slow_limit + 59) / 60 )) minutes on a slow PC"
+            [[ -z "$APP_STEP" ]] || app_event "$APP_STEP" running "Still starting, up to $(( (slow_limit + 59) / 60 )) minutes on a slow PC"
+        elif [[ "$waited" == true && "$answered" == false && "$(_panel_pid)" != "$pid" ]]; then
+            break   # it crashed, so waiting won't help
+        fi
         remaining=$(( deadline - SECONDS ))
         (( remaining > 0 )) || break
         NASNET_PROBE_TIMEOUT=$(( remaining < 5 ? remaining : 5 ))
         if _health_ok "$(get_app_port)"; then
+            if [[ "$waited" == true && "$answered" == false ]]; then
+                APP_DETAIL="Started after $(( SECONDS - begin )) seconds"
+                # its page gets the usual minute from here
+                (( deadline <= SECONDS + 60 )) || deadline=$(( SECONDS + 60 ))
+            fi
+            answered=true
             remaining=$(( deadline - SECONDS ))
             (( remaining > 0 )) || break
             NASNET_PROBE_TIMEOUT=$(( remaining < 10 ? remaining : 10 ))
@@ -591,6 +784,14 @@ wizard_verify_install() {
         fi
         (( i + 1 < attempts && SECONDS + 2 < deadline )) && sleep 2
     done
+    if [[ "$answered" == true ]]; then
+        app_reason "The panel runs, but its page didn't open at $(panel_login_url "$SUB_PANEL_URL" "${WIZ_SELF_SIGNED:-${TLS_SELF_SIGNED:-false}}")"
+    elif [[ "$PROGRESS" == true ]]; then
+        local why
+        why=$(panel_start_error)
+        [[ -n "$why" || "$waited" == false || "$(_panel_pid)" != "$pid" ]] || why="it runs, but didn't answer in $(( (SECONDS - begin) / 60 )) minutes"
+        app_reason "The panel didn't start${why:+: $why}"
+    fi
     step_fail "Installation is incomplete: the backend or public panel URL could not be verified"
     step_info "Check DNS, TLS, the configured panel path, and host/provider firewall rules"
     step_info "Configuration kept at ${ENV_FILE}; retry after correcting the problem"
@@ -722,11 +923,16 @@ _sync_env_to_install_dir() {
     fi
 }
 
-# The offline bundle's PostgreSQL isn't on PATH.
+# A PostgreSQL client program. The offline bundle has its own, outside PATH, that
+# match its server's version.
 _pg_tool() {
-    if command -v "$1" &>/dev/null || [[ ! -x "$PGSQL_INSTALL_DIR/bin/$1" ]]; then "$@"; return; fi
-    local tool="$PGSQL_INSTALL_DIR/bin/$1"; shift
-    LD_LIBRARY_PATH="$PGSQL_INSTALL_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$tool" "$@"
+    local name="$1" bundled="$PGSQL_INSTALL_DIR/bin/$1"
+    shift
+    if [[ -x "$bundled" ]] && { [[ "${PGSQL_SERVICE_NAME:-}" == "$PGSQL_SERVICE" ]] || ! command -v "$name" &>/dev/null; }; then
+        LD_LIBRARY_PATH="$PGSQL_INSTALL_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$bundled" "$@"
+    else
+        "$name" "$@"
+    fi
 }
 
 # Execute SQL command (mode-aware, driver-aware)
@@ -1124,6 +1330,7 @@ require_db() {
 # Returns 0 if confirmed, 1 otherwise
 confirm_action() {
     local msg="$1" default_answer="${2:-no}" answer=""
+    if [[ "$PROGRESS" == true ]]; then [[ "$default_answer" == yes ]]; return; fi
     echo ""
     if [[ "$default_answer" == yes ]]; then
         echo -ne "  ${YELLOW}${msg}${RESET} [Y/n] "
@@ -1137,6 +1344,7 @@ confirm_action() {
 # confirm_dangerous "message" "CONFIRMATION_WORD"
 # Returns 0 if the user types the exact confirmation word
 confirm_dangerous() {
+    [[ "$PROGRESS" != true ]] || return 1
     local msg="$1"
     local word="$2"
     echo ""
@@ -1224,7 +1432,7 @@ wizard_clone_repo() {
     local dest="${HOME}/nasnet-panel-linux"
 
     if ! command -v git &>/dev/null; then
-        if ! run_logged "Installing git" sudo apt-get install -y git; then
+        if ! run_logged "Installing git" apt_get install -y git; then
             step_fail "git is required to clone the repository"
             return 1
         fi
@@ -1554,6 +1762,144 @@ wizard_prereqs_docker() {
     return 0
 }
 
+# ── System packages ───────────────────────────────────────────────────────────
+
+# wizard_system_packages DB_DRIVER ROUTER METHOD: what an install needs from
+# apt. The offline bundle carries these, except the two for source builds.
+wizard_system_packages() {
+    local SYSTEM_PKGS=(openssl apache2-utils ca-certificates wget curl unzip)
+    [[ "$3" == source ]] && SYSTEM_PKGS+=(git build-essential)
+    [[ "$1" == sqlite ]] && SYSTEM_PKGS+=(sqlite3)
+    [[ "$2" == true ]] && SYSTEM_PKGS+=(nftables dnsmasq hostapd iw ethtool conntrack iwd)
+    printf '%s\n' "${SYSTEM_PKGS[@]}"
+    # what the bundle's own PostgreSQL is linked to
+    [[ "$3" != offline || "$1" == sqlite ]] || echo libxml2
+}
+
+# A removed package can leave its settings behind, and dpkg -s still knows it.
+pkg_installed() {
+    [[ "$(dpkg-query -W -f='${Status}' "$1" 2>/dev/null)" == *" ok installed" ]]
+}
+
+missing_packages() {
+    local pkg
+    for pkg in "$@"; do pkg_installed "$pkg" || echo "$pkg"; done
+}
+
+APT_OPTS=()
+
+# Points apt_get at the bundle's packages. The machine's own sources and lists
+# stay as they are. Returns 1 when there are none for this system.
+use_bundled_packages() {
+    local repo="$INSTALL_DIR/packages"
+    [[ -f "$repo/Packages" && "$(os_field ID) $(os_field VERSION_ID)" == "ubuntu 24.04" ]] || return 1
+    WORK_DIR=$(mktemp -d) || return 1
+    mkdir -p "$WORK_DIR"/{lists,archives}/partial || return 1
+    echo "deb [trusted=yes] file:${repo} ./" > "$WORK_DIR/sources.list" || return 1
+    APT_OPTS=(-o "Dir::Etc::sourcelist=$WORK_DIR/sources.list" -o Dir::Etc::sourceparts=/dev/null
+        -o "Dir::State::lists=$WORK_DIR/lists" -o "Dir::Cache::archives=$WORK_DIR/archives"
+        -o Dir::Cache::pkgcache= -o Dir::Cache::srcpkgcache= -o APT::Sandbox::User=root)
+}
+
+# apt_get ARGS: apt-get as root. With --progress it never asks, keeps changed
+# config files and waits for the updates a fresh Ubuntu runs on its own.
+apt_get() {
+    local opts=(${APT_OPTS[@]+"${APT_OPTS[@]}"})
+    if [[ "$PROGRESS" != true ]]; then
+        sudo apt-get ${opts[@]+"${opts[@]}"} "$@"
+        return
+    fi
+    opts+=(-q -o DPkg::Lock::Timeout=300 -o Dpkg::Use-Pty=0
+        -o Dpkg::Options::=--force-confdef -o Dpkg::Options::=--force-confold)
+    # needrestart would restart services halfway, the network's among them
+    local as_root=(sudo env LC_ALL=C.UTF-8 DEBIAN_FRONTEND=noninteractive NEEDRESTART_SUSPEND=1)
+    local out status repaired=false deadline=$(( SECONDS + 300 ))
+    out=$(mktemp) || return 1
+    while true; do
+        status=0
+        "${as_root[@]}" apt-get "${opts[@]}" "$@" 2>&1 | tee "$out" || status=$?
+        [[ $status -ne 0 ]] || break
+        if [[ "$repaired" == false ]] && grep -q 'dpkg --configure -a' "$out"; then
+            # an earlier run was cut off halfway
+            repaired=true
+            "${as_root[@]}" dpkg --force-confdef --force-confold --configure -a || true
+        elif (( SECONDS < deadline )) && grep -qE '^E: (Could not get lock|Unable to (lock|acquire))' "$out"; then
+            # apt waits for dpkg's lock by itself, but not for the one on its lists
+            step_info "Another program is using apt; waiting for it"
+            sleep 5
+        else
+            break
+        fi
+    done
+    rm -f "$out"
+    return "$status"
+}
+
+# Installs whichever of these packages is missing.
+wizard_install_packages() {
+    local pkg missing=()
+    for pkg in "$@"; do
+        if pkg_installed "$pkg"; then step_ok "$pkg"; else missing+=("$pkg"); fi
+    done
+    APP_DETAIL="already installed"
+    [[ ${#missing[@]} -gt 0 ]] || return 0
+    if ! run_logged "Installing system packages: ${missing[*]}" apt_get install -y "${missing[@]}"; then
+        step_fail "Failed to install system packages"
+        return 1
+    fi
+    APP_DETAIL="${#missing[@]} installed"
+}
+
+# An offline install takes its packages from the bundle, or from the mirrors
+# when the bundle has none. Without those a VPN server makes do with what's there.
+wizard_offline_packages() {
+    local pkgs missing status=0
+    pkgs=($(wizard_system_packages "$1" "${WIZ_ROUTER_MODE:-false}" offline))
+    missing=($(missing_packages "${pkgs[@]}"))
+    if [[ ${#missing[@]} -gt 0 ]]; then
+        if ! use_bundled_packages && [[ "${WIZ_ROUTER_MODE:-false}" != true ]]; then return 0; fi
+        if ! command -v apt-get &>/dev/null; then
+            step_fail "apt-get not found; a router needs Ubuntu 24.04"
+            return 1
+        fi
+        if ! run_logged "Reading the package list" apt_get update; then
+            step_fail "apt update failed"
+            status=1
+        fi
+    fi
+    [[ $status -ne 0 ]] || wizard_install_packages "${pkgs[@]}" || status=1
+    [[ -z "$WORK_DIR" ]] || rm -rf "$WORK_DIR"
+    WORK_DIR=""; APT_OPTS=()
+    return "$status"
+}
+
+# Only a router install may touch existing network daemons — disabling
+# dnsmasq on a box that relies on it takes its LAN down.
+wizard_take_over_lan_services() {
+    [[ "${WIZ_ROUTER_MODE:-false}" == "true" ]] || return 0
+    # nasnet owns dnsmasq's, hostapd's and iwd's lifecycle
+    sudo systemctl disable --now dnsmasq hostapd iwd 2>/dev/null || true
+    step_ok "dnsmasq, hostapd and iwd left to nasnet"
+
+    # One dnsmasq process serves both DNS and DHCP, and Ubuntu ships Restart=no,
+    # so a crash takes the LAN down for good. StartLimitIntervalSec=0 because the
+    # usual crash is "the bridge has no address yet" — it must keep retrying
+    # until the address appears, not give up after five tries.
+    sudo mkdir -p /etc/systemd/system/dnsmasq.service.d
+    # StartLimitIntervalSec belongs to [Unit]; systemd ignores it under [Service].
+    sudo tee /etc/systemd/system/dnsmasq.service.d/10-nasnet.conf >/dev/null <<'DNSMASQ_RESTART'
+# Managed by nasnet.
+[Unit]
+StartLimitIntervalSec=0
+
+[Service]
+Restart=always
+RestartSec=2
+DNSMASQ_RESTART
+    sudo systemctl daemon-reload 2>/dev/null || true
+    step_ok "dnsmasq set to restart on failure"
+}
+
 # ── Systemd / bare-metal prerequisites ────────────────────────────────────────
 
 wizard_prereqs_systemd() {
@@ -1575,6 +1921,9 @@ wizard_prereqs_systemd() {
             return 1
         fi
         step_ok "systemd"
+
+        # first: a bare Ubuntu has no curl, and the bundle brings it
+        wizard_offline_packages "$db_driver" || return 1
 
         if ! command -v curl &>/dev/null; then
             step_fail "curl is required to verify this offline installation; install it before continuing"
@@ -1598,6 +1947,7 @@ wizard_prereqs_systemd() {
         else
             step_ok "SQLite — no database server needed"
         fi
+        wizard_take_over_lan_services
 
         echo ""
         step_ok "All prerequisites verified (offline mode)"
@@ -1620,65 +1970,19 @@ wizard_prereqs_systemd() {
         return 1
     fi
 
-    # ── apt update ────────────────────────────────────────────────────────
-    if run_logged "Running apt update" sudo apt-get update; then
-        true
-    else
-        step_fail "apt update failed"
-        return 1
-    fi
-
     # ── System packages ───────────────────────────────────────────────────
-    local SYSTEM_PKGS=(git openssl apache2-utils ca-certificates wget curl unzip)
-    [[ "${WIZ_INSTALL_METHOD:-source}" == "source" ]] && SYSTEM_PKGS+=(build-essential)
-    [[ "$db_driver" == "sqlite" ]] && SYSTEM_PKGS+=(sqlite3)
-    if [[ "${WIZ_ROUTER_MODE:-false}" == "true" ]]; then
-        SYSTEM_PKGS+=(nftables dnsmasq hostapd iw ethtool conntrack iwd)
-    fi
-    local to_install=()
-
-    for pkg in "${SYSTEM_PKGS[@]}"; do
-        if dpkg -s "$pkg" &>/dev/null; then
-            step_ok "${pkg}"
-        else
-            to_install+=("$pkg")
-        fi
-    done
-
-    if [[ ${#to_install[@]} -gt 0 ]]; then
-        if run_logged "Installing system packages: ${to_install[*]}" sudo apt-get install -y "${to_install[@]}"; then
-            true
-        else
-            step_fail "Failed to install system packages"
+    local pkgs missing
+    pkgs=($(wizard_system_packages "$db_driver" "${WIZ_ROUTER_MODE:-false}" "${WIZ_INSTALL_METHOD:-source}"))
+    missing=($(missing_packages "${pkgs[@]}"))
+    # A rerun by the app with everything in place needs no mirror.
+    if [[ "$PROGRESS" != true || ${#missing[@]} -gt 0 || "$db_driver" != sqlite ]]; then
+        if ! run_logged "Running apt update" apt_get update; then
+            step_fail "apt update failed"
             return 1
         fi
     fi
-
-    # Only a router install may touch existing network daemons — disabling
-    # dnsmasq on a box that relies on it takes its LAN down.
-    if [[ "${WIZ_ROUTER_MODE:-false}" == "true" ]]; then
-        # nasnet owns dnsmasq's, hostapd's and iwd's lifecycle
-        sudo systemctl disable --now dnsmasq hostapd iwd 2>/dev/null || true
-        step_ok "dnsmasq, hostapd and iwd left to nasnet"
-
-        # One dnsmasq process serves both DNS and DHCP, and Ubuntu ships Restart=no,
-        # so a crash takes the LAN down for good. StartLimitIntervalSec=0 because the
-        # usual crash is "the bridge has no address yet" — it must keep retrying
-        # until the address appears, not give up after five tries.
-        sudo mkdir -p /etc/systemd/system/dnsmasq.service.d
-        # StartLimitIntervalSec belongs to [Unit]; systemd ignores it under [Service].
-        sudo tee /etc/systemd/system/dnsmasq.service.d/10-nasnet.conf >/dev/null <<'DNSMASQ_RESTART'
-# Managed by nasnet.
-[Unit]
-StartLimitIntervalSec=0
-
-[Service]
-Restart=always
-RestartSec=2
-DNSMASQ_RESTART
-        sudo systemctl daemon-reload 2>/dev/null || true
-        step_ok "dnsmasq set to restart on failure"
-    fi
+    wizard_install_packages "${pkgs[@]}" || return 1
+    wizard_take_over_lan_services
 
     echo ""
 
@@ -1812,7 +2116,7 @@ DNSMASQ_RESTART
         step_ok "SQLite selected — no separate database to install"
         sudo mkdir -p "$INSTALL_DIR/data" || return 1
     elif [[ "${WIZ_DB_HOST:-localhost}" != "localhost" && "${WIZ_DB_HOST:-localhost}" != "127.0.0.1" ]]; then
-        run_logged "Installing PostgreSQL client" sudo apt-get install -y postgresql-client || return 1
+        run_logged "Installing PostgreSQL client" apt_get install -y postgresql-client || return 1
         step_ok "Using the configured external PostgreSQL server"
     else
         # ── PostgreSQL ────────────────────────────────────────────────────
@@ -1836,8 +2140,9 @@ DNSMASQ_RESTART
         if ! $pg_ok; then
             step_info "Installing PostgreSQL..."
 
-            # Add official PostgreSQL APT repository for latest version
-            if ! [[ -f /etc/apt/sources.list.d/pgdg.list ]]; then
+            # Add official PostgreSQL APT repository for latest version. Not for
+            # the app: Ubuntu's own does, and it's one server less that can fail.
+            if [[ "$PROGRESS" != true && ! -f /etc/apt/sources.list.d/pgdg.list ]]; then
                 step_info "Adding PostgreSQL APT repository..."
                 if run_logged "Adding PostgreSQL APT repository" bash -c "
                     curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc | sudo gpg --dearmor -o /usr/share/keyrings/postgresql-keyring.gpg 2>/dev/null &&
@@ -1850,8 +2155,9 @@ DNSMASQ_RESTART
                 fi
             fi
 
-            if run_logged "Installing PostgreSQL" sudo apt-get install -y postgresql postgresql-client; then
+            if run_logged "Installing PostgreSQL" apt_get install -y postgresql postgresql-client; then
                 step_ok "PostgreSQL installed"
+                APP_DETAIL="PostgreSQL installed"
             else
                 step_fail "Failed to install PostgreSQL"
                 return 1
@@ -1965,15 +2271,24 @@ wizard_setup_postgres_offline() {
     # Track whether an existing listener is managed by the distro service.
     if systemctl is-active --quiet postgresql || { command -v ss &>/dev/null && ss -tln 2>/dev/null | grep -q ':5432 '; }; then
         step_warn "Port 5432 is already in use"
-        echo ""
-        echo -e "  An existing PostgreSQL may be running."
-        echo -e "  You can use the existing instance instead of the bundled one."
-        echo ""
         local pg_choice
-        arrow_menu "PostgreSQL setup" pg_choice \
-            "Use existing PostgreSQL on port 5432" \
-            "Stop existing and use bundled PostgreSQL" \
-            "← Cancel"
+        if [[ "$PROGRESS" == true ]]; then
+            # share a PostgreSQL, as an online install does; leave anything else alone
+            if ! systemctl is-active --quiet postgresql; then
+                step_fail "Port 5432 is already in use by another program"
+                return 1
+            fi
+            pg_choice=0
+        else
+            echo ""
+            echo -e "  An existing PostgreSQL may be running."
+            echo -e "  You can use the existing instance instead of the bundled one."
+            echo ""
+            arrow_menu "PostgreSQL setup" pg_choice \
+                "Use existing PostgreSQL on port 5432" \
+                "Stop existing and use bundled PostgreSQL" \
+                "← Cancel"
+        fi
 
         case $pg_choice in
             0)
@@ -2215,7 +2530,7 @@ _download_xray_core() {
     esac
 
     if ! command -v unzip &>/dev/null; then
-        if ! run_logged "Installing unzip" sudo apt-get install -y unzip; then
+        if ! run_logged "Installing unzip" apt_get install -y unzip; then
             step_fail "unzip is needed to unpack xray-core"
             return 1
         fi
@@ -2225,7 +2540,9 @@ _download_xray_core() {
     local tmp
     tmp=$(mktemp -d)
 
-    if ! run_logged "Downloading xray-core ${XRAY_VERSION}" curl -fL -o "${tmp}/xray.zip" "$url"; then
+    local dl_args=(-fL)
+    [[ "$PROGRESS" != true ]] || dl_args=("${APP_CURL_ARGS[@]}")
+    if ! run_logged "Downloading xray-core ${XRAY_VERSION}" curl "${dl_args[@]}" -o "${tmp}/xray.zip" "$url"; then
         step_fail "Could not download xray-core from ${url}"
         rm -rf "$tmp"
         return 1
@@ -2298,6 +2615,7 @@ wizard_fetch_release() {
 
     RELEASE_TMP_DIR=$(mktemp -d)
     local dl_args=(-fL)
+    [[ "$PROGRESS" != true ]] || dl_args=("${APP_CURL_ARGS[@]}")
     [[ -n "$GITHUB_TOKEN" ]] && dl_args+=(-H "Authorization: Bearer ${GITHUB_TOKEN}" -H "Accept: application/octet-stream")
 
     local asset url
@@ -2411,6 +2729,7 @@ wizard_deploy_artifacts() {
 
         sudo chown -R "$PANEL_USER:$PANEL_USER" "$INSTALL_DIR" || return 1
         ensure_root_service || return 1
+        [[ ! -s "$INSTALL_DIR/nasnet-tool.sh" ]] || install_cli_command
 
         step_ok "Configuration synced to ${INSTALL_DIR}"
         return 0
@@ -2668,20 +2987,27 @@ wizard_build_start_systemd() {
     if [[ "$OFFLINE_MODE" == "true" ]]; then
         # ── Offline: skip all builds, artifacts already deployed by install.sh ──
         step_ok "Offline mode — using pre-built artifacts from bundle"
+        app_event download skipped
+        app_step files
         wizard_deploy_artifacts || return 1
         install_xray_core || return 1
         echo ""
     elif [[ "${WIZ_INSTALL_METHOD:-source}" == "release" ]]; then
         # ── Release binaries: download, verify, deploy ────────────────────
+        app_step download
         if ! wizard_fetch_release; then
             step_fail "Release download failed"
             step_info "Re-run and choose 'Build from source', or set GITHUB_TOKEN for private repos"
             return 1
         fi
+        APP_DETAIL="$RELEASE_VERSION"
+        app_step_ok
+        app_step files
         echo ""
         draw_header "Deploying to ${INSTALL_DIR}"
         wizard_deploy_release || return 1
     else
+    app_step files
     # ── Build frontend (embedded in Go binary via go:embed) ─────────────
     if run_logged "Building frontend" bash -c "cd '$PROJECT_DIR/web-panel' && pnpm install && pnpm build"; then
         step_ok "Frontend built"
@@ -2729,6 +3055,10 @@ wizard_build_start_systemd() {
     draw_header "Deploying to ${INSTALL_DIR}"
     wizard_deploy_artifacts || return 1
     fi  # end online/offline branch
+    app_step_ok
+    # the app lists the database here; wizard_apply_install did it otherwise
+    [[ "$PROGRESS" != true ]] || wizard_setup_database || return 1
+    app_step start
 
     echo ""
 
@@ -2758,6 +3088,8 @@ wizard_build_start_systemd() {
         return 1
     fi
     WIZ_PROVISIONED=true
+    app_step_ok
+    app_step verify
     wizard_verify_install
 
 }
@@ -3346,17 +3678,37 @@ wizard_restore_saved_config() {
     fi
 }
 
+# The database of a systemd install on PostgreSQL. SQLite needs nothing here.
+wizard_setup_database() {
+    [[ "$WIZ_DEPLOY_MODE" == "systemd" && "$WIZ_DB_DRIVER" != "sqlite" ]] || return 0
+    app_step database
+    if [[ "$WIZ_DB_HOST" != "localhost" && "$WIZ_DB_HOST" != "127.0.0.1" ]]; then
+        WIZ_PGSQL_SERVICE_NAME="external"
+    elif [[ "$OFFLINE_MODE" == "true" ]]; then
+        wizard_setup_postgres_offline "$WIZ_DB_USER" "$WIZ_DB_PASSWORD" "$WIZ_DB_NAME" || return 1
+    else
+        wizard_setup_postgres "$WIZ_DB_USER" "$WIZ_DB_PASSWORD" "$WIZ_DB_NAME" || return 1
+    fi
+    # Offline setup may select an existing distro service.
+    wizard_write_env "$WIZ_DEPLOY_MODE" "Reviewed installation; settings retained for retry" || return 1
+    load_env
+    [[ "$PROGRESS" != true ]] || _sync_env_to_install_dir || return 1
+    app_step_ok
+}
+
 wizard_apply_install() {
     WIZ_PROVISIONED=false
     if [[ "$OFFLINE_MODE" != "true" && ( "$WIZ_DEPLOY_MODE" == "docker" || "$WIZ_INSTALL_METHOD" == "source" ) && ! -f "$PROJECT_DIR/go.mod" ]]; then
         wizard_clone_repo || return 1
     fi
     draw_header "Installing prerequisites"
+    app_step packages
     if [[ "$WIZ_DEPLOY_MODE" == "docker" ]]; then
         wizard_prereqs_docker || return 1
     else
         wizard_prereqs_systemd "$WIZ_DB_DRIVER" || return 1
     fi
+    app_step_ok
 
     # Generate only missing secrets. A failed attempt reuses these values and
     # the .env saved below, including any existing PostgreSQL volume password.
@@ -3405,18 +3757,7 @@ wizard_apply_install() {
     wizard_write_env "$WIZ_DEPLOY_MODE" "Reviewed installation; settings retained for retry" || return 1
     load_env
 
-    if [[ "$WIZ_DEPLOY_MODE" == "systemd" && "$WIZ_DB_DRIVER" != "sqlite" ]]; then
-        if [[ "$WIZ_DB_HOST" != "localhost" && "$WIZ_DB_HOST" != "127.0.0.1" ]]; then
-            WIZ_PGSQL_SERVICE_NAME="external"
-        elif [[ "$OFFLINE_MODE" == "true" ]]; then
-            wizard_setup_postgres_offline "$WIZ_DB_USER" "$WIZ_DB_PASSWORD" "$WIZ_DB_NAME" || return 1
-        else
-            wizard_setup_postgres "$WIZ_DB_USER" "$WIZ_DB_PASSWORD" "$WIZ_DB_NAME" || return 1
-        fi
-        # Offline setup may select an existing distro service.
-        wizard_write_env "$WIZ_DEPLOY_MODE" "Reviewed installation; settings retained for retry" || return 1
-        load_env
-    fi
+    [[ "$PROGRESS" == true ]] || wizard_setup_database || return 1
     wizard_open_firewall "$WIZ_APP_PORT" "$WIZ_ACME_ENABLED"
     if [[ "$WIZ_DEPLOY_MODE" == "docker" ]]; then
         wizard_build_start_docker || return 1
@@ -3548,6 +3889,7 @@ parse_install_flags() {
             --offline) OFFLINE_MODE=true ;;
             --yes|-y) INSTALL_YES=true ;;
             --use-copy) INSTALL_USE_COPY=true ;;
+            --progress) INSTALL_YES=true ;;   # main switched it on
             --domain|--email)
                 if [[ -z "${2:-}" || "$2" == -* ]]; then step_fail "$1 needs a value"; return 1; fi
                 if [[ "$1" == --domain ]]; then INSTALL_DOMAIN="$2"; else INSTALL_EMAIL="$2"; fi
@@ -3604,7 +3946,7 @@ cloud_server_signal() {
                 echo "its hardware reports \"${v}\""; return 0 ;;
         esac
     done
-    v=$(cloud-id 2>/dev/null) || v=""
+    v=$(bounded 5 cloud-id 2>/dev/null) || v=""
     case "$v" in
         ""|none|nocloud*|lxd|unknown|disabled) ;;
         *) echo "cloud-init says it runs on ${v}"; return 0 ;;
@@ -3640,21 +3982,26 @@ in_container() {
 has_systemd() { [[ -d /run/systemd/system ]]; }
 somebody_to_ask() { [[ "$INSTALL_YES" != true && -t 0 ]]; }
 
-# Why this machine can't be a router, one reason per line.
-router_problems() {
+# Why this machine can't be a router: a code and the reason, one per line. The
+# install and the app's check both ask here, so they can't disagree.
+_router_problems() {
     local os_name right_system=true
     os_name=$(os_field PRETTY_NAME)
     if [[ "$(os_field ID) $(os_field VERSION_ID)" != "ubuntu 24.04" ]]; then
         right_system=false
-        echo "A router needs Ubuntu 24.04. This machine runs ${os_name:-something else}."
+        printf 'os\t%s\n' "A router needs Ubuntu 24.04. This machine runs ${os_name:-something else}."
     fi
-    ! in_container || echo "A router needs the machine's own network, so it can't run in a container."
+    ! in_container || printf 'container\t%s\n' "A router needs the machine's own network, so it can't run in a container."
     if ! has_systemd; then
-        echo "The panel runs as a systemd service, and this machine doesn't use systemd."
+        printf 'systemd\t%s\n' "The panel runs as a systemd service, and this machine doesn't use systemd."
     # on another system, starting it would only risk the network it has
     elif [[ "$right_system" == true ]] && ! bounded 5 systemctl is-active --quiet systemd-networkd; then
-        echo "A router needs systemd-networkd, and it isn't running. Start it with: sudo systemctl enable --now systemd-networkd"
+        printf 'networkd\t%s\n' "A router needs systemd-networkd, and it isn't running. Start it with: sudo systemctl enable --now systemd-networkd"
     fi
+}
+
+router_problems() {
+    _router_problems | cut -f2-
 }
 
 vpn_server_command() {
@@ -3906,6 +4253,8 @@ wizard_install_review() {
     if [[ -z "$password" ]]; then
         password="unchanged"
         [[ ! -f "$INSTALL_DIR/admin-credentials.env" ]] || password="unchanged (in ${INSTALL_DIR}/admin-credentials.env)"
+    elif [[ "$PROGRESS" == true ]]; then
+        password="new, shown at the end"   # this output is a log
     fi
     echo -e "  ${DIM}Panel${RESET}      ${CYAN}$(panel_login_url "$WIZ_SUB_PANEL_URL" "${WIZ_SELF_SIGNED:-false}")${RESET}"
     echo -e "  ${DIM}Password${RESET}   ${BOLD}${password}${RESET}   ${DIM}(username admin)${RESET}"
@@ -3945,12 +4294,15 @@ wizard_install() {
     local choice=-1 WIZ_PROVISIONED=false WIZ_NAVIGATION=true
     local WIZ_ROUTER_IP="" WIZ_ADMIN_GENERATED=false WIZ_ADMIN_PENDING=false WIZ_ADMIN_STORE_ERROR=""
     local WIZ_API_DOMAIN="" WIZ_PANEL_DOMAIN="" WIZ_IP="" WIZ_PATH_GENERATED=false
-    local WIZ_DERIVED_API="" WIZ_DERIVED_PANEL="" WIZ_ACCESS_PROTO=https WIZ_SAVED_COPY="" WIZ_NEW_DB=false
+    local WIZ_DERIVED_API="" WIZ_DERIVED_PANEL="" WIZ_ACCESS_PROTO=https WIZ_SAVED_COPY="" WIZ_NEW_DB=false resumed=false
 
     if [[ -f "$ENV_FILE" ]]; then wizard_resume_saved_copy || return 1; else wizard_offer_saved_copy || return 1; fi
     WIZ_NEW_DB="${INSTALL_NEW_DB:-false}"
     if [[ -f "$ENV_FILE" || -n "$WIZ_SAVED_COPY" ]]; then
-        [[ -n "$WIZ_SAVED_COPY" ]] || load_env
+        if [[ -z "$WIZ_SAVED_COPY" ]]; then
+            load_env
+            [[ "${INSTALL_STATUS:-}" != pending ]] || resumed=true
+        fi
         wizard_restore_saved_config
         wizard_saved_settings || return 1
     else
@@ -3993,10 +4345,11 @@ wizard_install() {
         wizard_write_env "$WIZ_DEPLOY_MODE" "Installation verified" || return 1
         _sync_env_to_install_dir || return 1
         wizard_apply_https_choice
+        app_step_ok
         draw_header "Installation complete"
         step_ok "Web panel: $(panel_login_url "$WIZ_SUB_PANEL_URL" "${WIZ_SELF_SIGNED:-false}")"
+        local fingerprint=""
         if [[ "${WIZ_SELF_SIGNED:-false}" == true ]]; then
-            local fingerprint
             fingerprint=$(panel_tls_fingerprint "$WIZ_APP_PORT")
             if [[ -n "$fingerprint" ]]; then
                 step_info "Your browser warns on the first visit. Continue only if the certificate's SHA-256 fingerprint is:"
@@ -4007,7 +4360,7 @@ wizard_install() {
         fi
         if [[ "${WIZ_ADMIN_GENERATED:-false}" == true ]]; then
             step_info "Username: admin"
-            step_info "Password: ${WIZ_ADMIN_PASS}"
+            [[ "$PROGRESS" == true ]] || step_info "Password: ${WIZ_ADMIN_PASS}"
         else
             step_info "Log in as admin with your password"
         fi
@@ -4021,10 +4374,30 @@ wizard_install() {
         else
             step_info "Service logs: docker compose --project-directory ${PROJECT_DIR} logs -f app"
         fi
+        [[ "$PROGRESS" != true ]] || app_install_result "$fingerprint" "$resumed"
         press_any_key
     fi
     return 0
 }
+
+# app_install_result FINGERPRINT RESUMED: the login goes to the app here and
+# nowhere else in the output.
+app_install_result() {
+    local password="" saved="$INSTALL_DIR/admin-credentials.env" fields
+    if [[ "${WIZ_ADMIN_GENERATED:-false}" == true ]]; then
+        password="$WIZ_ADMIN_PASS"
+    elif [[ "$2" == true && -f "$saved" ]]; then
+        # the run that made this password stopped before anyone saw it
+        password=$(ADMIN_PASSWORD=""; source "$saved" && printf '%s' "$ADMIN_PASSWORD")
+    fi
+    [[ -f "$saved" ]] || saved=""
+    fields="\"action\":\"install\",\"url\":$(json_str "$(panel_login_url "$WIZ_SUB_PANEL_URL" "${WIZ_SELF_SIGNED:-false}")")"
+    fields+=",\"username\":\"admin\",\"password\":$(json_str "$password"),\"credentials_file\":$(json_str "$saved")"
+    fields+=",\"fingerprint\":$(json_str "$1"),\"version\":$(json_str "$(installed_version)")"
+    app_result "$fields"
+}
+
+installed_version() { cat "$INSTALL_DIR/.version" 2>/dev/null || true; }
 
 wizard_reconfigure() {
     clear
@@ -4275,7 +4648,7 @@ release_arch() {
 
 # panel_has_updater: the installed panel updates itself (v1.1.0 and later).
 panel_has_updater() {
-    [[ -x "$BACKEND_BINARY" ]] && "$BACKEND_BINARY" update apply --help >/dev/null 2>&1
+    [[ -x "$BACKEND_BINARY" ]] && bounded 10 "$BACKEND_BINARY" update apply --help >/dev/null 2>&1
 }
 
 # panel_offered_update: the version the panel's last check offered, if any.
@@ -4286,8 +4659,95 @@ panel_offered_update() {
         | grep -o '"available":[[:space:]]*{[[:space:]]*"version":[[:space:]]*"[^"]*"' | sed 's/.*"\([^"]*\)"$/\1/'
 }
 
+# The options of auto-update and backup.
+ACTION_FILE=""
+
+parse_action_flags() {
+    local action="$1"
+    shift
+    while [[ $# -gt 0 ]]; do
+        case "$action $1" in
+            *" --progress") ;;   # main switched it on
+            *" --yes"|*" -y") INSTALL_YES=true ;;
+            "auto-update --file"|"backup --output")
+                if [[ -z "${2:-}" ]]; then step_fail "$1 needs a file name"; return 1; fi
+                ACTION_FILE="$2"; shift ;;
+            "auto-update --file="*|"backup --output="*) ACTION_FILE="${1#*=}" ;;
+            *) step_fail "Unknown option: $1"; return 1 ;;
+        esac
+        shift
+    done
+    [[ -z "$ACTION_FILE" || "$ACTION_FILE" == /* ]] || ACTION_FILE="$PWD/$ACTION_FILE"
+}
+
+# How this machine runs the panel: systemd, docker, or nothing without one.
+installed_deploy() {
+    local mode names
+    mode=$(wizard_read_env_value DEPLOY_MODE) || mode=""
+    if [[ -n "$mode" ]]; then echo "$mode"; return 0; fi
+    names=$(bounded 5 docker ps -a --format '{{.Names}}' 2>/dev/null) || names=""
+    if grep -qx "$CONTAINER_BACKEND" <<< "$names"; then
+        echo docker
+    elif [[ -e "$BACKEND_BINARY" || -f "$BACKEND_UNIT_FILE" || -f "$ENV_FILE" ]]; then
+        echo systemd
+    fi
+}
+
+# auto-update --progress: the panel's own updater, or the reason it can't.
+app_update() {
+    local from to i args=(--yes) url why
+    app_step update
+    case "$(installed_deploy)" in
+        systemd) ;;
+        docker) step_fail "This panel runs in Docker. Update it on the machine with: git pull && docker compose up -d --build"; return 1 ;;
+        *) step_fail "The panel isn't installed on this machine"; return 1 ;;
+    esac
+    if [[ "${INSTALL_METHOD:-}" == source ]]; then
+        step_fail "This panel was built from source. Update it on the machine with: nasnet update"; return 1
+    elif [[ ! -f "$ENV_FILE" || "${INSTALL_STATUS:-}" == pending ]]; then
+        step_fail "The installation was never finished. Install again to finish it"; return 1
+    elif ! panel_has_updater; then
+        step_fail "This panel is too old to update from here. Update it on the machine with: sudo nasnet auto-update"; return 1
+    fi
+    if [[ -n "$ACTION_FILE" ]]; then
+        [[ -f "$ACTION_FILE" ]] || { step_fail "There's no file at ${ACTION_FILE}"; return 1; }
+        args+=(--file "$ACTION_FILE")
+    fi
+    from=$(installed_version)
+    if ! run_logged "Updating the panel" sudo "$BACKEND_BINARY" update apply "${args[@]}"; then
+        step_fail "The update didn't finish"
+        return 1
+    fi
+    to=$(installed_version)
+    APP_DETAIL="$to"
+    app_step_ok
+
+    app_step verify
+    load_env
+    for (( i=0; i<30; i++ )); do
+        ! _health_ok "$(get_app_port)" || break
+        sleep 2
+    done
+    if (( i == 30 )); then
+        show_service_logs
+        why=$(panel_start_error)
+        step_fail "The panel is at ${to}, but it doesn't answer${why:+: $why}"
+        return 1
+    fi
+    url=$(panel_login_url "${SUB_PANEL_URL:-}" "$(stored_self_signed)")
+    app_step_ok
+    app_result "\"action\":\"update\",\"from\":$(json_str "$from"),\"version\":$(json_str "$to"),\"url\":$(json_str "$url")"
+}
+
 action_auto_update() {
+    local args=()
+    [[ "$INSTALL_YES" != true ]] || args+=(--yes)
+    [[ -z "$ACTION_FILE" ]] || args+=(--file "$ACTION_FILE")
     if ! panel_has_updater; then
+        if [[ -n "$ACTION_FILE" ]]; then
+            step_fail "This panel is too old to update from a file; leave out --file"
+            return 1
+        fi
         _auto_update_legacy
         return
     fi
@@ -4297,7 +4757,7 @@ action_auto_update() {
     # that puts this version back if the new one doesn't come up
     local before after
     before=$(cat "$INSTALL_DIR/.version" 2>/dev/null)
-    if sudo "$BACKEND_BINARY" update apply; then
+    if sudo "$BACKEND_BINARY" update apply ${args[@]+"${args[@]}"}; then
         after=$(cat "$INSTALL_DIR/.version" 2>/dev/null)
         if [[ "$after" != "$before" ]]; then
             _UPDATE_RELEASE=""
@@ -5867,6 +6327,85 @@ action_db_backup() {
     press_any_key
 }
 
+# A copy of a live SQLite file is torn. sqlite3 makes a whole one; without it
+# the panel has to stop for a moment.
+copy_sqlite_db() {
+    local dir="$1" name="$2"
+    if command -v sqlite3 &>/dev/null; then
+        # from inside the folder: .backup can't take every path
+        (cd "$dir" && pg_dump_to_file "$name") || return 1
+        [[ "$(sqlite3 "$dir/$name" 'PRAGMA quick_check;')" == ok ]]
+        return
+    fi
+    _copy_stopped_db "$dir/$name"
+}
+
+# backup --output FILE: the database and .env in one private archive.
+action_backup_file() {
+    local out="$ACTION_FILE" name ext=sql dir pending=false have_db=true size sha steps wal_hint=""
+    app_step backup
+    if [[ -z "$out" ]]; then step_fail "backup needs --output FILE.tar.gz"; return 1; fi
+    if [[ -z "$(installed_deploy)" ]]; then step_fail "The panel isn't installed on this machine"; return 1; fi
+    if [[ -s "$out" ]]; then step_fail "${out} already exists"; return 1; fi
+    if [[ ! -d "${out%/*}/" ]]; then step_fail "There's no folder ${out%/*}"; return 1; fi
+
+    # beside the result, which may be the one place with room for it
+    WORK_DIR=$(umask 077; mktemp -d "${out%/*}/.nasnet-backup.XXXXXX") || { step_fail "Can't write to ${out%/*}"; return 1; }
+    dir="$WORK_DIR/nasnet-panel-backup"
+    mkdir -m 700 "$dir" || return 1
+    if [[ -f "$ENV_FILE" ]]; then
+        cp "$ENV_FILE" "$dir/.env" || { step_fail "Couldn't copy the settings"; return 1; }
+    fi
+
+    # an install that never finished may have no database yet
+    [[ -f "$ENV_FILE" && "${INSTALL_STATUS:-}" != pending ]] || pending=true
+    ! is_sqlite || ext=db
+    name="backup_$(date +%Y%m%d_%H%M%S).${ext}"
+    if is_sqlite && [[ "$(_deploy_mode)" == systemd ]]; then
+        if [[ ! -f "$(get_db_path)" ]]; then
+            have_db=false
+        elif ! run_logged "Copying the database" copy_sqlite_db "$dir" "$name"; then
+            step_fail "Couldn't copy the database"
+            return 1
+        fi
+    elif [[ "$pending" == true ]] && ! (require_db) &>/dev/null; then
+        have_db=false
+    elif ! run_logged "Copying the database" pg_dump_to_file "$dir/$name"; then
+        step_fail "Couldn't copy the database"
+        return 1
+    fi
+    [[ ! -s "$dir/$name-wal" ]] || wal_hint=", and $name-wal with it"
+    steps="1. Install the panel again.
+2. Copy $name to ${BACKUP_DIR}$wal_hint
+3. Run \"nasnet\", then Database, Restore Backup."
+    if [[ "$have_db" == false ]]; then
+        steps="The install never finished, so there's no database in here."
+        if [[ "$pending" == false ]]; then step_fail "The panel's database is missing: $(get_db_path)"; return 1; fi
+        step_info "This install never finished and has no database; saving its settings only"
+        APP_DETAIL="settings only"
+    fi
+    cat > "$dir/RESTORE.txt" <<RESTORE
+nasnet-panel $(installed_version), $(date -u '+%Y-%m-%d %H:%M') UTC
+
+$steps
+
+.env has the old settings and passwords. Keep this archive private.
+RESTORE
+
+    chmod -R go= "$dir" || return 1
+    if ! run_logged "Writing ${out}" tar -czf "$WORK_DIR/backup.tar.gz" -C "$WORK_DIR" nasnet-panel-backup \
+        || ! chmod 600 "$WORK_DIR/backup.tar.gz" || ! mv -f "$WORK_DIR/backup.tar.gz" "$out"; then
+        step_fail "Couldn't write ${out}"
+        return 1
+    fi
+    rm -rf "$WORK_DIR"; WORK_DIR=""
+    size=$(wc -c < "$out" | tr -d ' ')
+    sha=$(sha256sum "$out" | awk '{print $1}')
+    step_ok "Backup saved to ${out}"
+    app_step_ok
+    app_result "\"action\":\"backup\",\"path\":$(json_str "$out"),\"size\":${size},\"sha256\":\"${sha}\""
+}
+
 action_db_restore() {
     clear
     draw_header "Restore Database"
@@ -6923,6 +7462,10 @@ _remove_systemd_install() {
         sudo systemctl daemon-reload 2>/dev/null || true
         step_ok "${BACKEND_SERVICE} service removed"
     fi
+    # The bundle unpacks PostgreSQL even when nothing uses it
+    if [[ -d "$PGSQL_INSTALL_DIR" && ! -e "$PGSQL_INSTALL_DIR/data" && "$PGSQL_INSTALL_DIR" == /*/*/* ]]; then
+        sudo rm -rf -- "$PGSQL_INSTALL_DIR"
+    fi
     [[ ! -d "$INSTALL_DIR" ]] || remove_install_dir
 }
 
@@ -6933,17 +7476,20 @@ menu_uninstall() {
     [[ -f "$ENV_FILE" ]] || exit 0
 }
 
-# uninstall [--yes] [--delete-data]
+# uninstall [--yes] [--delete-data] [--progress]
 action_uninstall() {
     local yes=false delete=false arg mode running=false router=false
     for arg in "$@"; do
         case "$arg" in
             --yes|-y) yes=true ;;
             --delete-data) delete=true ;;
+            --progress) ;;   # main switched it on
             *) step_fail "Unknown option: $arg"; return 1 ;;
         esac
     done
+    app_step stop
     if [[ ! -f "$ENV_FILE" && ! -d "$INSTALL_DIR" ]]; then
+        if [[ "$PROGRESS" == true ]]; then step_fail "The panel isn't installed on this machine"; return 1; fi
         step_info "No panel is installed here"
         return 0
     fi
@@ -6957,6 +7503,7 @@ action_uninstall() {
     clear
     draw_header "Uninstall"
     if [[ "$mode" == docker ]]; then
+        if [[ "$PROGRESS" == true ]]; then step_fail "This panel runs in Docker. Remove it on the machine with: nasnet uninstall"; return 1; fi
         require_docker || return 1
         echo -e "  This removes the panel's containers and volumes. The source code stays."
     else
@@ -6968,6 +7515,7 @@ action_uninstall() {
         echo -e "  The database, settings, certificates and backups are saved to ${SAVED_COPIES_DIR} first."
     fi
     if ! $yes; then
+        if [[ "$PROGRESS" == true ]]; then step_fail "Removing the panel needs --yes"; return 1; fi
         if ! confirm_dangerous "Uninstall nasnet-panel-linux?" "UNINSTALL" \
             || { $delete && ! confirm_dangerous "Delete the panel's data for good?" "DELETE"; }; then
             step_info "Cancelled; nothing was removed"
@@ -6981,14 +7529,21 @@ action_uninstall() {
         step_fail "Couldn't stop the panel; nothing was removed"
         return 1
     fi
+    app_step_ok
+    $delete || app_step data
     _undo_waiting_change
     if ! $delete && ! save_copy; then
         ! $running || _panel_service start &>/dev/null || true
+        [[ -z "$APP_REASON" ]] || APP_REASON+=". So nothing was removed"
         step_fail "Couldn't save your data, so nothing was removed"
         step_info "To uninstall without a copy and lose the data:  $(tool_command) uninstall --delete-data"
         return 1
     fi
 
+    APP_DETAIL="$SAVED_COPY"
+    $delete || app_step_ok
+
+    app_step remove
     if ! "_remove_${mode}_install"; then
         [[ -z "$SAVED_COPY" ]] || step_info "Your data is saved in ${SAVED_COPY}"
         return 1
@@ -7002,6 +7557,7 @@ action_uninstall() {
     ! $delete || _drop_database || true
     ! $delete || ! $router || sudo find "$ROUTER_STATE_DIR" -maxdepth 1 -type f -delete 2>/dev/null || true
 
+    app_step_ok
     step_ok "The panel is uninstalled"
     ! $router || step_warn "This router's network runs on until the next restart. After that it needs the panel again"
     if [[ -n "$SAVED_COPY" ]]; then
@@ -7014,6 +7570,7 @@ action_uninstall() {
         fi
     fi
     [[ "$mode" != docker ]] || step_info "The source code is still at ${PROJECT_DIR}"
+    app_result "\"action\":\"uninstall\",\"path\":$(json_str "$SAVED_COPY")"
     return 0
 }
 
@@ -7781,11 +8338,124 @@ menu_systemd() {
 # ──────────────────────────────────────────────────────────────────────────────
 
 cleanup() {
+    local status=$?
+    [[ -z "$WORK_DIR" ]] || rm -rf "$WORK_DIR"
+    if [[ "$PROGRESS" == true ]]; then
+        # the app reads its last event and nothing after it
+        [[ "$APP_ENDED" == true || $status -ne 0 ]] || status=1
+        app_error
+        close_output
+        exit "$status"
+    fi
     if [[ -n "${MASKED_TTY_STATE:-}" ]]; then
         stty "$MASKED_TTY_STATE" 2>/dev/null || true
     fi
     tput cnorm 2>/dev/null || true
     echo ""
+}
+
+# ── check ─────────────────────────────────────────────────────────────────────
+# What the installer app shows before it does anything. Changes nothing, needs
+# no root for most of it, and every probe that could hang has a limit.
+
+# The API names the release and another host serves its files; it takes both.
+github_answers() {
+    local api
+    if ! command -v curl &>/dev/null; then
+        # curl comes with the packages, so an open connection has to do
+        bounded 5 bash -c ': < /dev/tcp/api.github.com/443' \
+            && bounded 5 bash -c ': < /dev/tcp/release-assets.githubusercontent.com/443'
+        return
+    fi
+    curl -fsS -o /dev/null --connect-timeout 5 --max-time 10 \
+        "https://api.github.com/repos/${GITHUB_REPO}/releases/latest" &
+    api=$!
+    if curl -fsSL -o /dev/null --connect-timeout 5 --max-time 10 "$(release_url "" checksums.txt)"; then
+        wait "$api"
+    else
+        wait "$api"
+        return 1
+    fi
+}
+
+# apt's own downloader, which knows about a configured proxy.
+mirror_answers() {
+    local dir="$1" url name f files=()
+    name=$(os_field VERSION_CODENAME)
+    for f in /etc/apt/sources.list /etc/apt/sources.list.d/*.sources /etc/apt/sources.list.d/*.list; do
+        [[ ! -r "$f" ]] || files+=("$f")
+    done
+    [[ ${#files[@]} -gt 0 && -n "$name" ]] || return 1
+    # Ubuntu's mirror rather than somebody's extra repository
+    url=$(sed 's/#.*//' "${files[@]}" | grep -oE 'https?://[^ ]+' | awk '/ubuntu/ && !/launchpad/ { print; found = 1; exit } { if (!first) first = $0 } END { if (!found) print first }')
+    [[ -n "$url" ]] || return 1
+    url="${url%/}/dists/${name}/InRelease"
+    if [[ -x /usr/lib/apt/apt-helper ]]; then
+        bounded 10 /usr/lib/apt/apt-helper -o Acquire::Retries=0 -o Acquire::http::Timeout=8 -o Acquire::https::Timeout=8 \
+            -o APT::Sandbox::User=root download-file "$url" "$dir/InRelease"
+    else
+        curl -fsS -o /dev/null --connect-timeout 5 --max-time 10 "$url"
+    fi
+}
+
+action_check() {
+    local dir arch="" container=false cloud="" github=false reachable=true free=0 where problems="" sep="" json
+    local missing missing_json="" pkg gh_pid mirror_pid="" os_name code why
+    local state=none version="" role="" deploy="" database="" self_update=false status method
+    dir=$(mktemp -d) || dir=/dev
+    os_name=$(os_field PRETTY_NAME)
+
+    github_answers >/dev/null 2>&1 &
+    gh_pid=$!
+    missing=($(missing_packages $(wizard_system_packages sqlite true release)))
+    for pkg in ${missing[@]+"${missing[@]}"}; do
+        missing_json+="${missing_json:+,}$(json_str "$pkg")"
+    done
+    if [[ -n "$missing_json" ]]; then
+        mirror_answers "$dir" >/dev/null 2>&1 &
+        mirror_pid=$!
+    fi
+
+    problem() { problems+="${problems:+,}{\"code\":\"$1\",\"message\":$(json_str "$2")}"; }
+
+    while IFS=$'\t' read -r code why; do problem "$code" "$why"; done < <(_router_problems)
+    ! in_container || container=true
+    arch=$(detect_arch) || { arch=""; problem arch "The panel needs a 64-bit Intel, AMD or ARM processor. This one is $(uname -m)."; }
+    command -v apt-get &>/dev/null || problem apt "This machine has no apt-get to install packages with."
+    where="$INSTALL_DIR"
+    while [[ ! -d "$where" && "$where" == /*/* ]]; do where="${where%/*}"; done
+    free=$(bounded 5 df -Pm "$where" 2>/dev/null | awk 'NR == 2 { print $4 }') || free=""
+    [[ "$free" =~ ^[0-9]+$ ]] || free=0
+    (( free >= 1000 )) || problem disk "The panel needs 1 GB of free disk space, and there's only ${free} MB."
+    wizard_detect_router_ip >/dev/null || problem address "This machine has no IPv4 address. Connect it to a network first."
+    cloud=$(cloud_server_signal) || cloud=""
+
+    deploy=$(installed_deploy) || deploy=""
+    if [[ -n "$deploy" ]]; then
+        version=$(installed_version)
+        status=$(wizard_read_env_value INSTALL_STATUS) || status=""
+        method=$(wizard_read_env_value INSTALL_METHOD) || method=""
+        database=$(wizard_read_env_value DB_DRIVER) || database=""
+        role=$(wizard_read_env_value ROUTER_MODE) || role=""
+        case "$role" in true) role=router ;; false) role=vpn-server ;; esac
+        state=complete
+        if [[ "$status" == pending ]] || [[ "$deploy" == systemd && ( ! -f "$ENV_FILE" || ! -f "$BACKEND_UNIT_FILE" ) ]]; then
+            state=incomplete
+        elif [[ "$deploy" == systemd && "$method" != source ]] && panel_has_updater; then
+            self_update=true
+        fi
+    fi
+
+    ! wait "$gh_pid" || github=true
+    [[ -z "$mirror_pid" ]] || wait "$mirror_pid" || reachable=false
+    [[ "$dir" == /dev ]] || rm -rf "$dir"
+
+    json="{\"api\":${NASNET_APP_API},\"os\":{\"id\":$(json_str "$(os_field ID)"),\"version\":$(json_str "$(os_field VERSION_ID)"),\"name\":$(json_str "$os_name")}"
+    json+=",\"arch\":\"${arch}\",\"container\":${container},\"cloud\":$(json_str "$cloud"),\"github\":${github}"
+    json+=",\"packages\":{\"missing\":[${missing_json}],\"reachable\":${reachable}},\"free_mb\":${free}"
+    json+=",\"installed\":{\"state\":\"${state}\",\"version\":$(json_str "$version"),\"role\":$(json_str "$role"),\"deploy\":$(json_str "$deploy")"
+    json+=",\"database\":$(json_str "$database"),\"self_update\":${self_update}},\"problems\":[${problems}]}"
+    printf '%s\n' "$json"
 }
 
 print_usage() {
@@ -7803,11 +8473,14 @@ print_usage() {
                    HTTPS and a generated admin password, unless options say otherwise
     reconfigure    Change settings, keeping existing secrets
     update         Pull and rebuild from a git checkout
-    auto-update    Update from the latest GitHub release
+    auto-update    Update from the latest GitHub release, or from an offline
+                   bundle with --file FILE
+    backup         Save the database and settings: --output FILE.tar.gz
     restore FILE   Put a backup back. If that fails, the old data returns.
                    --yes skips the question
     uninstall      Remove the panel. Its data is saved to
                    ${SAVED_COPIES_DIR} first
+    check          Print what an install would find here, as JSON
     config         Show the current configuration
     --offline      Install from an offline bundle (takes the install options)
     --help         Show this message
@@ -7827,6 +8500,10 @@ print_usage() {
     --yes              Ask nothing
     --delete-data      Delete the data too, without saving a copy
 
+  For programs:
+    --progress         Ask nothing and print "@nasnet {json}" lines about each
+                       step (install, auto-update, backup, uninstall)
+
   Paths:
     Install dir    ${INSTALL_DIR}
     Config         ${ENV_FILE}
@@ -7837,12 +8514,41 @@ USAGE
 }
 
 main() {
+    local arg
+    if [[ "${1:-}" == check ]]; then
+        action_check || exit 1
+        exit 0
+    fi
+    case "${1:-}" in
+        install|auto-update|backup|uninstall|--offline)
+            for arg in "$@"; do
+                [[ "$arg" == --progress && "$PROGRESS" != true ]] || continue
+                start_progress
+                detach_output
+            done ;;
+    esac
+    if [[ "$PROGRESS" == true && $EUID -ne 0 ]]; then
+        trap cleanup EXIT
+        step_fail "This has to run as root"
+        exit 1
+    fi
+    # a run goes on after its connection drops, so the next one may come too early
+    if [[ "$PROGRESS" == true ]] && command -v flock &>/dev/null && [[ -d /run/lock ]]; then
+        exec 9>/run/lock/nasnet-tool.lock
+        if ! flock -n 9; then
+            trap cleanup EXIT
+            step_fail "An earlier run is still working on this machine. Try again in a few minutes"
+            exit 1
+        fi
+    fi
+
     # The install belongs to root, like its panel; manage it as root.
     if [[ $EUID -ne 0 && -d "$INSTALL_DIR/data" && ! -w "$INSTALL_DIR/data" ]] \
         && command -v sudo &>/dev/null; then
         run_as_root "$@" || true
     fi
     trap cleanup EXIT
+    [[ "$PROGRESS" != true ]] || trap 'app_reason "The installer was stopped"; exit 143' INT TERM
 
     # CLI subcommand support
     case "${1:-}" in
@@ -7868,8 +8574,21 @@ main() {
             exit 0
             ;;
         auto-update)
+            shift
+            parse_action_flags auto-update "$@" || exit 1
             load_env
-            action_auto_update
+            if [[ "$PROGRESS" == true ]]; then
+                app_update || exit 1
+            else
+                action_auto_update || exit 1
+            fi
+            exit 0
+            ;;
+        backup)
+            shift
+            parse_action_flags backup "$@" || exit 1
+            load_env
+            action_backup_file || exit 1
             exit 0
             ;;
         repair-service)

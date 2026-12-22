@@ -153,6 +153,12 @@ jobs:
           mv xray-arm64/xray xray-linux-arm64
           chmod +x xray-linux-amd64 xray-linux-arm64
 
+      - name: Collect the router's system packages for the offline bundles
+        run: |
+          for arch in amd64 arm64; do
+            ./scripts/bundle-packages.sh "$arch" "packages-${arch}.tar"
+          done
+
       - name: Package offline bundles
         env:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
@@ -183,6 +189,9 @@ jobs:
             # Runtimes (PostgreSQL only — Node.js no longer needed)
             cp "pgsql-linux-${pg_arch}.tar.gz" "$dir/runtime/"
 
+            # What a router needs from apt, for machines with no internet
+            cp "packages-${arch}.tar" "$dir/packages.tar"
+
             # Metadata
             printf '{\n  "version": "%s",\n  "arch": "%s",\n  "build_time": "%s",\n  "commit": "%s",\n  "pgsql_version": "%s",\n  "xray_version": "%s"\n}\n' \
               "${{ steps.meta.outputs.version }}" \
@@ -199,7 +208,7 @@ jobs:
 
             # Checksums (inside bundle)
             cd "$dir"
-            sha256sum install.sh nasnet-tool.sh bin/nasnet-panel bin/nasnet-tool bin/agent/* bin/xray/* runtime/* .bundle-manifest bundle.json bundle.json.sig > checksums.txt
+            sha256sum install.sh nasnet-tool.sh packages.tar bin/nasnet-panel bin/nasnet-tool bin/agent/* bin/xray/* runtime/* .bundle-manifest bundle.json bundle.json.sig > checksums.txt
             cd ..
 
             # Create tarball

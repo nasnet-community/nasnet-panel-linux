@@ -48,9 +48,21 @@ nasnet auto-update
 
 This is the same updater as **Settings** → **Updates** in the panel: it backs up the database, swaps the version, and puts the old one back if the new one does not come up healthy. See [Updates](./updates.md).
 
+On a machine without internet access, update from an [offline bundle](../installation.md#offline-bundle):
+
+```bash
+nasnet auto-update --file nasnet-panel-offline-linux-amd64.tar.gz
+```
+
 ### Back up and restore
 
 `nasnet` → **Database** → **Create Backup** writes a file to `/usr/local/nasnet-panel/data/backups`.
+
+To keep a copy somewhere else, this writes the database and `.env` to one file. It holds your secrets, so only root can read it:
+
+```bash
+nasnet backup --output nasnet-backup.tar.gz
+```
 
 **Restore Backup** replaces the current database with the one you pick, after you type `RESTORE`. It makes a safety backup first. See [Backup and restore](./backup.md).
 
@@ -68,11 +80,15 @@ The same is under `nasnet` → **Systemd Services** → **View Logs** and **View
 | Command | Does |
 |---------|------|
 | `nasnet install [options]` | Installs, or re-runs the install with the saved settings |
-| `nasnet auto-update` | Updates to the newest release |
+| `nasnet auto-update` | Updates to the newest release. `--file BUNDLE.tar.gz` uses an offline bundle, `--yes` does not ask. |
+| `nasnet backup --output FILE.tar.gz` | Saves the database and `.env` to a file |
+| `nasnet check` | Says whether this machine can be a router, and what is installed, as JSON. Changes nothing. |
 | `nasnet config` | Shows the address and configuration |
 | `nasnet restore FILE` | Puts a database backup back. `--yes` skips the question. |
-| `nasnet uninstall` | Saves the data, then removes the panel. See [Uninstall](../installation.md#uninstall). |
+| `nasnet uninstall` | Saves the data, then removes the panel. `--yes` does not ask. See [Uninstall](../installation.md#uninstall). |
 | `nasnet --help` | Lists commands and install options |
+
+Add `--progress` to `install`, `auto-update`, `backup` or `uninstall` when a program runs them: nothing is asked, and each step prints a line starting with `@nasnet` and a JSON object.
 
 The panel binary has a few commands of its own, at `/usr/local/nasnet-panel/bin/nasnet-panel`:
 
