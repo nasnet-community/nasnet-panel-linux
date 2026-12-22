@@ -14,7 +14,7 @@ setup() {
     ENV_FILE="$PROJECT_DIR/.env"; EVENT_LOG="$PROJECT_DIR/events"; : > "$EVENT_LOG"
     OFFLINE_MODE=false; NASNET_HEALTH_ATTEMPTS=1
     clear() { :; }; press_any_key() { :; }; draw_box() { :; }; draw_header() { :; }; draw_table() { :; }
-    router_problems() { :; }; SAVED_COPIES_DIR="$PROJECT_DIR/saved"
+    router_problems() { :; }; SAVED_COPIES_DIR="$PROJECT_DIR/saved"; PGSQL_INSTALL_DIR="$PROJECT_DIR/pgsql"
     show_service_logs() { :; }; action_view_status_inline() { :; }
     sudo() { echo "unexpected sudo: $*" >> "$EVENT_LOG"; return 99; }
     systemctl() { echo "unexpected systemctl: $*" >> "$EVENT_LOG"; return 99; }
@@ -64,6 +64,27 @@ test_readiness_failure() {
     _health_ok() { return 1; }; _panel_url_ok() { echo public >> "$EVENT_LOG"; return 0; }
     if wizard_verify_install; then fail 'unready service accepted'; return 1; fi
     absent public "$EVENT_LOG"
+}
+test_slow_start_is_waited_for() {
+    APP_PORT=12345; DEPLOY_MODE=systemd; NASNET_HEALTH_ATTEMPTS=2; APP_STEP=verify; APP_DETAIL=''
+    sleep() { :; }; _panel_url_ok() { return 0; }
+    app_event() { printf '%s %s %s\n' "$1" "$2" "${3:-}" >> "$EVENT_LOG"; }
+    sudo() { printf 'ActiveState=active\nMainPID=%s\n' "$(cat "$PROJECT_DIR/pid")"; }
+    _health_ok() { echo probe >> "$PROJECT_DIR/probes"; (( $(wc -l < "$PROJECT_DIR/probes") >= 6 )); }
+    echo 41 > "$PROJECT_DIR/pid"
+    wizard_verify_install || { fail 'a slow start was given up on'; return 1; }
+    contains 'verify running Still starting, up to 5 minutes' "$EVENT_LOG" || return 1
+    [[ "$APP_DETAIL" == 'Started after '* ]] || { fail "detail: $APP_DETAIL"; return 1; }
+    # a panel that crashes and comes back as another process isn't waited for
+    : > "$EVENT_LOG"; : > "$PROJECT_DIR/probes"
+    _health_ok() { echo probe >> "$PROJECT_DIR/probes"; [[ $(wc -l < "$PROJECT_DIR/probes") -lt 4 ]] || echo 42 > "$PROJECT_DIR/pid"; return 1; }
+    if wizard_verify_install; then fail 'a crashed panel was accepted'; return 1; fi
+    [[ $(wc -l < "$PROJECT_DIR/probes") -eq 4 ]] || { fail 'it went on waiting for a crashed panel'; return 1; }
+    # and one that never answers is given up on in the end
+    NASNET_START_TIMEOUT=0; echo 41 > "$PROJECT_DIR/pid"; : > "$PROJECT_DIR/probes"
+    _health_ok() { echo probe >> "$PROJECT_DIR/probes"; return 1; }
+    if wizard_verify_install; then fail 'a silent panel was accepted'; return 1; fi
+    [[ $(wc -l < "$PROJECT_DIR/probes") -eq 2 ]] || fail 'no limit'
 }
 test_path_validation() {
     answers; WIZ_SUB_PANEL_URL=https://panel.example/wrong
@@ -521,7 +542,7 @@ test_offline_update_writes_units() {
     BUNDLE_VERSION=v9; BUNDLE_PGSQL_VERSION=17; PGSQL_INSTALL_DIR="$PROJECT_DIR/pgsql"; UNIT_DIR="$PROJECT_DIR/units"; mkdir -p "$UNIT_DIR"
     eval "$(sed -n '/^update_service_files() {/,/^}/p;/^do_update() {/,/^}/p' "$script")"
     header() { :; }; ok() { :; }; info() { :; }; warn() { echo "warn $*" >> "$EVENT_LOG"; }
-    backup_database() { :; }; backup_current() { :; }; curl() { :; }
+    backup_database() { :; }; backup_current() { :; }; wait_ready() { :; }
     systemctl() { echo "systemctl $1" >> "$EVENT_LOG"; }
     # The tool that counts is the one this bundle just put in place
     deploy_artifacts() { printf 'echo "tool $1" >> "%s"; [[ "$1" != "%s" ]]\n' "$EVENT_LOG" "$broken" > "$INSTALL_DIR/nasnet-tool.sh"; }
@@ -1339,7 +1360,7 @@ test_running_program_is_replaced() {
 test_offline_rollback_says_when_it_fails() {
     local script="$ROOT/scripts/offline-install.sh" broken
     PGSQL_INSTALL_DIR="$PROJECT_DIR/pgsql"; ROLLBACK_DIR="$INSTALL_DIR/rollback"; BACKEND_SERVICE=nasnet-panel; PGSQL_SERVICE=nasnet-postgresql
-    eval "$(sed -n '/^put_program() {/,/^}/p;/^restore_dir() {/,/^}/p;/^do_rollback() {/,/^}/p' "$script")"
+    eval "$(sed -n '/^put_program() {/,/^}/p;/^restore_dir() {/,/^}/p;/^panel_pid() {/,/^}/p;/^wait_ready() {/,/^}/p;/^do_rollback() {/,/^}/p' "$script")"
     header() { echo "$*"; }; ok() { echo "ok $*"; }; info() { :; }; warn() { :; }; fail() { echo "fail $*"; }; sleep() { :; }; curl() { :; }
     systemctl() { echo "systemctl $*" >> "$EVENT_LOG"; [[ "$broken" != start || "$1 $2" != "start nasnet-panel" ]]; }
     for broken in none program xray start; do
@@ -1359,6 +1380,25 @@ test_offline_rollback_says_when_it_fails() {
         [[ $broken != program || "$(cat "$INSTALL_DIR/.version")" == v2 ]] || return 1
         grep -q 'start nasnet-panel' "$EVENT_LOG" || return 1
     done
+}
+# Update and rollback on a slow PC, like the install.
+test_offline_slow_start_is_waited_for() {
+    BACKEND_SERVICE=nasnet-panel
+    eval "$(sed -n '/^panel_pid() {/,/^}/p;/^wait_ready() {/,/^}/p' "$ROOT/scripts/offline-install.sh")"
+    ok() { :; }; info() { echo "$*" >> "$EVENT_LOG"; }; sleep() { :; }
+    systemctl() { cat "$PROJECT_DIR/pid"; }
+    curl() { echo x >> "$PROJECT_DIR/probes"; (( $(wc -l < "$PROJECT_DIR/probes") >= 60 )); }
+    echo 41 > "$PROJECT_DIR/pid"
+    wait_ready || { fail 'a slow start was given up on'; return 1; }
+    [[ $(grep -c 'still starting' "$EVENT_LOG") -eq 1 ]] || return 1
+    # it came back as another process: it crashed
+    : > "$PROJECT_DIR/probes"
+    curl() { echo x >> "$PROJECT_DIR/probes"; [[ $(wc -l < "$PROJECT_DIR/probes") -lt 40 ]] || echo 42 > "$PROJECT_DIR/pid"; return 1; }
+    if wait_ready; then fail 'a crashed panel was accepted'; return 1; fi
+    [[ $(wc -l < "$PROJECT_DIR/probes") -eq 40 ]] || { fail 'it went on waiting for a crashed panel'; return 1; }
+    NASNET_START_TIMEOUT=0; : > "$PROJECT_DIR/probes"; curl() { echo x >> "$PROJECT_DIR/probes"; return 1; }
+    if wait_ready; then fail 'a silent panel was accepted'; return 1; fi
+    [[ $(wc -l < "$PROJECT_DIR/probes") -eq 30 ]] || fail 'no limit'
 }
 # The database an earlier panel left in PostgreSQL has a password nobody knows here.
 test_pg_new_panel_beside_an_old_one() {
@@ -1402,6 +1442,161 @@ test_guarded_removals() {
     done
     [[ ! -s "$EVENT_LOG" ]] && remove_saved_copy "$SAVED_COPIES_DIR/20260101_000000" && [[ -d "$PROJECT_DIR/20260101_000000" ]]
 }
-for case_name in router_needs_ubuntu_2404 router_needs_the_rest router_check_offers_a_vpn_server restore_sqlite restore_postgres uninstall_keeps_the_data_sqlite uninstall_keeps_the_data_postgres uninstall_deletes_only_after_a_second_yes guarded_removals first_run_default_yes router_address_detection router_defaults_and_credentials password_masking navigation_access_preserves_urls navigation_install_after_review install_flags cloud_guard install_vpn_domain install_docker_postgres saved_engine_change_blocked install_yes_skips_review navigation_text_commands navigation_access_back navigation_access_tls navigation_access_cancel navigation_saved_back navigation_menu_keys root_sudo tls_probe panel_marker readiness_failure path_validation config_roundtrip config_failure cancel_before_changes template_rejected prereq_stops_install write_stops_install start_failure deploy_failure no_access_bypass xray_dirs offline_xray pg_preserves_role existing_pg_dependency unit_runs_as_root router_unit_caps old_unit_switched_to_root root_unit_left_alone docker_unit_ignored docker_downloads_the_panel docker_sees_a_new_image docker_keeps_the_picked_version update_system_writes_units auto_update_delegates menu_reads_the_panel_check release_manifest_fields unverifiable_signature_is_said release_signature_checked cli_fetch_takes_the_release_copy file_run_copies_itself pipe_run_fetches_its_copy runs_from_a_pipe sources_without_home reset_password_takes_effect reset_password_failure_changes_nothing reset_password_before_first_start reset_password_sql_fallback_sqlite reset_password_postgres_systemd reset_password_docker security_menu_has_no_create_admin wizard_new_password_systemd_sqlite wizard_new_password_systemd_postgres wizard_new_password_docker wizard_generated_password_router wizard_password_fresh_install wizard_saved_settings_keep_panel_password wizard_password_store_retry router_unit_waits_for_no_line guard_unit missing_guard_is_stale offline_update_writes_units uninstall_leaves_no_open_router delete_service_leaves_no_open_router uninstall_keeps_the_home_names saved_copy_survives_a_broken_install restore_without_sqlite3 running_program_is_replaced offline_rollback_says_when_it_fails pg_new_panel_beside_an_old_one restore_waits_for_the_network; do
+# ── The installer app: --progress and check ──────────────────────────────────
+events() { grep '^@nasnet ' "$1" | sed 's/^@nasnet //'; }
+last_event() { tail -n 1 "$1" | sed 's/^@nasnet //'; }
+test_json_escaping() {
+    local want='"a \"b\" \\ c\nd\te\u0001\u001b[0m é"'
+    [[ "$(json_str $'a "b" \\ c\nd\te\001\033[0m é')" == "$want" ]] || { fail "$(json_str $'a "b" \\ c\nd\te\001\033[0m é')"; return 1; }
+}
+test_progress_never_asks() {
+    # start_progress closes stdin, so a read would fail rather than wait
+    start_progress
+    local picked=9
+    press_any_key || return 1
+    arrow_menu 'Retry installation' picked 'Again' 'Stop'; [[ $picked -eq -2 ]] || return 1
+    confirm_action 'Go on?' yes || return 1
+    if confirm_action 'Delete it?'; then fail 'took yes for a question that defaults to no'; return 1; fi
+    if confirm_dangerous 'Really?' UNINSTALL; then fail 'confirmed something dangerous'; return 1; fi
+    if read -r _; then fail 'stdin is open'; return 1; fi
+}
+test_progress_ends_with_the_reason() {
+    local out="$PROJECT_DIR/out"
+    ( start_progress; trap cleanup EXIT
+      app_step download
+      step_fail 'Failed to download "x"'; step_fail 'Release download failed'
+      step_fail 'Installation is incomplete; your saved settings will be reused'
+      exit 1 ) > "$out" && { fail 'exit 0'; return 1; }
+    [[ "$(last_event "$out")" == '{"event":"error","message":"Failed to download \"x\".","step":"download"}' ]] || { fail "$(last_event "$out")"; return 1; }
+    contains '"id":"download","status":"failed"' "$out" || return 1
+    # set -e, and an exit 0 that forgot its result, are failures too
+    ( start_progress; trap cleanup EXIT; set -e; app_step files; run_logged 'Copying' bash -c 'echo "disk full" >&2; exit 3'; echo no ) > "$out" && { fail 'set -e ended well'; return 1; }
+    [[ "$(last_event "$out")" == *'"message":"disk full."'* && $(events "$out" | grep -c '"error"') -eq 1 ]] || { fail "$(cat "$out")"; return 1; }
+    ( start_progress; trap cleanup EXIT; exit 0 ) > "$out" && { fail 'no result ended well'; return 1; }
+    [[ "$(last_event "$out")" == *'"event":"error"'* ]]
+}
+test_progress_outlives_its_reader() {
+    # the SSH connection drops while the script is changing the machine
+    ( start_progress; detach_output; trap cleanup EXIT
+      echo first; sleep 0.3
+      for _ in 1 2 3 4 5; do step_ok 'still going'; sleep 0.05; done
+      bash -c 'echo from a child'
+      echo done > "$PROJECT_DIR/reached"
+      app_result '"action":"install"' ) | head -n 1 > /dev/null || true
+    [[ -f "$PROJECT_DIR/reached" ]] || fail 'the script died with its reader'
+}
+test_progress_keeps_the_password_out_of_the_log() {
+    INSTALL_ROLE=vpn-server; INSTALL_YES=true
+    wizard_random_port() { echo 12345; }; wizard_detect_ip() { echo 192.0.2.1; }
+    wizard_gen_password() { echo fixture-generated-password; }
+    sudo() { [[ "$1" == -v ]]; }
+    wizard_apply_install() { WIZ_ADMIN_HASH=fixture-hash; WIZ_JWT_SECRET=fixture-secret; echo v1.5.0 > "$INSTALL_DIR/.version"; }
+    _sync_env_to_install_dir() { :; }
+    curl() { printf '{"status":"ok","tls_fingerprint":"AB:CD"}'; }
+    start_progress
+    wizard_install > "$PROJECT_DIR/out" 2>&1 || return 1
+    local result; result=$(last_event "$PROJECT_DIR/out")
+    [[ "$result" == *'"password":"fixture-generated-password"'* && "$result" == *'"fingerprint":"AB:CD","version":"v1.5.0"}' ]] || { fail "$result"; return 1; }
+    [[ $(grep -c fixture-generated-password "$PROJECT_DIR/out") -eq 1 ]] || { fail 'password in the log'; return 1; }
+}
+test_offline_packages_come_from_the_bundle() {
+    OFFLINE_MODE=true; WIZ_ROUTER_MODE=true; NASNET_OS_RELEASE="$PROJECT_DIR/os-release"
+    printf 'ID=ubuntu\nVERSION_ID="24.04"\n' > "$NASNET_OS_RELEASE"
+    mkdir -p "$INSTALL_DIR/packages"; : > "$INSTALL_DIR/packages/Packages"
+    pkg_installed() { [[ "$1" != curl && "$1" != dnsmasq ]]; }
+    apt-get() { :; }
+    sudo() { echo "$*" >> "$EVENT_LOG"; [[ "$*" != *sourcelist=* ]] || cat "$WORK_DIR/sources.list" >> "$EVENT_LOG"; }
+    wizard_offline_packages sqlite > /dev/null || return 1
+    contains "deb [trusted=yes] file:$INSTALL_DIR/packages ./" "$EVENT_LOG" || return 1
+    contains 'sourceparts=/dev/null' "$EVENT_LOG" && contains 'install -y curl dnsmasq' "$EVENT_LOG" || return 1
+    [[ -z "$WORK_DIR" && ${#APT_OPTS[@]} -eq 0 ]] || return 1
+    # no bundle: a router asks the mirrors, a VPN server goes without
+    rm -r "$INSTALL_DIR/packages"; : > "$EVENT_LOG"
+    wizard_offline_packages sqlite > /dev/null || return 1
+    contains 'apt-get install -y curl dnsmasq' "$EVENT_LOG" || return 1
+    : > "$EVENT_LOG"; WIZ_ROUTER_MODE=false
+    wizard_offline_packages sqlite && [[ ! -s "$EVENT_LOG" ]]
+}
+test_uninstall_tells_the_app() {
+    skip_data_test sqlite && return 0
+    router_fixture; start_progress
+    if action_uninstall --progress > "$PROJECT_DIR/out"; then fail 'removed without --yes'; return 1; fi
+    [[ -d "$INSTALL_DIR" && -f "$BACKEND_UNIT_FILE" ]] && contains '"id":"stop","status":"running"' "$PROJECT_DIR/out" || return 1
+    # no copy, nothing removed, and the app hears both
+    ( trap cleanup EXIT; _save_into() { step_fail 'The disk is full'; return 1; }; action_uninstall --yes --progress || exit 1 ) > "$PROJECT_DIR/out" && { fail 'uninstalled without a copy'; return 1; }
+    [[ "$(value)" == old && -f "$BACKEND_UNIT_FILE" ]] || return 1
+    [[ "$(last_event "$PROJECT_DIR/out")" == '{"event":"error","message":"The disk is full. So nothing was removed.","step":"data"}' ]] || { fail "$(last_event "$PROJECT_DIR/out")"; return 1; }
+    mkdir -p "$PGSQL_INSTALL_DIR/bin"
+    action_uninstall --yes --progress > "$PROJECT_DIR/out" 2>&1 || { cat "$PROJECT_DIR/out"; return 1; }
+    local copy; copy=$(latest_saved_copy)
+    [[ -n "$copy" && ! -e "$INSTALL_DIR" && ! -e "$PGSQL_INSTALL_DIR" ]] || { fail 'not uninstalled'; return 1; }
+    [[ "$(events "$PROJECT_DIR/out" | grep -o '"id":"[a-z]*","status":"ok"' | tr -d '\n')" == '"id":"stop","status":"ok""id":"data","status":"ok""id":"remove","status":"ok"' ]] || { events "$PROJECT_DIR/out"; return 1; }
+    [[ "$(last_event "$PROJECT_DIR/out")" == "{\"event\":\"result\",\"action\":\"uninstall\",\"path\":\"$copy\"}" ]] || { fail "$(last_event "$PROJECT_DIR/out")"; return 1; }
+    if action_uninstall --yes --progress > /dev/null; then fail 'uninstalled nothing'; return 1; fi
+}
+test_uninstall_keeps_a_used_postgres() {
+    skip_data_test sqlite && return 0
+    data_fixture sqlite; mkdir -p "$PGSQL_INSTALL_DIR/data"
+    action_uninstall --yes > /dev/null || return 1
+    [[ -d "$PGSQL_INSTALL_DIR/data" ]]
+}
+# The app shows what check says, the install stops on router_problems.
+test_check_and_install_agree() {
+    not_a_router 'Ubuntu 24.04.3 LTS' ubuntu 24.04
+    github_answers() { :; }; mirror_answers() { :; }; pkg_installed() { :; }; detect_arch() { echo amd64; }
+    wizard_detect_router_ip() { echo 192.0.2.1; }
+    BACKEND_BINARY="$PROJECT_DIR/none"; BACKEND_UNIT_FILE="$PROJECT_DIR/none"
+    local line try
+    for try in fine container networkd systemd debian; do
+        case $try in
+            container) in_container() { return 0; } ;;
+            networkd) in_container() { return 1; }; systemctl() { return 3; } ;;
+            systemd) has_systemd() { return 1; } ;;
+            debian) has_systemd() { return 0; }; printf 'PRETTY_NAME="Debian 12"\nID=debian\nVERSION_ID="12"\n' > "$NASNET_OS_RELEASE" ;;
+        esac
+        action_check > "$PROJECT_DIR/check"; router_problems > "$PROJECT_DIR/problems"
+        [[ $try == fine || -s "$PROJECT_DIR/problems" ]] || { fail "no problem: $try"; return 1; }
+        [[ $(grep -oE '"code":"(os|container|systemd|networkd)"' "$PROJECT_DIR/check" | wc -l) -eq $(wc -l < "$PROJECT_DIR/problems") ]] || { fail "$try: $(cat "$PROJECT_DIR/check")"; return 1; }
+        while IFS= read -r line; do contains "\"message\":\"$line\"" "$PROJECT_DIR/check" || return 1; done < "$PROJECT_DIR/problems"
+    done
+}
+test_backup_archive() {
+    command -v sqlite3 > /dev/null || { echo 'SKIP: sqlite3 not installed'; return 0; }
+    DEPLOY_MODE=systemd; DB_DRIVER=sqlite; DB_PATH="$INSTALL_DIR/panel.db"; ACTION_FILE="$PROJECT_DIR/b.tar.gz"
+    printf 'DEPLOY_MODE=systemd\nJWT_SECRET_KEY=kept\n' > "$ENV_FILE"
+    sqlite3 "$DB_PATH" "PRAGMA journal_mode=WAL; CREATE TABLE t (v); INSERT INTO t VALUES ('row');" > /dev/null || return 1
+    start_progress
+    action_backup_file > "$PROJECT_DIR/out" || { cat "$PROJECT_DIR/out"; return 1; }
+    mkdir "$PROJECT_DIR/x"; tar -xzf "$ACTION_FILE" -C "$PROJECT_DIR/x" || return 1
+    contains 'JWT_SECRET_KEY=kept' "$PROJECT_DIR/x/nasnet-panel-backup/.env" || return 1
+    [[ "$(sqlite3 "$PROJECT_DIR"/x/nasnet-panel-backup/backup_*.db 'SELECT v FROM t;')" == row ]] || return 1
+    contains "$(sha256sum "$ACTION_FILE" | awk '{print $1}')" "$PROJECT_DIR/out" || return 1
+    [[ "$(ls -l "$ACTION_FILE")" == -rw-------* ]] || return 1
+    if action_backup_file > /dev/null; then fail 'overwrote a backup'; return 1; fi
+}
+test_backup_archive_without_sqlite3() {
+    DEPLOY_MODE=systemd; DB_DRIVER=sqlite; DB_PATH="$INSTALL_DIR/panel.db"; ACTION_FILE="$PROJECT_DIR/b.tar.gz"
+    printf 'DEPLOY_MODE=systemd\n' > "$ENV_FILE"; echo data > "$DB_PATH"; echo newest > "$DB_PATH-wal"
+    command() { if [[ "$*" == '-v sqlite3' ]]; then return 1; fi; builtin command "$@"; }
+    sudo() { "$@"; }; systemctl() { echo "systemctl $*" >> "$EVENT_LOG"; }
+    action_backup_file > "$PROJECT_DIR/out" || { cat "$PROJECT_DIR/out"; return 1; }
+    mkdir "$PROJECT_DIR/x"; tar -xzf "$ACTION_FILE" -C "$PROJECT_DIR/x" || return 1
+    [[ "$(cat "$PROJECT_DIR"/x/nasnet-panel-backup/backup_*.db-wal)" == newest ]] || { fail 'the journal is missing'; return 1; }
+    contains 'db-wal with it' "$PROJECT_DIR/x/nasnet-panel-backup/RESTORE.txt" && contains 'systemctl start' "$EVENT_LOG"
+}
+test_check_prints_one_object() {
+    NASNET_OS_RELEASE="$PROJECT_DIR/os-release"
+    printf 'PRETTY_NAME="Debian \\"12\\""\nID=debian\nVERSION_ID="12"\n' > "$NASNET_OS_RELEASE"
+    github_answers() { echo noise; }; mirror_answers() { return 1; }; bounded() { return 1; }
+    pkg_installed() { [[ "$1" != dnsmasq ]]; }; cloud_server_signal() { return 1; }; detect_arch() { echo arm64; }
+    BACKEND_BINARY="$PROJECT_DIR/none"; BACKEND_UNIT_FILE="$PROJECT_DIR/none"
+    action_check > "$PROJECT_DIR/out" || return 1
+    [[ $(wc -l < "$PROJECT_DIR/out") -eq 1 ]] || return 1
+    contains '{"api":1,"os":{"id":"debian","version":"12"' "$PROJECT_DIR/out" || return 1
+    contains '"github":true,"packages":{"missing":["dnsmasq"],"reachable":false}' "$PROJECT_DIR/out" || return 1
+    contains '"state":"none"' "$PROJECT_DIR/out" && contains '{"code":"os","message":"A router needs Ubuntu 24.04.' "$PROJECT_DIR/out" || return 1
+    ! command -v python3 > /dev/null || python3 -m json.tool < "$PROJECT_DIR/out" > /dev/null
+}
+for case_name in json_escaping progress_never_asks progress_ends_with_the_reason progress_outlives_its_reader progress_keeps_the_password_out_of_the_log offline_packages_come_from_the_bundle backup_archive backup_archive_without_sqlite3 check_prints_one_object uninstall_tells_the_app uninstall_keeps_a_used_postgres check_and_install_agree router_needs_ubuntu_2404 router_needs_the_rest router_check_offers_a_vpn_server restore_sqlite restore_postgres uninstall_keeps_the_data_sqlite uninstall_keeps_the_data_postgres uninstall_deletes_only_after_a_second_yes guarded_removals first_run_default_yes router_address_detection router_defaults_and_credentials password_masking navigation_access_preserves_urls navigation_install_after_review install_flags cloud_guard install_vpn_domain install_docker_postgres saved_engine_change_blocked install_yes_skips_review navigation_text_commands navigation_access_back navigation_access_tls navigation_access_cancel navigation_saved_back navigation_menu_keys root_sudo tls_probe panel_marker readiness_failure path_validation config_roundtrip config_failure cancel_before_changes template_rejected prereq_stops_install write_stops_install start_failure deploy_failure no_access_bypass xray_dirs offline_xray pg_preserves_role existing_pg_dependency unit_runs_as_root router_unit_caps old_unit_switched_to_root root_unit_left_alone docker_unit_ignored docker_downloads_the_panel docker_sees_a_new_image docker_keeps_the_picked_version update_system_writes_units auto_update_delegates menu_reads_the_panel_check release_manifest_fields unverifiable_signature_is_said release_signature_checked cli_fetch_takes_the_release_copy file_run_copies_itself pipe_run_fetches_its_copy runs_from_a_pipe sources_without_home reset_password_takes_effect reset_password_failure_changes_nothing reset_password_before_first_start reset_password_sql_fallback_sqlite reset_password_postgres_systemd reset_password_docker security_menu_has_no_create_admin wizard_new_password_systemd_sqlite wizard_new_password_systemd_postgres wizard_new_password_docker wizard_generated_password_router wizard_password_fresh_install wizard_saved_settings_keep_panel_password wizard_password_store_retry router_unit_waits_for_no_line guard_unit missing_guard_is_stale offline_update_writes_units uninstall_leaves_no_open_router delete_service_leaves_no_open_router uninstall_keeps_the_home_names saved_copy_survives_a_broken_install restore_without_sqlite3 running_program_is_replaced offline_rollback_says_when_it_fails pg_new_panel_beside_an_old_one restore_waits_for_the_network offline_slow_start_is_waited_for slow_start_is_waited_for; do
     if (setup; "test_$case_name"); then echo "PASS $case_name"; else echo "FAIL $case_name" >&2; exit 1; fi
 done

@@ -27,8 +27,36 @@ RESET='\033[0m'
 info()  { echo -e "  ${CYAN}ℹ${RESET} $*"; }
 ok()    { echo -e "  ${GREEN}✓${RESET} $*"; }
 warn()  { echo -e "  ${YELLOW}⚠${RESET} $*"; }
-fail()  { echo -e "  ${RED}✗${RESET} $*"; }
+fail()  { LAST_FAIL="$*"; echo -e "  ${RED}✗${RESET} $*"; }
 header(){ echo ""; echo -e "  ${BOLD}── $* ──${RESET}"; echo ""; }
+
+# ── Progress for the installer app ───────────────────────────────────────────
+# With --progress, "@nasnet {json}" lines tell the app what is going on. This
+# script has one step, "bundle"; nasnet-tool.sh sends the rest.
+PROGRESS=false
+LAST_FAIL=""
+
+json_text() {
+    local s="$1"
+    s=${s//\\/\\\\}
+    s=${s//\"/\\\"}
+    printf '%s' "$s" | tr '\n\t' '  ' | tr -d '\000-\037'
+}
+
+# bundle_step STATUS [DETAIL]
+bundle_step() {
+    [[ "$PROGRESS" == true ]] || return 0
+    printf '@nasnet {"event":"step","id":"bundle","status":"%s","detail":"%s"}\n' "$1" "$(json_text "${2:-}")"
+}
+
+# A failure ends with one error event, whatever stopped the script.
+report_failure() {
+    local status=$?
+    [[ "$PROGRESS" == true && $status -ne 0 ]] || return 0
+    local why="${LAST_FAIL:-Unpacking the bundle failed. The last lines of the log say why.}"
+    bundle_step failed "$why"
+    printf '@nasnet {"event":"error","message":"%s","step":"bundle"}\n' "$(json_text "$why")"
+}
 
 # ── CLI Parsing ──────────────────────────────────────────────────────────────
 MODE="install"
@@ -48,6 +76,7 @@ print_usage() {
     echo "  --vpn-server   A VPN server instead of a router"
     echo "  --postgres     PostgreSQL instead of SQLite"
     echo "  --use-copy     Install with the data the last uninstall saved"
+    echo "  --progress     Ask nothing and print progress a program can read"
 }
 
 parse_args() {
@@ -56,6 +85,10 @@ parse_args() {
             --update)   MODE="update" ;;
             --rollback) MODE="rollback" ;;
             --yes|-y)   ASSUME_YES=true; TOOL_ARGS+=(--yes) ;;
+            --progress)
+                PROGRESS=true; ASSUME_YES=true; TOOL_ARGS+=(--yes --progress)
+                RED=""; GREEN=""; YELLOW=""; CYAN=""; BOLD=""; DIM=""; RESET=""
+                ;;
             --router|--vpn-server|--postgres|--use-copy) TOOL_ARGS+=("$1") ;;
             --help|-h)  print_usage; exit 0 ;;
             *) fail "Unknown option: $1"; print_usage; exit 1 ;;
@@ -274,6 +307,14 @@ deploy_artifacts() {
     chmod +x "$INSTALL_DIR/nasnet-tool.sh"
     ok "nasnet-tool.sh"
 
+    # System packages for a machine whose apt has nowhere to download from
+    if [[ -f "$SCRIPT_DIR/packages.tar" ]]; then
+        rm -rf "$INSTALL_DIR/packages"
+        mkdir -p "$INSTALL_DIR/packages"
+        tar -xf "$SCRIPT_DIR/packages.tar" -C "$INSTALL_DIR/packages" --no-same-owner
+        ok "System packages"
+    fi
+
     # Version marker
     echo "$BUNDLE_VERSION" > "$INSTALL_DIR/.version"
 
@@ -451,24 +492,8 @@ do_update() {
 
     # Health check
     header "Health Check"
-    local app_port="9761"
-    if [[ -f "$INSTALL_DIR/.env" ]]; then
-        app_port=$(grep '^APP_PORT=' "$INSTALL_DIR/.env" 2>/dev/null | cut -d= -f2 | tr -d '"' || echo "9761")
-    fi
-
-    local retries=0
-    local max_retries=15
-    while (( retries < max_retries )); do
-        if curl -sf --max-time 3 "http://localhost:${app_port}/health/ready" &>/dev/null \
-            || curl -skf --max-time 3 "https://localhost:${app_port}/health/ready" &>/dev/null; then
-            ok "Backend health check passed"
-            break
-        fi
-        sleep 2
-        retries=$(( retries + 1 ))
-    done
-    if (( retries >= max_retries )); then
-        warn "Backend health check did not pass within $(( max_retries * 2 ))s"
+    if ! wait_ready; then
+        warn "The panel doesn't answer yet"
         info "Check logs: journalctl -u ${BACKEND_SERVICE} -n 30"
     fi
 
@@ -477,6 +502,29 @@ do_update() {
     echo -e "  ${BOLD}${current_version}${RESET} → ${GREEN}${BOLD}${BUNDLE_VERSION}${RESET}"
     echo ""
     info "Rollback available: sudo ./install.sh --rollback"
+}
+
+panel_pid() {
+    local pid
+    pid=$(systemctl show -p MainPID --value "$BACKEND_SERVICE" 2>/dev/null) || true
+    [[ "$pid" == 0 ]] || echo "$pid"
+}
+
+# Until the panel answers. A slow PC gets up to 5 minutes, as long as the same process keeps running.
+wait_ready() {
+    local port="" pid begin=$SECONDS tries=0
+    [[ ! -f "$INSTALL_DIR/.env" ]] || port=$(sed -n 's/^APP_PORT="*\([0-9]*\).*/\1/p' "$INSTALL_DIR/.env" | tail -1)
+    pid=$(panel_pid)
+    until curl -sf --max-time 3 "http://localhost:${port:-9761}/health/ready" &>/dev/null \
+        || curl -skf --max-time 3 "https://localhost:${port:-9761}/health/ready" &>/dev/null; do
+        tries=$(( tries + 1 ))
+        if (( tries >= 15 )); then
+            [[ -n "$pid" && "$(panel_pid)" == "$pid" ]] && (( SECONDS - begin < ${NASNET_START_TIMEOUT:-300} )) || return 1
+            (( tries > 15 )) || info "The panel is still starting. This can take up to 5 minutes on a slow PC"
+        fi
+        sleep 2
+    done
+    ok "Backend health check passed"
 }
 
 # restore_dir DIR: the copy goes in whole or not at all.
@@ -545,23 +593,7 @@ do_rollback() {
     systemctl start "$PGSQL_SERVICE" 2>/dev/null || true
     systemctl start "$BACKEND_SERVICE" 2>/dev/null && ok "${BACKEND_SERVICE} started" || { whole=false; fail "${BACKEND_SERVICE} start failed"; }
 
-    # Health check
-    local app_port="9761"
-    if [[ -f "$INSTALL_DIR/.env" ]]; then
-        app_port=$(grep '^APP_PORT=' "$INSTALL_DIR/.env" 2>/dev/null | cut -d= -f2 | tr -d '"' || echo "9761")
-    fi
-
-    local retries=0
-    while (( retries < 10 )); do
-        if curl -sf --max-time 3 "http://localhost:${app_port}/health/ready" &>/dev/null \
-            || curl -skf --max-time 3 "https://localhost:${app_port}/health/ready" &>/dev/null; then
-            ok "Backend health check passed"
-            break
-        fi
-        sleep 2
-        retries=$(( retries + 1 ))
-    done
-    if (( retries >= 10 )); then
+    if ! wait_ready; then
         whole=false; fail "The panel doesn't answer. See: journalctl -u ${BACKEND_SERVICE} -n 30"
     fi
 
@@ -591,7 +623,14 @@ do_install() {
 
     # nasnet-tool.sh knows what a router needs; ask it before unpacking anything
     local role=0
-    NASNET_INSTALL_COMMAND="sudo ./install.sh" bash "$SCRIPT_DIR/nasnet-tool.sh" router-check ${TOOL_ARGS[@]+"${TOOL_ARGS[@]}"} || role=$?
+    if [[ "$PROGRESS" == true ]]; then
+        # nobody to ask, and the app shows the reasons
+        LAST_FAIL=$(NASNET_INSTALL_COMMAND="sudo ./install.sh" bash "$SCRIPT_DIR/nasnet-tool.sh" router-check "${TOOL_ARGS[@]}" 2>&1) || role=$?
+        echo "$LAST_FAIL"
+        LAST_FAIL=$(sed $'s/\x1b\\[[0-9;]*m//g' <<< "$LAST_FAIL" | sed -n 's/^ *✘ //p' | paste -sd' ' -)
+    else
+        NASNET_INSTALL_COMMAND="sudo ./install.sh" bash "$SCRIPT_DIR/nasnet-tool.sh" router-check ${TOOL_ARGS[@]+"${TOOL_ARGS[@]}"} || role=$?
+    fi
     case $role in
         0) ;;
         3) TOOL_ARGS+=(--vpn-server) ;;
@@ -603,7 +642,6 @@ do_install() {
     info "Panel binaries and management tools: ${INSTALL_DIR}"
     info "PostgreSQL runtime: ${PGSQL_INSTALL_DIR} (existing data is kept)"
     info "File owner and panel service user: root"
-    info "Next: review the panel configuration in the setup wizard before services are configured"
     echo ""
     if [[ "$ASSUME_YES" != true ]]; then
         local confirm=""
@@ -616,17 +654,23 @@ do_install() {
 
     install_postgresql
     deploy_artifacts
+    bundle_step ok "$BUNDLE_VERSION"
 
-    # Launch nasnet-tool.sh in offline mode for interactive setup
-    header "Launching Setup Wizard"
-    info "Handing off to nasnet-tool.sh for interactive configuration..."
-    echo ""
+    # nasnet-tool.sh does the rest
+    if [[ "$ASSUME_YES" != true ]]; then
+        header "Launching Setup Wizard"
+        info "Handing off to nasnet-tool.sh for interactive configuration..."
+        echo ""
+    fi
 
     exec "$INSTALL_DIR/nasnet-tool.sh" --offline ${TOOL_ARGS[@]+"${TOOL_ARGS[@]}"}
 }
 
 # ── Main ─────────────────────────────────────────────────────────────────────
+trap report_failure EXIT
 parse_args "$@"
+[[ "$MODE" == install ]] || PROGRESS=false
+bundle_step running
 
 echo ""
 echo -e "  ${BOLD}nasnet-panel-linux Offline Installer${RESET}"
