@@ -7,7 +7,7 @@
       "network": "شبکه",
       "security": "امنیت",
       "tls_settings_certificates": "گواهی TLS",
-      "reality_settings_serverNames": "نام‌های سرور Reality",
+      "reality_settings_serverNames": "نام های سرور Reality",
       "reality_settings_dest": "مقصد Reality",
       "reality_settings_privateKey": "کلید خصوصی Reality",
       "reality_settings_publicKey": "کلید عمومی Reality",
@@ -30,7 +30,7 @@
   "linkParser": {
     "empty": "لینک خالی است",
     "missingScheme": "قالب لینک نامعتبر است - :// وجود ندارد",
-    "unsupported": "پروتکل پشتیبانی‌نشده: {{scheme}}",
+    "unsupported": "پروتکل پشتیبانی نشده: {{scheme}}",
     "parseError": "خطا در تجزیه: {{detail}}",
     "unknownError": "خطای ناشناخته",
     "parseErrorShort": "خطا در تجزیه",
@@ -52,19 +52,19 @@
       "agentUnreachable": "عامل در دسترس نیست",
       "healthCheckFailed": "بررسی سلامت ناموفق بود",
       "hubShutdown": "پنل متوقف شد",
-      "adminDisabled": "غیرفعال‌شده توسط مدیر",
+      "adminDisabled": "غیرفعال شده توسط مدیر",
       "maintenance": "نگهداری",
       "panelDown": "پنل از دسترس خارج است",
-      "notResponding": "پاسخ نمی‌دهد"
+      "notResponding": "پاسخ نمی دهد"
     }
   },
   "flow": {
     "idle": "بیکار",
     "verdict": {
-      "deliveredVpn": "از طریق وی پی ان تحویل داده می‌شود",
-      "deliveredDomestic": "از طریق اینترنت داخلی تحویل داده می‌شود",
-      "dropped": "دور ریخته می‌شود — هرگز از دستگاه خارج نمی‌شود",
-      "unprotected": "بدون محافظت خارج می‌شود"
+      "deliveredVpn": "از طریق وی پی ان تحویل داده می شود",
+      "deliveredDomestic": "از طریق اینترنت داخلی تحویل داده می شود",
+      "dropped": "دور ریخته می شود — هرگز از دستگاه خارج نمی شود",
+      "unprotected": "بدون محافظت خارج می شود"
     }
   },
   "vpn": {
@@ -78,21 +78,21 @@
     "strategy": {
       "spread": {
         "label": "تقسیم یکسان",
-        "blurb": "هر وی پی ان سهمی از ترافیک را حمل می‌کند. هر اتصال روی همان وی پی ان که با آن آغاز شده باقی می‌ماند."
+        "blurb": "هر وی پی ان سهمی از ترافیک را حمل می کند. هر اتصال روی همان وی پی ان که با آن آغاز شده باقی می ماند."
       },
       "order": {
         "label": "به ترتیب",
-        "blurb": "نخستین وی پی ان همه ترافیک را حمل می‌کند. اگر پاسخ ندهد، وی پی ان بعدی جایگزین می‌شود و پس از بازگشت، ترافیک را به آن برمی‌گرداند."
+        "blurb": "نخستین وی پی ان همه ترافیک را حمل می کند. اگر پاسخ ندهد، وی پی ان بعدی جایگزین می شود و پس از بازگشت، ترافیک را به آن برمی گرداند."
       },
       "fastest": {
-        "label": "سریع‌ترین در اولویت",
-        "blurb": "سریع‌ترین وی پی ان همه ترافیک را حمل می‌کند. دستگاه به‌طور پیوسته اندازه‌گیری می‌کند و هنگامی که وی پی ان دیگری به‌وضوح سریع‌تر باشد، ترافیک را منتقل می‌کند."
+        "label": "سریع ترین در اولویت",
+        "blurb": "سریع ترین وی پی ان همه ترافیک را حمل می کند. دستگاه به طور پیوسته اندازه گیری می کند و هنگامی که وی پی ان دیگری به وضوح سریع تر باشد، ترافیک را منتقل می کند."
       }
     },
     "poolState": {
       "carrying": "حامل ترافیک",
       "nextUp": "نوبت بعدی",
-      "standby": "آماده‌به‌کار",
+      "standby": "آماده به کار",
       "notAnswering": "بدون پاسخ",
       "checking": "در حال بررسی",
       "off": "خاموش"
@@ -118,8 +118,8 @@
       "unknown": "ناشناخته"
     },
     "role": {
-      "unassigned": "اختصاص‌نیافته",
-      "wan": "آپ‌لینک",
+      "unassigned": "اختصاص نیافته",
+      "wan": "آپ لینک",
       "lan": "LAN",
       "lan_member": "عضو LAN",
       "mgmt": "مدیریت"
@@ -134,17 +134,17 @@
       "down": "قطع",
       "degraded": "ضعیف",
       "no-internet": "بدون اینترنت",
-      "no-gateway": "بدون گیت‌وی",
+      "no-gateway": "بدون گیت وی",
       "no-carrier": "بدون سیگنال",
       "forced-up": "وصل اجباری",
       "forced-down": "قطع اجباری"
     },
-    "missingLan": "هنوز پورت لن وجود ندارد — هیچ دستگاهی نمی‌تواند وصل شود. لطفاً نقش LAN را به پورتی بدهید که سوئیچ یا اکسس‌پوینت شما از آن استفاده می‌کند.",
+    "missingLan": "هنوز پورت لن وجود ندارد — هیچ دستگاهی نمی تواند وصل شود. لطفاً نقش LAN را به پورتی بدهید که سوئیچ یا اکسس پوینت شما از آن استفاده می کند.",
     "provenance": {
-      "named": "شما این دستگاه را نام‌گذاری کرده‌اید.",
-      "claimed": "دستگاه درخواست کرده است با این نام شناخته شود. کلاینت‌ها نام میزبان خود را انتخاب می‌کنند.",
-      "vendor": "نامی ارائه نشده است. این نام سازنده‌ای است که پیشوند آدرس MAC را ثبت کرده است.",
-      "unknown": "نه نامی وجود دارد و نه سازنده ثبت‌شده‌ای. آدرس MAC تصادفی سازنده ندارد."
+      "named": "شما این دستگاه را نام گذاری کرده اید.",
+      "claimed": "دستگاه درخواست کرده است با این نام شناخته شود. کلاینت ها نام میزبان خود را انتخاب می کنند.",
+      "vendor": "نامی ارائه نشده است. این نام سازنده ای است که پیشوند آدرس MAC را ثبت کرده است.",
+      "unknown": "نه نامی وجود دارد و نه سازنده ثبت شده ای. آدرس MAC تصادفی سازنده ندارد."
     },
     "lastSeen": {
       "never": "روی بریج دیده نشده است",
@@ -159,10 +159,10 @@
     "inbound": {
       "vless-xhttp": {
         "name": "VLESS + XHTTP · پشت Nginx/CDN",
-        "description": "Xray روی localhost گوش می‌دهد؛ Nginx، Caddy یا یک CDN در جلو، TLS را خاتمه می‌دهد (Xray-examples VLESS-TLS-SplitHTTP-CaddyNginx، VLESS-XHTTP3-Nginx)"
+        "description": "Xray روی localhost گوش می دهد؛ Nginx، Caddy یا یک CDN در جلو، TLS را خاتمه می دهد (Xray-examples VLESS-TLS-SplitHTTP-CaddyNginx، VLESS-XHTTP3-Nginx)"
       },
       "vless-xhttp-tls": {
-        "description": "انتقال چندگانه با TLS که توسط Xray خاتمه داده می‌شود"
+        "description": "انتقال چندگانه با TLS که توسط Xray خاتمه داده می شود"
       },
       "vless-xhttp-reality": {
         "description": "بهترین مقاومت در برابر شناسایی: اثرانگشت Reality روی XHTTP (Xray-examples VLESS-XHTTP-Reality)"
@@ -177,7 +177,7 @@
         "description": "Shadowsocks 2022 با BLAKE3 AES-128-GCM (Xray-examples Shadowsocks-2022)"
       },
       "wireguard": {
-        "description": "تونل WireGuard به سبک کرنل که توسط Xray خاتمه داده می‌شود"
+        "description": "تونل WireGuard به سبک کرنل که توسط Xray خاتمه داده می شود"
       },
       "hysteria2": {
         "description": "پروتکل مبتنی بر QUIC با TLS داخلی (Xray-examples Hysteria2)"
@@ -192,10 +192,10 @@
         "description": "TCP خام با TLS، بدون flow (Xray-examples VLESS-TCP-TLS)"
       },
       "vless-tcp-tls-fallbacks": {
-        "description": "Vision روی پورت 443 با Fallback به یک وب‌سرور محلی روی 80 و h2 روی 8080 (Xray-examples All-in-One-fallbacks-Nginx)"
+        "description": "Vision روی پورت 443 با Fallback به یک وب سرور محلی روی 80 و h2 روی 8080 (Xray-examples All-in-One-fallbacks-Nginx)"
       },
       "vless-tcp": {
-        "description": "VLESS ساده روی TCP. فقط برای شبکهٔ مورد اعتماد، داخل تونل، یا پشت یک پروکسی خاتمه‌دهندهٔ TLS (Xray-examples VLESS-TCP)"
+        "description": "VLESS ساده روی TCP. فقط برای شبکه مورد اعتماد، داخل تونل، یا پشت یک پروکسی خاتمه دهنده TLS (Xray-examples VLESS-TCP)"
       },
       "vless-ws-tls": {
         "description": "WebSocket با TLS؛ سازگار با CDN (Xray-examples VLESS-WSS-Nginx)"
@@ -210,7 +210,7 @@
         "description": "XHTTP روی HTTP/3 (QUIC) با TLS (Xray-examples VLESS-TLS-SplitHTTP-H3)"
       },
       "vless-httpupgrade-tls": {
-        "description": "جایگزین سبک‌تر WebSocket؛ سازگار با CDN (xtls.github.io transports/httpupgrade)"
+        "description": "جایگزین سبک تر WebSocket؛ سازگار با CDN (xtls.github.io transports/httpupgrade)"
       },
       "vless-mkcp": {
         "description": "انتقال mKCP مبتنی بر UDP؛ بدون TLS (Xray-examples VLESS-mKCPSeed)"
@@ -223,7 +223,7 @@
       },
       "vmess-ws": {
         "name": "VMess + WS · پشت CDN",
-        "description": "WebSocket ساده روی localhost؛ یک پروکسی معکوس یا CDN، TLS را خاتمه می‌دهد (Xray-examples VMess-Websocket)"
+        "description": "WebSocket ساده روی localhost؛ یک پروکسی معکوس یا CDN، TLS را خاتمه می دهد (Xray-examples VMess-Websocket)"
       },
       "vmess-mkcp": {
         "description": "VMess روی mKCP مبتنی بر UDP (Xray-examples VMess-mKCPSeed)"
@@ -244,11 +244,11 @@
     "outbound": {
       "freedom-direct": {
         "name": "Freedom · مستقیم",
-        "description": "ترافیک را مستقیماً به مقصد آن ارسال می‌کند"
+        "description": "ترافیک را مستقیماً به مقصد آن ارسال می کند"
       },
       "blackhole-block": {
         "name": "Blackhole · مسدودسازی",
-        "description": "همه ترافیک را بی‌صدا دور می‌ریزد"
+        "description": "همه ترافیک را بی صدا دور می ریزد"
       },
       "vless-xhttp-tls": {
         "description": "انتقال چندگانه با TLS"
@@ -272,14 +272,14 @@
         "description": "پروتکل مبتنی بر QUIC با TLS داخلی"
       },
       "dns": {
-        "description": "به درخواست‌های DNS که به این خروجی مسیریابی شده‌اند پاسخ می‌دهد یا آن‌ها را ارسال می‌کند"
+        "description": "به درخواست های DNS که به این خروجی مسیریابی شده اند پاسخ می دهد یا آن ها را ارسال می کند"
       },
       "loopback": {
-        "description": "از طریق برچسب ورودی دیگری دوباره وارد مسیریابی می‌شود"
+        "description": "از طریق برچسب ورودی دیگری دوباره وارد مسیریابی می شود"
       },
       "socks-http": {
         "name": "پروکسی SOCKS5 / HTTP",
-        "description": "به یک پروکسی SOCKS5 بالادستی متصل می‌شود، در صورت نیاز با نام کاربری و رمز عبور"
+        "description": "به یک پروکسی SOCKS5 بالادستی متصل می شود، در صورت نیاز با نام کاربری و رمز عبور"
       }
     },
     "groups": {
@@ -292,22 +292,22 @@
     "tcpConn": "اتصال TCP",
     "enterAddress": "لطفاً یک آدرس وارد کنید",
     "numericAddress": "لطفاً یک آدرس عددی مانند 10.0.0.1 وارد کنید",
-    "portRange": "پورت باید بین ۱ تا ۶۵۵۳۵ باشد"
+    "portRange": "پورت باید بین 1 تا 65535 باشد"
   },
   "wifi": {
     "siblingRole": "اینترفیس دیگری روی رادیوی {{phy}} از قبل نقش {{role}} را دارد. یک رادیو یا ایستگاه است یا اکسس پوینت، نه هر دو.",
-    "oneRadio": "این دستگاه یک رادیو و یک پورت دیگر دارد؛ بنابراین می‌تواند یا دو WAN بدون شبکهٔ محلی داشته باشد، یا یک آپ‌لینک همراه با اکسس پوینت Wi-Fi. برای داشتن هر دو، به اینترفیس سوم نیاز است؛ مانند یک آداپتور اترنت USB یا Wi-Fi USB."
+    "oneRadio": "این دستگاه یک رادیو و یک پورت دیگر دارد؛ بنابراین می تواند یا دو WAN بدون شبکه محلی داشته باشد، یا یک آپ لینک همراه با اکسس پوینت Wi-Fi. برای داشتن هر دو، به اینترفیس سوم نیاز است؛ مانند یک آداپتور اترنت USB یا Wi-Fi USB."
   },
   "wan": {
     "error": {
-      "unicastAddress": "لطفاً یک آدرس IPv4 تک‌پخشی وارد کنید.",
-      "hostAddress": "لطفاً از آدرس میزبان استفاده کنید، نه آدرس شبکه یا آدرس همه‌پخشی.",
-      "prefix": "لطفاً طول پیشوندی بین ۱ تا ۳۲ وارد کنید.",
-      "unicastGateway": "لطفاً یک گیت‌وی IPv4 تک‌پخشی وارد کنید.",
-      "gatewayDiffers": "گیت‌وی باید با آدرس WAN متفاوت باشد.",
-      "gatewayNetwork": "گیت‌وی نمی‌تواند آدرس شبکه یا آدرس همه‌پخشی باشد.",
-      "gatewayOnLink": "اگر ISP شما لازم می‌داند، گزینهٔ «گیت‌وی خارج از این زیرشبکه» را در «آدرس‌دهی پیشرفته» فعال کنید.",
-      "unicastDns": "لطفاً یک سرور DNS با آدرس IPv4 تک‌پخشی وارد کنید.",
+      "unicastAddress": "لطفاً یک آدرس IPv4 تک پخشی وارد کنید.",
+      "hostAddress": "لطفاً از آدرس میزبان استفاده کنید، نه آدرس شبکه یا آدرس همه پخشی.",
+      "prefix": "لطفاً طول پیشوندی بین 1 تا 32 وارد کنید.",
+      "unicastGateway": "لطفاً یک گیت وی IPv4 تک پخشی وارد کنید.",
+      "gatewayDiffers": "گیت وی باید با آدرس WAN متفاوت باشد.",
+      "gatewayNetwork": "گیت وی نمی تواند آدرس شبکه یا آدرس همه پخشی باشد.",
+      "gatewayOnLink": "اگر ISP شما لازم می داند، گزینه «گیت وی خارج از این زیرشبکه» را در «آدرس دهی پیشرفته» فعال کنید.",
+      "unicastDns": "لطفاً یک سرور DNS با آدرس IPv4 تک پخشی وارد کنید.",
       "differentDns": "لطفاً سرور DNS متفاوتی انتخاب کنید."
     },
     "describe": {
@@ -316,14 +316,14 @@
       "cellular": "سلولی",
       "dhcp": "خودکار (DHCP)",
       "address": "آدرس",
-      "gateway": "گیت‌وی",
-      "automatic": "به‌طور خودکار اختصاص داده می‌شود",
-      "gatewayOutside": "گیت‌وی خارج از زیرشبکه",
+      "gateway": "گیت وی",
+      "automatic": "به طور خودکار اختصاص داده می شود",
+      "gatewayOutside": "گیت وی خارج از زیرشبکه",
       "onLinkEnabled": "فعال · مستقیماً در دسترس",
       "off": "خاموش",
       "dns": "DNS",
       "dnsVpn": "مدیریت از طریق وی پی ان",
-      "dnsDefault": "پیش‌فرض‌های روتر"
+      "dnsDefault": "پیش فرض های روتر"
     }
   },
   "subAuth": {
@@ -338,68 +338,68 @@
     "cores": {
       "savedButTheNodePushFailed": "ذخیره شد، اما ارسال به نود ناموفق بود",
       "tunnelCreated": "تونل ایجاد شد",
-      "tunnelUpdated": "تونل به‌روزرسانی شد",
+      "tunnelUpdated": "تونل به روزرسانی شد",
       "tunnelDeleted": "تونل حذف شد",
       "userAdded": "کاربر افزوده شد",
-      "userUpdated": "کاربر به‌روزرسانی شد",
+      "userUpdated": "کاربر به روزرسانی شد",
       "userDeleted": "کاربر حذف شد",
       "protocolEnabled": "پروتکل فعال شد",
       "protocolDisabled": "پروتکل غیرفعال شد",
       "userEnabled": "کاربر فعال شد",
       "userDisabled": "کاربر غیرفعال شد",
-      "installDependency": "{{detail}}. لطفاً آن را از بخش «وابستگی‌ها» در زبانه «تونل‌ها» نصب کنید."
+      "installDependency": "{{detail}}. لطفاً آن را از بخش «وابستگی ها» در زبانه «تونل ها» نصب کنید."
     },
     "hosts": {
       "hostCreated": "میزبان ایجاد شد",
-      "hostUpdated": "میزبان به‌روزرسانی شد",
+      "hostUpdated": "میزبان به روزرسانی شد",
       "hostDeleted": "میزبان حذف شد",
       "hostDuplicated": "میزبان تکثیر شد",
       "templateCreated": "قالب ایجاد شد",
-      "templateUpdated": "قالب به‌روزرسانی شد",
+      "templateUpdated": "قالب به روزرسانی شد",
       "templateDeleted": "قالب حذف شد",
       "hostEnabled": "میزبان فعال شد",
       "hostDisabled": "میزبان غیرفعال شد",
-      "bulkUpdated": "{{n}} میزبان به‌روزرسانی شد",
+      "bulkUpdated": "{{n}} میزبان به روزرسانی شد",
       "templateApplied": "قالب روی {{n}} میزبان اعمال شد"
     },
     "subscriptions": {
       "subscriptionPaused": "اشتراک متوقف شد",
       "subscriptionResumed": "اشتراک از سر گرفته شد",
       "subscriptionRevoked": "اشتراک لغو شد",
-      "dataLimitUpdated": "محدودیت حجم به‌روزرسانی شد",
-      "bandwidthLimitUpdated": "محدودیت پهنای باند به‌روزرسانی شد",
-      "deviceLimitUpdated": "محدودیت دستگاه به‌روزرسانی شد",
+      "dataLimitUpdated": "محدودیت حجم به روزرسانی شد",
+      "bandwidthLimitUpdated": "محدودیت پهنای باند به روزرسانی شد",
+      "deviceLimitUpdated": "محدودیت دستگاه به روزرسانی شد",
       "dataUsageReset": "مصرف حجم بازنشانی شد",
       "subscriptionRenamed": "نام اشتراک تغییر کرد",
-      "subscriptionKeyUpdated": "کلید اشتراک به‌روزرسانی شد",
+      "subscriptionKeyUpdated": "کلید اشتراک به روزرسانی شد",
       "uuidRegenerated": "UUID دوباره ساخته شد",
       "manualSubscriptionCreated": "اشتراک دستی ایجاد شد",
       "subscriptionDeletedPermanently": "اشتراک برای همیشه حذف شد",
-      "panelPasswordUpdated": "رمز عبور پنل به‌روزرسانی شد",
+      "panelPasswordUpdated": "رمز عبور پنل به روزرسانی شد",
       "subscriptionAssignedToInbound": "اشتراک به ورودی اختصاص داده شد",
       "expirySetToUnlimited": "انقضا روی نامحدود تنظیم شد",
-      "expiryDateUpdated": "تاریخ انقضا به‌روزرسانی شد",
+      "expiryDateUpdated": "تاریخ انقضا به روزرسانی شد",
       "userAssigned": "کاربر اختصاص داده شد",
       "userUnlinked": "پیوند کاربر برداشته شد",
       "extended": "{{days}} روز تمدید شد",
       "addedData": "{{amount}} GB افزوده شد",
       "tunnelNotAttached": "یک تونل متصل نشد",
-      "tunnelsNotAttached": "برخی تونل‌ها متصل نشدند",
-      "bandwidthPartial": "پهنای باند: {{succeeded}} به‌روزرسانی شد، {{failed}} ناموفق",
-      "bandwidthDone_one": "پهنای باند برای {{count}} اشتراک به‌روزرسانی شد",
-      "bandwidthDone_other": "پهنای باند برای {{count}} اشتراک به‌روزرسانی شد",
+      "tunnelsNotAttached": "برخی تونل ها متصل نشدند",
+      "bandwidthPartial": "پهنای باند: {{succeeded}} به روزرسانی شد، {{failed}} ناموفق",
+      "bandwidthDone_one": "پهنای باند برای {{count}} اشتراک به روزرسانی شد",
+      "bandwidthDone_other": "پهنای باند برای {{count}} اشتراک به روزرسانی شد",
       "inboundsAdded": "{{n}} افزوده شد",
-      "inboundsMarked": "{{n}} برای حذف علامت‌گذاری شد",
+      "inboundsMarked": "{{n}} برای حذف علامت گذاری شد",
       "inboundsSkipped": "{{n}} رد شد",
-      "inboundsUpdated_one": "ورودی‌ها برای {{count}} اشتراک به‌روزرسانی شد",
-      "inboundsUpdated_other": "ورودی‌ها برای {{count}} اشتراک به‌روزرسانی شد",
+      "inboundsUpdated_one": "ورودی ها برای {{count}} اشتراک به روزرسانی شد",
+      "inboundsUpdated_other": "ورودی ها برای {{count}} اشتراک به روزرسانی شد",
       "inboundsUpdatedParts": "{{head}}: {{parts}}",
-      "uuidUpdated_one": "UUID برای {{count}} حساب به‌روزرسانی شد",
-      "uuidUpdated_other": "UUID برای {{count}} حساب به‌روزرسانی شد"
+      "uuidUpdated_one": "UUID برای {{count}} حساب به روزرسانی شد",
+      "uuidUpdated_other": "UUID برای {{count}} حساب به روزرسانی شد"
     },
     "reverseTunnels": {
       "reverseTunnelCreated": "تونل معکوس ایجاد شد",
-      "reverseTunnelUpdated": "تونل معکوس به‌روزرسانی شد",
+      "reverseTunnelUpdated": "تونل معکوس به روزرسانی شد",
       "reverseTunnelDeleted": "تونل معکوس حذف شد",
       "tunnelIdRotated": "شناسه تونل تعویض شد"
     },
@@ -412,13 +412,13 @@
       "accountDeleted": "حساب حذف شد",
       "accountDisabled": "حساب غیرفعال شد",
       "accountEnabled": "حساب فعال شد",
-      "syncRequested": "درخواست همگام‌سازی ارسال شد",
+      "syncRequested": "درخواست همگام سازی ارسال شد",
       "subscriptionLinkCopied": "لینک اشتراک کپی شد",
-      "accountUpdated": "حساب به‌روزرسانی شد"
+      "accountUpdated": "حساب به روزرسانی شد"
     },
     "sni": {
       "domainAddedSuccessfully": "دامنه با موفقیت افزوده شد",
-      "domainUpdated": "دامنه به‌روزرسانی شد",
+      "domainUpdated": "دامنه به روزرسانی شد",
       "domainDeleted": "دامنه حذف شد",
       "certificateIssued": "گواهی صادر شد",
       "certificateIssuedViaDns01": "گواهی از طریق DNS-01 صادر شد",
@@ -426,21 +426,21 @@
     },
     "nodes": {
       "nodeCreatedSuccessfully": "نود با موفقیت ایجاد شد",
-      "nodeUpdatedSuccessfully": "نود با موفقیت به‌روزرسانی شد",
+      "nodeUpdatedSuccessfully": "نود با موفقیت به روزرسانی شد",
       "nodeDeleted": "نود حذف شد",
-      "inboundsSyncedSuccessfully": "ورودی‌ها با موفقیت همگام‌سازی شدند",
+      "inboundsSyncedSuccessfully": "ورودی ها با موفقیت همگام سازی شدند",
       "inboundAdded": "ورودی افزوده شد",
-      "inboundUpdated": "ورودی به‌روزرسانی شد",
+      "inboundUpdated": "ورودی به روزرسانی شد",
       "inboundDeleted": "ورودی حذف شد",
       "outboundCreated": "خروجی ایجاد شد",
-      "outboundUpdated": "خروجی به‌روزرسانی شد",
+      "outboundUpdated": "خروجی به روزرسانی شد",
       "outboundDeleted": "خروجی حذف شد",
       "outboundTestSettingsSaved": "تنظیمات آزمایش خروجی ذخیره شد",
       "routingRuleCreated": "قانون مسیریابی ایجاد شد",
-      "routingRuleUpdated": "قانون مسیریابی به‌روزرسانی شد",
+      "routingRuleUpdated": "قانون مسیریابی به روزرسانی شد",
       "routingRuleDeleted": "قانون مسیریابی حذف شد",
       "reverseProxyAdded": "پروکسی معکوس افزوده شد",
-      "reverseProxyUpdated": "پروکسی معکوس به‌روزرسانی شد",
+      "reverseProxyUpdated": "پروکسی معکوس به روزرسانی شد",
       "reverseProxyDeleted": "پروکسی معکوس حذف شد",
       "inboundEnabled": "ورودی فعال شد",
       "inboundDisabled": "ورودی غیرفعال شد",
@@ -452,21 +452,21 @@
       "failed": "ناموفق",
       "more": "… و {{n}} مورد دیگر",
       "bulkPartial": "{{label}}: {{succeeded}}/{{total}} موفق",
-      "restartXray": "راه‌اندازی مجدد Xray",
+      "restartXray": "راه اندازی مجدد Xray",
       "pushConfig": "ارسال پیکربندی",
       "healthCheck": "بررسی سلامت",
-      "updateXray": "به‌روزرسانی Xray ← v{{version}}",
+      "updateXray": "به روزرسانی Xray ← v{{version}}",
       "discovered": "{{n}} ورودی شناسایی شد",
       "migrated": "{{n}} حساب منتقل شد",
       "migrateSkipped": "{{n}} رد شد",
       "migrateFailed": "{{n}} ناموفق",
-      "plansUpdated": "{{n}} طرح به‌روزرسانی شد",
+      "plansUpdated": "{{n}} طرح به روزرسانی شد",
       "ruleDisabled": "قانون «{{tag}}» غیرفعال شد",
       "ruleEnabled": "قانون «{{tag}}» فعال شد"
     },
     "users": {
-      "adminStatusUpdated": "وضعیت مدیر به‌روزرسانی شد",
-      "telegramIdUpdated": "شناسه تلگرام به‌روزرسانی شد",
+      "adminStatusUpdated": "وضعیت مدیر به روزرسانی شد",
+      "telegramIdUpdated": "شناسه تلگرام به روزرسانی شد",
       "userCreated": "کاربر ایجاد شد",
       "unbannedResumed_one": "مسدودیت کاربر برداشته شد و {{count}} اشتراک از سر گرفته شد",
       "unbannedResumed_other": "مسدودیت کاربر برداشته شد و {{count}} اشتراک از سر گرفته شد",
@@ -484,7 +484,7 @@
       "unbanFailed": "رفع مسدودیت کاربر #{{ids}} انجام نشد"
     },
     "alerts": {
-      "thresholdUpdated": "آستانه به‌روزرسانی شد",
+      "thresholdUpdated": "آستانه به روزرسانی شد",
       "testDispatched": "هشدار آزمایشی ارسال شد — لطفاً تلگرام خود را بررسی کنید",
       "ruleEnabled": "قانون فعال شد",
       "ruleDisabled": "قانون غیرفعال شد"
@@ -498,38 +498,38 @@
       "passwordChanged": "رمز عبور تغییر کرد",
       "passwordChangeFailed": "تغییر رمز عبور ناموفق بود",
       "newCertificate": "گواهی جدید",
-      "nothingToClean": "چیزی برای پاک‌سازی وجود ندارد",
-      "cleanupFailed": "پاک‌سازی ناموفق بود",
-      "savedDesc": "تنظیمات سیستم با موفقیت به‌روزرسانی شد.",
+      "nothingToClean": "چیزی برای پاک سازی وجود ندارد",
+      "cleanupFailed": "پاک سازی ناموفق بود",
+      "savedDesc": "تنظیمات سیستم با موفقیت به روزرسانی شد.",
       "saveFailedDesc": "ذخیره تغییرات ناموفق بود. لطفاً دوباره تلاش کنید.",
-      "exportedDesc": "تنظیمات به‌صورت فایل JSON دانلود شد.",
+      "exportedDesc": "تنظیمات به صورت فایل JSON دانلود شد.",
       "exportFailedDesc": "صدور تنظیمات ناموفق بود. لطفاً دوباره تلاش کنید.",
-      "passwordChangedDesc": "رمز عبور مدیر با موفقیت به‌روزرسانی شد.",
-      "nothingToCleanDesc": "همه جدول‌های نگهداری در محدوده زمانی خود هستند.",
-      "cleanupFailedDesc": "پاک‌سازی دوره‌ای کامل نشد. لطفاً گزارش‌های سرور را بررسی کنید.",
+      "passwordChangedDesc": "رمز عبور مدیر با موفقیت به روزرسانی شد.",
+      "nothingToCleanDesc": "همه جدول های نگهداری در محدوده زمانی خود هستند.",
+      "cleanupFailedDesc": "پاک سازی دوره ای کامل نشد. لطفاً گزارش های سرور را بررسی کنید.",
       "newCertificateFailed": "ایجاد گواهی جدید انجام نشد",
       "imported_one": "{{count}} تنظیم وارد شد",
       "imported_other": "{{count}} تنظیم وارد شد",
       "passwordChangeFailedDesc": "لطفاً رمز عبور فعلی خود را بررسی کرده و دوباره تلاش کنید.",
-      "newCertificateDesc": "مرورگرها در اتصال بعدی دوباره سؤال می‌کنند.",
+      "newCertificateDesc": "مرورگرها در اتصال بعدی دوباره سؤال می کنند.",
       "deletedRows": "{{rows}} ردیف حذف شد",
-      "cleanedTables_one": "پاک‌سازی در {{count}} جدول انجام شد.",
-      "cleanedTables_other": "پاک‌سازی در {{count}} جدول انجام شد."
+      "cleanedTables_one": "پاک سازی در {{count}} جدول انجام شد.",
+      "cleanedTables_other": "پاک سازی در {{count}} جدول انجام شد."
     },
     "updates": {
-      "updateCheckFailed": "بررسی به‌روزرسانی ناموفق بود",
-      "upToDate": "به‌روز است",
-      "scheduledUpdateCancelled": "به‌روزرسانی زمان‌بندی‌شده لغو شد",
-      "updateNotStarted": "به‌روزرسانی آغاز نشد",
-      "cancelFailed": "لغو به‌روزرسانی انجام نشد",
+      "updateCheckFailed": "بررسی به روزرسانی ناموفق بود",
+      "upToDate": "به روز است",
+      "scheduledUpdateCancelled": "به روزرسانی زمان بندی شده لغو شد",
+      "updateNotStarted": "به روزرسانی آغاز نشد",
+      "cancelFailed": "لغو به روزرسانی انجام نشد",
       "rollbackNotStarted": "بازگردانی آغاز نشد",
       "available": "{{version}} در دسترس است",
-      "availableDesc": "از «تنظیمات ← به‌روزرسانی‌ها» به‌روزرسانی کنید.",
+      "availableDesc": "از «تنظیمات ← به روزرسانی ها» به روزرسانی کنید.",
       "blocked": "{{version}} ابتدا به یک مرحله نیاز دارد",
       "newest": "{{version}} جدیدترین نسخه کانال {{channel}} است.",
       "newestThis": "این جدیدترین نسخه کانال {{channel}} است.",
-      "scheduled": "به‌روزرسانی برای {{time}} زمان‌بندی شد",
-      "scheduledDesc": "{{date}}. می‌توانید آن را در «تنظیمات ← به‌روزرسانی‌ها» لغو کنید.",
+      "scheduled": "به روزرسانی برای {{time}} زمان بندی شد",
+      "scheduledDesc": "{{date}}. می توانید آن را در «تنظیمات ← به روزرسانی ها» لغو کنید.",
       "cancelledDesc": "{{version}} در آن زمان نصب نخواهد شد."
     },
     "bulk": {
@@ -540,14 +540,14 @@
         "resume": "ازسرگیری",
         "revoke": "لغو",
         "delete": "حذف",
-        "sync": "همگام‌سازی",
-        "disable": "غیرفعال‌سازی",
-        "enable": "فعال‌سازی"
+        "sync": "همگام سازی",
+        "disable": "غیرفعال سازی",
+        "enable": "فعال سازی"
       }
     },
     "listSeparator": "، ",
     "cleanup": {
-      "done": "پایگاه داده پاک‌سازی شد. {{total}} رکورد حذف شد."
+      "done": "پایگاه داده پاک سازی شد. {{total}} رکورد حذف شد."
     }
   },
   "options": {
@@ -555,9 +555,9 @@
     "noneRaw": "هیچ (خام)",
     "httpMasquerade": "HTTP (استتار)",
     "none": "هیچ",
-    "vmessNone": "none (نادیده گرفته می‌شود — به auto برمی‌گردد)",
-    "vmessZero": "zero (نادیده گرفته می‌شود — به auto برمی‌گردد)",
-    "defaultUuid": "پیش‌فرض (UUID)",
+    "vmessNone": "none (نادیده گرفته می شود — به auto برمی گردد)",
+    "vmessZero": "zero (نادیده گرفته می شود — به auto برمی گردد)",
+    "defaultUuid": "پیش فرض (UUID)",
     "hexLower": "hex (حروف کوچک)",
     "hexUpper": "HEX (حروف بزرگ)",
     "mixed": "ترکیبی (SOCKS+HTTP)",
@@ -567,7 +567,7 @@
     "browser360": "مرورگر 360",
     "browserQq": "مرورگر QQ",
     "random": "تصادفی",
-    "randomized": "تصادفی‌سازی‌شده",
+    "randomized": "تصادفی سازی شده",
     "freedom": "Freedom (مستقیم)",
     "blackhole": "Blackhole (مسدودسازی)"
   },
@@ -589,27 +589,27 @@
     },
     "line": {
       "rollingBack": "در حال بازگردانی به {{version}}",
-      "updating": "در حال به‌روزرسانی به {{version}}",
+      "updating": "در حال به روزرسانی به {{version}}",
       "started": "آغاز در {{at}}.",
-      "scheduled": "{{version}} در {{at}} نصب می‌شود",
-      "scheduledHint": "در آن زمان، کاربران این سرور حدود یک دقیقه قطع می‌شوند.",
-      "rolledBackFailed": "به‌روزرسانی به {{version}} بازگردانده شد",
-      "failed": "به‌روزرسانی به {{version}} ناموفق بود",
+      "scheduled": "{{version}} در {{at}} نصب می شود",
+      "scheduledHint": "در آن زمان، کاربران این سرور حدود یک دقیقه قطع می شوند.",
+      "rolledBackFailed": "به روزرسانی به {{version}} بازگردانده شد",
+      "failed": "به روزرسانی به {{version}} ناموفق بود",
       "available": "{{version}} در دسترس است",
-      "youRun": "شما نسخه {{version}} را روی کانال {{channel}} اجرا می‌کنید.",
+      "youRun": "شما نسخه {{version}} را روی کانال {{channel}} اجرا می کنید.",
       "rolledBack": "به {{version}} بازگردانده شد",
-      "rolledBackHint": "{{at}}. پایگاه داده همان‌طور که هست باقی می‌ماند.",
-      "updated": "به {{version}} به‌روزرسانی شد",
+      "rolledBackHint": "{{at}}. پایگاه داده همان طور که هست باقی می ماند.",
+      "updated": "به {{version}} به روزرسانی شد",
       "updatedHint": "{{at}} · مدت: {{took}}. پیش از آن از پایگاه داده پشتیبان گرفته شد.",
-      "checkFailed": "بررسی به‌روزرسانی‌ها انجام نشد",
+      "checkFailed": "بررسی به روزرسانی ها انجام نشد",
       "betaWaiting": "هنوز نسخه پایدار جدیدتری وجود ندارد",
-      "betaWaitingHint": "شما نسخه بتا را اجرا می‌کنید. نسخه پایدار بعدی پس از انتشار پیشنهاد می‌شود.",
+      "betaWaitingHint": "شما نسخه بتا را اجرا می کنید. نسخه پایدار بعدی پس از انتشار پیشنهاد می شود.",
       "checksOff": "بررسی خودکار خاموش است",
       "checksOffLast": "آخرین بررسی مورد جدیدی پیدا نکرد.",
-      "checksOffNow": "«بررسی اکنون» یک‌بار بررسی می‌کند.",
+      "checksOffNow": "«بررسی اکنون» یک بار بررسی می کند.",
       "unchecked": "هنوز بررسی نشده است",
-      "uncheckedHint": "نخستین بررسی چند دقیقه پس از راه‌اندازی پنل انجام می‌شود.",
-      "upToDate": "به‌روز است",
+      "uncheckedHint": "نخستین بررسی چند دقیقه پس از راه اندازی پنل انجام می شود.",
+      "upToDate": "به روز است",
       "newest": "{{version}} جدیدترین نسخه کانال {{channel}} است."
     }
   },
@@ -619,10 +619,10 @@
       "cable": "کابل وصل است",
       "noCable": "کابلی شناسایی نشد",
       "notChecked": "هنوز بررسی نشده است",
-      "ipAnswers": "{{ip}} پاسخ می‌دهد",
-      "upstreamAnswers": "روتر بالادستی پاسخ می‌دهد",
-      "ipNotAnswering": "{{ip}} پاسخ نمی‌دهد",
-      "upstreamNotAnswering": "روتر بالادستی پاسخ نمی‌دهد",
+      "ipAnswers": "{{ip}} پاسخ می دهد",
+      "upstreamAnswers": "روتر بالادستی پاسخ می دهد",
+      "ipNotAnswering": "{{ip}} پاسخ نمی دهد",
+      "upstreamNotAnswering": "روتر بالادستی پاسخ نمی دهد",
       "lookingForUpstream": "در جستجوی روتر بالادستی",
       "reachable": "اینترنت در دسترس است · {{ok}} از {{total}} بررسی پاسخ داد",
       "nothingAnswered": "در دسترس نیست · هیچ پاسخی دریافت نشد",
@@ -640,21 +640,21 @@
       "days_other": "{{count}} روز"
     },
     "member": {
-      "selfViaVpn": "ترافیک خود را از طریق وی پی ان ارسال می‌کند",
-      "selfVia": "ترافیک خود را از طریق {{carrier}} ارسال می‌کند",
-      "carrying": "اکنون ترافیک را حمل می‌کند",
-      "noCarrier": "کابل یا سیم‌کارتی شناسایی نشد",
+      "selfViaVpn": "ترافیک خود را از طریق وی پی ان ارسال می کند",
+      "selfVia": "ترافیک خود را از طریق {{carrier}} ارسال می کند",
+      "carrying": "اکنون ترافیک را حمل می کند",
+      "noCarrier": "کابل یا سیم کارتی شناسایی نشد",
       "forcedDown": "توسط شما قطع نگه داشته شده است",
-      "usingVpn": "از وی پی ان استفاده می‌کند",
-      "usingOther": "از خط دیگری استفاده می‌کند",
-      "carryingIncluding": "اکنون ترافیک را حمل می‌کند، از جمله ترافیک {{name}}",
+      "usingVpn": "از وی پی ان استفاده می کند",
+      "usingOther": "از خط دیگری استفاده می کند",
+      "carryingIncluding": "اکنون ترافیک را حمل می کند، از جمله ترافیک {{name}}",
       "ready": "آماده جایگزینی",
       "notUsable": "اکنون قابل استفاده نیست"
     },
     "domestic": "داخلی",
     "foreign": "خارجی",
     "subtitle": {
-      "foreign": "خط اینترنت خارجی · تونل‌های وی پی ان را حمل می‌کند",
+      "foreign": "خط اینترنت خارجی · تونل های وی پی ان را حمل می کند",
       "single": "خط اینترنت",
       "usedFirst": "اولویت اول",
       "usedSecond": "اولویت دوم",
@@ -673,7 +673,7 @@
     "inMinutes": "{{n}} دقیقه دیگر",
     "inHours": "{{n}} ساعت دیگر",
     "inDays": "{{n}} روز دیگر",
-    "expired": "منقضی‌شده",
+    "expired": "منقضی شده",
     "daysLeft": "{{n}} روز مانده",
     "uptime": {
       "s": "{{s}} ثانیه",
@@ -684,7 +684,7 @@
   },
   "validation": {
     "currentPasswordRequired": "رمز عبور فعلی الزامی است",
-    "newPasswordShort": "رمز عبور جدید باید دست‌کم ۸ نویسه باشد",
+    "newPasswordShort": "رمز عبور جدید باید دست کم 8 نویسه باشد",
     "confirmPassword": "لطفاً رمز عبور جدید را تأیید کنید",
     "passwordsMismatch": "رمزهای عبور یکسان نیستند",
     "nameRequired": "نام الزامی است",
@@ -692,50 +692,50 @@
     "ipRequired": "آدرس IP الزامی است",
     "ipInvalid": "آدرس IP یا نام میزبان نامعتبر است",
     "agentPortRequired": "پورت عامل الزامی است",
-    "max255": "حداکثر ۲۵۵ نویسه مجاز است",
+    "max255": "حداکثر 255 نویسه مجاز است",
     "ipv4or6": "لطفاً یک آدرس IPv4 یا IPv6 معتبر وارد کنید",
     "countryCode": "لطفاً از کد دوحرفی کشور، مانند DE، استفاده کنید",
-    "portBetween": "پورت باید بین ۱ تا ۶۵۵۳۵ باشد",
+    "portBetween": "پورت باید بین 1 تا 65535 باشد",
     "interfaceRequired": "نام اینترفیس الزامی است",
-    "max2000": "حداکثر ۲۰۰۰ نویسه مجاز است",
+    "max2000": "حداکثر 2000 نویسه مجاز است",
     "dishAddress": "لطفاً میزبان و پورت را وارد کنید، مانند 192.168.100.1:9200",
     "tagRequired": "برچسب الزامی است",
     "bridgeInterconnection": "خروجی اتصال داخلی برای Bridge الزامی است",
     "bridgeOutbound": "خروجی برای Bridge الزامی است",
-    "portalInterconnection": "دست‌کم یک ورودی اتصال داخلی برای Portal الزامی است",
-    "portalInbound": "دست‌کم یک ورودی برای Portal الزامی است",
-    "portRange": "پورت باید بین ۱ تا ۶۵۵۳۵ باشد",
+    "portalInterconnection": "دست کم یک ورودی اتصال داخلی برای Portal الزامی است",
+    "portalInbound": "دست کم یک ورودی برای Portal الزامی است",
+    "portRange": "پورت باید بین 1 تا 65535 باشد",
     "remarkTooLong": "توضیح بیش از حد طولانی است",
-    "sshPort22": "پورت ۲۲ با سرویس SSH خود میزبان تداخل دارد — لطفاً پورت دیگری انتخاب کنید.",
+    "sshPort22": "پورت 22 با سرویس SSH خود میزبان تداخل دارد — لطفاً پورت دیگری انتخاب کنید.",
     "mtprotoXrayEgress": "پروکسی میانی و تگ تبلیغاتی با خروجی Xray در دسترس نیستند.",
-    "mtprotoAdTag": "تگ تبلیغاتی به فعال بودن پروکسی میانی تلگرام نیاز دارد — در غیر این صورت نادیده گرفته می‌شود.",
-    "mtprotoModes": "لطفاً دست‌کم یک حالت استتار را فعال کنید.",
-    "fakeTlsOnlyNoDomain": "FakeTLS تنها حالت فعال است اما دامنهٔ SNI ندارد — کلاینت‌ها لینک قابل استفاده‌ای دریافت نمی‌کنند.",
-    "linkModeDisabled": "لینک‌ها روی «{{mode}}» ثابت شده‌اند، اما این حالت فعال نیست.",
-    "fakeTlsNoDomain": "FakeTLS به دامنهٔ SNI نیاز دارد، وگرنه به کلاینت‌ها ارائه نمی‌شود.",
+    "mtprotoAdTag": "تگ تبلیغاتی به فعال بودن پروکسی میانی تلگرام نیاز دارد — در غیر این صورت نادیده گرفته می شود.",
+    "mtprotoModes": "لطفاً دست کم یک حالت استتار را فعال کنید.",
+    "fakeTlsOnlyNoDomain": "FakeTLS تنها حالت فعال است اما دامنه SNI ندارد — کلاینت ها لینک قابل استفاده ای دریافت نمی کنند.",
+    "linkModeDisabled": "لینک ها روی «{{mode}}» ثابت شده اند، اما این حالت فعال نیست.",
+    "fakeTlsNoDomain": "FakeTLS به دامنه SNI نیاز دارد، وگرنه به کلاینت ها ارائه نمی شود.",
     "portInteger": "پورت باید عدد صحیح باشد",
-    "tlsCert": "TLS دست‌کم به یک گواهی نیاز دارد",
-    "realityServerNames": "دست‌کم یک نام سرور برای Reality الزامی است",
+    "tlsCert": "TLS دست کم به یک گواهی نیاز دارد",
+    "realityServerNames": "دست کم یک نام سرور برای Reality الزامی است",
     "realityDest": "مقصد برای Reality الزامی است",
     "realityPrivateKey": "کلید خصوصی برای Reality الزامی است",
-    "realityPrivateKeyFormat": "کلید خصوصی باید یک کلید x25519 ۳۲ بایتی با کدگذاری base64url باشد",
-    "realityShortId": "شناسه کوتاه باید هگزادسیمال، با طول زوج و حداکثر ۱۶ نویسه باشد",
+    "realityPrivateKeyFormat": "کلید خصوصی باید یک کلید x25519 32 بایتی با کدگذاری base64url باشد",
+    "realityShortId": "شناسه کوتاه باید هگزادسیمال، با طول زوج و حداکثر 16 نویسه باشد",
     "visionUdp443": "xtls-rprx-vision-udp443 فقط برای خروجی است؛ در ورودی از xtls-rprx-vision استفاده کنید",
     "visionTransport": "XTLS Vision به TCP (همراه با TLS/Reality) یا XHTTP نیاز دارد",
     "ssMethod": "روش رمزنگاری الزامی است",
-    "ss2022Key": "روش‌های 2022 به کلید سرور base64 (رمز عبور) نیاز دارند",
+    "ss2022Key": "روش های 2022 به کلید سرور base64 (رمز عبور) نیاز دارند",
     "ss2022KeyLength": "کلید باید base64 دقیقاً {{bytes}} بایت برای {{method}} باشد",
     "wgSecretKey": "کلید محرمانه الزامی است",
     "wgAddressEmpty": "آدرس خالی است",
     "wgAddressInvalid": "IP یا CIDR نامعتبر: {{addr}}",
-    "wgAddressHost": "آدرس باید ‎/{{bits}}‎ (تک‌میزبان) باشد، اما {{addr}} وارد شده است",
-    "tcpOnly": "{{protocol}} فقط از انتقال TCP پشتیبانی می‌کند",
-    "noReality": "{{protocol}} از Reality پشتیبانی نمی‌کند",
+    "wgAddressHost": "آدرس باید ‎/{{bits}}‎ (تک میزبان) باشد، اما {{addr}} وارد شده است",
+    "tcpOnly": "{{protocol}} فقط از انتقال TCP پشتیبانی می کند",
+    "noReality": "{{protocol}} از Reality پشتیبانی نمی کند",
     "fallbackDest": "مقصد Fallback الزامی است",
     "fallbackPath": "مسیر Fallback باید با «/» آغاز شود",
-    "fallbackXver": "xver فقط مقادیر 0، 1 و 2 را می‌پذیرد",
-    "unsupportedFlow": "flow پشتیبانی‌نشده برای VLESS: {{flow}}",
-    "tagMin2": "برچسب باید دست‌کم ۲ نویسه باشد",
+    "fallbackXver": "xver فقط مقادیر 0، 1 و 2 را می پذیرد",
+    "unsupportedFlow": "flow پشتیبانی نشده برای VLESS: {{flow}}",
+    "tagMin2": "برچسب باید دست کم 2 نویسه باشد",
     "protocolRequired": "پروتکل الزامی است",
     "addressRequired": "آدرس برای این پروتکل الزامی است",
     "portRequired": "پورت برای این پروتکل الزامی است",
@@ -748,7 +748,7 @@
     "loopbackTag": "برچسب ورودی برای خروجی Loopback الزامی است",
     "hysteriaAuth": "احراز هویت برای خروجی Hysteria2 الزامی است",
     "wgSecretKeyOutbound": "کلید محرمانه برای خروجی WireGuard الزامی است",
-    "wgPeers": "دست‌کم یک همتا الزامی است",
+    "wgPeers": "دست کم یک همتا الزامی است",
     "wgPeerKey": "همتای شماره {{n}}: کلید عمومی الزامی است"
   }
 }

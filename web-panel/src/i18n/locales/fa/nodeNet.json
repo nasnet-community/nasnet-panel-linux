@@ -1,8 +1,8 @@
 {
   "config": {
     "tabs": {
-      "inbounds": "ورودی‌ها",
-      "outbounds": "خروجی‌ها",
+      "inbounds": "ورودی ها",
+      "outbounds": "خروجی ها",
       "pools": "استخرهای اشتراک",
       "routing": "مسیریابی",
       "reverse": "معکوس",
@@ -11,8 +11,8 @@
     },
     "routingViews": {
       "rules": "قوانین",
-      "presets": "پیش‌تنظیم‌ها",
-      "balancers": "متعادل‌کننده‌ها"
+      "presets": "پیش تنظیم ها",
+      "balancers": "متعادل کننده ها"
     },
     "accountChip": {
       "id": "شناسه: {{id}}",
@@ -21,11 +21,11 @@
     "delete": "حذف",
     "deleteInbound": {
       "title": "حذف ورودی",
-      "description": "ورودی <tag>{{tag}}</tag> حذف شود؟ این کار بازگشت‌پذیر نیست."
+      "description": "ورودی <tag>{{tag}}</tag> حذف شود؟ این کار بازگشت پذیر نیست."
     },
     "deleteOutbound": {
       "title": "حذف خروجی",
-      "description": "خروجی <tag>{{tag}}</tag> حذف شود؟ این کار بازگشت‌پذیر نیست."
+      "description": "خروجی <tag>{{tag}}</tag> حذف شود؟ این کار بازگشت پذیر نیست."
     },
     "deleteRule": {
       "title": "حذف قانون مسیریابی",
@@ -38,18 +38,18 @@
     "bulkDeleteInbounds": {
       "title_one": "حذف {{count}} ورودی",
       "title_other": "حذف {{count}} ورودی",
-      "description_one": "{{count}} ورودی برای همیشه حذف می‌شود و این کار بازگشت‌پذیر نیست.",
-      "description_other": "{{count}} ورودی برای همیشه حذف می‌شود و این کار بازگشت‌پذیر نیست."
+      "description_one": "{{count}} ورودی برای همیشه حذف می شود و این کار بازگشت پذیر نیست.",
+      "description_other": "{{count}} ورودی برای همیشه حذف می شود و این کار بازگشت پذیر نیست."
     },
     "bulkDeleteOutbounds": {
       "title_one": "حذف {{count}} خروجی",
       "title_other": "حذف {{count}} خروجی",
-      "description_one": "{{count}} خروجی برای همیشه حذف می‌شود.",
-      "description_other": "{{count}} خروجی برای همیشه حذف می‌شود.",
-      "referenced_one": "{{count}} مورد از آن‌ها مقصد قوانین مسیریابی است.",
-      "referenced_other": "{{count}} مورد از آن‌ها مقصد قوانین مسیریابی هستند."
+      "description_one": "{{count}} خروجی برای همیشه حذف می شود.",
+      "description_other": "{{count}} خروجی برای همیشه حذف می شود.",
+      "referenced_one": "{{count}} مورد از آن ها مقصد قوانین مسیریابی است.",
+      "referenced_other": "{{count}} مورد از آن ها مقصد قوانین مسیریابی هستند."
     },
-    "managedCannotEdit": "خروجی‌های مدیریت‌شده قابل ویرایش نیستند",
+    "managedCannotEdit": "خروجی های مدیریت شده قابل ویرایش نیستند",
     "toast": {
       "deletedInbounds": "{{n}} ورودی حذف شد",
       "deletedOutbounds": "{{n}} خروجی حذف شد",
@@ -60,10 +60,10 @@
       "disabledOutbounds": "{{n}} خروجی غیرفعال شد",
       "enabledPartial": "{{ok}} مورد فعال شد، {{failed}} مورد ناموفق: {{list}}",
       "disabledPartial": "{{ok}} مورد غیرفعال شد، {{failed}} مورد ناموفق: {{list}}",
-      "inboundsAlreadyEnabled": "همه ورودی‌های انتخاب‌شده از قبل فعال هستند",
-      "inboundsAlreadyDisabled": "همه ورودی‌های انتخاب‌شده از قبل غیرفعال هستند",
-      "outboundsAlreadyEnabled": "همه خروجی‌های انتخاب‌شده از قبل فعال هستند",
-      "outboundsAlreadyDisabled": "همه خروجی‌های انتخاب‌شده از قبل غیرفعال هستند",
+      "inboundsAlreadyEnabled": "همه ورودی های انتخاب شده از قبل فعال هستند",
+      "inboundsAlreadyDisabled": "همه ورودی های انتخاب شده از قبل غیرفعال هستند",
+      "outboundsAlreadyEnabled": "همه خروجی های انتخاب شده از قبل فعال هستند",
+      "outboundsAlreadyDisabled": "همه خروجی های انتخاب شده از قبل غیرفعال هستند",
       "connected": "متصل شد ({{ms}}ms)",
       "testFailed": "تست ناموفق بود",
       "testError": "تست خروجی انجام نشد",
@@ -75,27 +75,27 @@
       "somePassed": "{{passed}} موفق، {{failed}} ناموفق",
       "copied": "کپی شد"
     },
-    "selectAllInbounds": "انتخاب همه ورودی‌ها",
-    "selectAllOutbounds": "انتخاب همه خروجی‌ها",
-    "selected": "{{n}} انتخاب‌شده",
+    "selectAllInbounds": "انتخاب همه ورودی ها",
+    "selectAllOutbounds": "انتخاب همه خروجی ها",
+    "selected": "{{n}} انتخاب شده",
     "selectAll": "انتخاب همه",
     "emptyInbounds": {
-      "title": "هیچ ورودی‌ای پیکربندی نشده است",
-      "description": "یک ورودی ایجاد کنید یا ورودی‌هایی را که Xray اکنون اجرا می‌کند وارد کنید"
+      "title": "هیچ ورودی ای پیکربندی نشده است",
+      "description": "یک ورودی ایجاد کنید یا ورودی هایی را که Xray اکنون اجرا می کند وارد کنید"
     },
     "emptyOutbounds": {
-      "title": "هیچ خروجی سفارشی‌ای پیکربندی نشده است",
+      "title": "هیچ خروجی سفارشی ای پیکربندی نشده است",
       "description": "یک پراکسی بالادستی یا مقصد مسیریابی اضافه کنید"
     },
     "importFromXray": "وارد کردن از Xray",
     "addInbound": "افزودن ورودی",
     "addOutbound": "افزودن خروجی",
-    "bulkOutboundActions": "عملیات گروهی خروجی‌ها",
+    "bulkOutboundActions": "عملیات گروهی خروجی ها",
     "poolMembers": {
       "title": "اعضای استخر",
       "summary_one": "{{active}} فعال · از {{count}} استخر اشتراک",
       "summary_other": "{{active}} فعال · از {{count}} استخر اشتراک",
-      "readOnly": "فقط خواندنی: هر استخر اشتراک پس از هر اسکن اعضای خود را اضافه و حذف می‌کند.",
+      "readOnly": "فقط خواندنی: هر استخر اشتراک پس از هر اسکن اعضای خود را اضافه و حذف می کند.",
       "from": "از {{name}}",
       "poolFallback": "استخر اشتراک #{{id}}",
       "inactive": "غیرفعال",
@@ -112,21 +112,21 @@
     "via": "از طریق {{iface}}",
     "from": "از {{address}}",
     "direct": "مستقیم",
-    "dropsTraffic": "ترافیک را دور می‌ریزد",
-    "systemResolver": "DNS · حل‌کننده سیستم",
+    "dropsTraffic": "ترافیک را دور می ریزد",
+    "systemResolver": "DNS · حل کننده سیستم",
     "noPeerEndpoint": "بدون نقطه پایانی همتا",
     "noServerAddress": "بدون نشانی سرور"
   },
   "sortableHead": {
-    "sortBy": "مرتب‌سازی بر اساس {{field}}"
+    "sortBy": "مرتب سازی بر اساس {{field}}"
   },
   "listHeader": {
     "name": "نام",
     "protocol": "پروتکل",
-    "clients": "کلاینت‌ها",
+    "clients": "کلاینت ها",
     "traffic": "ترافیک",
-    "expired": "منقضی‌شده",
-    "usedBy": "استفاده‌شده توسط",
+    "expired": "منقضی شده",
+    "usedBy": "استفاده شده توسط",
     "test": "تست"
   },
   "sectionHeader": {
@@ -135,7 +135,7 @@
     "disabled": "غیرفعال",
     "clients": "کلاینت",
     "online": "آنلاین",
-    "expired": "منقضی‌شده",
+    "expired": "منقضی شده",
     "unused": "بدون استفاده",
     "allTime": "از ابتدا",
     "pushToXray": "ارسال به Xray",
@@ -143,13 +143,13 @@
     "lastChange": "آخرین تغییر {{time}}",
     "testing": "در حال تست {{done}}/{{total}}…",
     "testAll": "تست همه",
-    "tested": "تست‌شده {{time}}",
+    "tested": "تست شده {{time}}",
     "neverTested": "هرگز تست نشده",
     "moreOutboundActions": "عملیات بیشتر خروجی"
   },
   "bulkBar": {
-    "inboundActions": "عملیات گروهی ورودی‌ها",
-    "selected": "انتخاب‌شده",
+    "inboundActions": "عملیات گروهی ورودی ها",
+    "selected": "انتخاب شده",
     "clearSelectionEsc": "پاک کردن انتخاب (Esc)",
     "clearSelection": "پاک کردن انتخاب",
     "cancel": "لغو",
@@ -159,14 +159,14 @@
     "delete": "حذف"
   },
   "managed": {
-    "ariaLabel": "خروجی‌های مدیریت‌شده روتر",
-    "title": "خروجی‌های روتر",
-    "description": "این مسیرها از پیکربندی WAN شما ساخته شده‌اند و در اینجا قابل ویرایش یا حذف نیستند.",
-    "badge": "مدیریت‌شده"
+    "ariaLabel": "خروجی های مدیریت شده روتر",
+    "title": "خروجی های روتر",
+    "description": "این مسیرها از پیکربندی WAN شما ساخته شده اند و در اینجا قابل ویرایش یا حذف نیستند.",
+    "badge": "مدیریت شده"
   },
   "outboundRow": {
-    "default": "پیش‌فرض",
-    "defaultHint": "خروجی پیش‌فرض Xray: ترافیکی که با هیچ قانونی مطابقت نداشته باشد به اینجا می‌رود",
+    "default": "پیش فرض",
+    "defaultHint": "خروجی پیش فرض Xray: ترافیکی که با هیچ قانونی مطابقت نداشته باشد به اینجا می رود",
     "rules_one": "قانون",
     "rules_other": "قانون",
     "testWithSpeedtest": "تست همراه با تست سرعت",
@@ -185,8 +185,8 @@
     "ms": "{{ms}}ms"
   },
   "inboundPanel": {
-    "hosts": "میزبان‌ها",
-    "clients": "کلاینت‌ها",
+    "hosts": "میزبان ها",
+    "clients": "کلاینت ها",
     "details": "جزئیات",
     "listen": "شنود",
     "portRange": "بازه پورت",
@@ -198,7 +198,7 @@
     "off": "خاموش",
     "remark": "توضیح",
     "created": "ایجاد",
-    "updated": "به‌روزرسانی",
+    "updated": "به روزرسانی",
     "copy": "کپی {{label}}",
     "copied": "{{label}} کپی شد"
   },
@@ -230,19 +230,19 @@
     "muxTcpOff": "روشن · TCP خاموش",
     "muxStreams": "روشن · {{n}} جریان",
     "route": "مسیر",
-    "domains": "دامنه‌ها",
+    "domains": "دامنه ها",
     "sendThrough": "ارسال از طریق",
     "interface": "رابط",
     "mark": "علامت (Mark)",
     "mux": "Mux",
     "lastTest": "آخرین تست",
-    "defaultOutbound": "خروجی پیش‌فرض.",
-    "defaultOutboundHint": "ترافیکی که با هیچ قانون مسیریابی مطابقت نداشته باشد به اینجا می‌رسد.",
-    "noUsage": "هیچ قانون مسیریابی یا متعادل‌کننده‌ای این خروجی را هدف قرار نداده است.",
-    "noUsageDirect": "هیچ قانون مسیریابی یا متعادل‌کننده‌ای این خروجی را مستقیماً هدف قرار نداده است.",
+    "defaultOutbound": "خروجی پیش فرض.",
+    "defaultOutboundHint": "ترافیکی که با هیچ قانون مسیریابی مطابقت نداشته باشد به اینجا می رسد.",
+    "noUsage": "هیچ قانون مسیریابی یا متعادل کننده ای این خروجی را هدف قرار نداده است.",
+    "noUsageDirect": "هیچ قانون مسیریابی یا متعادل کننده ای این خروجی را مستقیماً هدف قرار نداده است.",
     "openRoutingRules": "باز کردن قوانین مسیریابی",
     "rule": "قانون",
-    "balancer": "متعادل‌کننده"
+    "balancer": "متعادل کننده"
   },
   "row": {
     "collapse": "بستن {{tag}}",
@@ -256,24 +256,24 @@
     "copyTagPort": "کپی tag:port",
     "enable": "فعال کردن",
     "disable": "غیرفعال کردن",
-    "migrateClients": "انتقال کلاینت‌ها…",
+    "migrateClients": "انتقال کلاینت ها…",
     "deleteEllipsis": "حذف…",
     "delete": "حذف"
   },
   "swipe": {
     "copy": "کپی",
     "migrate": "انتقال",
-    "expired": "{{n}} منقضی‌شده"
+    "expired": "{{n}} منقضی شده"
   },
   "routingRow": {
-    "unsaved": "ذخیره‌نشده",
+    "unsaved": "ذخیره نشده",
     "pending": "در انتظار",
     "on": "روشن",
     "off": "خاموش",
-    "domains": "دامنه‌ها",
-    "ports": "پورت‌ها",
+    "domains": "دامنه ها",
+    "ports": "پورت ها",
     "protocol": "پروتکل",
-    "inbounds": "ورودی‌ها",
+    "inbounds": "ورودی ها",
     "noMatchers": "بدون شرط تطبیق"
   },
   "accounts": {
@@ -282,12 +282,12 @@
       "online": "آنلاین",
       "active": "فعال",
       "disabled": "غیرفعال",
-      "expired": "منقضی‌شده"
+      "expired": "منقضی شده"
     },
     "unlimited": "نامحدود",
-    "percentUsed": "{{pct}}٪ مصرف‌شده",
+    "percentUsed": "{{pct}}% مصرف شده",
     "toast": {
-      "linkCopiedClipboard": "پیوند در کلیپ‌بورد کپی شد",
+      "linkCopiedClipboard": "پیوند در کلیپ بورد کپی شد",
       "getLinkFailed": "دریافت پیوند انجام نشد",
       "copyLinkFailed": "کپی پیوند انجام نشد",
       "qrFailed": "ساخت کد QR انجام نشد",
@@ -307,9 +307,9 @@
       "expiry": "انقضا",
       "status": "وضعیت"
     },
-    "search": "جستجوی کلاینت‌ها",
+    "search": "جستجوی کلاینت ها",
     "clearSearch": "پاک کردن جستجو",
-    "sortButton": "مرتب‌سازی",
+    "sortButton": "مرتب سازی",
     "client": "کلاینت",
     "noMatch": "هیچ کلاینتی با این فیلتر مطابقت ندارد",
     "unknown": "نامشخص",
@@ -325,7 +325,7 @@
     },
     "lastSeen": "آخرین بازدید: {{time}}",
     "neverConnected": "هرگز متصل نشده",
-    "exhausted": "تمام‌شده",
+    "exhausted": "تمام شده",
     "sub": "اشتراک #{{id}}",
     "manual": "دستی",
     "unlimitedDuration": "مدت نامحدود",
@@ -333,19 +333,19 @@
     "previousPage": "صفحه قبل",
     "nextPage": "صفحه بعد",
     "page": "صفحه {{page}} از {{pages}}",
-    "deleteConfirm": "آیا از حذف <email>{{email}}</email> اطمینان دارید؟ این کار بازگشت‌پذیر نیست."
+    "deleteConfirm": "آیا از حذف <email>{{email}}</email> اطمینان دارید؟ این کار بازگشت پذیر نیست."
   },
   "inboundDialog": {
     "discard": {
       "title": "تغییرات کنار گذاشته شود؟",
-      "createDescription": "این ورودی هنوز ایجاد نشده است. با بستن، آنچه وارد کرده‌اید از دست می‌رود.",
-      "editDescription": "ویرایش‌های شما روی این ورودی ذخیره نشده‌اند.",
+      "createDescription": "این ورودی هنوز ایجاد نشده است. با بستن، آنچه وارد کرده اید از دست می رود.",
+      "editDescription": "ویرایش های شما روی این ورودی ذخیره نشده اند.",
       "confirm": "کنار گذاشتن",
       "cancel": "ادامه ویرایش"
     },
     "replace": {
       "title": "تنظیمات فعلی جایگزین شود؟",
-      "description": "الگو همه زبانه‌ها را پر می‌کند و تغییرات شما را جایگزین می‌کند. تگ و توضیح حفظ می‌شوند.",
+      "description": "الگو همه زبانه ها را پر می کند و تغییرات شما را جایگزین می کند. تگ و توضیح حفظ می شوند.",
       "confirm": "اعمال الگو",
       "cancel": "حفظ تنظیمات من"
     },
@@ -354,24 +354,24 @@
     "create": "ایجاد ورودی",
     "saveChanges": "ذخیره تغییرات",
     "saveAnyway": "در هر صورت ذخیره شود",
-    "description": "شنونده، پروتکل، انتقال و گزینه‌های پیشرفته ورودی را پیکربندی کنید",
+    "description": "شنونده، پروتکل، انتقال و گزینه های پیشرفته ورودی را پیکربندی کنید",
     "destFailed": "بررسی مقصد REALITY ناموفق بود.",
     "review": "بررسی"
   },
   "migrate": {
     "title": "انتقال ورودی",
-    "description": "همه حساب‌های این ورودی به ورودی دیگری منتقل می‌شوند.",
+    "description": "همه حساب های این ورودی به ورودی دیگری منتقل می شوند.",
     "source": "مبدأ",
     "accounts": "{{n}} حساب",
     "target": "ورودی مقصد",
     "selectTarget": "ورودی مقصد را انتخاب کنید...",
-    "protocolMismatch": "عدم تطابق پروتکل: <b>{{from}}</b> ← <b>{{to}}</b>. Flow و رمزنگاری تنظیم می‌شوند."
+    "protocolMismatch": "عدم تطابق پروتکل: <b>{{from}}</b> ← <b>{{to}}</b>. Flow و رمزنگاری تنظیم می شوند."
   },
   "form": {
     "fallbacks_one": "{{count}} fallback",
     "fallbacks_other": "{{count}} fallback",
-    "clientsViaSubscriptions": "کلاینت‌ها از طریق اشتراک‌ها",
-    "notUsedByWireguard": "در WireGuard استفاده نمی‌شود",
+    "clientsViaSubscriptions": "کلاینت ها از طریق اشتراک ها",
+    "notUsedByWireguard": "در WireGuard استفاده نمی شود",
     "noSecurity": "بدون امنیت",
     "sniffingOn": "Sniffing روشن",
     "sniffingOff": "Sniffing خاموش",
@@ -385,46 +385,46 @@
     "sourceHint": "از XTLS/Xray-examples",
     "identity": "شناسه",
     "tag": "تگ",
-    "remarkHint": "فقط در فهرست‌ها به شما نمایش داده می‌شود. کلاینت‌ها هرگز آن را نمی‌بینند.",
+    "remarkHint": "فقط در فهرست ها به شما نمایش داده می شود. کلاینت ها هرگز آن را نمی بینند.",
     "port": "پورت",
     "peers_one": "{{count}} همتا",
     "peers_other": "{{count}} همتا",
     "noPeers": "بدون همتا",
-    "notUsedBy": "در {{protocol}} استفاده نمی‌شود",
+    "notUsedBy": "در {{protocol}} استفاده نمی شود",
     "muxOn": "Mux روشن",
     "muxOff": "Mux خاموش",
     "parseLinkFailed": "تجزیه پیوند انجام نشد",
     "imported": "پیکربندی {{protocol}} وارد شد"
   },
   "inboundGeneral": {
-    "tagHint": "در این نود یکتا است. در قوانین مسیریابی و پیوندهای کلاینت استفاده می‌شود.",
-    "protocolHint": "تعیین می‌کند کدام تنظیمات در زبانه‌های پروتکل و انتقال نمایش داده شوند.",
+    "tagHint": "در این نود یکتا است. در قوانین مسیریابی و پیوندهای کلاینت استفاده می شود.",
+    "protocolHint": "تعیین می کند کدام تنظیمات در زبانه های پروتکل و انتقال نمایش داده شوند.",
     "listener": "شنونده",
     "listenHint": "IP یا مسیر سوکت یونیکس.",
     "portRangePlaceholder": "1000-2000 یا 80,443,8080",
-    "portRangeHint": "این بازه نیز گوش داده می‌شود؛ پورت بالا در پیوندهای کلاینت باقی می‌ماند.",
-    "managedClients": "کلاینت‌های {{protocol}} توسط سامانه اشتراک مدیریت می‌شوند. چیزی برای افزودن در اینجا وجود ندارد."
+    "portRangeHint": "این بازه نیز گوش داده می شود؛ پورت بالا در پیوندهای کلاینت باقی می ماند.",
+    "managedClients": "کلاینت های {{protocol}} توسط سامانه اشتراک مدیریت می شوند. چیزی برای افزودن در اینجا وجود ندارد."
   },
   "inboundProtocol": {
-    "vmessNote": "VMess تنظیمات جداگانه‌ای برای هر ورودی ندارد. کلاینت‌ها توسط سامانه اشتراک مدیریت می‌شوند."
+    "vmessNote": "VMess تنظیمات جداگانه ای برای هر ورودی ندارد. کلاینت ها توسط سامانه اشتراک مدیریت می شوند."
   },
   "advanced": {
     "sniffing": "Sniffing",
     "enableSniffing": "فعال کردن Sniffing",
-    "enableSniffingHelp": "مقصد واقعی را برای مسیریابی بر پایه دامنه تشخیص می‌دهد.",
+    "enableSniffingHelp": "مقصد واقعی را برای مسیریابی بر پایه دامنه تشخیص می دهد.",
     "routeOnly": "فقط برای مسیریابی",
     "metadataOnly": "فقط فراداده",
-    "excludedDomains": "دامنه‌های مستثنا",
-    "excludedDomainsHint": "هر مورد در یک خط. این دامنه‌ها مقصد اصلی خود را حفظ می‌کنند.",
-    "socketOptions": "گزینه‌های سوکت",
-    "packetMasking": "پوشاندن بسته‌ها (FinalMask)",
-    "maskHeaders": "پوشاندن سرآیند بسته‌ها",
-    "maskHeadersHelp": "جلوگیری از شناسایی شکل بسته‌های TCP، UDP و QUIC.",
-    "mux": "Mux (چندگانه‌سازی)",
+    "excludedDomains": "دامنه های مستثنا",
+    "excludedDomainsHint": "هر مورد در یک خط. این دامنه ها مقصد اصلی خود را حفظ می کنند.",
+    "socketOptions": "گزینه های سوکت",
+    "packetMasking": "پوشاندن بسته ها (FinalMask)",
+    "maskHeaders": "پوشاندن سرآیند بسته ها",
+    "maskHeadersHelp": "جلوگیری از شناسایی شکل بسته های TCP، UDP و QUIC.",
+    "mux": "Mux (چندگانه سازی)",
     "enableMux": "فعال کردن Mux",
-    "enableMuxHelp": "چند اتصال را روی یک پیوند TCP واحد چندگانه می‌کند.",
+    "enableMuxHelp": "چند اتصال را روی یک پیوند TCP واحد چندگانه می کند.",
     "concurrency": "همزمانی",
-    "concurrencyHint": "از ‎-1 تا 1024. Xray نسخه 26.11.9 به بالا دست‌کم 128 استفاده می‌کند.",
+    "concurrencyHint": "از ‎-1 تا 1024. Xray نسخه 26.11.9 به بالا دست کم 128 استفاده می کند.",
     "xudpConcurrency": "همزمانی XUDP",
     "reject": "رد",
     "allow": "اجازه",
@@ -434,64 +434,64 @@
     "outboundTag": "تگ خروجی",
     "selectOutbound": "یک خروجی انتخاب کنید",
     "noChainable": "خروجی دیگری برای زنجیره کردن وجود ندارد",
-    "chainingHint": "اتصال به سرور این خروجی از طریق خروجی دیگری برقرار می‌شود (sockopt dialerProxy). انتقال و TLS خود را حفظ می‌کند. با بستن این بخش پاک می‌شود.",
-    "sendThroughHint": "نشانی محلی برای اتصال‌های خروجی. برای مسیر پیش‌فرض خالی بگذارید."
+    "chainingHint": "اتصال به سرور این خروجی از طریق خروجی دیگری برقرار می شود (sockopt dialerProxy). انتقال و TLS خود را حفظ می کند. با بستن این بخش پاک می شود.",
+    "sendThroughHint": "نشانی محلی برای اتصال های خروجی. برای مسیر پیش فرض خالی بگذارید."
   },
   "transport": {
-    "wireguardNote": "WireGuard رمزنگاری خود را دارد و مستقیماً روی UDP اجرا می‌شود. تنظیمات شبکه یا TLS برای آن وجود ندارد.",
-    "hysteriaNote": "Hysteria2 روی QUIC با TLS داخلی اجرا می‌شود. فقط تنظیمات گواهی زیر اعمال می‌شوند.",
+    "wireguardNote": "WireGuard رمزنگاری خود را دارد و مستقیماً روی UDP اجرا می شود. تنظیمات شبکه یا TLS برای آن وجود ندارد.",
+    "hysteriaNote": "Hysteria2 روی QUIC با TLS داخلی اجرا می شود. فقط تنظیمات گواهی زیر اعمال می شوند.",
     "stream": "جریان",
     "network": "شبکه",
-    "rawOnlyNetwork": "{{protocol}} بایت‌های خام را می‌خواند، بنابراین فقط روی TCP اجرا می‌شود.",
-    "networkHint": "نحوه انتقال بایت‌ها: TCP خام، WebSocket، gRPC، XHTTP…",
-    "rawOnlySecurity": "پایان‌دهی TLS در اینجا مشکلی ندارد؛ Reality مجاز نیست.",
-    "securityHint": "Reality فقط روی TCP، XHTTP یا gRPC اجرا می‌شود.",
+    "rawOnlyNetwork": "{{protocol}} بایت های خام را می خواند، بنابراین فقط روی TCP اجرا می شود.",
+    "networkHint": "نحوه انتقال بایت ها: TCP خام، WebSocket، gRPC، XHTTP…",
+    "rawOnlySecurity": "پایان دهی TLS در اینجا مشکلی ندارد؛ Reality مجاز نیست.",
+    "securityHint": "Reality فقط روی TCP، XHTTP یا gRPC اجرا می شود.",
     "noSecurityWarning": "این شنونده TLS یا Reality ندارد. فقط در صورتی آن را نگه دارید که یک پراکسی در جلو TLS را پایان دهد یا خود پروتکل رمزنگاری کند.",
     "networkSettings": "تنظیمات {{network}}",
-    "noRemoteServer": "این خروجی به سرور راه دوری متصل نمی‌شود، بنابراین تنظیمات شبکه یا TLS ندارد.",
-    "hysteriaOutboundNote": "Hysteria2 روی QUIC با TLS داخلی اجرا می‌شود. فقط تنظیمات TLS زیر اعمال می‌شوند.",
+    "noRemoteServer": "این خروجی به سرور راه دوری متصل نمی شود، بنابراین تنظیمات شبکه یا TLS ندارد.",
+    "hysteriaOutboundNote": "Hysteria2 روی QUIC با TLS داخلی اجرا می شود. فقط تنظیمات TLS زیر اعمال می شوند.",
     "mustMatchRemote": "باید با ورودی سمت راه دور مطابقت داشته باشد."
   },
   "outboundDialog": {
-    "discardCreate": "این خروجی هنوز ایجاد نشده است. با بستن، آنچه وارد کرده‌اید از دست می‌رود.",
-    "discardEdit": "ویرایش‌های شما روی این خروجی ذخیره نشده‌اند.",
+    "discardCreate": "این خروجی هنوز ایجاد نشده است. با بستن، آنچه وارد کرده اید از دست می رود.",
+    "discardEdit": "ویرایش های شما روی این خروجی ذخیره نشده اند.",
     "saveFailed": "ذخیره خروجی انجام نشد",
     "newTitle": "خروجی جدید",
     "editTitle": "ویرایش خروجی",
     "create": "ایجاد خروجی",
-    "description": "پروتکل، سرور، انتقال و گزینه‌های پیشرفته خروجی را پیکربندی کنید",
+    "description": "پروتکل، سرور، انتقال و گزینه های پیشرفته خروجی را پیکربندی کنید",
     "saveAndTest": "ذخیره و تست"
   },
   "outboundGeneral": {
-    "notShareLink": "این یک پیوند اشتراک‌گذاری شناخته‌شده نیست. پشتیبانی‌شده: vless://، vmess://، trojan://، ss://، socks://، wg://، hy2://",
-    "clipboardHttps": "دسترسی به کلیپ‌بورد به HTTPS نیاز دارد. لطفاً با Ctrl+V / Cmd+V در فیلد جای‌گذاری کنید.",
-    "clipboardFailed": "خواندن کلیپ‌بورد ممکن نشد. لطفاً در فیلد جای‌گذاری کنید.",
-    "importTitle": "وارد کردن پیوند اشتراک‌گذاری",
-    "shareLink": "پیوند اشتراک‌گذاری",
-    "paste": "جای‌گذاری",
-    "importHint": "پس از جای‌گذاری، همه زبانه‌ها خودکار پر می‌شوند. پس از آن می‌توانید هر چیزی را ویرایش کنید.",
-    "earlier": "پیش‌تر",
+    "notShareLink": "این یک پیوند اشتراک گذاری شناخته شده نیست. پشتیبانی شده: vless://، vmess://، trojan://، ss://، socks://، wg://، hy2://",
+    "clipboardHttps": "دسترسی به کلیپ بورد به HTTPS نیاز دارد. لطفاً با Ctrl+V / Cmd+V در فیلد جای گذاری کنید.",
+    "clipboardFailed": "خواندن کلیپ بورد ممکن نشد. لطفاً در فیلد جای گذاری کنید.",
+    "importTitle": "وارد کردن پیوند اشتراک گذاری",
+    "shareLink": "پیوند اشتراک گذاری",
+    "paste": "جای گذاری",
+    "importHint": "پس از جای گذاری، همه زبانه ها خودکار پر می شوند. پس از آن می توانید هر چیزی را ویرایش کنید.",
+    "earlier": "پیش تر",
     "lastTestReachable": "آخرین تست {{when}}: در دسترس",
     "lastTestFailed": "آخرین تست {{when}}: {{message}}",
     "failed": "ناموفق",
-    "tagHint": "در قوانین مسیریابی به آن ارجاع داده می‌شود.",
+    "tagHint": "در قوانین مسیریابی به آن ارجاع داده می شود.",
     "remarkPlaceholder": "سرور آمریکا",
-    "remarkHint": "فقط در فهرست‌ها به شما نمایش داده می‌شود.",
-    "addressHint": "نشانی و پورت برای پروتکل‌هایی که به سرور متصل می‌شوند در اینجا نمایش داده می‌شوند.",
+    "remarkHint": "فقط در فهرست ها به شما نمایش داده می شود.",
+    "addressHint": "نشانی و پورت برای پروتکل هایی که به سرور متصل می شوند در اینجا نمایش داده می شوند.",
     "server": "سرور",
     "address": "نشانی"
   },
   "testSettings": {
-    "title": "تست خروجی‌ها",
-    "description": "نحوه بررسی خروجی‌ها توسط این نود. برای استفاده از مقدار پیش‌فرض، فیلد را خالی بگذارید.",
+    "title": "تست خروجی ها",
+    "description": "نحوه بررسی خروجی ها توسط این نود. برای استفاده از مقدار پیش فرض، فیلد را خالی بگذارید.",
     "testUrl": "نشانی تست",
-    "testUrlHint": "از طریق خروجی دریافت می‌شود. نشانی trace کلادفلر، IP و کشور خروجی را نیز نشان می‌دهد.",
+    "testUrlHint": "از طریق خروجی دریافت می شود. نشانی trace کلادفلر، IP و کشور خروجی را نیز نشان می دهد.",
     "maxDelay": "حداکثر تأخیر (ms)",
     "retries": "تعداد تلاش مجدد",
     "concurrency": "همزمانی تست همه",
     "speedtestSize": "حجم تست سرعت (KB)",
     "skipTls": "نادیده گرفتن بررسی TLS",
-    "skipTlsHint": "به‌جای شکست به دلیل گواهی، سرورهای بالادستی با گواهی خودامضا را هم تست می‌کند.",
+    "skipTlsHint": "به جای شکست به دلیل گواهی، سرورهای بالادستی با گواهی خودامضا را هم تست می کند.",
     "save": "ذخیره"
   }
 }
