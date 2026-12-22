@@ -485,6 +485,8 @@ github.com/libp2p/go-netroute v0.2.1 h1:V8kVrpD8GK0Riv15/7VN6RbUQ3URNZVosw7H2v9t
 github.com/libp2p/go-netroute v0.2.1/go.mod h1:hraioZr0fhBjG0ZRXJJ6Zj2IVEVNx6tDTFQfSmcq7mQ=
 github.com/lilendian0x00/xray-knife/v11 v11.4.0 h1:tL+Zv2GQYcFcnUMc5Adu/0mlD90cwRipnuwZqjPAC2g=
 github.com/lilendian0x00/xray-knife/v11 v11.4.0/go.mod h1:d/DfIYTDrs9UH4sVuJje49fRfPT/PDtegS82Wbp0ufI=
+github.com/lilendian0x00/xray-knife/v11 v11.4.1 h1:gVEb2p+ysv0F7NztW/YfY9QxL8EJI2aKwA/qH8xuA1M=
+github.com/lilendian0x00/xray-knife/v11 v11.4.1/go.mod h1:oLKLnrqYmwAwOvGqEHufEGYd/nqDVBdj919Cti7cv70=
 github.com/logrusorgru/aurora v2.0.3+incompatible h1:tOpm7WcpBTn4fjmVfgpQq0EfczGlG91VSDkswnjF5A8=
 github.com/logrusorgru/aurora v2.0.3+incompatible/go.mod h1:7rIyQOR62GCctdiQpZ/zOJlFyk6y+94wXzv6RNZgaR4=
 github.com/lucasb-eyer/go-colorful v1.4.1 h1:1EO+WB73+EH8EVbzlrG3KLAfEypQWVHIBqlTf+2hNss=

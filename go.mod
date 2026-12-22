@@ -18,7 +18,7 @@ require (
 	github.com/google/uuid v1.6.0
 	github.com/gorilla/websocket v1.5.3
 	github.com/joho/godotenv v1.5.1
-	github.com/lilendian0x00/xray-knife/v11 v11.4.0
+	github.com/lilendian0x00/xray-knife/v11 v11.4.1
 	github.com/nasnet-community/mtproto-remote-plugin v0.0.0-20261030155304-6d5f7ef6a9aa
 	github.com/oschwald/geoip2-golang/v2 v2.5.0
 	github.com/pires/go-proxyproto v0.16.0
