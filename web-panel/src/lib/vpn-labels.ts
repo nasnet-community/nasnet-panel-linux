@@ -37,7 +37,7 @@ export function formatBytes(n: number): string {
  *  the operator never has to say which one they pasted. */
 export function detectFormat(raw: string): "uri" | "conf" | "" {
     const t = raw.trim().toLowerCase()
-    if (t.startsWith("wireguard://")) return "uri"
+    if (t.startsWith("wireguard://") || t.startsWith("wg://")) return "uri"
     if (t.includes("[interface]")) return "conf"
     return ""
 }

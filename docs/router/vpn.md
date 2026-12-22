@@ -11,7 +11,7 @@ It is on **Router** → **VPN**.
 WireGuard, and only plain WireGuard. A config is refused when it:
 
 - runs shell commands (`PreUp`, `PostUp`, `PreDown`, `PostDown`),
-- needs a userspace client, such as WARP or AmneziaWG configs with `reserved`,
+- needs a userspace client, such as WARP or AmneziaWG configs with `reserved` (`reserved=0,0,0` changes nothing and is fine),
 - has more than one peer,
 - has no IPv4 address.
 
@@ -21,7 +21,7 @@ A VPN must carry everything (`0.0.0.0/0` in its allowed IPs) to be turned on. IP
 
 Click **Add a VPN** and give it a name.
 
-- **Paste or upload**: paste a `wireguard://` link or the contents of a WireGuard `.conf` file, or upload the file. The dialog shows what it read and where it connects to.
+- **Paste or upload**: paste a `wireguard://` or `wg://` link or the contents of a WireGuard `.conf` file, or upload the file. The dialog shows what it read and where it connects to.
 - **Enter by hand**: click **Generate** for a private key, and give the public key it shows to your VPN server. Then fill in your address in the tunnel, the server's address and port, and the server's public key.
 
 A new VPN is off. Flip its switch to turn it on. That is a network change, so [keep it within 90 seconds](./overview.md#keep-or-revert).
