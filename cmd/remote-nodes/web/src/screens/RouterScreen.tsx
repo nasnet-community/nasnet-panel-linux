@@ -1,8 +1,9 @@
 import { useRef, useState, type ReactNode } from 'react'
+import { PlaceSkeleton } from '../components/skeletons'
 import { Activity, History, ChevronLeft, KeyRound, Power, RefreshCw, SettingsIcon, Users } from '../components/icons'
 import { EventsTab } from './EventsTab'
 import { RouteLink } from '../components/link'
-import { Badge, Button, Card, ErrorBox, Spinner, Tabs } from '../components/ui'
+import { Badge, Button, Card, ErrorBox, Tabs } from '../components/ui'
 import { useConfigState } from '../hooks/useConfig'
 import { usePoll } from '../hooks/usePoll'
 import { navigate, type NodeTab } from '../hooks/useRoute'
@@ -76,7 +77,7 @@ export function RouterScreen({ tab }: { tab: NodeTab }) {
     return (
       <div className="flex flex-col gap-5">
         {back}
-        {detail.error != null ? <ErrorBox>{errorText(detail.error)}</ErrorBox> : <Spinner />}
+        {detail.error != null ? <ErrorBox>{errorText(detail.error)}</ErrorBox> : <PlaceSkeleton />}
       </div>
     )
   }
@@ -93,7 +94,7 @@ export function RouterScreen({ tab }: { tab: NodeTab }) {
   const acts: Record<RouterAct, () => void> = {
     setName: () => setModal({ kind: 'name' }),
     setTarget: () => setModal({ kind: 'target' }),
-    openSettings: () => navigate({ page: 'root', tab: 'settings' }),
+    openSettings: () => navigate({ page: 'root', tab: 'backup' }),
   }
   const notes: AttentionItem[] = routerNotes(local, entry, t).map((note) => ({
     tone: note.tone,

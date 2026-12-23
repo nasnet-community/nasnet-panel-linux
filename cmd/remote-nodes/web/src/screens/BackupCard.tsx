@@ -174,7 +174,6 @@ export function BackupCard({ config, onChanged }: { config: AppConfig; onChanged
             {!busy && <Download className="h-4 w-4" />} {t('backup.export')}
           </Button>
           <div className="flex items-center gap-3">
-            <span className="text-sm text-muted-foreground">{t('backup.importNote')}</span>
             <Button size="sm" onClick={() => setImporting(true)}>
               <Upload className="h-3.5 w-3.5" /> {t('backup.import')}
             </Button>

@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react'
+import { CardsSkeleton } from '../components/skeletons'
 import { ChevronRight, PlaceIcon, Plus, RemoteNodesLogo } from '../components/icons'
 import { useJobs } from '../components/jobs'
 import { RouteLink } from '../components/link'
-import { Bar, Button, Card, ErrorBox, Spinner, StatusDot, UpdateChip } from '../components/ui'
+import { Bar, Button, Card, ErrorBox, StatusDot, UpdateChip } from '../components/ui'
 import { usePoll } from '../hooks/usePoll'
 import { navigate } from '../hooks/useRoute'
 import { useConfig } from '../hooks/useConfig'
@@ -173,7 +174,7 @@ export function NodesScreen({ config, onChanged }: { config: AppConfig | null; o
   return (
     <div className="flex flex-col gap-5">
       {error != null && <ErrorBox>{errorText(error)}</ErrorBox>}
-      {loading && !nodes && <Spinner />}
+      {loading && !nodes && <CardsSkeleton />}
 
       {nodes && nodes.length === 0 && router.data && (
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">

@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
+import { TableSkeleton, TilesSkeleton } from '../components/skeletons'
 import { DataTable } from '@nasnet-community/ui'
-import { ErrorBox, Spinner } from '../components/ui'
+import { ErrorBox } from '../components/ui'
 import { usePlaces } from '../hooks/usePlaces'
 import { usePoll } from '../hooks/usePoll'
 import { useErrorText, useLang } from '../i18n'
@@ -81,6 +82,7 @@ export function SubscriptionsScreen({ config, onChanged }: { config: AppConfig |
 
   return (
     <div className="flex flex-col gap-4">
+      {!loaded && error == null && <TilesSkeleton />}
       {loaded && (
         <Tiles>
           <Tile
@@ -104,7 +106,7 @@ export function SubscriptionsScreen({ config, onChanged }: { config: AppConfig |
       <SubscriptionsCard query={query} onQuery={setQuery} searchable={list.length > 0} add={<AddButton count={count} max={max} onAdd={dialogs.add} />}>
 
       {error != null && <ErrorBox>{errorText(error)}</ErrorBox>}
-      {!loaded && error == null && <Spinner />}
+      {!loaded && error == null && <TableSkeleton cols={5} />}
 
       {loaded && list.length === 0 && <EmptyState bare noNodes={ready.length === 0} onAdd={dialogs.add} />}
 

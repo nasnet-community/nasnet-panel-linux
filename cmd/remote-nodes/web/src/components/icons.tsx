@@ -15,6 +15,7 @@ import {
   Circle as LCircle,
   CircleX as LCircleX,
   Copy as LCopy,
+  DatabaseBackup as LDatabaseBackup,
   Download as LDownload,
   Ellipsis as LEllipsis,
   ExternalLink as LExternalLink,
@@ -44,6 +45,7 @@ import {
   Undo2 as LUndo2,
   Upload as LUpload,
   Users as LUsers,
+  Route as LRoute,
   Waypoints as LWaypoints,
   X as LX,
 } from 'lucide-react'
@@ -66,6 +68,7 @@ export const CircleCheck = panel(LCircleCheck)
 export const Circle = panel(LCircle)
 export const CircleX = panel(LCircleX)
 export const Copy = panel(LCopy)
+export const DatabaseBackup = panel(LDatabaseBackup)
 export const Download = panel(LDownload)
 export const Ellipsis = panel(LEllipsis)
 export const ExternalLink = panel(LExternalLink)
@@ -96,6 +99,7 @@ export const TriangleAlert = panel(LTriangleAlert)
 export const Undo2 = panel(LUndo2)
 export const Upload = panel(LUpload)
 export const Users = panel(LUsers)
+export const Route = panel(LRoute)
 export const Waypoints = panel(LWaypoints)
 export const X = panel(LX)
 

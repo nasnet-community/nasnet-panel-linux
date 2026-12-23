@@ -1,4 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react'
+import { PlaceSkeleton } from '../components/skeletons'
 import { Activity, History, ChevronLeft, Download, Pencil, RefreshCw, SettingsIcon, Trash2, Users } from '../components/icons'
 import { EventsTab } from './EventsTab'
 import { useJobs } from '../components/jobs'
@@ -158,7 +159,7 @@ export function NodeScreen({ id, tab }: { id: string; tab: NodeTab }) {
     return (
       <div className="flex flex-col gap-5">
         {back}
-        {detail.error != null ? <ErrorBox>{errorText(detail.error)}</ErrorBox> : <Spinner />}
+        {detail.error != null ? <ErrorBox>{errorText(detail.error)}</ErrorBox> : <PlaceSkeleton />}
       </div>
     )
   }
@@ -210,7 +211,7 @@ export function NodeScreen({ id, tab }: { id: string; tab: NodeTab }) {
     checkAgain: () => void checkAgain(),
     remove: () => setModal({ kind: 'remove' }),
     showJob: () => node.installing && jobs.open(node.installing.jobId),
-    openSettings: () => navigate({ page: 'root', tab: 'settings' }),
+    openSettings: () => navigate({ page: 'root', tab: 'backup' }),
     renewCert: () => setModal({ kind: 'renew' }),
   }
   const notes: AttentionItem[] = nodeNotes(node, { t, fmt, xray: config.data?.xray }).map((note) => ({
