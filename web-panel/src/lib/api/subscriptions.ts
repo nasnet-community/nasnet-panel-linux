@@ -67,7 +67,7 @@ export async function setSubscriptionMaxDevices(id: number, max_devices: number)
 }
 
 export async function addSubscriptionData(id: number, amount_gb: number): Promise<ApiResponse<Subscription>> {
-    return api.post<Subscription>(`/api/v1/admin/subscriptions/${id}/add-data`, { amount_gb })
+    return api.post<Subscription>(`/api/v1/admin/subscriptions/${id}/add-data`, { additional_gb: amount_gb })
 }
 
 export async function resetSubscriptionData(id: number): Promise<ApiResponse<Subscription>> {
