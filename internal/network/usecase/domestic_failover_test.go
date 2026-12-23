@@ -2,6 +2,9 @@ package usecase
 
 import (
 	"context"
+	"os"
+	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -340,4 +343,167 @@ func TestIngressUplinkIfNames_EveryDomesticInSlotOrder(t *testing.T) {
 	if u.IngressUplinkIfName() != "" || len(u.ingressUplinkIfNames(context.Background())) != 0 {
 		t.Fatal("no ingress uplink outside router mode")
 	}
+}
+
+// The names of domestic sites are asked over the domestic lines. When those are
+// dead, no site opens unless the VPN answers for them too.
+func TestTick_DomesticNamesFollowTheFailover(t *testing.T) {
+	u, prober := twoDomesticFixture(t)
+	ctx := context.Background()
+	lan := &domain.LANConfig{BridgeName: "lan0", CIDR: "10.77.0.1/24", Enabled: true}
+	u.LANRepo = &stubLANRepo{cfg: lan}
+	u.dnsmasq = &system.DNSMasq{ConfPath: filepath.Join(t.TempDir(), "lan.conf"), Bin: "no-dnsmasq-here"}
+	uplinks, err := u.uplinks(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := u.dnsmasq.Write(LANDNSConfig(*lan, uplinks, DefaultDomesticDNS, poolForeignDNS(u.vpnPoolNow(ctx)), DomesticSuffix, false)); err != nil {
+		t.Fatal(err)
+	}
+	conf := func() string {
+		t.Helper()
+		b, err := os.ReadFile(u.dnsmasq.ConfPath)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(b)
+	}
+	over := func(when string, want bool) {
+		t.Helper()
+		if home := strings.Contains(conf(), "server=/ir/"); home == want {
+			t.Errorf("%s: domestic names over the VPN should be %v:\n%s", when, want, conf())
+		}
+		if !strings.Contains(conf(), "@"+system.WGLinkName) {
+			t.Errorf("%s: no resolver behind the VPN:\n%s", when, conf())
+		}
+	}
+
+	before := conf()
+	tick(u, 7)
+	if conf() != before {
+		t.Errorf("changed with every line up:\n%s", conf())
+	}
+	prober.setDown("eth0", true)
+	tick(u, 6)
+	over("one line down, the other carries it", false)
+	prober.setDown("eth2", true)
+	tick(u, 6)
+	over("both down", true)
+
+	// A panel that starts now knows nothing yet, so it leaves the file alone.
+	fresh, _ := twoDomesticFixture(t)
+	fresh.LANRepo, fresh.dnsmasq = u.LANRepo, u.dnsmasq
+	tick(fresh, 1)
+	over("right after a restart", true)
+	tick(fresh, 6)
+	over("after a restart with the lines back", false)
+	tick(u, 1)
+	over("still down", true)
+
+	prober.setDown("eth2", false)
+	for i := 0; i < 60 && u.poolFailoverActive(); i++ {
+		u.healthMu.Lock()
+		for _, st := range u.inetStates {
+			st.lastDownAt = time.Time{} // long enough ago
+		}
+		u.healthMu.Unlock()
+		tick(u, 1)
+	}
+	over("a line is back", false)
+
+	lan.Enabled = false
+	if err := u.syncDomesticNames(ctx, uplinks); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A power cut during an outage: the line was never up for this panel, and its
+// traffic still has to find the VPN.
+func TestTick_LineThatIsDownAtTheStartRidesThePool(t *testing.T) {
+	start := func(p Probe, gateway string) *networkUsecase {
+		u, _ := twoDomesticFixture(t)
+		u.health = NewHealthMonitor(u.Backend, p, DefaultDamping())
+		repo := u.IfRepo.(*flowIfRepo)
+		repo.rows = append(repo.rows[:1:1], repo.rows[2])
+		repo.rows[0].LearnedGateway = gateway
+		u.Backend.(*system.FakeBackend).Routes = nil
+		return u
+	}
+	riding := func(u *networkUsecase) bool {
+		for _, r := range defaultsIn(t, u.Backend.(*system.FakeBackend), 201) {
+			if len(r.Nexthops) > 0 {
+				return u.viaOf("eth0") == "pool"
+			}
+		}
+		return false
+	}
+
+	for _, gateway := range []string{"192.0.2.1", ""} {
+		u := start(&perLineProbe{noCarrier: map[string]bool{"eth0": true}}, gateway)
+		tick(u, 1)
+		if riding(u) {
+			t.Errorf("gateway %q: moved at the first look", gateway)
+		}
+		tick(u, 1)
+		if !riding(u) {
+			t.Errorf("gateway %q: the cable is out and nothing carries the domestic sites", gateway)
+		}
+	}
+
+	// A cable with no address behind it may only be slow, so it gets longer.
+	p := &perLineProbe{noGateway: map[string]bool{"eth0": true}}
+	u := start(p, "192.0.2.1")
+	tick(u, 5)
+	if riding(u) {
+		t.Error("moved while the line may still be coming up")
+	}
+	tick(u, 1)
+	if !riding(u) {
+		t.Error("a line without an address kept the domestic sites")
+	}
+
+	// Back: it proves itself and gets its traffic, like any other line.
+	p.noGateway = nil
+	tick(u, 3)
+	if !riding(u) {
+		t.Error("left the VPN before the line had proved itself")
+	}
+	tick(u, 8)
+	if ds := defaultsIn(t, u.Backend.(*system.FakeBackend), 201); u.viaOf("eth0") != "" || len(ds) != 1 || ds[0].OifName != "eth0" {
+		t.Errorf("the line is back, via %q, routes %+v", u.viaOf("eth0"), ds)
+	}
+
+	// Slow, not dead: it answers before anyone gives up on it.
+	p = &perLineProbe{noGateway: map[string]bool{"eth0": true}}
+	u = start(p, "192.0.2.1")
+	tick(u, 4)
+	p.noGateway = nil
+	for range 8 {
+		tick(u, 1)
+		if riding(u) {
+			t.Fatal("moved a line that was coming up")
+		}
+	}
+
+	// Nothing else can carry it, so whatever route it has stays.
+	u = start(&perLineProbe{noGateway: map[string]bool{"eth0": true}}, "192.0.2.1")
+	u.healthCfg = DefaultHealthConfig()
+	u.healthCfg.FailoverToVPN = false
+	be := u.Backend.(*system.FakeBackend)
+	be.Routes = []system.Route{{Table: 201, Dest: "default", Gateway: "192.0.2.1", OifName: "eth0"}}
+	tick(u, 12)
+	if ds := defaultsIn(t, be, 201); len(ds) != 1 || ds[0].OifName != "eth0" {
+		t.Errorf("lost its route with no other way: %+v", ds)
+	}
+}
+
+// perLineProbe is a scriptedProbe that can fail one line.
+type perLineProbe struct{ noCarrier, noGateway map[string]bool }
+
+func (p *perLineProbe) Carrier(_ context.Context, ifName string) (bool, error) {
+	return !p.noCarrier[ifName], nil
+}
+
+func (p *perLineProbe) GatewayReachable(_ context.Context, ifName, _ string) (bool, error) {
+	return !p.noGateway[ifName], nil
 }

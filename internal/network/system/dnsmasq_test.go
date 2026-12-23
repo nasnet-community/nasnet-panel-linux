@@ -2,6 +2,8 @@ package system
 
 import (
 	"context"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -197,5 +199,29 @@ func TestRenderDNSMasq_PinsTheLeaseFile(t *testing.T) {
 	})
 	if !strings.Contains(out, "dhcp-leasefile="+LeasePath) {
 		t.Errorf("lease file not pinned:\n%s", out)
+	}
+}
+
+func TestDNSMasq_DomesticNamesOverTheVPN(t *testing.T) {
+	d := &DNSMasq{ConfPath: filepath.Join(t.TempDir(), "lan.conf"), Bin: "no-dnsmasq-here"}
+	if _, ok := d.DomesticOverVPN(); ok {
+		t.Error("an answer without a file")
+	}
+	c := lanDNSConfig()
+	if err := d.Replace(context.Background(), c); !os.IsNotExist(err) {
+		t.Errorf("made a file for a home network that is off: %v", err)
+	}
+	if err := d.Write(c); err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []bool{true, false} {
+		c.DomesticOverVPN = want
+		if err := d.Replace(context.Background(), c); err != nil {
+			t.Fatal(err)
+		}
+		b, _ := os.ReadFile(d.ConfPath)
+		if over, ok := d.DomesticOverVPN(); !ok || over != want || strings.Contains(string(b), "server=/ir/") == want {
+			t.Errorf("want %v, the file says %v:\n%s", want, over, b)
+		}
 	}
 }
