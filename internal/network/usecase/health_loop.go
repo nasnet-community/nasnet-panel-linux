@@ -84,6 +84,9 @@ func (u *networkUsecase) ensureHealthMaps() {
 	if u.alone == nil {
 		u.alone = map[string]bool{}
 	}
+	if u.coldLooks == nil {
+		u.coldLooks = map[string]int{}
+	}
 	if u.effectiveSince == nil {
 		u.effectiveSince = map[string]time.Time{}
 		u.linkBytes = map[string]system.LinkStat{}
@@ -318,7 +321,11 @@ func (u *networkUsecase) applyRouteState(ctx context.Context, up Uplink, gw stri
 func (u *networkUsecase) applyDomesticRoute(ctx context.Context, r domesticRoute) error {
 	// Automatic measurements need boot warm-up; a persisted force-down does
 	// not. Otherwise a restart restores the disabled primary ahead of backups.
-	if !r.ForcedDown && (r.Gateway == "" || (r.Via != viaOwn && !u.health.EverUp(r.Up.IfName))) {
+	ready := r.ForcedDown || r.Moved || u.health.EverUp(r.Up.IfName) || u.viaOf(r.Up.IfName) != ""
+	if r.Via == viaOwn {
+		ready = r.Gateway != ""
+	}
+	if !ready {
 		return nil
 	}
 	probeHelper := system.Route{

@@ -2,6 +2,7 @@ package system
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -23,6 +24,9 @@ type DNSMasqConfig struct {
 	// ISP's resolver is reached over its own link. Empty means no suffix server.
 	Domestic       []DomesticServer
 	DomesticSuffix string
+	// DomesticOverVPN leaves the domestic names to the foreign servers, while the
+	// VPN carries the domestic sites.
+	DomesticOverVPN bool
 
 	// Foreign are the default resolvers: one per tunnel, each bound to its
 	// link so the query leaves by the same tunnel that answers it.
@@ -53,6 +57,9 @@ type DomesticServer struct {
 	Server string
 	IfName string
 }
+
+// Also how DomesticOverVPN knows which of the two is in the file.
+const namesOverVPN = "# No domestic line works, so its names go through the VPN as well."
 
 // RenderDNSMasq builds the config. dnsmasq serves the LAN; the box itself uses
 // resolved. Two resolvers, same policy, neither depending on the other.
@@ -92,7 +99,9 @@ func RenderDNSMasq(c DNSMasqConfig) string {
 	// Or dnsmasq falls back to resolv.conf and foreign names leak to the
 	// domestic resolver whenever no tunnel is up.
 	b.WriteString("no-resolv\n")
-	if c.DomesticSuffix != "" {
+	if c.DomesticOverVPN {
+		b.WriteString(namesOverVPN + "\n")
+	} else if c.DomesticSuffix != "" {
 		for _, d := range c.Domestic {
 			if d.Server == "" {
 				continue
@@ -163,6 +172,28 @@ func (d *DNSMasq) Write(cfg DNSMasqConfig) error {
 		return fmt.Errorf("dnsmasq conf dir: %w", err)
 	}
 	return os.WriteFile(d.ConfPath, []byte(RenderDNSMasq(cfg)), 0o644)
+}
+
+// DomesticOverVPN is what the file says now. ok is false without a file.
+func (d *DNSMasq) DomesticOverVPN() (over, ok bool) {
+	b, err := os.ReadFile(d.ConfPath)
+	return strings.Contains(string(b), namesOverVPN), err == nil
+}
+
+// Replace is Write and Restart. After a failure the old file is back, so the
+// next look at it sees that the change is still to be made.
+func (d *DNSMasq) Replace(ctx context.Context, cfg DNSMasqConfig) error {
+	old, err := os.ReadFile(d.ConfPath)
+	if err != nil {
+		return err
+	}
+	if err = d.Write(cfg); err == nil {
+		err = d.Restart(ctx)
+	}
+	if err != nil {
+		return errors.Join(err, os.WriteFile(d.ConfPath, old, 0o644))
+	}
+	return nil
 }
 
 // DNSMasqStatus separates "no unit to start" from "the unit died", because the

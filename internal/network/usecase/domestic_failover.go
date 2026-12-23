@@ -1,6 +1,9 @@
 package usecase
 
-import "sort"
+import (
+	"context"
+	"sort"
+)
 
 // Where one domestic table's default points this tick.
 type domesticVia int
@@ -19,6 +22,7 @@ type domesticObs struct {
 	GatewayUp  bool
 	InternetUp bool
 	ForcedDown bool // persisted operator intent, including before the first healthy tick
+	NeverCame  bool // down since the panel started, and not just slow to come up
 }
 
 type domesticRoute struct {
@@ -26,6 +30,8 @@ type domesticRoute struct {
 	Gateway    string
 	Via        domesticVia
 	ForcedDown bool
+	// Moved is a line that never came up and whose traffic has another way.
+	Moved bool
 	// Sibling is set only for viaSibling.
 	Sibling domesticObs
 }
@@ -50,7 +56,8 @@ func domesticRoutePlan(obs []domesticObs, failoverOn, vpnUp bool) []domesticRout
 
 	out := make([]domesticRoute, 0, len(ordered))
 	for _, o := range ordered {
-		r := domesticRoute{Up: o.Up, Gateway: o.Gateway, ForcedDown: o.ForcedDown}
+		r := domesticRoute{Up: o.Up, Gateway: o.Gateway, ForcedDown: o.ForcedDown,
+			Moved: o.NeverCame && (best != nil || (failoverOn && vpnUp))}
 		switch {
 		case o.healthy():
 			r.Via = viaOwn
@@ -72,4 +79,62 @@ func domesticRoutePlan(obs []domesticObs, failoverOn, vpnUp bool) []domesticRout
 		out = append(out, r)
 	}
 	return out
+}
+
+// neverCame ends the wait for a line that was already down when the panel
+// started, say after a power cut during an outage. It never went down, so
+// nothing else would move its traffic. A cable that is out needs no long wait.
+func (u *networkUsecase) neverCame(ctx context.Context, ifName string, gatewayUp bool) bool {
+	enough := u.health.Damping.SuccessesToUp
+	if ok, err := u.health.Probe.Carrier(ctx, ifName); err == nil && !ok {
+		enough = looksWhenAlone
+	}
+	coming := gatewayUp || u.health.EverUp(ifName) || u.health.comingBack(ifName)
+	u.healthMu.Lock()
+	defer u.healthMu.Unlock()
+	u.ensureHealthMaps()
+	if coming {
+		u.coldLooks[ifName] = 0
+		return false
+	}
+	u.coldLooks[ifName]++
+	return u.coldLooks[ifName] >= enough
+}
+
+// domesticNamesOverVPN is false,false while no domestic line has shown yet
+// whether it works, right after a start.
+func (u *networkUsecase) domesticNamesOverVPN() (over, known bool) {
+	u.healthMu.Lock()
+	known = len(u.viaByIf) > 0
+	u.healthMu.Unlock()
+	return u.poolFailoverActive(), known
+}
+
+// syncDomesticNames has the home's resolver follow the domestic sites. It asks
+// for their names over the domestic lines, and when the VPN carries the sites
+// those lines are dead: without a name no site opens. Only then, because the
+// restart empties the resolver's memory.
+func (u *networkUsecase) syncDomesticNames(ctx context.Context, uplinks []Uplink) error {
+	if u.LANRepo == nil || u.dnsmasq == nil {
+		return nil
+	}
+	want, known := u.domesticNamesOverVPN()
+	if over, ok := u.dnsmasq.DomesticOverVPN(); !ok || !known || over == want {
+		return nil
+	}
+	lan, err := u.LANRepo.Get(ctx)
+	if err != nil || !lan.Enabled {
+		return err
+	}
+	pool, err := u.vpnPoolRead(ctx)
+	if err != nil || (want && len(pool.Tunnels) == 0) {
+		return err
+	}
+	_, nftSetOK, err := u.domesticSets(ctx)
+	if err != nil {
+		return err
+	}
+	cfg := LANDNSConfig(*lan, uplinks, DefaultDomesticDNS, poolForeignDNS(pool), DomesticSuffix, nftSetOK)
+	cfg.DomesticOverVPN = want
+	return u.dnsmasq.Replace(ctx, cfg)
 }

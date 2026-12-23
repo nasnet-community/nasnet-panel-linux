@@ -361,6 +361,8 @@ type networkUsecase struct {
 	lastEffective map[string]bool
 	// alone names what nothing else stands in for right now.
 	alone map[string]bool
+	// coldLooks counts the looks at a line that hasn't come up since the start.
+	coldLooks map[string]int
 	// When each line last crossed between working and not, so a card can say
 	// how long it has been that way.
 	effectiveSince map[string]time.Time
@@ -806,6 +808,11 @@ func (u *networkUsecase) applyLAN(ctx context.Context, lan *domain.LANConfig,
 
 	cfg := LANDNSConfig(*lan, uplinks, DefaultDomesticDNS, poolForeignDNS(pool),
 		DomesticSuffix, nftSetOK)
+	over, known := u.domesticNamesOverVPN()
+	if !known {
+		over, _ = u.dnsmasq.DomesticOverVPN() // a restart during an outage
+	}
+	cfg.DomesticOverVPN = over && len(pool.Tunnels) > 0
 	if err := u.dnsmasq.Write(cfg); err != nil {
 		return err
 	}
@@ -1588,7 +1595,8 @@ func (u *networkUsecase) probeOnce(ctx context.Context) {
 	for _, o := range obs {
 		if o.up.Slot.IsDomestic() {
 			dom = append(dom, domesticObs{Up: o.up, Gateway: o.gw, GatewayUp: o.gatewayUp,
-				InternetUp: o.inetUp, ForcedDown: o.force == "down"})
+				InternetUp: o.inetUp, ForcedDown: o.force == "down",
+				NeverCame: u.neverCame(ctx, o.up.IfName, o.gatewayUp)})
 		}
 	}
 	if len(dom) > 0 {
@@ -1602,6 +1610,9 @@ func (u *networkUsecase) probeOnce(ctx context.Context) {
 		}
 	}
 	u.pruneVia(uplinks)
+	if err := u.syncDomesticNames(ctx, uplinks); err != nil {
+		logger.GetLogger().WithError(err).Warn("[Network] The home's resolver couldn't follow the failover")
+	}
 
 	for _, o := range obs {
 		u.storeLadder(ctx, o.up, o.force, o.gatewayUp, o.inetUp, o.inetKnown, o.results)
