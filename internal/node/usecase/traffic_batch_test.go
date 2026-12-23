@@ -342,3 +342,22 @@ func TestTrafficBatchSelectsNewestNonExcludedWGAccount(t *testing.T) {
 		}
 	}
 }
+
+func TestCountedOnce(t *testing.T) {
+	users := map[string]int64{"sara": 60, "ali": 40}
+	for _, c := range []struct {
+		name                          string
+		users                         map[string]int64
+		people, inbounds, core, wants int64
+	}{
+		{"per person and per inbound", users, 100, 104, 0, 104},
+		{"with a core that only counts per person", map[string]int64{"sara": 60, "ali": 40, "telegram": 7}, 100, 104, 7, 111},
+		{"an inbound without people", nil, 0, 50, 0, 50},
+		{"nothing per inbound", users, 100, 0, 0, 100},
+		{"only another core", map[string]int64{"telegram": 7}, 0, 0, 7, 7},
+	} {
+		if got := countedOnce(c.people+c.inbounds+c.core, c.users, c.core); got != c.wants {
+			t.Errorf("%s: %d, want %d", c.name, got, c.wants)
+		}
+	}
+}
