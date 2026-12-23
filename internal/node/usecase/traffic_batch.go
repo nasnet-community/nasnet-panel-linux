@@ -160,11 +160,16 @@ func (u *nodeUsecase) persistBufferedTraffic(ctx context.Context, node *domain.N
 			}
 			coreTraffic[usage.Email][usage.Protocol] += usage.Uplink + usage.Downlink
 		}
-		// A tunnel's bytes are counted on its hidden user and again on the
-		// portal inbound the bridge dials. Take both out so a customer sent
-		// through a tunnel counts like one leaving directly.
-		totalUp := max(record.TotalUplink-2*hidden.up, 0)
-		totalDown := max(record.TotalDownlink-2*hidden.down, 0)
+		// Of what is left, the portal inbound the bridge dials has a tunnel's
+		// bytes once more. Without them a customer sent through a tunnel counts
+		// like one leaving directly.
+		var core trafficBytes
+		for _, c := range record.CoreUsage {
+			core.up += c.Uplink
+			core.down += c.Downlink
+		}
+		totalUp := max(countedOnce(record.TotalUplink, record.UserUplink, core.up)-hidden.up, 0)
+		totalDown := max(countedOnce(record.TotalDownlink, record.UserDownlink, core.down)-hidden.down, 0)
 		if totalUp > 0 || totalDown > 0 {
 			nodeBytes.up += totalUp
 			nodeBytes.down += totalDown
@@ -444,4 +449,16 @@ func (u *nodeUsecase) persistBufferedTraffic(ctx context.Context, node *domain.N
 		return 0, err
 	}
 	return through, nil
+}
+
+// countedOnce is an agent's total without its double count: it adds what Xray
+// counted per person to what it counted per inbound, and those are the same
+// bytes. Other cores only count per person.
+func countedOnce(total int64, users map[string]int64, core int64) int64 {
+	people := -core
+	for _, bytes := range users {
+		people += bytes
+	}
+	inbounds := total - people - core
+	return total - max(min(people, inbounds), 0)
 }
