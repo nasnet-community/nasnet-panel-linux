@@ -25,6 +25,7 @@ func (s *LiveFlowSource) Conntrack(context.Context) ([]CTFlow, error) {
 			Mark:      f.Mark,
 			OrigBytes: f.Forward.Bytes, ReplyBytes: f.Reverse.Bytes,
 			OrigPackets: f.Forward.Packets, ReplyPackets: f.Reverse.Packets,
+			ReplySrcIP: f.Reverse.SrcIP.String(),
 		})
 	}
 	return out, nil

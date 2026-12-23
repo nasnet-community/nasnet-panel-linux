@@ -4,6 +4,8 @@ import (
 	"fmt"
 	"net"
 	"net/netip"
+	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -21,6 +23,8 @@ type Verdict struct {
 	Rule    string `json:"rule"`
 	Level   Level  `json:"level"`
 	Message string `json:"message"`
+	// Field names the input it is about, "" when there is none.
+	Field string `json:"field"`
 }
 
 // ChangeRequest is one role assignment.
@@ -46,6 +50,16 @@ type ChangeRequest struct {
 	// MACPolicy mirrors networkd's MACAddressPolicy. "random" is rejected on
 	// uplinks and on APs.
 	MACPolicy string `json:"mac_policy"`
+
+	// Caller is where the request came from, never read from the body.
+	Caller Caller `json:"-"`
+}
+
+// Caller is the browser's side of the connection that asked for a change.
+type Caller struct {
+	Peer  string // the browser's address
+	Local string // the address of this router it connected to
+	Host  string // what the browser has in its address bar, with the port
 }
 
 // ValidationInput is the whole world a validation needs
@@ -56,8 +70,7 @@ type ValidationInput struct {
 	LAN           *LANConfig
 	// MgmtCIDR is the frozen management subnet, "" when no mgmt role exists.
 	MgmtCIDR string
-	// PeerIfName is the interface carrying the live admin session, from
-	// `ip route get <peer>` taking the oif.
+	// PeerIfName is the port carrying the live admin session.
 	PeerIfName       string
 	HostapdInstalled bool
 	IWDInstalled     bool
@@ -66,7 +79,7 @@ type ValidationInput struct {
 	// cannot hold produces a daemon crash the operator cannot diagnose.
 	RadioSupportsAP  map[string]bool
 	RadioSupportsSTA map[string]bool
-	// CountryCode is the current regulatory domain. Mandatory before an AP.
+	// CountryCode is the current regulatory domain, "00" on a fresh box.
 	CountryCode string
 }
 
@@ -240,12 +253,8 @@ func Validate(in ValidationInput) []Verdict {
 					target.Phy(), target.IfName, in.Req.Role)
 				return vs
 			}
-			if RegDomainUnset(in.CountryCode) {
-				reject("V11", "set a country code before enabling an access point: the default "+
-					"regulatory domain marks nearly all 5 GHz as no-initiating-radiation and "+
-					"hostapd refuses to start")
-				return vs
-			}
+			// The country waits for EnableAP: asking for it here locked a fresh
+			// box out of both.
 		}
 		if in.Req.Role == RoleWAN {
 			if !in.IWDInstalled {
@@ -322,8 +331,16 @@ func Validate(in ValidationInput) []Verdict {
 				addresses = []string{other.StaticAddress}
 			}
 			for _, address := range addresses {
-				if overlaps(cfg.StaticAddress, address) {
-					reject("WAN_overlap", "WAN subnet overlaps %s (%s); use different subnets for each WAN", other.IfName, address)
+				if sameAddress(cfg.StaticAddress, address) {
+					reject("WAN_overlap", "%s is already the address of %s.", addressOf(address), other.IfName)
+					break
+				}
+				// Each line has its own routes, so two boxes with the same network
+				// work. It can still be a typo, unless the line has it already.
+				if overlaps(cfg.StaticAddress, address) && !slices.ContainsFunc(in.LiveAddresses[target.IfName], func(live string) bool {
+					return connected(live) == connected(cfg.StaticAddress)
+				}) {
+					warn("WAN_overlap", "%s is on %s too. That's fine if your provider gave you this address.", other.IfName, connected(address))
 					break
 				}
 			}
@@ -423,11 +440,15 @@ func Validate(in ValidationInput) []Verdict {
 
 	// V18 lockout. Resolving the peer's oif and refusing to sever it is nearly
 	// free and prevents the most common self-inflicted outage.
-	if in.PeerIfName != "" && in.PeerIfName == target.IfName &&
-		in.Req.Role == RoleUnassigned && !in.Req.Confirmed {
-		reject("V18", "%s carries this admin session; unassigning it will cut you off. "+
-			"Confirm to proceed with the auto-revert armed", target.IfName)
-		return vs
+	losing := ""
+	if in.Req.Role == RoleUnassigned {
+		losing = target.IfName
+	} else if in.Req.EvictID != nil && byID[*in.Req.EvictID] != nil {
+		losing = byID[*in.Req.EvictID].IfName
+	}
+	if in.PeerIfName != "" && in.PeerIfName == losing && !in.Req.Confirmed {
+		confirm("V18", "Your browser reaches the panel over %s, and this change frees it. "+
+			"If the page stops answering, the change is undone by itself. Type CONFIRM to continue.", losing)
 	}
 
 	// V19 three or more assignable interfaces and no mgmt reserved.
@@ -637,6 +658,22 @@ func SourceAllows(source string, role InterfaceRole) bool {
 	return false
 }
 
+func addressOf(cidr string) string {
+	a, _, _ := strings.Cut(cidr, "/")
+	return a
+}
+
+func sameAddress(a, b string) bool { return addressOf(a) == addressOf(b) }
+
+// connected is the network of an address: 192.168.1.0/24 for 192.168.1.34/24.
+func connected(cidr string) string {
+	p, err := netip.ParsePrefix(cidr)
+	if err != nil {
+		return cidr
+	}
+	return p.Masked().String()
+}
+
 // overlaps reports whether two CIDRs (either may be host/prefix form) intersect.
 func overlaps(a, b string) bool {
 	pa, errA := netip.ParsePrefix(a)
@@ -664,7 +701,8 @@ func RegDomainUnset(code string) bool {
 
 // ValidateWifiConfig checks the settings form. Role rules (V11-V13, V24) run in
 // Validate; this covers what hostapd or iwd would reject at startup.
-func ValidateWifiConfig(cfg WifiConfig) []Verdict {
+// have is the names this router's own Wi-Fi has already.
+func ValidateWifiConfig(cfg WifiConfig, have ...string) []Verdict {
 	var vs []Verdict
 	reject := func(rule, format string, args ...any) {
 		vs = append(vs, Verdict{Rule: rule, Level: LevelReject, Message: fmt.Sprintf(format, args...)})
@@ -682,6 +720,10 @@ func ValidateWifiConfig(cfg WifiConfig) []Verdict {
 		reject("V39", "the passphrase must be 8-63 printable characters, or 64 hex digits")
 	}
 
+	if cfg.Mode == "ap" {
+		vs = append(vs, WifiNameVerdicts(cfg.SSID, have...)...)
+	}
+
 	switch cfg.Band {
 	case "2g", "5g", "6g":
 	default:
@@ -696,9 +738,14 @@ func ValidateWifiConfig(cfg WifiConfig) []Verdict {
 	// V42 the render and the daemon both refuse this, so catch it as a form error
 	if cfg.Mode == "ap" && RegDomainUnset(cfg.CountryCode) {
 		reject("V42", "a country code is required before an access point can start")
+	} else if cfg.Mode == "ap" && !countryShape.MatchString(strings.TrimSpace(cfg.CountryCode)) {
+		reject("V42", "a country code is two letters")
 	}
 	return vs
 }
+
+// Not only letters: the kernel has codes like 99 of its own.
+var countryShape = regexp.MustCompile("^[0-9A-Za-z]{2}$")
 
 func validWPAPassphrase(psk string) bool {
 	if len(psk) == 64 {

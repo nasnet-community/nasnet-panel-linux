@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	agentpool "github.com/nasnet-community/nasnet-panel-linux/internal/agent/pool"
+	"net"
 	"net/http"
 	"os"
 	"os/signal"
@@ -42,10 +43,12 @@ import (
 	networkRepo "github.com/nasnet-community/nasnet-panel-linux/internal/network/repository"
 	networkSystem "github.com/nasnet-community/nasnet-panel-linux/internal/network/system"
 	networkUsecase "github.com/nasnet-community/nasnet-panel-linux/internal/network/usecase"
+	overviewDomain "github.com/nasnet-community/nasnet-panel-linux/internal/serveroverview/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent/embedded"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/dohboot"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/events"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/feed"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/geoip"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/httpclient"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/netmark"
@@ -66,6 +69,7 @@ import (
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/metrics"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/product"
 	xrayProvider "github.com/nasnet-community/nasnet-panel-linux/pkg/product/xray"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/publicaddr"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/scheduler"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/xray"
 	httpTransport "github.com/nasnet-community/nasnet-panel-linux/transport/http"
@@ -94,6 +98,7 @@ import (
 	// Setting packages
 	settingDomain "github.com/nasnet-community/nasnet-panel-linux/internal/setting/domain"
 	settingRepo "github.com/nasnet-community/nasnet-panel-linux/internal/setting/repository"
+	setupHttp "github.com/nasnet-community/nasnet-panel-linux/internal/setup/delivery/http"
 	updateDomain "github.com/nasnet-community/nasnet-panel-linux/internal/update/domain"
 	updateUC "github.com/nasnet-community/nasnet-panel-linux/internal/update/usecase"
 	xrayUsecase "github.com/nasnet-community/nasnet-panel-linux/internal/xray/usecase"
@@ -207,11 +212,15 @@ func migrateModels(db *gorm.DB) error {
 		&networkDomain.LANDeviceLabel{},
 		&networkDomain.VPNProfile{},
 		&networkDomain.NasNetVPN{},
+		&networkDomain.TrafficHour{},
+		&networkDomain.PathSpan{},
+		&networkDomain.TrafficCounter{},
 		&networkDomain.ApplyRecord{},
 		&coreDomain.CoreInbound{},
 		&coreDomain.CoreUser{},
 		&coreDomain.NodeCoreSetting{},
 		&updateDomain.PanelUpdate{},
+		&overviewDomain.DayMark{},
 	)
 }
 
@@ -425,8 +434,14 @@ func runServe(cmd *cobra.Command, args []string) {
 
 	coreRepo := coreRepository.NewCoreRepository(db)
 
+	serverOverview := newServerOverview(db, repos.Node, cfg.App.BaseURL, cfg.App.BackupDir)
+	serverOverview.StartDayMarks(bgCtx)
+	// What the settings page reports as in effect (GET /settings/status).
+	runtimeStatus := runtimestatus.New(Version, cfg.App.Port)
+
 	// Reconcile the network BEFORE the agent starts! (xray needs routing path)
 	var networkUC networkUsecase.NetworkUsecase
+	setupState := &lateSetupState{}
 	if cfg.Router.Enabled {
 		var rmErr error
 		networkUC, rmErr = startRouterMode(bgCtx, routerModeDeps{
@@ -436,6 +451,12 @@ func runServe(cmd *cobra.Command, args []string) {
 			PanelPort: cfg.App.Port, HubPort: firewallHubPort, NodeRepo: repos.Node, Tunnels: coreRepo, LocalNodeID: uc.Node.LocalNodeID, HTTPFactory: httpFactory,
 			PoolSettings:   poolSettings{uc: uc.Setting},
 			NasNetDeviceID: cfg.Router.NasNetDeviceID,
+			PanelEvents:    serverOverview.PanelEvents,
+			// Asked later: the secret path and HTTPS are settled further down.
+			PanelURL: func(host string) string {
+				return panelURL(host, cfg.App.Port, cfg.App.PanelBasePath, runtimeStatus.ServesTLS())
+			},
+			SetupState: setupState,
 		})
 		if rmErr != nil {
 			log.WithError(rmErr).Fatal("Router mode failed to start")
@@ -472,7 +493,8 @@ func runServe(cmd *cobra.Command, args []string) {
 	log.Info("In-process node agent started (single-binary mode)")
 
 	// SSH and MTProto tunnels: pushed to each node after its xray config.
-	var tunnelFirewall func(context.Context) error
+	var setupServer lateSetupServer
+	tunnelFirewall := setupServer.InboundsChanged
 	if networkUC != nil {
 		tunnelFirewall = networkUC.OnInboundsChanged
 	}
@@ -572,8 +594,6 @@ func runServe(cmd *cobra.Command, args []string) {
 		log.Info("[httpclient] outbound proxy settings reloaded")
 	})
 
-	// What the settings page reports as in effect (GET /settings/status).
-	runtimeStatus := runtimestatus.New(Version, cfg.App.Port)
 	runtimeStatus.SetProxyConfigured(httpFactory.IsProxyConfigured)
 	runtimeStatus.SetMetricsEndpoint(true)
 	runtimeStatus.SetBot(func(b *runtimestatus.Bot) { b.TokenSet = cfg.Telegram.BotToken != "" })
@@ -632,6 +652,17 @@ func runServe(cmd *cobra.Command, args []string) {
 	// becomes the sender once it exists.
 	backupRunner := adminUC.NewScheduledBackupRunner(backupSvc, repos.Setting, nil, cfg.Admin.InitialAdminIDs)
 	installRoot, _ := os.Getwd()
+	setup := newSetupServices(bgCtx, db, cfg, repos, uc, coreUC, eventBus, httpFactory, acmeClient, installRoot)
+	setupState.to.Store(setup.State)
+	setupServer.to.Store(setup.Server)
+	// From here on links carry this server's own address, not 127.0.0.1.
+	publicaddr.Use(setup.Address.Source())
+	setup.Server.KeepOpen(cfg.App.Port, hubPort)
+	uc.Node.SetPortCheck(setup.Server.PortFree)
+	if networkUC == nil {
+		// A router's own firewall already follows its connections.
+		uc.Node.SetInboundsChangedHook(setup.Server.InboundsChanged)
+	}
 	panelUpdates := updateUC.New(updateUC.Deps{
 		Paths:       updateUC.Paths{Root: installRoot},
 		Version:     Version,
@@ -888,6 +919,7 @@ func runServe(cmd *cobra.Command, args []string) {
 	telegramBotRef.OnReady(expirationScheduler.SetBot)
 	expirationScheduler.Start()
 	log.Info("Expiration scheduler started")
+	go setup.Server.Start(bgCtx)
 
 	// Wire scheduler's on-demand retention method into admin usecase.
 	// CleanupSummary → map[string]int64.
@@ -1013,8 +1045,10 @@ func runServe(cmd *cobra.Command, args []string) {
 			PanelUpdates:       panelUpdates,
 			AlertUsecase:       uc.Alert,
 			MaintenanceUsecase: uc.Maintenance,
-			NetworkUsecase:     networkUC,
+			NetworkUsecase:     withNames(networkUC, setup.State),
 			RouterMode:         cfg.Router.Enabled,
+			ServerOverview:     serverOverview,
+			Setup:              setupHttp.NewHandler(setup.State, setup.Server, setup.Address, setupConfirmer(networkUC)),
 			UserProfileUsecase: userProfileUC.New(userProfileUC.Deps{
 				Users:         repos.User,
 				Subscriptions: repos.Subscription,
@@ -1080,6 +1114,7 @@ func runServe(cmd *cobra.Command, args []string) {
 		}
 	}
 	runtimeStatus.SetHTTPS(httpsStatus)
+	tlsCfg = setup.Server.WrapTLS(tlsCfg)
 	go func() {
 		addr := fmt.Sprintf(":%d", cfg.App.Port)
 		if tlsCfg != nil {
@@ -1096,6 +1131,13 @@ func runServe(cmd *cobra.Command, args []string) {
 		}
 	}()
 	catchUpFlows(bgCtx, flowCatchUp{people: uc.Account.CatchUpFlows, files: uc.Node.RewriteWrongFlows, bus: eventBus, first: 5 * time.Second, every: 10 * time.Minute})
+	if networkUC != nil {
+		go func() {
+			if err := networkUC.PanelAnswers(bgCtx); err != nil {
+				log.WithError(err).Warn("Couldn't restart the time to keep the waiting network change")
+			}
+		}()
+	}
 
 	// Graceful shutdown
 	quit := make(chan os.Signal, 1)
@@ -1115,13 +1157,23 @@ func runServe(cmd *cobra.Command, args []string) {
 	hubLifecycle.Close(shutdownCtx)
 	// Scans write to the DB; stop them before it closes.
 	uc.NodePools.Stop()
+	setup.Server.Stop()
 	if networkUC != nil {
+		networkUC.FlushTraffic(shutdownCtx)
 		// The mapper hands its leases back on the way out. Waiting is the
 		// difference between a released port and one the upstream router keeps
 		// forwarding here for the next two hours.
 		relCtx, relCancel := context.WithTimeout(context.Background(), 5*time.Second)
 		networkUC.StopPortMap(relCtx)
 		relCancel()
+		endCtx, endCancel := context.WithTimeout(context.Background(), 5*time.Second)
+		if err := networkUC.StopDetect(endCtx); err != nil {
+			log.WithError(err).Warn("The search for lines left something behind; the next start clears it")
+		}
+		endCancel()
+		if err := networkUC.StopSetup(shutdownCtx); err != nil {
+			log.WithError(err).Warn("A setup is still being undone; the rollback timer finishes it")
+		}
 	}
 	hubServer.Stop()
 	embeddedSrv.Stop(shutdownCtx) // stop in process xray
@@ -1204,6 +1256,20 @@ type routerModeDeps struct {
 	PoolSettings networkUsecase.PoolSettings
 	// NasNetDeviceID replaces this machine's own ID in tests of the free VPN.
 	NasNetDeviceID string
+	// PanelEvents adds sign-ins, backups and updates to the router's recent events.
+	PanelEvents func(ctx context.Context, limit int) ([]feed.Event, error)
+	// PanelURL is the panel's full address on one of this router's addresses.
+	PanelURL func(host string) string
+	// SetupState remembers that the router was set up.
+	SetupState networkDomain.StateMarker
+}
+
+func panelURL(host string, port int, basePath string, tls bool) string {
+	scheme := "http"
+	if tls {
+		scheme = "https"
+	}
+	return scheme + "://" + net.JoinHostPort(host, strconv.Itoa(port)) + strings.TrimRight(basePath, "/")
 }
 
 // The strategy lives in the settings table with the other router_ keys.
@@ -1254,6 +1320,8 @@ func startRouterMode(ctx context.Context, deps routerModeDeps) (networkUsecase.N
 			return nasnetDeviceID(deps.NasNetDeviceID, RouterKeySecret, networkSystem.MachineID)
 		},
 		PoolSettings: deps.PoolSettings,
+		PanelURL:     deps.PanelURL,
+		SetupState:   deps.SetupState,
 		PanelPort:    deps.PanelPort,
 		HubPort:      deps.HubPort,
 		Backend:      backend,
@@ -1265,9 +1333,17 @@ func startRouterMode(ctx context.Context, deps routerModeDeps) (networkUsecase.N
 		Events:       deps.NetEvents,
 		Inbounds:     inboundSource{repo: deps.NodeRepo, tunnels: deps.Tunnels, localNodeID: deps.LocalNodeID},
 		PortMapRepo:  networkRepo.NewPortMapRepository(deps.DB),
+		TrafficRepo:  networkRepo.NewTrafficRepository(deps.DB),
+		OtherEvents:  deps.PanelEvents,
 		RangesClient: deps.HTTPFactory.ClientFor(
 			httpclient.FeatureGeofiles, httpclient.EgressForeign, 2*time.Minute),
 	})
+
+	// A search cut off by a crash leaves ports changed; put them back first
+	if err := uc.CleanDetect(ctx); err != nil {
+		deps.Log.WithError(err).WithField("component", "router").
+			Warn("Could not clear up after the last search for lines")
+	}
 
 	// Loud, never fatal: the panel is the only tool the operator has to fix
 	// whatever broke the reconcile.
@@ -1279,6 +1355,7 @@ func startRouterMode(ctx context.Context, deps routerModeDeps) (networkUsecase.N
 	uc.StartRangesRefreshLoop(ctx, 0)
 	uc.StartPortMapLoop(ctx, 0)
 	uc.StartNasNetLoop(ctx)
+	uc.StartSetupWatch(ctx)
 	deps.Log.Info("Router mode active")
 	return uc, nil
 }

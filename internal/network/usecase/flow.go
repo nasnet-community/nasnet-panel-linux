@@ -238,7 +238,7 @@ func (u *networkUsecase) lanNode(ctx context.Context, st flowState) FlowNode {
 		"address: " + st.lan.CIDR,
 		fmt.Sprintf("dhcp: %s – %s (%dh lease)", st.lan.DHCPRangeLow, st.lan.DHCPRangeHigh, st.lan.LeaseHours),
 	}
-	if list, err := u.ListDevices(ctx); err == nil && list != nil {
+	if list, err := u.listDevices(ctx); err == nil && list != nil {
 		online := 0
 		lines := make([]string, 0, len(list.Devices))
 		for _, d := range list.Devices {
@@ -422,7 +422,7 @@ func (u *networkUsecase) wgNode(st flowState) FlowNode {
 		details = append(details, section(t.IfName+" — "+t.Profile.Name, lines))
 	}
 	n.Status = worst
-	deal := assignTransport(st.pool, secondariesOf(st.uplinks), u.healthySecondaries(st.uplinks))
+	deal := assignTransport(st.pool, vpnLinesOf(st.uplinks), u.healthyVPNLines(st.uplinks))
 	var marks []string
 	for _, t := range st.pool.Tunnels {
 		wan := deal[t.IfName]
@@ -435,7 +435,7 @@ func (u *networkUsecase) wgNode(st flowState) FlowNode {
 
 func killSwitchNode(st flowState) FlowNode {
 	n := FlowNode{ID: "killswitch", Kind: "drop", Label: "kill switch"}
-	if st.secondary == nil {
+	if st.secondary == nil && !vpnRidesDomestic(st.uplinks) {
 		n.Status = "ghost"
 		n.Hint = "No secondary uplink — nothing to guard."
 		return n

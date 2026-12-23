@@ -117,6 +117,17 @@ func (h *Handler) EnableVPNProfile(c *gin.Context) {
 	respondVPNApply(c, verdicts, view, err)
 }
 
+// UseVPNProfile turns this VPN on and all others off, in one change.
+func (h *Handler) UseVPNProfile(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	verdicts, view, err := h.uc.UseVPNProfile(c.Request.Context(), uint(id))
+	respondVPNApply(c, verdicts, view, err)
+}
+
 func (h *Handler) DisableVPNProfile(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
@@ -282,7 +293,8 @@ func respondVPNApply(c *gin.Context, verdicts []domain.Verdict, view *usecase.Ap
 		c.JSON(http.StatusBadRequest, gin.H{
 			"success": false, "error": "validation failed", "verdicts": verdicts})
 	default:
-		// A deactivate with nothing active applies nothing and is still a success.
+		// data is null when it was like that already: nothing changed, and nothing
+		// waits to be kept.
 		c.JSON(http.StatusOK, gin.H{"success": true, "data": view, "verdicts": verdicts})
 	}
 }

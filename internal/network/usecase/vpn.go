@@ -11,7 +11,6 @@ import (
 	"time"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
-	"github.com/nasnet-community/nasnet-panel-linux/internal/network/repository"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/system"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/dohboot"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/events"
@@ -94,7 +93,7 @@ type TunnelVia struct {
 	Pinned bool   `json:"pinned"`
 }
 
-// VPNUplinkView is one secondary the pool can ride.
+// VPNUplinkView is one line the pool can ride.
 type VPNUplinkView struct {
 	Slot   string `json:"slot"`
 	IfName string `json:"if_name"`
@@ -208,24 +207,8 @@ func (u *networkUsecase) doh(ctx context.Context) dohboot.Resolver {
 	if u.DoH != nil {
 		return u.DoH
 	}
-	return dohboot.New(u.bootstrapMark(ctx))
-}
-
-// bootstrapMark is the first secondary's pin. Endpoint lookups happen before
-// any tunnel is up, and that leg is the one the kill switch exempts for them.
-func (u *networkUsecase) bootstrapMark(ctx context.Context) uint32 {
-	if uplinks, err := u.uplinks(ctx); err == nil {
-		best := Uplink{}
-		for _, up := range secondariesOf(uplinks) {
-			if best.UplinkIndex == 0 || up.UplinkIndex < best.UplinkIndex {
-				best = up
-			}
-		}
-		if best.UplinkIndex != 0 {
-			return transportMark(best)
-		}
-	}
-	return netmark.PinMark(uplinkIndexFor(domain.SlotSecondary))
+	uplinks, _ := u.uplinks(ctx)
+	return bootstrapResolver(uplinks)
 }
 
 // ---------------------------------------------------------------- CRUD
@@ -437,6 +420,16 @@ func sameTunnelIP(a, b string) bool {
 }
 
 func (u *networkUsecase) EnableVPNProfile(ctx context.Context, id uint) ([]domain.Verdict, *ApplyView, error) {
+	return u.putVPNOn(ctx, id, false)
+}
+
+// UseVPNProfile makes this the only VPN that is on, in one change: configs of
+// one provider often share an address, so they can never be on together.
+func (u *networkUsecase) UseVPNProfile(ctx context.Context, id uint) ([]domain.Verdict, *ApplyView, error) {
+	return u.putVPNOn(ctx, id, true)
+}
+
+func (u *networkUsecase) putVPNOn(ctx context.Context, id uint, alone bool) ([]domain.Verdict, *ApplyView, error) {
 	if u.VPNRepo == nil {
 		return nil, nil, errors.New("no VPN storage configured")
 	}
@@ -444,8 +437,15 @@ func (u *networkUsecase) EnableVPNProfile(ctx context.Context, id uint) ([]domai
 	if err != nil {
 		return nil, nil, err
 	}
-	if profile.Enabled {
+	enabled, err := u.VPNRepo.Enabled(ctx)
+	if err != nil {
+		return nil, nil, err
+	}
+	if profile.Enabled && (!alone || len(enabled) == 1) {
 		return []domain.Verdict{}, nil, nil
+	}
+	if alone {
+		enabled = nil // they go off in the same change, so none is in the way
 	}
 	cfg, err := decodeWGConfig(profile)
 	if err != nil {
@@ -456,10 +456,6 @@ func (u *networkUsecase) EnableVPNProfile(ctx context.Context, id uint) ([]domai
 	}
 
 	verdicts := []domain.Verdict{}
-	enabled, err := u.VPNRepo.Enabled(ctx)
-	if err != nil {
-		return nil, nil, err
-	}
 	// Members carry the default route; anything narrower silently blackholes
 	// most of the LAN's foreign traffic.
 	if !domain.CoversDefaultRoute(cfg.Peer.AllowedIPs) {
@@ -493,7 +489,7 @@ func (u *networkUsecase) EnableVPNProfile(ctx context.Context, id uint) ([]domai
 	if err != nil {
 		return nil, nil, err
 	}
-	if len(secondariesOf(uplinks)) == 0 {
+	if len(vpnLinesOf(uplinks)) == 0 {
 		// Provisioning before the dish arrives is a real workflow, and the kill
 		// switch already covers every state in between.
 		verdicts = append(verdicts, domain.Verdict{Rule: "V33", Level: domain.LevelWarn,
@@ -507,10 +503,13 @@ func (u *networkUsecase) EnableVPNProfile(ctx context.Context, id uint) ([]domai
 	if err != nil {
 		return nil, nil, fmt.Errorf("%w: %v", ErrValidationFailed, err)
 	}
-	if err := u.pinServer(ctx, cfg); err != nil {
-		verdicts = append(verdicts, domain.Verdict{Rule: "V34", Level: domain.LevelReject,
-			Message: fmt.Sprintf("The endpoint %q could not be resolved: %v", host, err)})
-		return verdicts, nil, nil
+	// One that is on has its server already, and a lookup could only fail.
+	if !profile.Enabled {
+		if err := u.pinServer(ctx, cfg); err != nil {
+			verdicts = append(verdicts, domain.Verdict{Rule: "V34", Level: domain.LevelReject,
+				Message: fmt.Sprintf("The endpoint %q could not be resolved: %v", host, err)})
+			return verdicts, nil, nil
+		}
 	}
 
 	blob, err := json.Marshal(cfg)
@@ -519,11 +518,20 @@ func (u *networkUsecase) EnableVPNProfile(ctx context.Context, id uint) ([]domai
 	}
 	profile.Config = string(blob)
 
-	var plan system.Plan
+	desc := fmt.Sprintf("add %q to the VPN pool", profile.Name)
+	if alone {
+		desc = fmt.Sprintf("use %q and turn every other VPN off", profile.Name)
+	}
+	plan := system.Plan{VPNChosen: true}
 	plan.Ops = append(plan.Ops,
 		system.Op{
-			Desc: fmt.Sprintf("add %q to the VPN pool", profile.Name),
+			Desc: desc,
 			Do: func(ctx context.Context) error {
+				if alone {
+					if err := u.turnOffOthers(ctx, profile.ID); err != nil {
+						return err
+					}
+				}
 				if len(cfg.Endpoints) > 0 {
 					u.saveServer(ctx, profile.ID, cfg.Peer.Endpoint, cfg.PinnedEndpointIP)
 				} else if err := u.VPNRepo.Update(ctx, profile); err != nil {
@@ -558,6 +566,22 @@ func (u *networkUsecase) EnableVPNProfile(ctx context.Context, id uint) ([]domai
 		return verdicts, nil, err
 	}
 	return verdicts, view, nil
+}
+
+func (u *networkUsecase) turnOffOthers(ctx context.Context, id uint) error {
+	on, err := u.VPNRepo.Enabled(ctx)
+	if err != nil {
+		return err
+	}
+	for i := range on {
+		if on[i].ID == id {
+			continue
+		}
+		if err := u.VPNRepo.SetEnabled(ctx, on[i].ID, false); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func (u *networkUsecase) DisableVPNProfile(ctx context.Context, id uint) ([]domain.Verdict, *ApplyView, error) {
@@ -626,13 +650,13 @@ func (u *networkUsecase) SetVPNProfileTransport(ctx context.Context, id uint, up
 			return err
 		}
 		found := false
-		for _, up := range secondariesOf(uplinks) {
+		for _, up := range vpnLinesOf(uplinks) {
 			if up.Key == uplinkKey {
 				found = true
 			}
 		}
 		if !found {
-			return fmt.Errorf("%w: the pin must name a secondary uplink", ErrValidationFailed)
+			return fmt.Errorf("%w: the VPN can't use that line", ErrValidationFailed)
 		}
 	}
 	if err := u.VPNRepo.SetTransport(ctx, id, uplinkKey); err != nil {
@@ -651,15 +675,7 @@ func (u *networkUsecase) runVPNPlan(ctx context.Context, plan system.Plan) (*App
 	if err != nil {
 		return nil, err
 	}
-	ops := rec.Ops
-	if ops == nil {
-		ops = []string{}
-	}
-	view := &ApplyView{PlanID: rec.ID, Ops: ops}
-	if rec.Deadline != nil {
-		view.ConfirmDeadlineUnix = rec.Deadline.Unix()
-	}
-	return view, nil
+	return applyViewOf(rec), nil
 }
 
 // applyVPNDevices makes the tunnel links match the stored pool: one per
@@ -673,7 +689,7 @@ func (u *networkUsecase) applyVPNDevices(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	deal := assignTransport(pool, secondariesOf(uplinks), u.healthySecondaries(uplinks))
+	deal := assignTransport(pool, vpnLinesOf(uplinks), u.healthyVPNLines(uplinks))
 	u.rememberTransport(deal)
 	want := map[string]bool{}
 	for _, t := range pool.Tunnels {
@@ -983,10 +999,13 @@ func ApplyKillSwitchState(ctx context.Context, m *nft.Manager, uplinks []Uplink,
 	if m == nil {
 		return nil
 	}
-	legs := killSwitchLegs(uplinks, gateways, probeIPs)
+	legs, guarded := killSwitchLegs(uplinks, gateways, probeIPs), guardedLines(uplinks)
 	return m.Update(ctx, func(rs *nft.Ruleset) {
 		if len(legs) == 0 {
 			rs.KillSwitch = nil
+			if len(guarded) > 0 {
+				rs.KillSwitch = &nft.KillSwitch{ForeignGuard: guarded}
+			}
 			return
 		}
 		// A reconcile in the middle of a claim must not cut it off.
@@ -1060,11 +1079,9 @@ func (u *networkUsecase) VPNStatus(ctx context.Context) (*VPNPoolStatusView, err
 	uplinks, _ := u.uplinks(ctx)
 	labels := u.uplinkLabels(ctx)
 	healthy := u.healthyKeys(ctx)
-	secondaries := secondariesOf(uplinks)
-	sort.Slice(secondaries, func(i, j int) bool {
-		return secondaries[i].UplinkIndex < secondaries[j].UplinkIndex
-	})
-	for _, up := range secondaries {
+	lines := vpnLinesOf(uplinks)
+	sort.Slice(lines, func(i, j int) bool { return lines[i].UplinkIndex < lines[j].UplinkIndex })
+	for _, up := range lines {
 		out.Uplinks = append(out.Uplinks, VPNUplinkView{
 			Slot: string(up.Slot), IfName: up.IfName, Label: labels[up.IfName],
 			Key: up.Key, Up: healthy[up.Key],
@@ -1072,7 +1089,7 @@ func (u *networkUsecase) VPNStatus(ctx context.Context) (*VPNPoolStatusView, err
 	}
 
 	pool := u.vpnPoolNow(ctx)
-	deal := assignTransport(pool, secondaries, u.healthySecondaries(uplinks))
+	deal := assignTransport(pool, lines, u.healthyVPNLines(uplinks))
 	inPool := map[string]bool{}
 	for _, n := range u.currentPoolNexthops() {
 		inPool[n.OifName] = true
@@ -1193,6 +1210,7 @@ func (u *networkUsecase) checkVPNHealth(ctx context.Context) {
 			gone = append(gone, name)
 			delete(u.tunnelWasUp, name)
 			delete(u.tunnelLastResolve, name)
+			delete(u.reconnectSince, name)
 		}
 	}
 	for id := range u.serverTries {
@@ -1226,6 +1244,9 @@ func (u *networkUsecase) checkVPNHealth(ctx context.Context) {
 			u.tryNextServer(ctx, t)
 		case !up:
 			u.reresolveEndpoint(ctx, t)
+			u.reconnectIfDue(ctx, t)
+		default:
+			u.forgetReconnect(t.IfName)
 		}
 	}
 }
@@ -1277,13 +1298,17 @@ func (u *networkUsecase) restorePool(ctx context.Context, want []domain.VPNProfi
 	if u.VPNRepo == nil {
 		return nil
 	}
-	return NewVPNPoolRestorer(u.VPNRepo, u.wg())(ctx, want)
+	return newVPNPoolRestorer(u.Deps)(ctx, want)
 }
 
-// NewVPNPoolRestorer builds the same hook for a caller that cannot construct
+// newVPNPoolRestorer builds the same hook for a caller that cannot construct
 // the whole usecase — the dead-man runs in its own process, on purpose, because
 // a bad network apply is most likely to break the panel itself.
-func NewVPNPoolRestorer(repo repository.VPNRepository, wg system.WGDevice) func(context.Context, []domain.VPNProfile) error {
+func newVPNPoolRestorer(d Deps) func(context.Context, []domain.VPNProfile) error {
+	repo, wg := d.VPNRepo, d.WG
+	if wg == nil {
+		wg = system.NewWGDevice()
+	}
 	return func(ctx context.Context, want []domain.VPNProfile) error {
 		if err := repo.SetPool(ctx, want); err != nil {
 			return err
@@ -1308,6 +1333,8 @@ func NewVPNPoolRestorer(repo repository.VPNRepository, wg system.WGDevice) func(
 		} else {
 			errs = append(errs, err)
 		}
+		// The line rows are back by now, so the tunnels get the line they had.
+		deal := transportsOf(ctx, d.IfRepo, want)
 		for i := range want {
 			p := &want[i]
 			if p.WGSlot == nil {
@@ -1319,9 +1346,8 @@ func NewVPNPoolRestorer(repo repository.VPNRepository, wg system.WGDevice) func(
 				continue
 			}
 			// No resolution here: a revert must not depend on a resolver that
-			// may only exist inside a tunnel being restored. The mark is slot
-			// one's; the panel re-deals on its next health tick.
-			apply, err := wgApplyConfig(cfg, netmark.PinMark(uplinkIndexFor(domain.SlotSecondary)))
+			// may only exist inside a tunnel being restored.
+			apply, err := wgApplyConfig(cfg, transportMark(deal[system.WGLinkNameFor(*p.WGSlot)]))
 			if err != nil {
 				errs = append(errs, err)
 				continue

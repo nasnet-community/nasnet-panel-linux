@@ -27,7 +27,9 @@ table inet nasnet {
 	chain mangle_pre {
 		type filter hook prerouting priority mangle; policy accept;
 		iifname "enp1s0" ct state new ct mark set ct mark and 0xf0ffffff or 0x1000000
+		iifname "enp1s0" meta l4proto tcp ct mark and 0xfff0000 == 0x0 ct mark set ct mark and 0xf0ffffff or 0x1000000
 		iifname "enp2s0" ct state new ct mark set ct mark and 0xf0ffffff or 0x2000000
+		iifname "enp2s0" meta l4proto tcp ct mark and 0xfff0000 == 0x0 ct mark set ct mark and 0xf0ffffff or 0x2000000
 		ct mark != 0x0 meta mark set ct mark and 0xfffffff
 
 		# LAN classification — kernel-only, so it survives an xray
@@ -76,6 +78,11 @@ table inet nasnet {
 		ct state established,related accept
 		iifname "lan0" oifname { "enp1s0", "enp2s0" } accept
 		ct status dnat accept
+	}
+
+	chain mangle_out {
+		type route hook output priority mangle; policy accept;
+		meta mark and 0xfffffff == 0x0 ct mark and 0xf000000 != 0x0 meta mark set ct mark and 0xfffffff
 	}
 
 	chain mangle_post {

@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/glebarez/sqlite"
+	"github.com/golang-jwt/jwt/v5"
 	"gorm.io/gorm"
 )
 
@@ -84,6 +85,48 @@ func TestExpiredToken_Rejects(t *testing.T) {
 	_, err = m.ValidateAccessToken(pair.AccessToken)
 	if !errors.Is(err, ErrExpiredToken) {
 		t.Errorf("expected ErrExpiredToken, got %v", err)
+	}
+}
+
+// oldToken is one from before the update, by a clock that was ahead.
+func oldToken(t *testing.T, m *Manager, kind string, ahead, life time.Duration) string {
+	t.Helper()
+	now := time.Now().Add(ahead)
+	s, err := jwt.NewWithClaims(jwt.SigningMethodHS256, jwt.MapClaims{
+		"username": "alice", "is_admin": true, "token_type": kind, "jti": kind,
+		"iat": now.Unix(), "nbf": now.Unix(), "exp": now.Add(life).Unix(),
+	}).SignedString([]byte(m.config.SecretKey))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return s
+}
+
+// A router without a clock battery sets its clock back when it finds the time.
+func TestClockSetBack_KeepsTheLogin(t *testing.T) {
+	m := newManager(t)
+	if c, err := m.ValidateAccessToken(oldToken(t, m, "access", 19*time.Minute, 15*time.Minute)); err != nil || c.Username != "alice" {
+		t.Errorf("access: %+v, %v", c, err)
+	}
+	if _, err := m.ValidateRefreshToken(oldToken(t, m, "refresh", 19*time.Minute, 24*time.Hour)); err != nil {
+		t.Errorf("refresh: %v", err)
+	}
+	if _, err := m.ValidateAccessToken(oldToken(t, m, "access", -16*time.Minute, 15*time.Minute)); !errors.Is(err, ErrExpiredToken) {
+		t.Errorf("expired: want ErrExpiredToken, got %v", err)
+	}
+	if _, err := m.ValidateRefreshToken(oldToken(t, m, "refresh", -25*time.Hour, 24*time.Hour)); !errors.Is(err, ErrExpiredToken) {
+		t.Errorf("expired refresh: want ErrExpiredToken, got %v", err)
+	}
+
+	pair, err := m.GenerateTokenPair(1, 1, "bob", false, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []string{pair.AccessToken, pair.RefreshToken} {
+		claims := jwt.MapClaims{}
+		if _, _, err := jwt.NewParser().ParseUnverified(s, claims); err != nil || claims["exp"] == nil || claims["nbf"] != nil {
+			t.Errorf("new token: %v, %v", claims, err)
+		}
 	}
 }
 

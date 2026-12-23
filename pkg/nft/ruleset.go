@@ -133,6 +133,9 @@ type KillSwitch struct {
 	// inert unless our own sockets stamp it. TCP to the IGD rides the per-leg
 	// gateway exemption — control URLs are always repointed there.
 	PortmapMark uint32
+	// ForeignGuard names domestic lines that foreign traffic must not leave by:
+	// the VPN rides them, so only its own pinned packets may.
+	ForeignGuard []string
 }
 
 // Ruleset is the complete desired state of the owned table. Zero value renders
@@ -187,6 +190,7 @@ func (r Ruleset) Render() string {
 		r.renderNatPre(),
 		r.renderFilterInput(),
 		r.renderFilterForward(),
+		r.renderMangleOut(),
 		r.renderKillSwitch(),
 		r.renderManglePostSection(),
 		r.renderNatPost(),
@@ -292,12 +296,32 @@ func (r Ruleset) renderManglePre() string {
 	for _, p := range r.IngressPins {
 		fmt.Fprintf(&b, "\t\tiifname %q ct state new ct mark set ct mark and %s or %s\n",
 			p.IfName, keep, netmark.Hex(netmark.PinMark(p.Index)))
+		// Of a connection older than the rules the kernel may see our side first,
+		// and then nothing that comes in counts as new.
+		fmt.Fprintf(&b, "\t\tiifname %q meta l4proto tcp ct mark and %s == 0x0 ct mark set ct mark and %s or %s\n",
+			p.IfName, netmark.Hex(netmark.MaskGroup|netmark.MaskPin), keep, netmark.Hex(netmark.PinMark(p.Index)))
 	}
 	if r.connmark() {
 		fmt.Fprintf(&b, "\t\tct mark != 0x0 meta mark set ct mark and %s\n", all)
 	}
 	b.WriteString(r.renderLANClassify())
 
+	b.WriteString("\t}\n")
+	return b.String()
+}
+
+// renderMangleOut gives our answers the mark of the line they were asked on. A
+// socket opened before the rules has none, and its answers went into the VPN.
+func (r Ruleset) renderMangleOut() string {
+	if len(r.IngressPins) == 0 {
+		return ""
+	}
+	all := netmark.Hex(netmark.MaskAll)
+	var b strings.Builder
+	b.WriteString("\tchain mangle_out {\n")
+	b.WriteString("\t\ttype route hook output priority mangle; policy accept;\n")
+	fmt.Fprintf(&b, "\t\tmeta mark and %s == 0x0 ct mark and %s != 0x0 meta mark set ct mark and %s\n",
+		all, netmark.Hex(netmark.MaskPin), all)
 	b.WriteString("\t}\n")
 	return b.String()
 }
@@ -336,6 +360,9 @@ func (r Ruleset) renderLANClassify() string {
 	return b.String()
 }
 
+// A line break in a comment would end it, and nft would refuse the whole file.
+func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
+
 func (r Ruleset) renderNatPre() string {
 	if len(r.PortForwards) == 0 {
 		return ""
@@ -348,7 +375,7 @@ func (r Ruleset) renderNatPre() string {
 	b.WriteString("\t\t# Paired with iifname it also refuses to fire on transit traffic.\n")
 	for _, pf := range r.PortForwards {
 		if pf.Comment != "" {
-			fmt.Fprintf(&b, "\t\t# %s\n", pf.Comment)
+			fmt.Fprintf(&b, "\t\t# %s\n", oneLine(pf.Comment))
 		}
 		fmt.Fprintf(&b, "\t\tfib daddr type local iifname %q %s dport %d dnat ip to %s:%d\n",
 			pf.IfName, pf.Proto, pf.DPort, pf.ToAddr, pf.ToPort)
@@ -369,7 +396,9 @@ func (r Ruleset) renderFilterForward() string {
 	b.WriteString("\t\t# segment can add a route and reach the LAN directly — DNAT is not\n")
 	b.WriteString("\t\t# the only way in.\n")
 	b.WriteString("\t\tct state established,related accept\n")
-	fmt.Fprintf(&b, "\t\tiifname %q oifname { %s } accept\n", f.BridgeName, quoteList(f.UplinkNames))
+	if len(f.UplinkNames) > 0 { // nft refuses an empty set
+		fmt.Fprintf(&b, "\t\tiifname %q oifname { %s } accept\n", f.BridgeName, quoteList(f.UplinkNames))
+	}
 	b.WriteString("\t\tct status dnat accept\n")
 	b.WriteString("\t}\n")
 	return b.String()
@@ -401,7 +430,7 @@ func (r Ruleset) renderFilterInput() string {
 	}
 	for _, a := range f.Accepts {
 		if a.Comment != "" {
-			fmt.Fprintf(&b, "\t\t# %s\n", a.Comment)
+			fmt.Fprintf(&b, "\t\t# %s\n", oneLine(a.Comment))
 		}
 		if len(a.IfNames) == 1 {
 			fmt.Fprintf(&b, "\t\tiifname %q %s dport %d accept\n", a.IfNames[0], a.Proto, a.Port)
@@ -419,8 +448,11 @@ func (r Ruleset) renderFilterInput() string {
 // rule ever failed to render.
 func (r Ruleset) renderKillSwitch() string {
 	k := r.KillSwitch
-	if k == nil || len(k.Legs) == 0 {
+	if k == nil || (len(k.Legs) == 0 && len(k.ForeignGuard) == 0) {
 		return ""
+	}
+	if len(k.Legs) == 0 {
+		return r.renderForeignGuard()
 	}
 	names := make([]string, 0, len(k.Legs))
 	for _, leg := range k.Legs {
@@ -453,6 +485,30 @@ func (r Ruleset) renderKillSwitch() string {
 	}
 	b.WriteString(r.renderDrop())
 	b.WriteString("\t}\n")
+	return b.String()
+}
+
+// renderForeignGuard is the kill switch of a home whose VPN rides the domestic
+// line. A pinned packet is the tunnel itself, a request for the VPN or a reply.
+func (r Ruleset) renderForeignGuard() string {
+	names := quoteList(r.KillSwitch.ForeignGuard)
+	pin := fmt.Sprintf("meta mark and %s == 0x0", netmark.Hex(netmark.MaskPin))
+	var b strings.Builder
+	for i, c := range []struct{ name, hook string }{{"killswitch_out", "output"}, {"killswitch_fwd", "forward"}} {
+		if i > 0 {
+			b.WriteString("\n")
+		}
+		fmt.Fprintf(&b, "\tchain %s {\n", c.name)
+		fmt.Fprintf(&b, "\t\ttype filter hook %s priority filter + 10; policy accept;\n", c.hook)
+		b.WriteString("\n\t\t# Foreign traffic goes through the VPN or nowhere, open flows too.\n")
+		fmt.Fprintf(&b, "\t\toifname { %s } meta mark and %s == %s %s", names,
+			netmark.Hex(netmark.MaskGroup), netmark.Hex(netmark.GroupMark(netmark.GroupForeign)), pin)
+		b.WriteString(" " + strings.TrimSpace(r.renderDrop()) + "\n")
+		fmt.Fprintf(&b, "\t\toifname { %s } meta mark and %s == %s %s", names,
+			netmark.Hex(netmark.GroupMark(0xF0)), netmark.Hex(netmark.GroupMark(0x10)), pin)
+		b.WriteString(" " + strings.TrimSpace(r.renderDrop()) + "\n")
+		b.WriteString("\t}\n")
+	}
 	return b.String()
 }
 
@@ -585,7 +641,10 @@ func (r Ruleset) ChainNames() []string {
 	if r.FilterForward != nil {
 		out = append(out, "filter_fwd")
 	}
-	if r.KillSwitch != nil && len(r.KillSwitch.Legs) > 0 {
+	if len(r.IngressPins) > 0 {
+		out = append(out, "mangle_out")
+	}
+	if k := r.KillSwitch; k != nil && (len(k.Legs) > 0 || len(k.ForeignGuard) > 0) {
 		out = append(out, "killswitch_out", "killswitch_fwd")
 	}
 	if r.connmark() || r.Counters {

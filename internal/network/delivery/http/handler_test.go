@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net/http"
 	"net/http/httptest"
@@ -18,9 +19,12 @@ import (
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/system"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/usecase"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/events"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/feed"
 )
 
 type stubUsecase struct {
+	stubSetup
+
 	nasnetView   *usecase.NasNetVPNView
 	nasnetErr    error
 	nasnetClaims int
@@ -29,12 +33,18 @@ type stubUsecase struct {
 	planCalled  bool
 	applyCalled bool
 	confirmedID uint
+	confirmErr  error
 	planView    *usecase.PlanView
 	applyErr    error
 
 	portForwardVerdicts []domain.Verdict
 	lanVerdicts         []domain.Verdict
 	deletedPFID         uint
+
+	historyHours int
+	feedLimit    int
+	retry        *usecase.VPNRetryView
+	retryErr     error
 
 	devices     *usecase.LANDeviceList
 	devicesErr  error
@@ -52,6 +62,16 @@ type stubUsecase struct {
 	wifiNets      []system.WifiNetwork
 	wifiScanErr   error
 	wifiConnected [3]string
+	wifiPassword  *usecase.WifiPasswordView
+	wifiPassKey   string
+
+	detectView  *usecase.DetectView
+	detectErr   error
+	detectForce bool
+	detectPeer  string
+	joined      [3]string
+	joinErr     error
+	left        int
 
 	vpnProfiles   []usecase.VPNProfileView
 	vpnCreated    *usecase.CreateVPNProfileRequest
@@ -62,6 +82,7 @@ type stubUsecase struct {
 	vpnParseErr   error
 	vpnVerdicts   []domain.Verdict
 	vpnEnabledID  uint
+	vpnUsedID     uint
 	vpnApplyView  *usecase.ApplyView
 	vpnApplyErr   error
 	vpnDisabledID uint
@@ -133,6 +154,30 @@ func (s *stubUsecase) ListDevices(context.Context) (*usecase.LANDeviceList, erro
 	return s.devices, s.devicesErr
 }
 
+func (s *stubUsecase) Overview(context.Context) (*usecase.OverviewView, error) {
+	return &usecase.OverviewView{State: "working"}, nil
+}
+
+func (s *stubUsecase) History(_ context.Context, hours int) (*usecase.HistoryView, error) {
+	s.historyHours = hours
+	return &usecase.HistoryView{}, nil
+}
+
+func (s *stubUsecase) EventsFeed(_ context.Context, limit int) ([]feed.Event, error) {
+	s.feedLimit = limit
+	return []feed.Event{}, nil
+}
+
+func (s *stubUsecase) RetryVPN(context.Context) (*usecase.VPNRetryView, error) {
+	return s.retry, s.retryErr
+}
+
+func (s *stubUsecase) FlushTraffic(context.Context) {}
+
+func (s *stubUsecase) StopSetup(context.Context) error { return nil }
+
+func (s *stubUsecase) PanelAnswers(context.Context) error { return nil }
+
 func (s *stubUsecase) SetDeviceLabel(_ context.Context, mac, label string) error {
 	s.labelledMAC, s.labelledAs = mac, label
 	return s.setLabelErr
@@ -177,6 +222,11 @@ func (s *stubUsecase) GenerateVPNKeypair() (string, string, error) {
 
 func (s *stubUsecase) EnableVPNProfile(_ context.Context, id uint) ([]domain.Verdict, *usecase.ApplyView, error) {
 	s.vpnEnabledID = id
+	return s.vpnVerdicts, s.vpnApplyView, s.vpnApplyErr
+}
+
+func (s *stubUsecase) UseVPNProfile(_ context.Context, id uint) ([]domain.Verdict, *usecase.ApplyView, error) {
+	s.vpnUsedID = id
 	return s.vpnVerdicts, s.vpnApplyView, s.vpnApplyErr
 }
 
@@ -315,7 +365,10 @@ func (s *stubUsecase) Apply(_ context.Context, _ domain.ChangeRequest) (*usecase
 	return &usecase.ApplyView{PlanID: 7, ConfirmDeadlineUnix: 1_800_000_090}, nil
 }
 
-func (s *stubUsecase) Confirm(_ context.Context, id uint) error       { s.confirmedID = id; return nil }
+func (s *stubUsecase) Confirm(_ context.Context, id uint) error {
+	s.confirmedID = id
+	return s.confirmErr
+}
 func (s *stubUsecase) RollbackPlan(context.Context, uint) error       { return nil }
 func (s *stubUsecase) Rollback(context.Context) error                 { return nil }
 func (s *stubUsecase) Reconcile(context.Context) error                { return nil }
@@ -462,6 +515,18 @@ func TestPostConfirm_AcceptsAnEmptyBody(t *testing.T) {
 	}
 }
 
+// "Not yet" isn't "no": the page asks again.
+func TestConfirm_TooEarlyIsAConflict(t *testing.T) {
+	for err, want := range map[error]int{
+		domain.ErrStillApplying: http.StatusConflict, errors.New("nothing to confirm"): http.StatusBadRequest,
+	} {
+		uc := &stubUsecase{confirmErr: err}
+		if w := do(t, newRouter(t, uc, true), "POST", "/api/v1/network/confirm", ""); w.Code != want {
+			t.Errorf("%v: code = %d, want %d", err, w.Code, want)
+		}
+	}
+}
+
 // State must work pre-takeover so the UI can show the finish-setup banner.
 func TestGetState_ReportsPreTakeover(t *testing.T) {
 	w := do(t, newRouter(t, &stubUsecase{}, true), "GET", "/api/v1/network/state", "")
@@ -487,6 +552,41 @@ func (s *stubUsecase) EnableAP(_ context.Context, cfg domain.WifiConfig) ([]doma
 	}
 	return s.wifiVerdicts, &usecase.ApplyView{PlanID: 11, ConfirmDeadlineUnix: 1_800_000_090}, nil
 }
+
+func (s *stubUsecase) WifiPassword(_ context.Context, key string) (*usecase.WifiPasswordView, error) {
+	s.wifiPassKey = key
+	if s.wifiPassword == nil {
+		return nil, errors.New("wlp3s0 has no home network yet")
+	}
+	return s.wifiPassword, nil
+}
+
+func (s *stubUsecase) StartDetect(_ context.Context, force bool, peer string) (*usecase.DetectView, error) {
+	s.detectForce, s.detectPeer = force, peer
+	return s.detectView, s.detectErr
+}
+
+func (s *stubUsecase) DetectState(_ context.Context, peer string) (*usecase.DetectView, error) {
+	s.detectPeer = peer
+	return s.detectView, s.detectErr
+}
+
+func (s *stubUsecase) StopDetect(context.Context) error  { return nil }
+func (s *stubUsecase) CleanDetect(context.Context) error { return nil }
+
+func (s *stubUsecase) ScanSetupWifi(_ context.Context, id uint) ([]usecase.SetupWifiNetwork, error) {
+	if id != 2 {
+		return nil, errors.New("no such card")
+	}
+	return []usecase.SetupWifiNetwork{{SSID: "STARLINK", Signal: "strong", Secure: true, StarlinkLike: true}}, nil
+}
+
+func (s *stubUsecase) JoinSetupWifi(_ context.Context, id uint, ssid, psk, _ string) (*usecase.DetectView, error) {
+	s.joined = [3]string{fmt.Sprint(id), ssid, psk}
+	return s.detectView, s.joinErr
+}
+
+func (s *stubUsecase) LeaveSetupWifi(context.Context) error { s.left++; return nil }
 
 func (s *stubUsecase) DisableWifi(_ context.Context, key string) (*usecase.ApplyView, error) {
 	s.wifiDisabled = key

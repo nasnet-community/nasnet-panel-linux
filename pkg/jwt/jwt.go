@@ -37,6 +37,10 @@ type Claims struct {
 	jwt.RegisteredClaims
 }
 
+// GetNotBefore ignores the start older tokens carry: a router without a clock
+// battery sets its clock back, and that would log everyone out.
+func (Claims) GetNotBefore() (*jwt.NumericDate, error) { return nil, nil }
+
 // Config holds JWT configuration
 type Config struct {
 	SecretKey          string
@@ -184,7 +188,6 @@ func (m *Manager) generatePair(sessionID string, userID uint, telegramID int64, 
 			ID:        uuid.New().String(),
 			ExpiresAt: jwt.NewNumericDate(accessExpiry),
 			IssuedAt:  jwt.NewNumericDate(now),
-			NotBefore: jwt.NewNumericDate(now),
 			Issuer:    m.config.Issuer,
 			Subject:   username,
 		},
@@ -212,7 +215,6 @@ func (m *Manager) generatePair(sessionID string, userID uint, telegramID int64, 
 			ID:        uuid.New().String(),
 			ExpiresAt: jwt.NewNumericDate(refreshExpiry),
 			IssuedAt:  jwt.NewNumericDate(now),
-			NotBefore: jwt.NewNumericDate(now),
 			Issuer:    m.config.Issuer,
 			Subject:   username,
 		},

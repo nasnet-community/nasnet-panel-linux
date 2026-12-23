@@ -28,7 +28,10 @@ type NasNetVPN struct {
 	NodeID uint `gorm:"uniqueIndex;not null;default:1"`
 
 	// Wanted keeps the retries and refreshes going. Deleting the profile clears it.
-	Wanted    bool         `gorm:"not null;default:false"`
+	Wanted bool `gorm:"not null;default:false"`
+	// EnableWhenReady is a setup's wish: turn the VPN on as soon as it comes.
+	EnableWhenReady bool `gorm:"not null;default:false"`
+
 	Status    NasNetStatus `gorm:"not null;default:'none'"`
 	Reason    string
 	ProfileID uint

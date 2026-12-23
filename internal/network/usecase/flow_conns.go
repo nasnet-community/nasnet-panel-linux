@@ -83,7 +83,7 @@ func (u *networkUsecase) FlowConns(ctx context.Context) (*FlowConnsView, error) 
 // deviceNamesByIP is best-effort sugar; the rows stay useful without it.
 func (u *networkUsecase) deviceNamesByIP(ctx context.Context) map[string]string {
 	out := map[string]string{}
-	list, err := u.ListDevices(ctx)
+	list, err := u.listDevices(ctx)
 	if err != nil || list == nil {
 		return out
 	}

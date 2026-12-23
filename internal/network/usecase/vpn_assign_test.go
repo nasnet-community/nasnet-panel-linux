@@ -264,6 +264,46 @@ func TestRehomerIsQuietWhenNothingChanged(t *testing.T) {
 	}
 }
 
+// With one domestic line the VPN rides that. An adapter pulled out and plugged
+// in again must find the tunnel marked for the line, not for one that isn't there.
+func TestRehomerMarksTheTunnelAgainWhenItsOnlyLineComesBack(t *testing.T) {
+	f := newVPNFixture(t)
+	seen := withBus(t, f)
+	seedSecondaries(t, f)
+	seedEnabledTunnels(t, f, 1)
+	f.repo.rows[0].Source = domain.VPNSourceNasNet
+	ctx := context.Background()
+	if err := f.uc.applyVPNDevices(ctx); err != nil {
+		t.Fatal(err)
+	}
+	rows := f.uc.IfRepo.(*stubIfRepo).rows
+	rows[0].Present = false
+	// Anything may write the devices while it is out.
+	if err := f.uc.applyVPNDevices(ctx); err != nil {
+		t.Fatal(err)
+	}
+	n := f.wg.EnsureCalls()
+	for range 3 {
+		if err := f.uc.applyTransportAssignments(ctx); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.uc.reconnect(ctx, f.uc.vpnPoolNow(ctx).Tunnels[0]); err != nil {
+			t.Fatal(err)
+		}
+		f.uc.applyRefreshedAccount(ctx, f.uc.vpnPoolNow(ctx))
+	}
+	if f.wg.EnsureCalls() != n || len(*seen) != 0 {
+		t.Errorf("with no line at all: %d writes, events %v", f.wg.EnsureCalls()-n, *seen)
+	}
+	rows[0].Present = true
+	if err := f.uc.applyTransportAssignments(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := f.wg.State("nasnet-wg0").Applied.FirewallMark; got != netmark.PinMark(1) {
+		t.Errorf("mark %#x, want the domestic line's %#x", got, netmark.PinMark(1))
+	}
+}
+
 func TestVPNStatusJSONCarriesUplinksAndVia(t *testing.T) {
 	f := newVPNFixture(t)
 	seedSecondaries(t, f, "dish0", "lte0")

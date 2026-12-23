@@ -180,11 +180,7 @@ func (u *networkUsecase) nasnetLines(ctx context.Context) ([]NasNetLine, error) 
 		if !d.Slot.IsDomestic() {
 			continue
 		}
-		dns := slices.DeleteFunc([]string{d.DNSServer, d.DNSServer2}, func(s string) bool { return s == "" })
-		if len(dns) == 0 {
-			dns = []string{DefaultDomesticDNS}
-		}
-		add(NasNetLine{Name: name(d), Mark: netmark.PinMark(d.UplinkIndex), DNS: dns}, healthy[d.Key])
+		add(NasNetLine{Name: name(d), Mark: netmark.PinMark(d.UplinkIndex), DNS: domesticDNSOf(d)}, healthy[d.Key])
 	}
 	// Just after boot nothing is measured yet, so nothing reads as up.
 	if len(up) == 0 {

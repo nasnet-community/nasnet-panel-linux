@@ -35,6 +35,36 @@ func (m *Manager) Update(ctx context.Context, mutate func(*Ruleset)) error {
 	return nil
 }
 
+// Seed is what the first write starts from, for whoever comes before the full table.
+func (m *Manager) Seed(rs Ruleset) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if m.rs.IsZero() {
+		m.rs = rs
+	}
+}
+
+// Batch makes several changes in one write, so the kernel never runs half of them.
+func (m *Manager) Batch(ctx context.Context, change func(*Manager) error) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+
+	one := &Manager{applier: noWrite{}, rs: m.rs}
+	if err := change(one); err != nil {
+		return err
+	}
+	if err := m.applier.Apply(ctx, one.rs.Render()); err != nil {
+		return err
+	}
+	m.rs = one.rs
+	return nil
+}
+
+type noWrite struct{}
+
+func (noWrite) Apply(context.Context, string) error { return nil }
+func (noWrite) Delete(context.Context) error        { return nil }
+
 // Snapshot returns a copy of the live ruleset.
 func (m *Manager) Snapshot() Ruleset {
 	m.mu.Lock()

@@ -39,6 +39,15 @@ func (s *stubApplyRepo) LatestConfirmed(context.Context) (*domain.ApplyRecord, e
 	return nil, errors.New("none")
 }
 
+func (s *stubApplyRepo) Get(_ context.Context, id uint) (*domain.ApplyRecord, error) {
+	for _, r := range s.records {
+		if r.ID == id {
+			return r, nil
+		}
+	}
+	return nil, errors.New("not found")
+}
+
 func (s *stubApplyRepo) SetPhase(_ context.Context, id uint, phase domain.ApplyPhase, errMsg string) error {
 	for _, r := range s.records {
 		if r.ID == id {

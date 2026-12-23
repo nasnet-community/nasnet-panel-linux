@@ -324,6 +324,7 @@ func (u *settingUsecase) SeedDefaults(ctx context.Context) error {
 		// General
 		{Key: "site_name", Value: "NasNet Panel", Type: "string", Category: "general", Description: "The name of your site", Label: "Site Name"},
 		{Key: "registration_enabled", Value: "true", Type: "bool", Category: "general", Description: "Allow new users to register via Telegram", Label: "Registration Enabled"},
+		{Key: domain.PublicAddressKey, Value: "", Type: "string", Category: "general", Description: "The address people connect to: this server's public IP or a domain that points here. Empty finds it on its own.", Label: "Public Address"},
 
 		// Support links (merged into general)
 		{Key: "support_url", Value: "https://t.me/your_support_user", Type: "string", Category: "general", Description: "Link to support contact", Label: "Support URL"},

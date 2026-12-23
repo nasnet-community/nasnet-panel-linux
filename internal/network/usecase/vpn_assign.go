@@ -8,17 +8,17 @@ import (
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/events"
 )
 
-// Deals the pool across the secondaries. Pure, so the kernel, the UI and the
+// Deals the pool across the lines it may ride. Pure, so the kernel, the UI and the
 // API cannot disagree on who rides what. A pin holds even while its WAN is
 // down, and with nothing healthy the deal still names one - an unmarked tunnel
 // has no route out and its recovery would be unobservable.
-func assignTransport(pool vpnPool, secondaries []Uplink, healthyByIf map[string]bool) map[string]Uplink {
+func assignTransport(pool vpnPool, lines []Uplink, healthyByIf map[string]bool) map[string]Uplink {
 	out := make(map[string]Uplink, len(pool.Tunnels))
-	if len(secondaries) == 0 {
+	if len(lines) == 0 {
 		return out
 	}
 
-	ordered := append([]Uplink(nil), secondaries...)
+	ordered := append([]Uplink(nil), lines...)
 	sort.Slice(ordered, func(i, j int) bool { return ordered[i].UplinkIndex < ordered[j].UplinkIndex })
 
 	byKey := make(map[string]Uplink, len(ordered))
@@ -59,15 +59,15 @@ func secondariesOf(uplinks []Uplink) []Uplink {
 	return out
 }
 
-// healthySecondaries reads the same dampers the pool trusts. No damper yet
-// means healthy: the damper starts optimistic.
-func (u *networkUsecase) healthySecondaries(uplinks []Uplink) map[string]bool {
+// healthyVPNLines reads the same dampers the pool trusts. No damper yet means
+// healthy: the damper starts optimistic.
+func (u *networkUsecase) healthyVPNLines(uplinks []Uplink) map[string]bool {
 	u.healthMu.Lock()
 	defer u.healthMu.Unlock()
 	u.ensureHealthMaps()
 	out := map[string]bool{}
 	for _, up := range uplinks {
-		if !up.Slot.IsSecondary() {
+		if !up.carriesVPN() {
 			continue
 		}
 		healthy := true
@@ -91,7 +91,7 @@ func (u *networkUsecase) applyTransportAssignments(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	deal := assignTransport(pool, secondariesOf(uplinks), u.healthySecondaries(uplinks))
+	deal := assignTransport(pool, vpnLinesOf(uplinks), u.healthyVPNLines(uplinks))
 
 	u.healthMu.Lock()
 	if u.lastTransport == nil {
@@ -108,9 +108,9 @@ func (u *networkUsecase) applyTransportAssignments(ctx context.Context) error {
 
 	var errs []error
 	for _, t := range pool.Tunnels {
-		wan := deal[t.IfName]
-		if prev[t.IfName] == wan.IfName {
-			continue
+		wan, dealt := deal[t.IfName]
+		if !dealt || prev[t.IfName] == wan.IfName {
+			continue // with no line at all there is nothing to ride
 		}
 		apply, err := wgApplyConfig(t.Config, transportMark(wan))
 		if err != nil {
@@ -141,9 +141,9 @@ func (u *networkUsecase) applyTransportAssignments(ctx context.Context) error {
 func (u *networkUsecase) rememberTransport(deal map[string]Uplink) {
 	u.healthMu.Lock()
 	defer u.healthMu.Unlock()
-	if u.lastTransport == nil {
-		u.lastTransport = map[string]string{}
-	}
+	// From scratch: a tunnel without a line has lost its mark, so the line has to
+	// look new when it comes back.
+	u.lastTransport = map[string]string{}
 	for ifName, wan := range deal {
 		u.lastTransport[ifName] = wan.IfName
 	}

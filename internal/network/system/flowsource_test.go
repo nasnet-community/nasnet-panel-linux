@@ -21,6 +21,9 @@ func TestParseProcNetDev(t *testing.T) {
 	if s := got["nasnet-wg0"]; s.RxBytes != 100 || s.TxBytes != 200 {
 		t.Fatalf("wg: %+v", s)
 	}
+	if s := got["nasnet-wg0"]; s.RxPackets != 2 || s.TxPackets != 3 {
+		t.Fatalf("wg packets: %+v", s)
+	}
 	if _, ok := got["lo"]; !ok {
 		t.Fatal("lo missing")
 	}

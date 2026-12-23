@@ -82,7 +82,36 @@ const (
 	AuditPanelUpdateSchedule AuditAction = "panel.update_schedule"
 	AuditPanelUpdateCancel   AuditAction = "panel.update_cancel"
 	AuditPanelUpdateUpload   AuditAction = "panel.update_upload"
+
+	// Setup wizard and panel mode
+	AuditSetupMode    AuditAction = "setup.mode"
+	AuditSetupApplied AuditAction = "setup.applied"
+	AuditSetupSkipped AuditAction = "setup.skipped"
+	// A port in this server's firewall, for one connection or tunnel
+	AuditSetupOpenPort AuditAction = "setup.open_port"
+	// The home Wi-Fi password was shown
+	AuditNetworkViewWifiPassword AuditAction = "network.view_wifi_password"
 )
+
+// Actor is who asked for something. The panel does the rest by itself.
+type Actor struct {
+	ID        uint
+	Name      string
+	IP        string
+	RequestID string
+}
+
+type actorKey struct{}
+
+// WithActor lets whatever happens on ctx be logged under their name.
+func WithActor(ctx context.Context, a Actor) context.Context {
+	return context.WithValue(ctx, actorKey{}, a)
+}
+
+func ActorFrom(ctx context.Context) Actor {
+	a, _ := ctx.Value(actorKey{}).(Actor)
+	return a
+}
 
 // AuditLog represents an audit log entry
 type AuditLog struct {
@@ -108,6 +137,7 @@ func (AuditLog) TableName() string {
 type AuditListFilters struct {
 	Action     string
 	ActorID    uint
+	ActorName  string
 	EntityType string
 	EntityID   uint
 	EntityIDs  []uint // matches any of these; combined with EntityType

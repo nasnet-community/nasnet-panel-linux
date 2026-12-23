@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 )
@@ -75,6 +76,32 @@ func TestRenderUplink_DHCPSecondaryKeepsMainEmpty(t *testing.T) {
 }
 
 // Whatever is left in the directory keeps being applied, at every boot.
+// networkd sets a port up again when its file was written, same words or not.
+func TestWriteFiles_LeavesWhatIsAlreadyRight(t *testing.T) {
+	dir, old := t.TempDir(), time.Now().Add(-time.Hour)
+	for _, name := range []string{"same.network", "other.network"} {
+		p := filepath.Join(dir, name)
+		if err := os.WriteFile(p, []byte("as it was\n"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Chtimes(p, old, old); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := WriteFiles(dir, []UplinkFile{{"same.network", "as it was\n"}, {"other.network", "new\n"}}); err != nil {
+		t.Fatal(err)
+	}
+	for name, written := range map[string]bool{"same.network": false, "other.network": true} {
+		info, err := os.Stat(filepath.Join(dir, name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := time.Since(info.ModTime()) < time.Minute; got != written {
+			t.Errorf("%s written = %v, want %v", name, got, written)
+		}
+	}
+}
+
 func TestWriteFilesExactly_PrunesOurOwnStaleFiles(t *testing.T) {
 	dir := t.TempDir()
 	for _, name := range []string{

@@ -51,6 +51,38 @@ func TestManager_UpdateAccumulates(t *testing.T) {
 	}
 }
 
+func TestManager_BatchIsOneWriteOrNone(t *testing.T) {
+	fa := &FakeApplier{}
+	m := NewManager(fa)
+	ctx := context.Background()
+	both := func(fail error) error {
+		return m.Batch(ctx, func(one *Manager) error {
+			if err := one.Update(ctx, func(rs *Ruleset) { rs.Counters = true }); err != nil {
+				return err
+			}
+			if err := one.Update(ctx, func(rs *Ruleset) { rs.Masquerade = []string{"enp1s0"} }); err != nil {
+				return err
+			}
+			return fail
+		})
+	}
+	if err := both(errors.New("no")); err == nil || len(fa.Applied) != 0 || !m.Snapshot().IsZero() {
+		t.Fatalf("%v, %d writes, %+v", err, len(fa.Applied), m.Snapshot())
+	}
+	if err := both(nil); err != nil || len(fa.Applied) != 1 {
+		t.Fatalf("%v, %d writes", err, len(fa.Applied))
+	}
+	if rs := m.Snapshot(); !rs.Counters || len(rs.Masquerade) != 1 {
+		t.Errorf("kept %+v", rs)
+	}
+	fa.Err = errors.New("nft: syntax error")
+	if err := m.Batch(ctx, func(one *Manager) error {
+		return one.Update(ctx, func(rs *Ruleset) { rs.Counters = false })
+	}); err == nil || !m.Snapshot().Counters {
+		t.Errorf("a refused batch: %v, counters %v", err, m.Snapshot().Counters)
+	}
+}
+
 // A failed apply must not leave the in-memory state claiming success, or the
 // next Update would build on a ruleset the kernel never accepted.
 func TestManager_UpdateRollsBackStateOnApplyError(t *testing.T) {

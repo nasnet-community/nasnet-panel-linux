@@ -12,6 +12,7 @@ type ApplyRepository interface {
 	Create(ctx context.Context, rec *domain.ApplyRecord) error
 	Latest(ctx context.Context) (*domain.ApplyRecord, error)
 	LatestConfirmed(ctx context.Context) (*domain.ApplyRecord, error)
+	Get(ctx context.Context, id uint) (*domain.ApplyRecord, error)
 	SetPhase(ctx context.Context, id uint, phase domain.ApplyPhase, errMsg string) error
 }
 
@@ -45,6 +46,14 @@ func (r *applyRepository) LatestConfirmed(ctx context.Context) (*domain.ApplyRec
 	err := r.db.WithContext(ctx).Where("phase = ?", domain.PhaseConfirmed).
 		Order("id DESC").First(&rec).Error
 	if err != nil {
+		return nil, err
+	}
+	return &rec, nil
+}
+
+func (r *applyRepository) Get(ctx context.Context, id uint) (*domain.ApplyRecord, error) {
+	var rec domain.ApplyRecord
+	if err := r.db.WithContext(ctx).First(&rec, id).Error; err != nil {
 		return nil, err
 	}
 	return &rec, nil

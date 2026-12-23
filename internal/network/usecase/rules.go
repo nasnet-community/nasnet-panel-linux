@@ -42,6 +42,8 @@ type Uplink struct {
 	DNSServer2    string
 	GatewayOnLink bool
 	DNSServer     string
+	// Setup is the home this line is part of. Empty reads as two lines.
+	Setup domain.SetupKind
 }
 
 // VPNRouteState is the pool as the rules need it. Empty IfNames and the
@@ -159,7 +161,7 @@ func ReconcileRules(ctx context.Context, be system.Backend, want []system.Rule) 
 		return fmt.Errorf("list rules: %w", err)
 	}
 	for _, r := range have {
-		if isStockRule(r.Pref) {
+		if isStockRule(r.Pref) || system.IsLineRule(r) {
 			continue
 		}
 		keep := false
@@ -203,7 +205,7 @@ func PinRules(uplinks []Uplink) []system.Rule {
 // GroupRules builds one rule per member, terminated by the group's blackhole.
 //
 // The foreign group is the exception: members ignored, egress is the tunnel or
-// its own blackhole.
+// its own blackhole. With only Starlink here the domestic group does the same.
 func GroupRules(groups []domain.WANGroup, uplinks []Uplink, vpn VPNRouteState) []system.Rule {
 	byGroup := map[uint32][]Uplink{}
 	for _, u := range uplinks {
@@ -213,11 +215,12 @@ func GroupRules(groups []domain.WANGroup, uplinks []Uplink, vpn VPNRouteState) [
 	ordered := append([]domain.WANGroup(nil), groups...)
 	sort.Slice(ordered, func(i, j int) bool { return ordered[i].RuleBase < ordered[j].RuleBase })
 
+	allVPN := domesticTakesVPN(uplinks)
 	var rules []system.Rule
 	for _, g := range ordered {
 		mark := netmark.GroupMark(g.GroupIndex)
 
-		if g.GroupIndex == netmark.GroupForeign {
+		if g.GroupIndex == netmark.GroupForeign || (allVPN && g.GroupIndex == netmark.GroupDomestic) {
 			if vpn.Active() {
 				rules = append(rules, system.Rule{
 					Pref: g.RuleBase, FwMark: mark, FwMask: netmark.MaskGroup, Table: system.WGTable,

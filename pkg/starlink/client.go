@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"math"
+	"net"
 	"sync"
 
 	pb "github.com/nasnet-community/nasnet-panel-linux/pkg/starlink/pb"
@@ -24,17 +25,31 @@ type Client struct {
 	handle Handler
 }
 
+// DialFunc opens the connection to the dish.
+type DialFunc func(ctx context.Context, addr string) (net.Conn, error)
+
+// Option changes how NewClient reaches the dish.
+type Option func(*[]grpc.DialOption)
+
+// WithDialer picks the way out. Every dish has the same address, so with two
+// lines the port has to be chosen here.
+func WithDialer(d DialFunc) Option {
+	return func(o *[]grpc.DialOption) { *o = append(*o, grpc.WithContextDialer(d)) }
+}
+
 // NewClient opens a lazy gRPC channel to the Starlink dish (insecure LAN).
 // Returned client is safe for concurrent use; the underlying connection is
 // established on first RPC and reconnects automatically on failure.
-func NewClient(addr string) (*Client, error) {
+func NewClient(addr string, opts ...Option) (*Client, error) {
 	if addr == "" {
 		addr = DefaultDishAddress
 	}
 
-	conn, err := grpc.NewClient(addr,
-		grpc.WithTransportCredentials(insecure.NewCredentials()),
-	)
+	dialOpts := []grpc.DialOption{grpc.WithTransportCredentials(insecure.NewCredentials())}
+	for _, opt := range opts {
+		opt(&dialOpts)
+	}
+	conn, err := grpc.NewClient(addr, dialOpts...)
 	if err != nil {
 		return nil, fmt.Errorf("failed to create Starlink client for %s: %w", addr, err)
 	}

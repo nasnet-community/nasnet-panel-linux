@@ -429,7 +429,7 @@ test_unit_runs_as_root() {
     write_backend_unit > /dev/null || return 1
     contains 'User=root' "$BACKEND_UNIT_FILE" || return 1
     contains 'Group=root' "$BACKEND_UNIT_FILE" || return 1
-    contains 'CapabilityBoundingSet=CAP_NET_BIND_SERVICE' "$BACKEND_UNIT_FILE" || return 1
+    contains 'CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE' "$BACKEND_UNIT_FILE" || return 1
     absent 'NASNET_ROUTER_MODE' "$BACKEND_UNIT_FILE"
 }
 test_router_unit_caps() {
@@ -440,25 +440,103 @@ test_router_unit_caps() {
     contains 'CapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE' "$BACKEND_UNIT_FILE" || return 1
     contains 'Environment=NASNET_ROUTER_MODE=1' "$BACKEND_UNIT_FILE"
 }
+test_router_unit_waits_for_no_line() {
+    answers; BACKEND_UNIT_FILE="$PROJECT_DIR/unit"
+    sudo() { if [[ "$1" == tee ]]; then cat > "$2"; else echo "$*" >> "$EVENT_LOG"; fi; }
+    write_backend_unit > /dev/null || return 1
+    contains 'After=network-online.target postgresql.service' "$BACKEND_UNIT_FILE" || return 1
+    contains 'Wants=network-online.target' "$BACKEND_UNIT_FILE" || return 1
+    # A line that is out keeps network-online away for two minutes.
+    WIZ_ROUTER_MODE=true
+    write_backend_unit > /dev/null || return 1
+    absent 'network-online' "$BACKEND_UNIT_FILE" || return 1
+    contains 'After=network.target systemd-networkd.service postgresql.service' "$BACKEND_UNIT_FILE"
+}
+test_guard_unit() {
+    GUARD_UNIT_FILE="$PROJECT_DIR/guard"; BACKEND_UNIT_FILE="$PROJECT_DIR/unit"
+    sudo() { if [[ "$1" == tee ]]; then cat > "$2"; else echo "$*" >> "$EVENT_LOG"; fi; }
+    install_guard_unit > /dev/null || return 1
+    contains 'Before=network-pre.target' "$GUARD_UNIT_FILE" || return 1
+    contains 'After=nftables.service' "$GUARD_UNIT_FILE" || return 1
+    # Only for the next boot: started now, it could shut a working home.
+    contains 'systemctl enable nasnet-guard.service' "$EVENT_LOG" || return 1
+    absent '--now' "$EVENT_LOG" || return 1
+
+    # Run what systemd would run, with a fake nft.
+    local conf="$PROJECT_DIR/sysctl" run
+    run=$(sed -n "s|^ExecStart=/bin/sh -c '\(.*\)'\$|\1|p" "$GUARD_UNIT_FILE" | sed "s|/etc/sysctl.d/99-nasnet-router.conf|$conf|")
+    mkdir -p "$PROJECT_DIR/bin"
+    printf '#!/bin/sh\n[ "$1" = list ] && { [ -f "%s/table" ]; exit; }\ncat >> "%s/loaded"\n' "$PROJECT_DIR" "$PROJECT_DIR" > "$PROJECT_DIR/bin/nft"
+    chmod +x "$PROJECT_DIR/bin/nft"
+    guard() { rm -f "$PROJECT_DIR/loaded"; PATH="$PROJECT_DIR/bin:$PATH" sh -c "$run"; }
+    echo 'Environment=NASNET_ROUTER_MODE=1' > "$BACKEND_UNIT_FILE"; echo 'net.ipv4.ip_forward = 1' > "$conf"
+    guard || return 1
+    contains 'hook forward priority filter; policy drop' "$PROJECT_DIR/loaded" || return 1
+    touch "$PROJECT_DIR/table"; guard || return 1
+    [[ ! -e "$PROJECT_DIR/loaded" ]] || { fail 'a table with rules was replaced'; return 1; }
+    rm "$PROJECT_DIR/table"; echo 'net.ipv4.ip_forward = 0' > "$conf"; guard || return 1
+    [[ ! -e "$PROJECT_DIR/loaded" ]] || { fail 'loaded without a home network'; return 1; }
+    echo 'net.ipv4.ip_forward = 1' > "$conf"; : > "$BACKEND_UNIT_FILE"; guard || return 1
+    [[ ! -e "$PROJECT_DIR/loaded" ]] || { fail 'loaded on a box that is no router'; return 1; }
+}
 test_old_unit_switched_to_root() {
     answers; DEPLOY_MODE=systemd; WIZ_ROUTER_MODE=true; BACKEND_UNIT_FILE="$PROJECT_DIR/unit"
     printf '[Service]\nUser=ubuntu\nEnvironment=NASNET_ROUTER_MODE=1\n' > "$BACKEND_UNIT_FILE"
     sudo() { if [[ "$1" == tee ]]; then cat > "$2"; else echo "$*" >> "$EVENT_LOG"; fi; }
     wizard_prepare_xray_dirs() { echo xray-dirs >> "$EVENT_LOG"; }
-    install_netrollback_units() { echo netrollback >> "$EVENT_LOG"; }
+    install_netrollback_units() { echo netrollback >> "$EVENT_LOG"; }; install_guard_unit() { echo guard >> "$EVENT_LOG"; }
     root_service_stale || { fail 'login-user unit not seen as stale'; return 1; }
     ensure_root_service > /dev/null || return 1
     contains 'User=root' "$BACKEND_UNIT_FILE" || return 1
     contains "chown -R root:root $INSTALL_DIR" "$EVENT_LOG" || return 1
     contains "chmod 600 $INSTALL_DIR/.env" "$EVENT_LOG" || return 1
-    contains xray-dirs "$EVENT_LOG" && contains netrollback "$EVENT_LOG" && contains 'systemctl daemon-reload' "$EVENT_LOG"
+    contains xray-dirs "$EVENT_LOG" && contains netrollback "$EVENT_LOG" && contains guard "$EVENT_LOG" && contains 'systemctl daemon-reload' "$EVENT_LOG"
 }
 test_root_unit_left_alone() {
     answers; DEPLOY_MODE=systemd; BACKEND_UNIT_FILE="$PROJECT_DIR/unit"
-    printf '[Service]\nUser=root\n' > "$BACKEND_UNIT_FILE"
+    printf '[Service]\nUser=root\nCapabilityBoundingSet=CAP_NET_BIND_SERVICE\n' > "$BACKEND_UNIT_FILE"
+    root_service_stale || { fail 'unit that cannot reach the firewall not seen as stale'; return 1; }
+    printf '[Service]\nUser=root\nCapabilityBoundingSet=CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE\n' > "$BACKEND_UNIT_FILE"
     if root_service_stale; then fail 'root unit seen as stale'; return 1; fi
     ensure_root_service || return 1
     [[ ! -s "$EVENT_LOG" ]]
+}
+test_missing_guard_is_stale() {
+    answers; DEPLOY_MODE=systemd; ROUTER_MODE=true; WIZ_ROUTER_MODE=true
+    BACKEND_UNIT_FILE="$PROJECT_DIR/unit"; GUARD_UNIT_FILE="$PROJECT_DIR/guard"
+    # What install.sh --update leaves of a v1.4.0 router
+    printf '[Service]\nUser=root\nCapabilityBoundingSet=CAP_NET_ADMIN\nEnvironment=NASNET_ROUTER_MODE=1\n' > "$BACKEND_UNIT_FILE"
+    root_service_stale || { fail 'router without a guard not seen as stale'; return 1; }
+    sudo() { if [[ "$1" == tee ]]; then cat > "$2"; else echo "$*" >> "$EVENT_LOG"; fi; }
+    wizard_prepare_xray_dirs() { :; }; install_netrollback_units() { :; }
+    ensure_root_service > /dev/null || return 1
+    contains 'systemctl enable nasnet-guard.service' "$EVENT_LOG" || return 1
+    if root_service_stale; then fail 'still stale with a guard'; return 1; fi
+    # A VPN server has no home network to shut
+    rm "$GUARD_UNIT_FILE"; ROUTER_MODE=false; WIZ_ROUTER_MODE=false
+    if root_service_stale; then fail 'server without a guard seen as stale'; return 1; fi
+}
+test_offline_update_writes_units() {
+    local script="$ROOT/scripts/offline-install.sh"
+    BUNDLE_VERSION=v9; BUNDLE_PGSQL_VERSION=17; PGSQL_INSTALL_DIR="$PROJECT_DIR/pgsql"; UNIT_DIR="$PROJECT_DIR/units"; mkdir -p "$UNIT_DIR"
+    eval "$(sed -n '/^update_service_files() {/,/^}/p;/^do_update() {/,/^}/p' "$script")"
+    header() { :; }; ok() { :; }; info() { :; }; warn() { echo "warn $*" >> "$EVENT_LOG"; }
+    backup_database() { :; }; backup_current() { :; }; curl() { :; }
+    systemctl() { echo "systemctl $1" >> "$EVENT_LOG"; }
+    # The tool that counts is the one this bundle just put in place
+    deploy_artifacts() { printf 'echo "tool $1" >> "%s"; [[ "$1" != "%s" ]]\n' "$EVENT_LOG" "$broken" > "$INSTALL_DIR/nasnet-tool.sh"; }
+    local broken=none
+    echo "ExecStart=$INSTALL_DIR/bin/nasnet-panel serve" > "$UNIT_DIR/nasnet-panel.service"
+    do_update > /dev/null || return 1
+    [[ "$(cat "$EVENT_LOG")" == $'systemctl stop\ntool repair-service\ntool update-system\nsystemctl start' ]] || { fail 'units not written between stop and start'; return 1; }
+
+    broken=update-system; : > "$EVENT_LOG"
+    do_update > /dev/null || { fail 'a failure stopped the update'; return 1; }
+    contains 'warn The service files' "$EVENT_LOG" && contains 'systemctl start' "$EVENT_LOG" || return 1
+
+    echo 'ExecStart=/usr/bin/docker compose up' > "$UNIT_DIR/nasnet-panel.service"; : > "$EVENT_LOG"
+    do_update > /dev/null || return 1
+    absent tool "$EVENT_LOG"
 }
 test_docker_unit_ignored() {
     answers; DEPLOY_MODE=docker; BACKEND_UNIT_FILE="$PROJECT_DIR/unit"
@@ -468,11 +546,12 @@ test_docker_unit_ignored() {
 test_update_system_writes_units() {
     answers; DEPLOY_MODE=systemd; WIZ_ROUTER_MODE=true; BACKEND_UNIT_FILE="$PROJECT_DIR/unit"
     sudo() { if [[ "$1" == tee ]]; then cat > "$2"; else echo "$*" >> "$EVENT_LOG"; fi; }
-    install_netrollback_units() { echo netrollback >> "$EVENT_LOG"; }
+    install_netrollback_units() { echo netrollback >> "$EVENT_LOG"; }; install_guard_unit() { echo guard >> "$EVENT_LOG"; }
     update_system_files > /dev/null || return 1
     contains 'User=root' "$BACKEND_UNIT_FILE" || return 1
     contains 'Environment=NASNET_ROUTER_MODE=1' "$BACKEND_UNIT_FILE" || return 1
     contains netrollback "$EVENT_LOG" || return 1
+    contains guard "$EVENT_LOG" || return 1
     contains "mv -f /usr/local/bin/.nasnet-new" "$EVENT_LOG" || return 1
     contains 'systemctl daemon-reload' "$EVENT_LOG" || return 1
     absent 'restart' "$EVENT_LOG"
@@ -1117,6 +1196,6 @@ test_guarded_removals() {
     done
     [[ ! -s "$EVENT_LOG" ]] && remove_saved_copy "$SAVED_COPIES_DIR/20260101_000000" && [[ -d "$PROJECT_DIR/20260101_000000" ]]
 }
-for case_name in router_needs_ubuntu_2404 router_needs_the_rest router_check_offers_a_vpn_server restore_sqlite restore_postgres uninstall_keeps_the_data_sqlite uninstall_keeps_the_data_postgres uninstall_deletes_only_after_a_second_yes guarded_removals first_run_default_yes router_address_detection router_defaults_and_credentials password_masking navigation_access_preserves_urls navigation_install_after_review install_flags cloud_guard install_vpn_domain install_docker_postgres saved_engine_change_blocked install_yes_skips_review navigation_text_commands navigation_access_back navigation_access_tls navigation_access_cancel navigation_saved_back navigation_menu_keys root_sudo tls_probe panel_marker readiness_failure path_validation config_roundtrip config_failure cancel_before_changes template_rejected prereq_stops_install write_stops_install start_failure deploy_failure no_access_bypass xray_dirs offline_xray pg_preserves_role existing_pg_dependency unit_runs_as_root router_unit_caps old_unit_switched_to_root root_unit_left_alone docker_unit_ignored docker_downloads_the_panel docker_sees_a_new_image docker_keeps_the_picked_version update_system_writes_units auto_update_delegates menu_reads_the_panel_check release_manifest_fields unverifiable_signature_is_said release_signature_checked cli_fetch_takes_the_release_copy file_run_copies_itself pipe_run_fetches_its_copy runs_from_a_pipe sources_without_home reset_password_takes_effect reset_password_failure_changes_nothing reset_password_before_first_start reset_password_sql_fallback_sqlite reset_password_postgres_systemd reset_password_docker security_menu_has_no_create_admin wizard_new_password_systemd_sqlite wizard_new_password_systemd_postgres wizard_new_password_docker wizard_generated_password_router wizard_password_fresh_install wizard_saved_settings_keep_panel_password wizard_password_store_retry; do
+for case_name in router_needs_ubuntu_2404 router_needs_the_rest router_check_offers_a_vpn_server restore_sqlite restore_postgres uninstall_keeps_the_data_sqlite uninstall_keeps_the_data_postgres uninstall_deletes_only_after_a_second_yes guarded_removals first_run_default_yes router_address_detection router_defaults_and_credentials password_masking navigation_access_preserves_urls navigation_install_after_review install_flags cloud_guard install_vpn_domain install_docker_postgres saved_engine_change_blocked install_yes_skips_review navigation_text_commands navigation_access_back navigation_access_tls navigation_access_cancel navigation_saved_back navigation_menu_keys root_sudo tls_probe panel_marker readiness_failure path_validation config_roundtrip config_failure cancel_before_changes template_rejected prereq_stops_install write_stops_install start_failure deploy_failure no_access_bypass xray_dirs offline_xray pg_preserves_role existing_pg_dependency unit_runs_as_root router_unit_caps old_unit_switched_to_root root_unit_left_alone docker_unit_ignored docker_downloads_the_panel docker_sees_a_new_image docker_keeps_the_picked_version update_system_writes_units auto_update_delegates menu_reads_the_panel_check release_manifest_fields unverifiable_signature_is_said release_signature_checked cli_fetch_takes_the_release_copy file_run_copies_itself pipe_run_fetches_its_copy runs_from_a_pipe sources_without_home reset_password_takes_effect reset_password_failure_changes_nothing reset_password_before_first_start reset_password_sql_fallback_sqlite reset_password_postgres_systemd reset_password_docker security_menu_has_no_create_admin wizard_new_password_systemd_sqlite wizard_new_password_systemd_postgres wizard_new_password_docker wizard_generated_password_router wizard_password_fresh_install wizard_saved_settings_keep_panel_password wizard_password_store_retry router_unit_waits_for_no_line guard_unit missing_guard_is_stale offline_update_writes_units; do
     if (setup; "test_$case_name"); then echo "PASS $case_name"; else echo "FAIL $case_name" >&2; exit 1; fi
 done

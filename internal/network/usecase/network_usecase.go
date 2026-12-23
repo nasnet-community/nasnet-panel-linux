@@ -2,12 +2,15 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/netip"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"time"
@@ -18,7 +21,9 @@ import (
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/dohboot"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/events"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/feed"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/geoip"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/logger"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/netmark"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/nft"
 	"gorm.io/gorm"
@@ -66,9 +71,13 @@ type StateView struct {
 	Uplinks             []UplinkView      `json:"uplinks"`
 	PendingPlanID       uint              `json:"pending_plan_id"`
 	ConfirmDeadlineUnix int64             `json:"confirm_deadline_unix"`
+	// ConfirmSecondsLeft is for a countdown: the two clocks may not agree.
+	ConfirmSecondsLeft int64 `json:"confirm_seconds_left"`
 	// Kept out of the uplink's Healthy: that loop withdraws routes, and a dead
 	// tunnel is the wrong reason to.
 	VPN VPNStateView `json:"vpn"`
+	// Setup is which lines this home has, read from the roles.
+	Setup domain.SetupKind `json:"setup"`
 }
 
 // VPNStateView is enough for a chip on the uplink card; the detail is a tab away.
@@ -85,6 +94,7 @@ type PlanView struct {
 type ApplyView struct {
 	PlanID              uint     `json:"plan_id"`
 	ConfirmDeadlineUnix int64    `json:"confirm_deadline_unix"`
+	ConfirmSecondsLeft  int64    `json:"confirm_seconds_left"`
 	Ops                 []string `json:"ops"`
 }
 
@@ -97,6 +107,8 @@ type NetworkUsecase interface {
 	Confirm(ctx context.Context, planID uint) error
 	Rollback(ctx context.Context) error
 	RollbackPlan(ctx context.Context, planID uint) error
+	// PanelAnswers gives a change that waited through a reboot its window again.
+	PanelAnswers(ctx context.Context) error
 	Reconcile(ctx context.Context) error
 	StartHealthLoop(ctx context.Context, interval time.Duration)
 	// SetHealthConfig swaps the probe config; live-reloaded from settings.
@@ -128,20 +140,44 @@ type NetworkUsecase interface {
 	GetLAN(ctx context.Context) (*LANView, error)
 	UpdateLAN(ctx context.Context, cfg domain.LANConfig) ([]domain.Verdict, *ApplyView, error)
 
+	// The whole router setup in one change. Only one runs at a time.
+	PlanSetup(ctx context.Context, req domain.SetupRequest) (*SetupPlanView, error)
+	ApplySetup(ctx context.Context, req domain.SetupRequest) ([]domain.Verdict, *domain.SetupRun, error)
+	SetupRun(ctx context.Context) (*domain.SetupRun, error)
+	CurrentSetup(ctx context.Context) (*domain.SetupRequest, error)
+	ConfirmSetup(ctx context.Context, planID uint) error
+	UndoSetup(ctx context.Context) (*domain.SetupRun, error)
+	// ConfirmByToken keeps the waiting setup with its one-time token.
+	ConfirmByToken(ctx context.Context, token string) error
+	StartSetupWatch(ctx context.Context)
+	StopSetup(ctx context.Context) error
+
 	// Radios and ScanWifi read; the rest ride the apply, since an AP or a new
 	// uplink can lock the operator out.
 	Radios(ctx context.Context) ([]RadioView, error)
 	EnableAP(ctx context.Context, cfg domain.WifiConfig) ([]domain.Verdict, *ApplyView, error)
 	DisableWifi(ctx context.Context, key string) (*ApplyView, error)
+	// WifiPassword is for the join code; the handler audits it.
+	WifiPassword(ctx context.Context, key string) (*WifiPasswordView, error)
 	ScanWifi(ctx context.Context, key string) ([]system.WifiNetwork, error)
 	ConnectWifi(ctx context.Context, key, ssid, psk string) (*ApplyView, error)
+
+	// Finding the lines before any port has a role. peer is the browser's
+	// address, whose port is never touched. StopDetect runs before every apply.
+	StartDetect(ctx context.Context, force bool, peer string) (*DetectView, error)
+	DetectState(ctx context.Context, peer string) (*DetectView, error)
+	StopDetect(ctx context.Context) error
+	CleanDetect(ctx context.Context) error
+	ScanSetupWifi(ctx context.Context, id uint) ([]SetupWifiNetwork, error)
+	JoinSetupWifi(ctx context.Context, id uint, ssid, psk, peer string) (*DetectView, error)
+	LeaveSetupWifi(ctx context.Context) error
 
 	// ListDevices reports what is on the LAN bridge. Derived per request; the
 	// only stored part is the operator's name for a device.
 	ListDevices(ctx context.Context) (*LANDeviceList, error)
 	SetDeviceLabel(ctx context.Context, mac, label string) error
 
-	// Only enable and disable ride the apply pipeline; role changes only
+	// Only enable, use and disable ride the apply pipeline; role changes only
 	// redistribute flows, and the rest is storage.
 	ListVPNProfiles(ctx context.Context) ([]VPNProfileView, error)
 	CreateVPNProfile(ctx context.Context, req CreateVPNProfileRequest) (*VPNProfileView, error)
@@ -150,6 +186,7 @@ type NetworkUsecase interface {
 	ParseVPNInput(ctx context.Context, raw string) (*domain.WireGuardConfig, []domain.Verdict, error)
 	GenerateVPNKeypair() (priv, pub string, err error)
 	EnableVPNProfile(ctx context.Context, id uint) ([]domain.Verdict, *ApplyView, error)
+	UseVPNProfile(ctx context.Context, id uint) ([]domain.Verdict, *ApplyView, error)
 	DisableVPNProfile(ctx context.Context, id uint) ([]domain.Verdict, *ApplyView, error)
 	SetVPNProfileRole(ctx context.Context, id uint, priority, weight int) error
 	SetVPNProfileTransport(ctx context.Context, id uint, uplinkKey string) error
@@ -164,6 +201,13 @@ type NetworkUsecase interface {
 	ClaimNasNetVPNNow(ctx context.Context) (*VPNProfileView, error)
 	StopNasNetVPN(ctx context.Context) error
 	StartNasNetLoop(ctx context.Context)
+
+	// The dashboard: what works now, what moved, and when it didn't work.
+	Overview(ctx context.Context) (*OverviewView, error)
+	History(ctx context.Context, hours int) (*HistoryView, error)
+	EventsFeed(ctx context.Context, limit int) ([]feed.Event, error)
+	RetryVPN(ctx context.Context) (*VPNRetryView, error)
+	FlushTraffic(ctx context.Context)
 
 	// The flow page. All read-only: nothing here touches a packet.
 	FlowGraph(ctx context.Context) (*FlowView, error)
@@ -216,6 +260,12 @@ type Deps struct {
 	Flow system.FlowSource
 	// Prober dials the internet-layer targets. Nil uses the live kernel.
 	Prober TargetProber
+	// Links sets a line's packet size and MAC. Nil uses the live kernel.
+	Links system.LinkTuner
+	// Lines and Air look for lines and listen for networks before a port has a
+	// role. Nil uses the live system.
+	Lines system.LineKernel
+	Air   system.Air
 	// RadioProber and Station drive the radios. Both nil off Linux and in tests,
 	// where V11/V12 then read every radio as incapable, which fails closed.
 	RadioProber system.RadioProber
@@ -236,6 +286,12 @@ type Deps struct {
 	// Inbounds is optional: with no source, filter_in stays off rather than
 	// dropping every VPN it does not know about.
 	Inbounds InboundSource
+	// TrafficRepo keeps traffic by the hour. Nil keeps it in memory only.
+	TrafficRepo repository.TrafficRepository
+	// PingGateway times one ping to a line's gateway. Nil uses the live kernel.
+	PingGateway func(ctx context.Context, ifName, gateway string) (time.Duration, error)
+	// OtherEvents adds what the rest of the panel did to the dashboard's list.
+	OtherEvents func(ctx context.Context, limit int) ([]feed.Event, error)
 	// PortMapRepo holds the operator's upstream mapping rules. Nil means none.
 	PortMapRepo repository.PortMapRepository
 	// PortMap asks the upstream router for mappings. Nil uses the live client.
@@ -246,6 +302,12 @@ type Deps struct {
 	// RangesClient carries the fetch. Supplied so it can be routed like every
 	// other outbound the panel makes.
 	RangesClient *http.Client
+
+	// PanelURL is the panel's full address on a host of this router. Asked late:
+	// the port, the secret path and HTTPS are settled after this is built.
+	PanelURL func(host string) string
+	// SetupState remembers that this router is set up. Nil remembers nothing.
+	SetupState domain.StateMarker
 }
 
 type networkUsecase struct {
@@ -269,6 +331,7 @@ type networkUsecase struct {
 
 	// lastRolledBack is the revert this process has already reacted to.
 	lastRolledBack uint
+	start          startState
 
 	// tunnelWasUp keeps the per-member events edge-triggered; tunnelLastResolve
 	// stops a silent tunnel re-resolving its endpoint every tick.
@@ -276,6 +339,8 @@ type networkUsecase struct {
 	tunnelLastResolve map[string]time.Time
 	// serverTries walks a silent NasNet tunnel along its servers, by profile ID.
 	serverTries map[uint]serverTry
+	// reconnectSince is when a silent tunnel with one server was last set up.
+	reconnectSince map[string]time.Time
 	// lastPoolKey detects nexthop-set changes; poolNH is the set as applied.
 	lastPoolKey  string
 	poolKeyKnown bool
@@ -294,6 +359,8 @@ type networkUsecase struct {
 	ladders       map[string]uplinkLadder
 	degradedNow   map[string]bool
 	lastEffective map[string]bool
+	// alone names what nothing else stands in for right now.
+	alone map[string]bool
 	// When each line last crossed between working and not, so a card can say
 	// how long it has been that way.
 	effectiveSince map[string]time.Time
@@ -328,6 +395,21 @@ type networkUsecase struct {
 	nasnetKick     chan struct{}
 	// nasnetMoved is set when a refresh changed a tunnel that is up.
 	nasnetMoved atomic.Bool
+
+	// traffic counts bytes by the hour and keeps when each path worked.
+	traffic  *trafficKeeper
+	devRates deviceRates
+	pingMu   sync.Mutex
+	pings    map[string]gatewayPing
+	retrying atomic.Bool
+
+	// detect is the search for the lines; asker is a seam for its questions.
+	detect detector
+	asker  lineAsker
+
+	setup setupRunner
+	// installed says whether a program is on this box. Nil looks for it.
+	installed func(name string) bool
 }
 
 func (u *networkUsecase) dnsmasqStatus(ctx context.Context) system.DNSMasqStatus {
@@ -376,36 +458,15 @@ func NewNetworkUsecase(d Deps) NetworkUsecase {
 		routesByIf:        map[string][]string{},
 		tunnelWasUp:       map[string]bool{},
 		tunnelLastResolve: map[string]time.Time{},
+		traffic:           newTrafficKeeper(d.TrafficRepo),
 	}
-	snap := &system.Snapshotter{Backend: d.Backend, Nft: d.Nft, Paths: d.Paths}
-	if d.IfRepo != nil {
-		snap.CaptureInterfaces = func(ctx context.Context) ([]domain.InterfaceIntent, error) {
-			return repository.CaptureInterfaceIntent(ctx, d.IfRepo.DB())
-		}
-		snap.RestoreInterfaces = func(ctx context.Context, rows []domain.InterfaceIntent) error {
-			return repository.RestoreInterfaceIntent(ctx, d.IfRepo.DB(), rows)
-		}
-	}
-	if d.LANRepo != nil {
-		snap.CaptureLAN = func(ctx context.Context) (*domain.LANConfig, error) {
-			return d.LANRepo.Get(ctx)
-		}
-		snap.RestoreLAN = func(ctx context.Context, cfg *domain.LANConfig) error {
-			return d.LANRepo.Save(ctx, cfg)
-		}
-	}
-	if d.VPNRepo != nil {
-		snap.CapturePool = func(ctx context.Context) ([]domain.VPNProfile, error) {
-			return d.VPNRepo.Enabled(ctx)
-		}
-		snap.RestorePool = u.restorePool
-	}
-	if d.WifiRepo != nil {
-		snap.CaptureWifi = func(ctx context.Context) ([]domain.WifiConfig, error) {
-			return d.WifiRepo.List(ctx)
-		}
-		snap.RestoreWifi = func(ctx context.Context, cfgs []domain.WifiConfig) error {
-			return d.WifiRepo.ReplaceAll(ctx, cfgs)
+	snap := NewSnapshotter(d)
+	if put := snap.RestoreNasNet; put != nil {
+		// A claim may be writing the same row right now.
+		snap.RestoreNasNet = func(ctx context.Context, was *domain.NasNetVPN) error {
+			u.nasnetMu.Lock()
+			defer u.nasnetMu.Unlock()
+			return put(ctx, was)
 		}
 	}
 	u.reconfigureWAN = system.ReconfigureWAN
@@ -427,6 +488,11 @@ func NewNetworkUsecase(d Deps) NetworkUsecase {
 		Repo:   d.ApplyRepo,
 		Paths:  d.Paths,
 		Reload: system.ReloadNetworkd,
+		Before: func(ctx context.Context) {
+			if err := u.StopDetect(ctx); err != nil {
+				logger.GetLogger().WithError(err).Warn("[Lines] the search didn't end cleanly before the apply")
+			}
+		},
 		OnRollback: func(planID uint) {
 			// Same reason as the dead-man's own path: a reverted apply must not
 			// leave the one lockout-capable setting still armed.
@@ -448,11 +514,118 @@ func (u *networkUsecase) emit(t events.EventType, payload map[string]any) {
 	u.EventBus.Publish(events.Event{Type: t, Payload: payload})
 }
 
+// startState is what the panel's own start left to do: it doesn't wait for the
+// network, so a port may come after it, or a part of it may fail.
+type startState struct {
+	mu      sync.Mutex
+	settled bool // the first full pass is done
+	tries   int
+	at      time.Time // the next try, zero for none
+	links   []string  // the ports seen last
+}
+
+// startEvery is the longest wait between tries. A try restarts the home's DNS,
+// and what holds the start up can go away hours later.
+const startEvery = 10 * time.Minute
+
+func (s *startState) note(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	switch {
+	case err == nil:
+		s.settled, s.tries, s.at = true, 0, time.Time{}
+	case s.settled:
+		s.at = time.Time{} // a failed change has its own undo
+	default:
+		s.at = time.Now().Add(min(10*time.Second<<min(s.tries, 10), startEvery))
+		s.tries++
+	}
+}
+
+// again asks for new tries, for a network the dead-man put back.
+func (s *startState) again() {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.settled, s.tries = false, 0
+}
+
+func (s *startState) due() bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return !s.at.IsZero() && !time.Now().Before(s.at)
+}
+
+// newLinks are the names that weren't there last time.
+func (s *startState) newLinks(now []string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	had := s.links
+	s.links = now
+	if had == nil {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(now), func(n string) bool { return slices.Contains(had, n) })
+}
+
+// catchUp finishes a start that failed, and takes in a port that came late.
+func (u *networkUsecase) catchUp(ctx context.Context) {
+	unlock, err := u.lockHealthNetwork()
+	if err != nil {
+		return
+	}
+	defer unlock()
+	if !u.start.due() && !u.portCame(ctx) {
+		return
+	}
+	if err := u.Reconcile(ctx); err != nil {
+		logger.GetLogger().WithError(err).Warn("[Network] the router's start is still not complete")
+	}
+}
+
+// portCame says whether a port with a job just showed up.
+func (u *networkUsecase) portCame(ctx context.Context) bool {
+	links, err := u.Backend.Links(ctx)
+	if err != nil {
+		return false
+	}
+	fresh := u.start.newLinks(links)
+	if len(fresh) == 0 || u.Agent == nil {
+		return false
+	}
+	found, err := u.Agent.ListInterfaces(ctx)
+	if err != nil {
+		return false
+	}
+	rows, err := u.IfRepo.List(ctx)
+	if err != nil {
+		return false
+	}
+	return slices.ContainsFunc(found, func(in agent.NetInterface) bool {
+		return slices.Contains(fresh, in.IfName) && slices.ContainsFunc(rows, func(r domain.NetworkInterface) bool {
+			return r.Key == in.Key && r.Role != domain.RoleUnassigned
+		})
+	})
+}
+
 // Reconcile makes the kernel and config dir match the DB. Runs at boot before
 // the agent starts, and after every change. (doesn't regenerates xray's config)
 func (u *networkUsecase) Reconcile(ctx context.Context) error {
 	if !u.RouterMode {
 		return nil
+	}
+	err := u.reconcile(ctx)
+	u.start.note(err)
+	return err
+}
+
+func (u *networkUsecase) reconcile(ctx context.Context) error {
+	lan := u.lanConfig(ctx)
+	if lan != nil && lan.Enabled {
+		// If this stops early, whoever writes the table next must not open the home
+		u.Nft.Seed(nft.Ruleset{FilterForward: &nft.FilterForward{BridgeName: lan.BridgeName}})
+	}
+	if links, err := u.Backend.Links(ctx); err == nil {
+		u.start.newLinks(links)
 	}
 
 	if err := u.GroupRepo.EnsureDefaults(ctx); err != nil {
@@ -466,7 +639,11 @@ func (u *networkUsecase) Reconcile(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	if len(uplinks) == 0 {
+	rows, err := u.IfRepo.List(ctx)
+	if err != nil {
+		return fmt.Errorf("list interfaces: %w", err)
+	}
+	if len(uplinks) == 0 && domain.SetupKindOf(rows) == "" {
 		// Nothing assigned: netplan still owns the network. Touching kernel
 		// state here would be a change outside the two-phase apply.
 		return nil
@@ -476,39 +653,32 @@ func (u *networkUsecase) Reconcile(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("list groups: %w", err)
 	}
-	rows, err := u.IfRepo.List(ctx)
-	if err != nil {
-		return fmt.Errorf("list interfaces: %w", err)
-	}
-	// The kill switch goes on before anything that can fail. One member with an
-	// endpoint that will not resolve used to abort the whole reconcile ahead of
-	// this line, and the secondary uplink spent that time carrying in the clear.
-	if err := ApplyKillSwitchState(ctx, u.Nft, uplinks, secondaryGateways(uplinks, rows),
-		u.healthConfigSnapshot().probeExemptIPsBySlot()); err != nil {
-		return err
-	}
-	// Devices next: the rules below look up a table whose routes name links.
-	if err := u.applyVPNDevices(ctx); err != nil {
-		return fmt.Errorf("apply the tunnels: %w", err)
-	}
 	pool := u.vpnPoolNow(ctx)
 	vpn := VPNRouteState{IfNames: pool.IfNames()}
-
+	// Before anything that can fail or take its time: at boot the kernel forwards
+	// already, and the rules below give traffic without a mark a domestic line.
+	if err := u.fence(ctx, lan, uplinks, rows, vpn); err != nil {
+		return err
+	}
 	if err := ReconcileRules(ctx, u.Backend, AllRules(groups, uplinks, vpn)); err != nil {
 		return err
 	}
-	if err := ApplyNftState(ctx, u.Nft, uplinks); err != nil {
-		return err
+	// A card that refuses a value, or a VPN that won't come up, must not keep the
+	// rest from settling
+	lateErr := u.applyLinkAttrs(ctx, rows)
+	if err := u.applyVPNDevices(ctx); err != nil {
+		lateErr = errors.Join(lateErr, fmt.Errorf("apply the tunnels: %w", err))
 	}
 
-	lan := u.lanConfig(ctx)
 	if err := u.applyLAN(ctx, lan, uplinks, pool); err != nil {
-		return err
+		return atStep(domain.StepHome, err)
 	}
+	stepDone(ctx, domain.StepHome)
 	// After the LAN: hostapd cannot enslave into a bridge that is not up yet
 	if err := u.applyWifi(ctx, lan, rows); err != nil {
-		return fmt.Errorf("apply wifi: %w", err)
+		return atStep(domain.StepWifi, fmt.Errorf("apply wifi: %w", err))
 	}
+	stepDone(ctx, domain.StepWifi)
 	bridge, on := "", lan != nil && lan.Enabled
 	if on {
 		bridge = lan.BridgeName
@@ -518,7 +688,45 @@ func (u *networkUsecase) Reconcile(ctx context.Context) error {
 	}
 	// Last: the LAN can restart networkd, which flushes the pool's routes out
 	// to the dish along with everything else on the links it owns.
-	return u.applyVPNRoutes(ctx, pool, uplinks)
+	return errors.Join(u.applyVPNRoutes(ctx, pool, uplinks), lateErr)
+}
+
+// fence puts up everything that says where traffic may go, in one write: after a
+// restart it replaces a full table, and half of one would be a hole.
+func (u *networkUsecase) fence(ctx context.Context, lan *domain.LANConfig, uplinks []Uplink,
+	rows []domain.NetworkInterface, vpn VPNRouteState) error {
+
+	exits := uplinks
+	var sets []nft.Set
+	var setsErr error
+	if lan == nil || !lan.Enabled {
+		// The filter goes with the home network, so forwarding ends first
+		if err := u.Backend.SysctlSet(ctx, "net.ipv4.ip_forward", "0"); err != nil {
+			return fmt.Errorf("stop forwarding: %w", err)
+		}
+	} else if sets, _, setsErr = u.domesticSets(ctx); setsErr != nil {
+		exits, vpn = nil, VPNRouteState{} // nothing to sort by, so nothing leaves
+	}
+	var forwards []domain.PortForward
+	if u.PFRepo != nil {
+		var err error
+		if forwards, err = u.PFRepo.List(ctx); err != nil {
+			return fmt.Errorf("list the port forwards: %w", err)
+		}
+	}
+	gateways, probes := secondaryGateways(uplinks, rows), u.healthConfigSnapshot().probeExemptIPsBySlot()
+	return errors.Join(setsErr, u.Nft.Batch(ctx, func(m *nft.Manager) error {
+		if err := ApplyKillSwitchState(ctx, m, uplinks, gateways, probes); err != nil {
+			return err
+		}
+		if err := ApplyNftState(ctx, m, uplinks); err != nil {
+			return err
+		}
+		if err := ApplyPortForwards(ctx, m, forwards, uplinks); err != nil {
+			return err
+		}
+		return ApplyLANNftState(ctx, m, lan, exits, sets, vpn)
+	}))
 }
 
 // lanConfig reads the stored LAN row. A read failure is not fatal: the rest of
@@ -558,24 +766,17 @@ func (u *networkUsecase) domesticSets(ctx context.Context) ([]nft.Set, bool, err
 	return sets, u.nftSetOK, nil
 }
 
-// applyLAN turns the LAN plane on or off: nft classification, NAT, the forward
-// filter, and the dnsmasq that serves it.
+// applyLAN brings up the bridge and the dnsmasq that serves it. Its filter and NAT
+// are part of the fence.
 func (u *networkUsecase) applyLAN(ctx context.Context, lan *domain.LANConfig,
 	uplinks []Uplink, pool vpnPool) error {
 
-	vpn := VPNRouteState{IfNames: pool.IfNames()}
 	if lan == nil || !lan.Enabled {
-		if err := ApplyLANNftState(ctx, u.Nft, nil, uplinks, nil, vpn); err != nil {
-			return err
-		}
 		return u.dnsmasq.Stop(ctx)
 	}
 
-	sets, nftSetOK, err := u.domesticSets(ctx)
+	_, nftSetOK, err := u.domesticSets(ctx)
 	if err != nil {
-		return err
-	}
-	if err := ApplyLANNftState(ctx, u.Nft, lan, uplinks, sets, vpn); err != nil {
 		return err
 	}
 
@@ -588,13 +789,17 @@ func (u *networkUsecase) applyLAN(ctx context.Context, lan *domain.LANConfig,
 	if err := system.ReloadNetworkd(ctx); err != nil {
 		return err
 	}
-	if err := waitForBridgeAddr(ctx, u.Backend, bridge, bridgeSettleTimeout); err != nil {
+	cidr := lan.CIDR
+	if cidr == "" {
+		cidr = system.DefaultLANCIDR
+	}
+	if err := waitForBridgeAddr(ctx, u.Backend, bridge, cidr, bridgeSettleTimeout); err != nil {
 		// A reload re-reads .network files but never creates a .netdev, so the
 		// first time the bridge is rendered only a restart brings it into being.
 		if err := system.RestartNetworkd(ctx); err != nil {
 			return err
 		}
-		if err := waitForBridgeAddr(ctx, u.Backend, bridge, bridgeWaitTimeout); err != nil {
+		if err := waitForBridgeAddr(ctx, u.Backend, bridge, cidr, bridgeWaitTimeout); err != nil {
 			return err
 		}
 	}
@@ -616,23 +821,20 @@ const (
 	bridgeWaitTimeout = 20 * time.Second
 )
 
-// waitForBridgeAddr blocks until the bridge has an address. Failing loudly beats
-// starting dnsmasq against nothing, which leaves the LAN with no DHCP at all.
-func waitForBridgeAddr(ctx context.Context, be system.Backend, bridge string,
+// waitForBridgeAddr blocks until the bridge has this very address: after a change
+// it keeps the old one for a while. Failing loudly beats starting dnsmasq against
+// nothing, which leaves the LAN with no DHCP at all.
+func waitForBridgeAddr(ctx context.Context, be system.Backend, bridge, cidr string,
 	timeout time.Duration) error {
 
 	deadline := time.Now().Add(timeout)
 	for {
-		if addrs, err := be.Addrs(ctx); err == nil {
-			for _, a := range addrs {
-				if a.IfName == bridge {
-					return nil
-				}
-			}
+		if addrs, err := be.Addrs(ctx); err == nil && system.HasAddr(addrs, bridge, cidr) {
+			return nil
 		}
 		if time.Now().After(deadline) {
-			return fmt.Errorf("%s never got an address, so the LAN would have no "+
-				"resolver and no DHCP; check `networkctl status %s`", bridge, bridge)
+			return fmt.Errorf("%s never got the address %s, so the LAN would have no "+
+				"resolver and no DHCP; check `networkctl status %s`", bridge, cidr, bridge)
 		}
 		select {
 		case <-ctx.Done():
@@ -691,19 +893,7 @@ func (u *networkUsecase) uplinks(ctx context.Context) ([]Uplink, error) {
 	if err != nil {
 		return nil, fmt.Errorf("list uplinks: %w", err)
 	}
-	out := make([]Uplink, 0, len(rows))
-	for _, r := range rows {
-		if !r.Present || r.Slot == domain.SlotNone {
-			continue
-		}
-		out = append(out, Uplink{
-			IfName: r.IfName, Key: r.Key, Table: tableFor(r.Slot),
-			UplinkIndex: uplinkIndexFor(r.Slot), Slot: r.Slot,
-			GroupIndex: groupIndexFor(r.Slot), DNSServer: r.DNSServer, DNSServer2: r.DNSServer2,
-			GatewayOnLink: r.Method == domain.MethodStatic && r.GatewayOnLink,
-		})
-	}
-	return out, nil
+	return uplinksOf(rows), nil
 }
 
 func (u *networkUsecase) Enumerate(ctx context.Context) ([]InterfaceView, error) {
@@ -761,6 +951,7 @@ func (u *networkUsecase) State(ctx context.Context) (*StateView, error) {
 		return nil, err
 	}
 	rows, _ := u.IfRepo.GetByRole(ctx, domain.RoleWAN)
+	st.Setup = domain.SetupKindOf(rows)
 	byName := map[string]domain.NetworkInterface{}
 	for _, r := range rows {
 		byName[r.IfName] = r
@@ -786,7 +977,9 @@ func (u *networkUsecase) State(ctx context.Context) (*StateView, error) {
 	}
 
 	if m, err := system.ReadMarker(u.Paths); err == nil && m != nil {
-		st.PendingPlanID, st.ConfirmDeadlineUnix, st.PendingRequestID = m.PlanID, m.DeadlineUnix, m.RequestID
+		now := u.applier.Moment()
+		st.PendingPlanID, st.PendingRequestID = m.PlanID, m.RequestID
+		st.ConfirmDeadlineUnix, st.ConfirmSecondsLeft = m.Deadline(now), m.SecondsLeft(now)
 	}
 	if u.ApplyRepo != nil {
 		if rec, err := u.ApplyRepo.Latest(ctx); err == nil && rec != nil {
@@ -803,9 +996,8 @@ func (u *networkUsecase) State(ctx context.Context) (*StateView, error) {
 			}
 		}
 	}
-	if len(uplinks) < 2 {
-		st.Warnings = append(st.Warnings,
-			fmt.Sprintf("%d uplink(s) assigned — no failover and no split routing", len(uplinks)))
+	if len(uplinks) == 0 {
+		st.Warnings = append(st.Warnings, "no internet line is connected")
 	}
 	return st, nil
 }
@@ -855,12 +1047,17 @@ func (u *networkUsecase) validationInput(ctx context.Context, req domain.ChangeR
 	in := domain.ValidationInput{
 		Rows: rows, Req: req, LAN: u.lanConfig(ctx), MgmtCIDR: defaultMgmtCIDR,
 		HostapdInstalled: binaryExists("hostapd"),
-		IWDInstalled:     binaryExists("iwd"),
+		IWDInstalled:     iwdInstalled(),
+		PeerIfName:       u.peerIfName(ctx, req.Caller, rows),
 	}
 	if u.Backend != nil {
 		if addrs, err := u.Backend.Addrs(ctx); err == nil {
 			in.LiveAddresses = map[string][]string{}
+			lent := u.searchedPorts(rows)
 			for _, a := range addrs {
+				if lent[a.IfName] && strings.HasSuffix(a.CIDR, "/32") {
+					continue // the search's own, gone before anything changes
+				}
 				in.LiveAddresses[a.IfName] = append(in.LiveAddresses[a.IfName], a.CIDR)
 			}
 		}
@@ -1081,15 +1278,8 @@ func (u *networkUsecase) Apply(ctx context.Context, req domain.ChangeRequest) (*
 		}
 		return nil, err
 	}
-	ops := rec.Ops
-	if ops == nil {
-		ops = []string{}
-	}
-	view := &ApplyView{PlanID: rec.ID, Ops: ops}
-	if rec.Deadline != nil {
-		view.ConfirmDeadlineUnix = rec.Deadline.Unix()
-	}
-	u.emit(events.EventWANApplied, map[string]any{"plan_id": rec.ID, "ops": ops})
+	view := applyViewOf(rec)
+	u.emit(events.EventWANApplied, map[string]any{"plan_id": rec.ID, "ops": view.Ops})
 	return view, nil
 }
 
@@ -1115,13 +1305,15 @@ func (u *networkUsecase) watchForRollback(ctx context.Context) {
 	if err != nil || !shouldReconcileAfterRollback(rec, u.lastRolledBack) {
 		return
 	}
+	// catchUp tries a failure again, slower each time. On every tick it would
+	// restart the home's DNS without end.
+	u.start.again()
+	u.lastRolledBack = rec.ID
 	if err := u.Reconcile(ctx); err != nil {
 		u.emit(events.EventWANApplyRolledBack, map[string]any{
 			"plan_id": rec.ID, "error": err.Error(),
 		})
-		return // Retry on the next tick, including restoring the LAN resolver.
 	}
-	u.lastRolledBack = rec.ID
 }
 
 // roleSnapshot is what a role change has to be able to undo.
@@ -1163,9 +1355,45 @@ func (u *networkUsecase) restoreRoles(ctx context.Context, snaps []roleSnapshot)
 }
 
 func (u *networkUsecase) Confirm(ctx context.Context, planID uint) error {
+	// Asked before the wait for the lock: a yes given during the work says nothing
+	// about the network that comes after it.
+	m, err := system.ReadMarker(u.Paths)
+	switch {
+	case errors.Is(err, system.ErrMarkerBroken): // the applier can mend it
+	case err != nil:
+		return err
+	case m == nil:
+		return errors.New("nothing to confirm")
+	case m.Working:
+		return domain.ErrStillApplying
+	case planID == 0:
+		planID = m.PlanID
+	}
 	u.planMu.Lock()
 	defer u.planMu.Unlock()
-	return u.applier.Confirm(ctx, planID)
+	return u.confirmLocked(ctx, planID)
+}
+
+func (u *networkUsecase) confirmLocked(ctx context.Context, planID uint) error {
+	m, _ := system.ReadMarker(u.Paths)
+	if err := whenFree(ctx, func() error { return u.applier.Confirm(ctx, planID) }); err != nil {
+		return err
+	}
+	if m != nil {
+		u.setupKept(ctx, m.PlanID)
+		if m.VPNChosen {
+			u.vpnChosen(ctx)
+		}
+	}
+	return nil
+}
+
+func (u *networkUsecase) PanelAnswers(ctx context.Context) error {
+	if err := u.lockPlan(ctx); err != nil {
+		return err
+	}
+	defer u.planMu.Unlock()
+	return whenFree(ctx, func() error { return u.applier.Rearm(ctx) })
 }
 
 func (u *networkUsecase) Rollback(ctx context.Context) error {
@@ -1175,7 +1403,15 @@ func (u *networkUsecase) Rollback(ctx context.Context) error {
 func (u *networkUsecase) RollbackPlan(ctx context.Context, planID uint) error {
 	u.planMu.Lock()
 	defer u.planMu.Unlock()
-	did, err := u.applier.RollbackPlan(context.WithoutCancel(ctx), false, planID)
+	m, _ := system.ReadMarker(u.Paths)
+	var did bool
+	err := whenFree(ctx, func() (err error) {
+		did, err = u.applier.RollbackPlan(context.WithoutCancel(ctx), false, planID)
+		return err
+	})
+	if did && m != nil {
+		u.setupUndone(m.PlanID, domain.UndoByHand)
+	}
 	if err == nil && did {
 		return u.Reconcile(context.WithoutCancel(ctx))
 	}
@@ -1218,16 +1454,20 @@ func (u *networkUsecase) ingressUplinkIfNames(ctx context.Context) []string {
 // StartHealthLoop probes each uplink and applies one route operation per change.
 func (u *networkUsecase) StartHealthLoop(ctx context.Context, interval time.Duration) {
 	go func() {
-		t := time.NewTicker(interval)
-		defer t.Stop()
+		next := interval
 		for {
 			select {
 			case <-ctx.Done():
 				return
-			case <-t.C:
+			case <-time.After(next):
 				u.watchForRollback(ctx)
+				u.catchUp(ctx)
 				u.probeOnce(ctx)
 				u.checkVPNHealth(ctx)
+				u.recordTraffic(ctx)
+				if next = interval; u.comingBack() {
+					next = interval * 2 / 5 // someone waits for this one
+				}
 			}
 		}
 	}()
@@ -1268,6 +1508,7 @@ func (u *networkUsecase) probeOnce(ctx context.Context) {
 	}
 	cfg := u.healthConfigSnapshot()
 	u.cacheLinkFacts(ctx, uplinks)
+	u.noteAlone(uplinks)
 	obs := make([]observed, 0, len(uplinks))
 
 	for _, up := range uplinks {
@@ -1310,7 +1551,11 @@ func (u *networkUsecase) probeOnce(ctx context.Context) {
 		}
 
 		force := forceByIf[up.IfName]
-		gatewayUp, _, err := u.health.Observe(ctx, up, gw, force)
+		damping := u.health.Damping
+		if u.isAlone(up.IfName) {
+			damping = damping.alone()
+		}
+		gatewayUp, _, err := u.health.observe(ctx, up, gw, force, damping)
 		if err != nil {
 			continue
 		}
@@ -1326,7 +1571,7 @@ func (u *networkUsecase) probeOnce(ctx context.Context) {
 		inetUp := true
 		inetKnown := len(targets) > 0 && gatewayUp && force == ""
 		if inetKnown {
-			inetUp, _ = u.inetState(up.IfName).observe(anyUp(results), defaultInternetLimits(), time.Now())
+			inetUp, _ = u.inetState(up.IfName).observe(anyUp(results), u.internetLimits(up.IfName), time.Now())
 			u.ring(up.IfName).push(tickSample(time.Now(), results))
 		}
 		u.observeDegraded(up, cfg, u.ring(up.IfName))
@@ -1347,7 +1592,7 @@ func (u *networkUsecase) probeOnce(ctx context.Context) {
 		}
 	}
 	if len(dom) > 0 {
-		for _, r := range domesticRoutePlan(dom, cfg.FailoverToVPN, u.poolConnectedNow(ctx)) {
+		for _, r := range domesticRoutePlan(dom, cfg.FailoverToVPN && !vpnRidesDomestic(uplinks), u.poolConnectedNow(ctx)) {
 			err := u.applyDomesticRoute(ctx, r)
 			for i := range obs {
 				if obs[i].up.IfName == r.Up.IfName {

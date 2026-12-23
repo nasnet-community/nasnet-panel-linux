@@ -15,6 +15,7 @@ import (
 	subDomain "github.com/nasnet-community/nasnet-panel-linux/internal/subscription/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent/embedded"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/publicaddr"
 	"github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
@@ -42,8 +43,8 @@ type tunnelDeps struct {
 	BaseURL   string
 	PanelPort int
 	HubPort   int
-	// InboundsChanged re-derives the box's firewall and port mapper; nil
-	// outside router mode.
+	// InboundsChanged re-derives a router's firewall and port mapper; on a
+	// VPN server it closes the port of a tunnel that is gone.
 	InboundsChanged func(ctx context.Context) error
 	// RouterMode: the built-in node sends MTProto through the marked relay.
 	RouterMode bool
@@ -159,11 +160,15 @@ func tunnelPolicies(ctx context.Context, subs tunnelSubs, subIDs []uint) map[uin
 
 // tunnelHost is the address tunnel links point at: a remote node's IP; the
 // built-in node's IP unless it is loopback or unspecified, then the panel's
-// public host. Empty when neither is known.
+// public host, then what every other link uses. Empty when none is known.
 func tunnelHost(n *nodeDomain.Node, baseURL string) string {
 	if !n.IsLocal() {
 		return n.IP
 	}
+	return publicaddr.For(builtinTunnelHost(n, baseURL))
+}
+
+func builtinTunnelHost(n *nodeDomain.Node, baseURL string) string {
 	if ip, err := netip.ParseAddr(n.IP); n.IP != "" && (err != nil || !(ip.IsLoopback() || ip.IsUnspecified())) {
 		return n.IP
 	}

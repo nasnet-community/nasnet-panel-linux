@@ -30,7 +30,12 @@ type LANDevice struct {
 	Randomized bool `json:"randomized"`
 	// Port is the bridge member it was learned on. With a switch behind one
 	// port, everything behind it reports that port.
-	Port string `json:"port,omitempty"`
+	Port string `json:"port"`
+	// By is "cable" or "wifi", empty for a device that isn't here now.
+	By string `json:"by"`
+	// Bits a second right now, to and from the device.
+	RxBps int64 `json:"rx_bps"`
+	TxBps int64 `json:"tx_bps"`
 	// Online is FDB age against the bridge's own ageing time. Arrivals show up
 	// on the first frame; a departure takes until the entry ages out.
 	Online bool `json:"online"`
@@ -63,6 +68,15 @@ type LANDeviceList struct {
 // means the answer is unknown rather than empty. Leases and neighbours each
 // degrade to a missing field.
 func (u *networkUsecase) ListDevices(ctx context.Context) (*LANDeviceList, error) {
+	out, err := u.listDevices(ctx)
+	if err == nil && out.Enabled {
+		u.addLinks(ctx, u.lanConfig(ctx), out.Devices)
+	}
+	return out, err
+}
+
+// listDevices leaves out what a device moves now, which takes a moment to read.
+func (u *networkUsecase) listDevices(ctx context.Context) (*LANDeviceList, error) {
 	out := &LANDeviceList{Devices: []LANDevice{}}
 
 	lan := u.lanConfig(ctx)

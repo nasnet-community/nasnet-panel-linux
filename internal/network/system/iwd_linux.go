@@ -190,7 +190,8 @@ func (c *iwdClient) Disconnect(ctx context.Context, ifName string) error {
 func (c *iwdClient) Forget(ctx context.Context, ifName, ssid string) error {
 	objects, err := c.managedObjects(ctx)
 	if err != nil {
-		return err
+		// iwd isn't running; without the file it won't come back to it either
+		return removeIWDNetworkFile(ssid)
 	}
 	for path, ifaces := range objects {
 		known, ok := ifaces[iwdKnownIface]

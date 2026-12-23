@@ -1,9 +1,13 @@
 package http
 
 import (
+	"encoding/json"
+	"errors"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	"github.com/nasnet-community/nasnet-panel-linux/internal/audit"
+	auditDomain "github.com/nasnet-community/nasnet-panel-linux/internal/audit/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 )
 
@@ -14,10 +18,12 @@ type wifiAPRequest struct {
 	InterfaceID uint   `json:"interface_id" binding:"required"`
 	SSID        string `json:"ssid" binding:"required"`
 	PSK         string `json:"psk"`
-	CountryCode string `json:"country_code" binding:"required"`
-	Band        string `json:"band" binding:"required"`
+	// An empty country and channel 0 mean "pick for me".
+	CountryCode string `json:"country_code"`
+	Band        string `json:"band" binding:"required_without=BothBands"`
 	Channel     int    `json:"channel"`
 	Hidden      bool   `json:"hidden"`
+	BothBands   bool   `json:"both_bands"`
 }
 
 type wifiConnectRequest struct {
@@ -43,7 +49,7 @@ func (h *Handler) EnableAP(c *gin.Context) {
 	verdicts, view, err := h.uc.EnableAP(c.Request.Context(), domain.WifiConfig{
 		InterfaceID: req.InterfaceID, SSID: req.SSID, PSK: req.PSK,
 		CountryCode: req.CountryCode, Band: req.Band,
-		Channel: req.Channel, Hidden: req.Hidden,
+		Channel: req.Channel, Hidden: req.Hidden, BothBands: req.BothBands,
 	})
 	if err != nil {
 		fail(c, http.StatusBadRequest, err)
@@ -56,6 +62,29 @@ func (h *Handler) EnableAP(c *gin.Context) {
 	}
 	// Warnings ride the happy path, same as every other apply
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": view, "verdicts": verdicts})
+}
+
+// WifiPassword gives the password out for the join code, and writes down who
+// asked. Without the log there is no answer.
+func (h *Handler) WifiPassword(c *gin.Context) {
+	if h.audit == nil {
+		fail(c, http.StatusServiceUnavailable, errors.New("the activity log is not available"))
+		return
+	}
+	view, err := h.uc.WifiPassword(c.Request.Context(), c.Param("key"))
+	if err != nil {
+		fail(c, http.StatusNotFound, err)
+		return
+	}
+	asked, _ := json.Marshal(gin.H{"interface": c.Param("key"), "ssid": view.SSID})
+	ac := audit.FromGinContext(c)
+	h.audit.Log(c.Request.Context(), &auditDomain.AuditLog{
+		Action: string(auditDomain.AuditNetworkViewWifiPassword), ActorID: ac.ActorID, ActorName: ac.ActorName,
+		EntityType: "wifi", NewValues: string(asked),
+		IPAddress: ac.IPAddress, RequestID: ac.RequestID, Source: "http",
+	})
+	c.Header("Cache-Control", "no-store")
+	c.JSON(http.StatusOK, gin.H{"success": true, "data": view})
 }
 
 func (h *Handler) DisableWifi(c *gin.Context) {

@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/sirupsen/logrus"
+
+	"github.com/nasnet-community/nasnet-panel-linux/internal/agent/unit"
 )
 
 // XrayManager manages the xray-core process lifecycle
@@ -186,8 +188,10 @@ func (m *XrayManager) startLocked() error {
 			logrus.WithError(err).Warn("Failed to set XRAY_LOCATION_ASSET drop-in (geofile rules may not work)")
 		}
 
-		cmd := exec.Command("systemctl", "start", m.serviceName)
-		if output, err := cmd.CombinedOutput(); err != nil {
+		systemctl := func(args ...string) ([]byte, error) {
+			return exec.Command("systemctl", args...).CombinedOutput()
+		}
+		if output, err := unit.Start(systemctl, m.serviceName); err != nil {
 			return fmt.Errorf("failed to start service %s: %s, %w", m.serviceName, string(output), err)
 		}
 
@@ -519,10 +523,7 @@ func (m *XrayManager) Restart(ctx context.Context, validateFirst bool, timeout t
 		}
 	}
 
-	if !m.canRestart() {
-		return fmt.Errorf("restart rejected: exceeded %d restarts within %s", m.maxRestarts, m.restartWindow)
-	}
-
+	// No canRestart here: refusing a config change left deleted connections running.
 	if err := m.Stop(timeout); err != nil {
 		logrus.WithError(err).Warn("Error stopping xray (continuing with start)")
 	}

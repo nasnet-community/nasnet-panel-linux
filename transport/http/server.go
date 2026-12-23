@@ -23,6 +23,7 @@ import (
 	adminUC "github.com/nasnet-community/nasnet-panel-linux/internal/admin/usecase"
 	alertHttp "github.com/nasnet-community/nasnet-panel-linux/internal/alerting/delivery/http"
 	alertUC "github.com/nasnet-community/nasnet-panel-linux/internal/alerting/usecase"
+	"github.com/nasnet-community/nasnet-panel-linux/internal/audit"
 	auditHttp "github.com/nasnet-community/nasnet-panel-linux/internal/audit/delivery/http"
 	auditDomain "github.com/nasnet-community/nasnet-panel-linux/internal/audit/domain"
 	authHttp "github.com/nasnet-community/nasnet-panel-linux/internal/auth/delivery/http"
@@ -40,9 +41,12 @@ import (
 	nodeHandler "github.com/nasnet-community/nasnet-panel-linux/internal/node/handler"
 	nodeRepo "github.com/nasnet-community/nasnet-panel-linux/internal/node/repository"
 	nodeUCPkg "github.com/nasnet-community/nasnet-panel-linux/internal/node/usecase"
+	serverOverviewHttp "github.com/nasnet-community/nasnet-panel-linux/internal/serveroverview/delivery/http"
+	serverOverviewUC "github.com/nasnet-community/nasnet-panel-linux/internal/serveroverview/usecase"
 	settingHttp "github.com/nasnet-community/nasnet-panel-linux/internal/setting/delivery/http"
 	settingDomain "github.com/nasnet-community/nasnet-panel-linux/internal/setting/domain"
 	settingRepo "github.com/nasnet-community/nasnet-panel-linux/internal/setting/repository"
+	setupHttp "github.com/nasnet-community/nasnet-panel-linux/internal/setup/delivery/http"
 	sniHttp "github.com/nasnet-community/nasnet-panel-linux/internal/sni/delivery/http"
 	sniUC "github.com/nasnet-community/nasnet-panel-linux/internal/sni/usecase"
 	subHttp "github.com/nasnet-community/nasnet-panel-linux/internal/subscription/delivery/http"
@@ -110,9 +114,12 @@ type AdminDeps struct {
 	MaintenanceUsecase mntUC.Usecase
 	NetworkUsecase     networkUC.NetworkUsecase
 	RouterMode         bool
+	Setup              *setupHttp.Handler
 
 	// UserProfileUsecase serves the admin user page overview and timeline.
 	UserProfileUsecase userProfileUC.Usecase
+	// ServerOverview is the VPN server's dashboard.
+	ServerOverview serverOverviewUC.Usecase
 }
 
 // InfraDeps holds infrastructure-level dependencies
@@ -349,7 +356,9 @@ func NewServer(deps ServerDeps) *Server {
 	// PUBLIC API ROUTES (No authentication required)
 	// ============================================================
 	publicAPI := api.Group("")
-	_ = publicAPI
+	if deps.Admin.Setup != nil {
+		deps.Admin.Setup.RegisterPublicRoutes(publicAPI)
+	}
 
 	// ============================================================
 	// PROTECTED API ROUTES (Authentication required)
@@ -374,6 +383,10 @@ func NewServer(deps ServerDeps) *Server {
 	if jwtMW != nil {
 		adminAPI.Use(jwtMW.RequireAuth())
 		adminAPI.Use(jwtMW.RequireAdmin())
+		adminAPI.Use(audit.KeepActor)
+	}
+	if deps.Admin.ServerOverview != nil {
+		adminAPI.Use(serverOverviewHttp.NewHandler(deps.Admin.ServerOverview).AfterChange)
 	}
 	{
 		// Admin dashboard and management
@@ -459,8 +472,16 @@ func NewServer(deps ServerDeps) *Server {
 
 		// Router mode
 		if deps.Admin.NetworkUsecase != nil {
-			networkHttp.NewHandler(deps.Admin.NetworkUsecase, deps.Admin.RouterMode).
-				RegisterRoutes(adminAPI)
+			networkHandler := networkHttp.NewHandler(deps.Admin.NetworkUsecase, deps.Admin.RouterMode)
+			if deps.Admin.AuditUsecase != nil {
+				networkHandler.SetAuditUC(deps.Admin.AuditUsecase)
+			}
+			networkHandler.RegisterRoutes(adminAPI)
+		}
+
+		// The VPN server's dashboard
+		if deps.Admin.ServerOverview != nil {
+			serverOverviewHttp.NewHandler(deps.Admin.ServerOverview).RegisterRoutes(adminAPI)
 		}
 
 		// System Settings
@@ -479,6 +500,11 @@ func NewServer(deps ServerDeps) *Server {
 				settingHandler.SetSelfSigned(deps.Infra.SelfSigned, deps.Admin.AuditUsecase)
 			}
 			settingHandler.RegisterRoutes(adminAPI)
+		}
+
+		// Setup wizard and mode
+		if deps.Admin.Setup != nil {
+			deps.Admin.Setup.RegisterRoutes(adminAPI)
 		}
 
 		// Alert rules + events

@@ -282,6 +282,21 @@ deploy_artifacts() {
     ok "All artifacts deployed to ${INSTALL_DIR}"
 }
 
+# The units and the nasnet command belong to the release too. A panel that
+# runs on old ones still works, so a failure here is only said.
+update_service_files() {
+    local tool="$INSTALL_DIR/nasnet-tool.sh" unit="${UNIT_DIR:-/etc/systemd/system}/${BACKEND_SERVICE}.service"
+    # Docker's wrapper unit isn't ours to rewrite
+    grep -qs "^ExecStart=${INSTALL_DIR}/bin/nasnet-panel" "$unit" || return 0
+    header "Updating Service Files"
+    # repair-service first: it also hands over the files of a panel that ran as a login user
+    if bash "$tool" repair-service && bash "$tool" update-system; then
+        ok "Service files and the nasnet command"
+    else
+        warn "The service files weren't updated. Try again with: sudo bash ${tool} update-system"
+    fi
+}
+
 # ── Backup Current Installation ──────────────────────────────────────────────
 backup_current() {
     header "Backing Up Current Installation"
@@ -415,6 +430,8 @@ do_update() {
             systemctl start "$PGSQL_SERVICE" 2>/dev/null || true
         fi
     fi
+
+    update_service_files
 
     # Start services
     header "Starting Services"

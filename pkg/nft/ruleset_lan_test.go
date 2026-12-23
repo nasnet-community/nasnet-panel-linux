@@ -60,7 +60,7 @@ func TestRender_LANClassificationIsDestinationBasedAndDefaultsForeign(t *testing
 	}
 
 	// Domestic must precede the catch-all, or everything becomes foreign.
-	if strings.Index(got, "@ir_v4") > strings.Index(got, "== 0x0") {
+	if strings.Index(got, "@ir_v4") > strings.Index(got, "== 0x0 meta mark set mark") {
 		t.Error("the foreign catch-all precedes the domestic match")
 	}
 }
@@ -95,6 +95,20 @@ func TestRender_ForwardChainIsPolicyDrop(t *testing.T) {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in the forward chain:\n%s", want, got)
 		}
+	}
+}
+
+// A home with only a Starlink line and no VPN yet has no way out for its
+// devices. nft refuses an empty set, and the whole table with it.
+func TestRender_ForwardChainWithNoWayOut(t *testing.T) {
+	r := lanRuleset()
+	r.Masquerade, r.FilterForward.UplinkNames = nil, nil
+	got := r.Render()
+	if strings.Contains(got, "{  }") || strings.Contains(got, `iifname "lan0" oifname`) {
+		t.Errorf("an empty set in:\n%s", got)
+	}
+	if !strings.Contains(got, "type filter hook forward priority filter; policy drop;") || !strings.Contains(got, "ct status dnat accept") {
+		t.Errorf("the forward chain is gone:\n%s", got)
 	}
 }
 
@@ -180,7 +194,7 @@ func TestRender_LANClassificationMatchesTheDomainSets(t *testing.T) {
 		}
 	}
 	// Both domestic layers must precede the foreign catch-all.
-	if strings.Index(got, "@ir_dom_v4") > strings.Index(got, "== 0x0") {
+	if strings.Index(got, "@ir_dom_v4") > strings.Index(got, "== 0x0 meta mark set mark") {
 		t.Error("the foreign catch-all precedes the domain-set match")
 	}
 }

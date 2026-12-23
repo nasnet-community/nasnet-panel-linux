@@ -263,15 +263,15 @@ func TestHealthStateRecoveryOnlyWhileTheLineIsDown(t *testing.T) {
 		if up.Recovery == nil {
 			t.Fatalf("%s lost the internet, so it needs a recovery count", up.IfName)
 		}
-		if up.Recovery.Needed != 12 {
-			t.Errorf("%s needs %d passes, want 12", up.IfName, up.Recovery.Needed)
+		// Nothing stands in for either line, so two looks do and there is no wait
+		if up.Recovery.Needed != 2 {
+			t.Errorf("%s needs %d passes, want 2", up.IfName, up.Recovery.Needed)
 		}
 		if up.Recovery.Passes != 1 {
 			t.Errorf("%s has %d passes, want the one clean tick", up.IfName, up.Recovery.Passes)
 		}
-		if up.Recovery.DwellSecondsLeft <= 0 || up.Recovery.DwellSecondsLeft > 120 {
-			t.Errorf("%s dwell left = %d, want inside the 120 s window",
-				up.IfName, up.Recovery.DwellSecondsLeft)
+		if up.Recovery.DwellSecondsLeft != 0 {
+			t.Errorf("%s dwell left = %d, want none", up.IfName, up.Recovery.DwellSecondsLeft)
 		}
 	}
 }

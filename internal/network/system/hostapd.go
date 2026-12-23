@@ -8,12 +8,15 @@ import (
 	"path/filepath"
 	"sort"
 	"strings"
+	"unicode"
 )
 
 // wpa2MinPSKLen is what hostapd refuses at startup, so catch it here instead
 const wpa2MinPSKLen = 8
 
 const hostapdConfName = "nasnet-ap.conf"
+
+const hostapdDefaultsPath = "/etc/default/hostapd"
 
 type HostapdConfig struct {
 	// IfName is the real kernel device. We never rename, so a rename orphans this.
@@ -48,6 +51,10 @@ func RenderHostapd(c HostapdConfig) (string, error) {
 	}
 	if c.SSID == "" {
 		return "", fmt.Errorf("no SSID")
+	}
+	// A line break would start a setting of its own, like a second open network
+	if strings.ContainsFunc(c.SSID+c.CountryCode+c.PSK, unicode.IsControl) {
+		return "", fmt.Errorf("the name, password or country has a control character in it")
 	}
 	if len(c.PSK) < wpa2MinPSKLen {
 		return "", fmt.Errorf("the passphrase must be at least %d characters", wpa2MinPSKLen)
@@ -151,6 +158,41 @@ func HostapdSupportsSAE(ctx context.Context, bin string) bool {
 	return hostapdBinaryHas(ctx, bin, "sae_groups", "sae_pwe")
 }
 
+// QuietChannel is PickChannel with ears: among the channels it would take, the
+// one with the least noise from the neighbours.
+func QuietChannel(caps RadioCaps, b Band, air []AirNetwork) (int, error) {
+	best, err := PickChannel(caps, b)
+	if err != nil || len(air) == 0 {
+		return best, err
+	}
+	// Channels are 5 MHz apart on 2.4 GHz but a network is 20 wide
+	reach := 0
+	if b == Band2G {
+		reach = 4
+	}
+	noise := func(ch int) int {
+		sum := 0
+		for _, n := range air {
+			d := channelForFreq(n.FreqMHz) - ch
+			if bandForFreq(n.FreqMHz) != b || d > reach || d < -reach {
+				continue
+			}
+			sum += SignalPercent(n.SignalDBm) + 1
+		}
+		return sum
+	}
+	least := noise(best)
+	for _, ch := range caps.BeaconableChannels(b) {
+		if b == Band2G && ch.Number != 1 && ch.Number != 6 && ch.Number != 11 {
+			continue
+		}
+		if n := noise(ch.Number); n < least {
+			best, least = ch.Number, n
+		}
+	}
+	return best, nil
+}
+
 // PickChannel prefers the non-overlapping 2.4 GHz channels; on 5 GHz it takes
 // the lowest clear one, which avoids DFS without implementing it.
 func PickChannel(caps RadioCaps, b Band) (int, error) {
@@ -194,12 +236,18 @@ func NewHostapd(p Paths) *Hostapd {
 	h := &Hostapd{
 		ConfPath:     filepath.Join(dir, hostapdConfName),
 		Bin:          "hostapd",
-		DefaultsPath: "/etc/default/hostapd",
+		DefaultsPath: hostapdDefaultsPath,
 	}
 	h.IsRunning = func(ctx context.Context) bool {
 		return exec.CommandContext(ctx, "systemctl", "is-active", "--quiet", "hostapd").Run() == nil
 	}
-	h.Restart = func(ctx context.Context) error { return systemctl(ctx, "restart", "hostapd") }
+	h.Restart = func(ctx context.Context) error {
+		// Debian's package masks its own unit when it finds no config at install
+		if err := systemctl(ctx, "unmask", "hostapd"); err != nil {
+			return err
+		}
+		return systemctl(ctx, "restart", "hostapd")
+	}
 	h.Stopper = func(ctx context.Context) error { return systemctl(ctx, "stop", "hostapd") }
 	return h
 }
@@ -210,6 +258,24 @@ func (h *Hostapd) rendered(ctx context.Context, c HostapdConfig, caps RadioCaps)
 	if !caps.SupportsAP {
 		return "", fmt.Errorf("radio %s does not support AP mode", caps.Phy)
 	}
+	// The regdomain moves before hostapd ever sees the channel. Guarded on iw
+	// being present so tests and dev machines render without shelling out.
+	if _, err := exec.LookPath("iw"); err == nil {
+		if err := SetRegDomain(ctx, c.CountryCode); err != nil {
+			return "", fmt.Errorf("set regulatory domain: %w", err)
+		}
+		_ = waitRegDomain(ctx, c.CountryCode)
+		// Re-probe: the channel list is what just moved
+		if p, perr := NewRadioProber(); perr == nil {
+			if fresh, ferr := p.RadioFor(ctx, caps.Phy); ferr == nil {
+				if !fresh.CanBeacon(c.Band) {
+					return "", fmt.Errorf("radio %s cannot beacon on %s under regulatory domain %s",
+						caps.Phy, c.Band, c.CountryCode)
+				}
+				caps = *fresh
+			}
+		}
+	}
 	if c.Channel == 0 {
 		ch, err := PickChannel(caps, c.Band)
 		if err != nil {
@@ -218,40 +284,88 @@ func (h *Hostapd) rendered(ctx context.Context, c HostapdConfig, caps RadioCaps)
 		c.Channel = ch
 	}
 
-	// The regdomain moves before hostapd ever sees the channel. Guarded on iw
-	// being present so tests and dev machines render without shelling out.
-	if _, err := exec.LookPath("iw"); err == nil {
-		if err := SetRegDomain(ctx, c.CountryCode); err != nil {
-			return "", fmt.Errorf("set regulatory domain: %w", err)
-		}
-		// Re-probe: the channel list is what just moved
-		if p, perr := NewRadioProber(); perr == nil {
-			if fresh, ferr := p.RadioFor(ctx, caps.Phy); ferr == nil && !fresh.CanBeacon(c.Band) {
-				return "", fmt.Errorf("radio %s cannot beacon on %s under regulatory domain %s",
-					caps.Phy, c.Band, c.CountryCode)
-			}
-		}
-	}
-
 	// The binary decides the security and PHY ceiling, never a knob
 	c.EnableAX = c.EnableAX && HostapdSupportsAX(ctx, h.Bin)
 	c.EnableSAE = HostapdSupportsSAE(ctx, h.Bin)
 	return RenderHostapd(c)
 }
 
-func (h *Hostapd) write(conf string) error {
+// APUnit is one radio's access point.
+type APUnit struct {
+	Config HostapdConfig
+	Caps   RadioCaps
+}
+
+const hostapdManaged = "# Managed by nasnet."
+
+func (h *Hostapd) secondConf() string {
+	return strings.TrimSuffix(h.ConfPath, ".conf") + "-2.conf"
+}
+
+// stockConf is the file Ubuntu's unit insists on before it starts at all.
+func (h *Hostapd) stockConf() string {
+	return filepath.Join(filepath.Dir(h.ConfPath), "hostapd.conf")
+}
+
+// defaults names the config files for the unit. It quotes DAEMON_CONF but
+// splits DAEMON_OPTS, so the second file goes there.
+func (h *Hostapd) defaults(two bool) string {
+	body := fmt.Sprintf("%s\nDAEMON_CONF=\"%s\"\n", hostapdManaged, h.ConfPath)
+	if two {
+		body += fmt.Sprintf("DAEMON_OPTS=\"%s\"\n", h.secondConf())
+	}
+	return body
+}
+
+func (h *Hostapd) writeStock() error {
+	if b, err := os.ReadFile(h.stockConf()); err == nil && len(b) > 0 {
+		return nil
+	}
+	body := hostapdManaged + " The settings are in " + filepath.Base(h.ConfPath) + ".\n"
+	return os.WriteFile(h.stockConf(), []byte(body), 0o644)
+}
+
+func (h *Hostapd) write(confs []string) error {
 	if err := os.MkdirAll(filepath.Dir(h.ConfPath), 0o755); err != nil {
 		return fmt.Errorf("hostapd conf dir: %w", err)
 	}
-	// 0600: it holds the passphrase
-	if err := os.WriteFile(h.ConfPath, []byte(conf), 0o600); err != nil {
+	// 0600: they hold the passphrase
+	if err := os.WriteFile(h.ConfPath, []byte(confs[0]), 0o600); err != nil {
 		return fmt.Errorf("write hostapd conf: %w", err)
 	}
-	body := fmt.Sprintf("# Managed by nasnet.\nDAEMON_CONF=\"%s\"\n", h.ConfPath)
-	if err := os.WriteFile(h.DefaultsPath, []byte(body), 0o644); err != nil {
+	if len(confs) > 1 {
+		if err := os.WriteFile(h.secondConf(), []byte(confs[1]), 0o600); err != nil {
+			return fmt.Errorf("write hostapd conf: %w", err)
+		}
+	} else if err := os.Remove(h.secondConf()); err != nil && !os.IsNotExist(err) {
+		return fmt.Errorf("remove hostapd conf: %w", err)
+	}
+	if err := os.WriteFile(h.DefaultsPath, []byte(h.defaults(len(confs) > 1)), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", h.DefaultsPath, err)
 	}
+	if err := h.writeStock(); err != nil {
+		return fmt.Errorf("write %s: %w", h.stockConf(), err)
+	}
 	return nil
+}
+
+// current reports whether the files already say exactly this.
+func (h *Hostapd) current(confs []string) bool {
+	paths := []string{h.ConfPath, h.secondConf()}
+	for i, p := range paths {
+		b, err := os.ReadFile(p)
+		if i >= len(confs) {
+			if err == nil {
+				return false
+			}
+			continue
+		}
+		if err != nil || string(b) != confs[i] {
+			return false
+		}
+	}
+	b, err := os.ReadFile(h.DefaultsPath)
+	return err == nil && string(b) == h.defaults(len(confs) > 1)
 }
 
 func (h *Hostapd) Start(ctx context.Context, c HostapdConfig, caps RadioCaps) error {
@@ -259,23 +373,35 @@ func (h *Hostapd) Start(ctx context.Context, c HostapdConfig, caps RadioCaps) er
 	if err != nil {
 		return err
 	}
-	if err := h.write(conf); err != nil {
+	if err := h.write([]string{conf}); err != nil {
 		return err
 	}
 	return h.Restart(ctx)
 }
 
-// Ensure restarts only when the config changed or the unit is down. A needless
-// restart deauthenticates every client.
+// Ensure is EnsureAll for one radio.
 func (h *Hostapd) Ensure(ctx context.Context, c HostapdConfig, caps RadioCaps) error {
-	conf, err := h.rendered(ctx, c, caps)
-	if err != nil {
-		return err
+	return h.EnsureAll(ctx, []APUnit{{Config: c, Caps: caps}})
+}
+
+// EnsureAll runs one access point per radio, two at most. It restarts only when
+// a config changed or the unit is down: a restart throws everyone off.
+func (h *Hostapd) EnsureAll(ctx context.Context, units []APUnit) error {
+	if len(units) == 0 || len(units) > 2 {
+		return fmt.Errorf("hostapd runs one or two access points, not %d", len(units))
 	}
-	if cur, rerr := os.ReadFile(h.ConfPath); rerr == nil && string(cur) == conf && h.IsRunning(ctx) {
+	confs := make([]string, 0, len(units))
+	for _, un := range units {
+		conf, err := h.rendered(ctx, un.Config, un.Caps)
+		if err != nil {
+			return err
+		}
+		confs = append(confs, conf)
+	}
+	if h.current(confs) && h.IsRunning(ctx) {
 		return nil
 	}
-	if err := h.write(conf); err != nil {
+	if err := h.write(confs); err != nil {
 		return err
 	}
 	return h.Restart(ctx)
@@ -286,10 +412,33 @@ func (h *Hostapd) Stop(ctx context.Context) error {
 	if err := h.Stopper(ctx); err != nil {
 		return err
 	}
-	if err := os.Remove(h.ConfPath); err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("remove hostapd conf: %w", err)
+	gone := []string{h.ConfPath, h.secondConf()}
+	if b, err := os.ReadFile(h.stockConf()); err == nil && strings.HasPrefix(string(b), hostapdManaged) {
+		gone = append(gone, h.stockConf())
+	}
+	for _, p := range gone {
+		if err := os.Remove(p); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("remove hostapd conf: %w", err)
+		}
 	}
 	return nil
+}
+
+// SyncHostapdDefaults points the unit at the files that are there. A rollback
+// puts the config folder back but not /etc/default.
+func SyncHostapdDefaults(p Paths) {
+	if p.HostapdDir != DefaultPaths().HostapdDir {
+		return
+	}
+	h := NewHostapd(p)
+	old, err := os.ReadFile(h.DefaultsPath)
+	if err != nil || !strings.HasPrefix(string(old), hostapdManaged) {
+		return
+	}
+	_, err = os.Stat(h.secondConf())
+	if body := h.defaults(err == nil); body != string(old) {
+		_ = os.WriteFile(h.DefaultsPath, []byte(body), 0o644)
+	}
 }
 
 // EnsureUnitActive converges a unit without a needless restart

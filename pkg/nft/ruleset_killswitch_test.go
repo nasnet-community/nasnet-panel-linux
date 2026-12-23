@@ -369,3 +369,24 @@ func TestKillSwitchOneLegMatchesStageOneShape(t *testing.T) {
 		}
 	}
 }
+
+// A home whose VPN rides the domestic line has no secondary to guard, only this.
+func TestRender_ForeignGuardOnTheDomesticLine(t *testing.T) {
+	rs := Ruleset{Counters: true, KillSwitch: &KillSwitch{ForeignGuard: []string{"enp1s0", "enp3s0"}}}
+	got := rs.Render()
+	want := []string{
+		`oifname { "enp1s0", "enp3s0" } meta mark and 0xff0000 == 0x20000 meta mark and 0xf000000 == 0x0 counter name cnt_killswitch drop`,
+		`oifname { "enp1s0", "enp3s0" } meta mark and 0xf00000 == 0x100000 meta mark and 0xf000000 == 0x0 counter name cnt_killswitch drop`,
+	}
+	for _, chain := range []string{"killswitch_out", "killswitch_fwd"} {
+		if lines := meaningfulLines(chainBody(t, got, chain)); !equalLines(lines, want) {
+			t.Errorf("%s =\n%s\nwant\n%s", chain, strings.Join(lines, "\n"), strings.Join(want, "\n"))
+		}
+		if !slices.Contains(rs.ChainNames(), chain) {
+			t.Errorf("%s is missing from the expected names, so it reads as drift", chain)
+		}
+	}
+	if len(rs.SetNames()) != 0 {
+		t.Errorf("sets nobody uses: %v", rs.SetNames())
+	}
+}

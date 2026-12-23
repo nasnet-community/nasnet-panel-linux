@@ -24,7 +24,7 @@ func wifiInput(req ChangeRequest) ValidationInput {
 	}
 }
 
-// hostapd, AP support and a country code. All three, and the message says which
+// hostapd and AP support. Both, and the message says which
 func TestValidate_V11_APGate(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -36,8 +36,6 @@ func TestValidate_V11_APGate(t *testing.T) {
 			i.RadioSupportsAP = map[string]bool{"phy0": false}
 		}, "access point"},
 		{"unknown radio is unsupported", func(i *ValidationInput) { i.RadioSupportsAP = nil }, "access point"},
-		{"no country code", func(i *ValidationInput) { i.CountryCode = "" }, "country"},
-		{"world regdomain", func(i *ValidationInput) { i.CountryCode = "00" }, "country"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -54,6 +52,18 @@ func TestValidate_V11_APGate(t *testing.T) {
 				t.Errorf("message %q does not mention %q", r.Message, c.wantSub)
 			}
 		})
+	}
+}
+
+// Only turning the access point on sets the country, and that needs the role
+// first. A fresh box sits at 00, so the role can't wait for the country.
+func TestValidate_V11_AFreshBoxCanGiveTheRadioTheLANRole(t *testing.T) {
+	for _, code := range []string{"", "00"} {
+		in := wifiInput(ChangeRequest{InterfaceID: 2, Role: RoleLAN})
+		in.CountryCode = code
+		if r := firstReject(Validate(in)); r != nil {
+			t.Errorf("country %q: %s: %s", code, r.Rule, r.Message)
+		}
 	}
 }
 
@@ -144,7 +154,7 @@ func TestValidate_WifiHappyPaths(t *testing.T) {
 }
 
 func TestValidateWifiConfig(t *testing.T) {
-	good := WifiConfig{Mode: "ap", SSID: "nasnet", PSK: "hunter2hunter2",
+	good := WifiConfig{Mode: "ap", SSID: "Garden", PSK: "hunter2hunter2",
 		CountryCode: "IR", Band: "2g"}
 	if vs := ValidateWifiConfig(good); Rejected(vs) {
 		t.Fatalf("a valid config was rejected: %+v", vs)
@@ -167,6 +177,15 @@ func TestValidateWifiConfig(t *testing.T) {
 		{"unknown mode", func(c *WifiConfig) { c.Mode = "repeater" }, "V41"},
 		{"AP without a country code", func(c *WifiConfig) { c.CountryCode = "" }, "V42"},
 		{"AP under the world regdomain", func(c *WifiConfig) { c.CountryCode = "00" }, "V42"},
+		{"AP under a country with a line break", func(c *WifiConfig) { c.CountryCode = "IR\nbss=x" }, "V42"},
+		{"AP under a lower case country", func(c *WifiConfig) { c.CountryCode = "ir" }, ""},
+		{"a line break in the name", func(c *WifiConfig) { c.SSID = "H\nbss=x" }, "WIFI_name"},
+		{"starlink in the name", func(c *WifiConfig) { c.SSID = "My Starlink" }, "WIFI_name"},
+		{"star in the name", func(c *WifiConfig) { c.SSID = "five-STAR" }, "WIFI_name"},
+		{"vpn in the name", func(c *WifiConfig) { c.SSID = "HomeVPN" }, "WIFI_name"},
+		{"iran in the name", func(c *WifiConfig) { c.SSID = "iran house" }, "WIFI_name"},
+		// Joining the dish's own network is fine, its name isn't ours to pick
+		{"station on STARLINK", func(c *WifiConfig) { c.Mode = "station"; c.SSID = "STARLINK" }, ""},
 		// A station joining an open network has no PSK, and no country of its own
 		{"station with no PSK", func(c *WifiConfig) { c.Mode = "station"; c.PSK = "" }, ""},
 		{"station with no country", func(c *WifiConfig) { c.Mode = "station"; c.CountryCode = "" }, ""},

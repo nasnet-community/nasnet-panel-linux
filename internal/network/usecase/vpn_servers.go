@@ -178,15 +178,20 @@ func (u *networkUsecase) applyRefreshedAccount(ctx context.Context, pool vpnPool
 		u.nasnetMoved.Store(true)
 		return
 	}
-	deal := assignTransport(pool, secondariesOf(uplinks), u.healthySecondaries(uplinks))
+	deal := assignTransport(pool, vpnLinesOf(uplinks), u.healthyVPNLines(uplinks))
 	for _, t := range pool.Tunnels {
 		if t.Profile.Source != domain.VPNSourceNasNet {
+			continue
+		}
+		line, dealt := deal[t.IfName]
+		if !dealt {
+			u.nasnetMoved.Store(true) // no line to ride; tried again when there is one
 			continue
 		}
 		err := u.ensurePinnedEndpoint(ctx, t)
 		var apply system.WGApplyConfig
 		if err == nil {
-			apply, err = wgApplyConfig(t.Config, transportMark(deal[t.IfName]))
+			apply, err = wgApplyConfig(t.Config, transportMark(line))
 		}
 		if err == nil {
 			err = u.wg().Ensure(ctx, t.IfName, apply)

@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/sni/domain"
@@ -48,6 +49,9 @@ type SNIUsecase interface {
 	// SetRepusher injects the node-side re-push hook (broken out of the
 	// constructor to avoid a node<->sni import cycle).
 	SetRepusher(r Repusher)
+	// SetACMEFallback makes the ACME client on first use, for a panel that has
+	// none in its config.
+	SetACMEFallback(make func() (*acme.CertManager, error))
 }
 
 // Repusher re-applies node config after a cert changes. Implemented by the node
@@ -57,9 +61,12 @@ type Repusher interface {
 }
 
 type sniUsecase struct {
-	sniRepo     repository.SNIRepository
-	certManager *acme.CertManager
-	repusher    Repusher
+	sniRepo  repository.SNIRepository
+	repusher Repusher
+
+	acmeMu       sync.Mutex
+	certManager  *acme.CertManager
+	acmeFallback func() (*acme.CertManager, error)
 }
 
 // NewSNIUsecase creates a new SNI usecase
@@ -319,10 +326,39 @@ func (u *sniUsecase) ValidateCertKey(certPEM, keyPEM, domainName string) (time.T
 
 // === ACME Certificate Issuance Methods ===
 
+func (u *sniUsecase) SetACMEFallback(make func() (*acme.CertManager, error)) {
+	u.acmeMu.Lock()
+	defer u.acmeMu.Unlock()
+	u.acmeFallback = make
+}
+
+func (u *sniUsecase) currentACME() *acme.CertManager {
+	u.acmeMu.Lock()
+	defer u.acmeMu.Unlock()
+	return u.certManager
+}
+
+func (u *sniUsecase) acme() (*acme.CertManager, error) {
+	u.acmeMu.Lock()
+	defer u.acmeMu.Unlock()
+	if u.certManager == nil {
+		if u.acmeFallback == nil {
+			return nil, errors.New("ACME not configured")
+		}
+		m, err := u.acmeFallback()
+		if err != nil {
+			return nil, err
+		}
+		u.certManager = m
+	}
+	return u.certManager, nil
+}
+
 // IssueCertHTTP01 obtains a certificate using HTTP-01 challenge (requires port 80)
 func (u *sniUsecase) IssueCertHTTP01(ctx context.Context, name, domainName string) (*domain.SNI, error) {
-	if u.certManager == nil {
-		return nil, errors.New("ACME not configured")
+	certs, err := u.acme()
+	if err != nil {
+		return nil, err
 	}
 
 	domainName = strings.TrimSpace(strings.ToLower(domainName))
@@ -334,7 +370,7 @@ func (u *sniUsecase) IssueCertHTTP01(ctx context.Context, name, domainName strin
 	}
 
 	// Issue certificate
-	result, err := u.certManager.IssueWithHTTP01(ctx, domainName)
+	result, err := certs.IssueWithHTTP01(ctx, domainName)
 	if err != nil {
 		return nil, err
 	}
@@ -361,8 +397,9 @@ func (u *sniUsecase) IssueCertHTTP01(ctx context.Context, name, domainName strin
 
 // StartDNS01Challenge starts a DNS-01 challenge and returns TXT record info
 func (u *sniUsecase) StartDNS01Challenge(ctx context.Context, domainName string) (*acme.DNS01Challenge, error) {
-	if u.certManager == nil {
-		return nil, errors.New("ACME not configured")
+	certs, err := u.acme()
+	if err != nil {
+		return nil, err
 	}
 
 	domainName = strings.TrimSpace(strings.ToLower(domainName))
@@ -373,19 +410,20 @@ func (u *sniUsecase) StartDNS01Challenge(ctx context.Context, domainName string)
 		return nil, errors.New("an SNI with this domain already exists")
 	}
 
-	return u.certManager.GetDNS01Challenge(ctx, domainName)
+	return certs.GetDNS01Challenge(ctx, domainName)
 }
 
 // CompleteDNS01Challenge completes DNS-01 after user adds TXT record
 func (u *sniUsecase) CompleteDNS01Challenge(ctx context.Context, name, domainName string) (*domain.SNI, error) {
-	if u.certManager == nil {
-		return nil, errors.New("ACME not configured")
+	certs, err := u.acme()
+	if err != nil {
+		return nil, err
 	}
 
 	domainName = strings.TrimSpace(strings.ToLower(domainName))
 
 	// Complete the challenge
-	result, err := u.certManager.CompleteDNS01(ctx, domainName)
+	result, err := certs.CompleteDNS01(ctx, domainName)
 	if err != nil {
 		return nil, err
 	}
@@ -412,8 +450,9 @@ func (u *sniUsecase) CompleteDNS01Challenge(ctx context.Context, name, domainNam
 
 // RenewCertificate renews an auto-issued certificate
 func (u *sniUsecase) RenewCertificate(ctx context.Context, id uint) error {
-	if u.certManager == nil {
-		return errors.New("ACME not configured")
+	certs, err := u.acme()
+	if err != nil {
+		return err
 	}
 
 	sni, err := u.sniRepo.FindByID(ctx, id)
@@ -429,7 +468,7 @@ func (u *sniUsecase) RenewCertificate(ctx context.Context, id uint) error {
 	var result *acme.CertResult
 	switch sni.ChallengeType {
 	case acme.ChallengeHTTP01:
-		result, err = u.certManager.IssueWithHTTP01(ctx, sni.Domain)
+		result, err = certs.IssueWithHTTP01(ctx, sni.Domain)
 	default:
 		return errors.New("cannot auto-renew DNS-01 certificates (requires manual intervention)")
 	}
@@ -472,18 +511,20 @@ func (u *sniUsecase) MarkExpiryNotified(ctx context.Context, id uint, level int)
 
 // HasPendingChallenge checks if there's a pending DNS-01 challenge
 func (u *sniUsecase) HasPendingChallenge(domainName string) bool {
-	if u.certManager == nil {
+	certs := u.currentACME()
+	if certs == nil {
 		return false
 	}
-	return u.certManager.HasPendingChallenge(domainName)
+	return certs.HasPendingChallenge(domainName)
 }
 
 // GetPendingChallenge retrieves pending DNS-01 challenge info
 func (u *sniUsecase) GetPendingChallenge(domainName string) (*acme.DNS01Challenge, bool) {
-	if u.certManager == nil {
+	certs := u.currentACME()
+	if certs == nil {
 		return nil, false
 	}
-	return u.certManager.GetPendingChallenge(domainName)
+	return certs.GetPendingChallenge(domainName)
 }
 
 func (u *sniUsecase) SetRepusher(r Repusher) { u.repusher = r }

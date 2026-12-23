@@ -1,12 +1,15 @@
 package http
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
 	"testing"
 
+	"github.com/gin-gonic/gin"
+	auditDomain "github.com/nasnet-community/nasnet-panel-linux/internal/audit/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/system"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/usecase"
@@ -103,13 +106,65 @@ func TestEnableAP_MissingFieldsAre400(t *testing.T) {
 	for _, body := range []string{
 		`{"ssid":"nasnet","country_code":"IR","band":"2g"}`,      // no interface
 		`{"interface_id":2,"country_code":"IR","band":"2g"}`,     // no ssid
-		`{"interface_id":2,"ssid":"nasnet","band":"2g"}`,         // no country
 		`{"interface_id":2,"ssid":"nasnet","country_code":"IR"}`, // no band
 	} {
 		w := do(t, newRouter(t, uc, true), "PUT", "/api/v1/network/wifi/ap", body)
 		if w.Code != http.StatusBadRequest {
 			t.Errorf("body %s gave status %d, want 400", body, w.Code)
 		}
+	}
+}
+
+// Country and channel left open mean "pick for me", and both bands need no band.
+func TestEnableAP_LeftOpenMeansPickForMe(t *testing.T) {
+	uc := &stubUsecase{}
+	w := do(t, newRouter(t, uc, true), "PUT", "/api/v1/network/wifi/ap",
+		`{"interface_id":2,"ssid":"nasnet","psk":"hunter2hunter2","both_bands":true}`)
+	if w.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", w.Code, w.Body.String())
+	}
+	got := uc.wifiEnabled
+	if got == nil || !got.BothBands || got.CountryCode != "" || got.Channel != 0 {
+		t.Errorf("config = %+v", got)
+	}
+}
+
+type auditLog struct {
+	auditDomain.AuditLogUsecase
+	entries []auditDomain.AuditLog
+}
+
+func (a *auditLog) Log(_ context.Context, e *auditDomain.AuditLog) { a.entries = append(a.entries, *e) }
+
+func TestWifiPassword_IsWrittenDown(t *testing.T) {
+	uc := &stubUsecase{wifiPassword: &usecase.WifiPasswordView{SSID: "nasnet", PSK: "hunter2hunter2"}}
+	log := &auditLog{}
+	r := gin.New()
+	h := NewHandler(uc, true)
+	h.SetAuditUC(log)
+	h.RegisterRoutes(r.Group("/api/v1"))
+
+	w := do(t, r, "GET", "/api/v1/network/wifi/k2/password", "")
+	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" {
+		t.Fatalf("status = %d, headers = %v", w.Code, w.Header())
+	}
+	if want := `{"data":{"ssid":"nasnet","psk":"hunter2hunter2"},"success":true}`; w.Body.String() != want {
+		t.Errorf("body = %s", w.Body.String())
+	}
+	if uc.wifiPassKey != "k2" || len(log.entries) != 1 {
+		t.Fatalf("key = %q, log = %+v", uc.wifiPassKey, log.entries)
+	}
+	e := log.entries[0]
+	if e.Action != "network.view_wifi_password" || strings.Contains(e.NewValues, "hunter2") {
+		t.Errorf("entry = %+v", e)
+	}
+}
+
+func TestWifiPassword_NoLogNoPassword(t *testing.T) {
+	uc := &stubUsecase{wifiPassword: &usecase.WifiPasswordView{SSID: "nasnet", PSK: "hunter2hunter2"}}
+	w := do(t, newRouter(t, uc, true), "GET", "/api/v1/network/wifi/k2/password", "")
+	if w.Code != http.StatusServiceUnavailable || strings.Contains(w.Body.String(), "hunter2") {
+		t.Errorf("status = %d: %s", w.Code, w.Body.String())
 	}
 }
 

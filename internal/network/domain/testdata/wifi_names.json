@@ -1,0 +1,22 @@
+{
+  "refused": {
+    "Starlink Home": "Starlink",
+    "MyStarlink": "Starlink",
+    "My StarLink": "StarLink",
+    "STAR": "STAR",
+    "five-star": "star",
+    "star_5G": "star",
+    "Star2": "Star",
+    "Mustard star": "star",
+    "NasNet": "NasNet",
+    "nasnet-panel": "nasnet",
+    "MyNasnet 5G": "Nasnet",
+    "Nas": "Nas",
+    "nas-5G": "nas",
+    "Home VPN": "VPN",
+    "HomeVPN": "VPN",
+    "iran house": "iran",
+    "IranHouse": "Iran"
+  },
+  "fine": ["Mustard", "Nastaran", "Nasrin", "Dinas", "Start", "Stars", "Custard", "Miranda", "Tirana", "Home", "Rahimi Home", "ali", "خانه ما", "Cafe 24"]
+}

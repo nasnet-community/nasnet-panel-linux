@@ -20,6 +20,7 @@ import (
 	subRepo "github.com/nasnet-community/nasnet-panel-linux/internal/subscription/repository"
 	subUC "github.com/nasnet-community/nasnet-panel-linux/internal/subscription/usecase"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/httpclient"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/publicaddr"
 )
 
 type Handler struct {
@@ -60,10 +61,10 @@ func NewHandler(adminUsecase usecase.AdminUsecase, baseURL string, auditUC audit
 func (h *Handler) getBaseURL(c *gin.Context) string {
 	if h.settingUC != nil {
 		if v, err := h.settingUC.GetByKey(c.Request.Context(), "app_base_url"); err == nil && v != "" {
-			return v
+			return publicaddr.BaseURL(v)
 		}
 	}
-	return h.baseURL
+	return publicaddr.BaseURL(h.baseURL)
 }
 
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {

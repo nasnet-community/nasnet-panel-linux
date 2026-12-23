@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
@@ -58,6 +59,28 @@ func TestUnitsToUnmask(t *testing.T) {
 	// Already masked by the operator: leave it alone.
 	if got := unitsToUnmask([]string{nm}, []string{nm}); len(got) != 0 {
 		t.Errorf("unmask = %v, want nothing — it was masked before the apply", got)
+	}
+}
+
+func TestRestore_MasksHostapdAgain(t *testing.T) {
+	bin, log := t.TempDir(), filepath.Join(t.TempDir(), "calls")
+	fake := "#!/bin/sh\n[ \"$1 $2\" = \"is-enabled hostapd.service\" ] && echo masked\necho \"$@\" >> " + log + "\n"
+	if err := os.WriteFile(filepath.Join(bin, "systemctl"), []byte(fake), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", bin+":/usr/bin:/bin")
+
+	s := &Snapshotter{Backend: NewFakeBackend(), Paths: tmpPaths(t)}
+	snap, err := s.Capture(context.Background(), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Restore(context.Background(), snap); err != nil {
+		t.Fatal(err)
+	}
+	calls, _ := os.ReadFile(log)
+	if !slices.Contains(strings.Split(string(calls), "\n"), "mask hostapd.service") {
+		t.Errorf("hostapd was not masked again:\n%s", calls)
 	}
 }
 

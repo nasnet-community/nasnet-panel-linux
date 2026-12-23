@@ -152,8 +152,10 @@ type DNSMasq struct {
 	Bin      string
 }
 
+const dnsmasqConfPath = "/etc/dnsmasq.d/nasnet-lan.conf"
+
 func NewDNSMasq() *DNSMasq {
-	return &DNSMasq{ConfPath: "/etc/dnsmasq.d/nasnet-lan.conf", Bin: "dnsmasq"}
+	return &DNSMasq{ConfPath: dnsmasqConfPath, Bin: "dnsmasq"}
 }
 
 func (d *DNSMasq) Write(cfg DNSMasqConfig) error {
