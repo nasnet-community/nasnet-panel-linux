@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
 import { Monitor, Server, ArrowRight, AlertTriangle, AlertCircle } from "lucide-react"
 import { toast } from "@/lib/toast"
@@ -33,11 +33,14 @@ import {
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { listNodes, listNodeInbounds, migrateNode } from "@/lib/api/nodes"
 import { Node } from "@/lib/types"
+import { Trans, useTranslation } from "react-i18next"
+import type { TFunction } from "i18next"
 
-const transformSchema = z.object({
-    targetNodeId: z.string().min(1, "Target node is required"),
-    targetInboundId: z.string().min(1, "Target inbound is required"),
+const makeSchema = (t: TFunction) => z.object({
+    targetNodeId: z.string().min(1, t("migration.targetNodeRequired")),
+    targetInboundId: z.string().min(1, t("migration.targetInboundRequired")),
 })
+type MigrationValues = z.infer<ReturnType<typeof makeSchema>>
 
 interface MigrationDialogProps {
     sourceNode: Node | null
@@ -52,7 +55,9 @@ export function MigrationDialog({
     onOpenChange,
     onSuccess
 }: MigrationDialogProps) {
+    const { t } = useTranslation("node")
     const [isSubmitting, setIsSubmitting] = useState(false)
+    const transformSchema = useMemo(() => makeSchema(t), [t])
 
     // Fetch potential target nodes (exclude source node)
     const { data: nodes = [] } = useQuery({
@@ -68,7 +73,7 @@ export function MigrationDialog({
         enabled: open && !!sourceNode,
     })
 
-    const form = useForm<z.infer<typeof transformSchema>>({
+    const form = useForm<MigrationValues>({
         resolver: zodResolver(transformSchema),
     })
 
@@ -88,7 +93,7 @@ export function MigrationDialog({
         enabled: !!targetNodeId,
     })
 
-    const handleSubmit = async (values: z.infer<typeof transformSchema>) => {
+    const handleSubmit = async (values: MigrationValues) => {
         if (!sourceNode) return
 
         setIsSubmitting(true)
@@ -100,14 +105,14 @@ export function MigrationDialog({
             )
 
             if (res.success) {
-                toast.success("Migration queued successfully")
+                toast.success(t("migration.queued"))
                 onOpenChange(false)
                 onSuccess?.()
             } else {
-                toast.error(res.error || "Migration failed")
+                toast.error(res.error || t("migration.failed"))
             }
         } catch (error) {
-            toast.error("An unexpected error occurred")
+            toast.error(t("geofiles.unexpected"))
             console.error(error)
         } finally {
             setIsSubmitting(false)
@@ -122,18 +127,18 @@ export function MigrationDialog({
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         <Server className="w-5 h-5 text-blue-500" />
-                        Migrate Accounts
+                        {t("migration.title")}
                     </DialogTitle>
                     <DialogDescription>
-                        Move all accounts from <strong>{sourceNode.name}</strong> to another node.
+                        <Trans t={t} i18nKey="migration.description" values={{ name: sourceNode.name }} components={{ b: <strong /> }} />
                     </DialogDescription>
                 </DialogHeader>
 
                 <Alert variant="default" className="bg-amber-500/10 text-amber-600 border-amber-500/20">
                     <AlertTriangle className="h-4 w-4" />
-                    <AlertTitle>Important</AlertTitle>
+                    <AlertTitle>{t("migration.important")}</AlertTitle>
                     <AlertDescription>
-                        This will update the configuration for all users on the source node. They will be moved to the new node immediately.
+                        {t("migration.warning")}
                     </AlertDescription>
                 </Alert>
 
@@ -142,19 +147,19 @@ export function MigrationDialog({
                         <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center text-red-600 border border-red-200">
                             <Server className="w-5 h-5" />
                         </div>
-                        <span className="text-xs font-medium text-muted-foreground">Source</span>
+                        <span className="text-xs font-medium text-muted-foreground">{t("migration.source")}</span>
                         <span className="text-sm font-semibold">{sourceNode.name}</span>
                     </div>
 
-                    <ArrowRight className="w-5 h-5 text-muted-foreground/50" />
+                    <ArrowRight className="w-5 h-5 text-muted-foreground/50 rtl:rotate-180" />
 
                     <div className="flex flex-col items-center gap-1">
                         <div className="w-10 h-10 rounded-full bg-emerald-100 flex items-center justify-center text-emerald-600 border border-emerald-200">
                             <Monitor className="w-5 h-5" />
                         </div>
-                        <span className="text-xs font-medium text-muted-foreground">Target</span>
+                        <span className="text-xs font-medium text-muted-foreground">{t("migration.target")}</span>
                         <span className="text-sm font-semibold">
-                            {nodes.find(n => n.id.toString() === targetNodeId)?.name || "Select Node"}
+                            {nodes.find(n => n.id.toString() === targetNodeId)?.name || t("migration.selectNode")}
                         </span>
                     </div>
                 </div>
@@ -166,7 +171,7 @@ export function MigrationDialog({
                             name="targetNodeId"
                             render={({ field }) => (
                                 <FormItem>
-                                    <FormLabel>Target Node</FormLabel>
+                                    <FormLabel>{t("migration.targetNode")}</FormLabel>
                                     <Select
                                         onValueChange={(val) => {
                                             field.onChange(val)
@@ -176,7 +181,7 @@ export function MigrationDialog({
                                     >
                                         <FormControl>
                                             <SelectTrigger>
-                                                <SelectValue placeholder="Select a destination node" />
+                                                <SelectValue placeholder={t("migration.selectDestination")} />
                                             </SelectTrigger>
                                         </FormControl>
                                         <SelectContent>
@@ -187,7 +192,7 @@ export function MigrationDialog({
                                             ))}
                                             {nodes.length === 0 && (
                                                 <div className="p-2 text-sm text-center text-muted-foreground">
-                                                    No other nodes available
+                                                    {t("migration.noOtherNodes")}
                                                 </div>
                                             )}
                                         </SelectContent>
@@ -202,7 +207,7 @@ export function MigrationDialog({
                             name="targetInboundId"
                             render={({ field }) => (
                                 <FormItem>
-                                    <FormLabel>Target Inbound</FormLabel>
+                                    <FormLabel>{t("migration.targetInbound")}</FormLabel>
                                     <Select
                                         onValueChange={field.onChange}
                                         defaultValue={field.value}
@@ -210,7 +215,7 @@ export function MigrationDialog({
                                     >
                                         <FormControl>
                                             <SelectTrigger>
-                                                <SelectValue placeholder={isLoadingInbounds ? "Loading inbounds..." : "Select an inbound"} />
+                                                <SelectValue placeholder={isLoadingInbounds ? t("migration.loadingInbounds") : t("migration.selectInbound")} />
                                             </SelectTrigger>
                                         </FormControl>
                                         <SelectContent>
@@ -221,7 +226,7 @@ export function MigrationDialog({
                                             ))}
                                             {targetInbounds.length === 0 && targetNodeId && !isLoadingInbounds && (
                                                 <div className="p-2 text-sm text-center text-muted-foreground">
-                                                    No inbounds found on this node
+                                                    {t("migration.noInbounds")}
                                                 </div>
                                             )}
                                         </SelectContent>
@@ -237,10 +242,10 @@ export function MigrationDialog({
                                 variant="outline"
                                 onClick={() => onOpenChange(false)}
                             >
-                                Cancel
+                                {t("dangerZone.cancel")}
                             </Button>
                             <Button type="submit" disabled={isSubmitting}>
-                                {isSubmitting ? "Migrating..." : "Start Migration"}
+                                {isSubmitting ? t("migration.migrating") : t("migration.start")}
                             </Button>
                         </DialogFooter>
                     </form>

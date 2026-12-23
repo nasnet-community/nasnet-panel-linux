@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { Copy, Pencil, Trash2, Reply, Smile } from "lucide-react"
 import { cn, copyToClipboard } from "@/lib/utils"
+import { useTranslation } from "react-i18next"
 import { toast } from "@/lib/toast"
 import { useEditSubChatMessage, useDeleteSubChatMessage } from "@/lib/queries/use-chat"
 import { EditMessageDialog } from "@/components/chats/edit-message-dialog"
@@ -21,6 +22,7 @@ interface Props {
 }
 
 export function WidgetMessageToolbar({ uuid, message, isMine, onQuote, onReact, children }: Props) {
+    const { t } = useTranslation("customer")
     const [editOpen, setEditOpen] = useState(false)
     const [delOpen, setDelOpen] = useState(false)
     const [sheetOpen, setSheetOpen] = useState(false)
@@ -34,23 +36,23 @@ export function WidgetMessageToolbar({ uuid, message, isMine, onQuote, onReact, 
 
     const actions: MessageAction[] = [
         {
-            label: "Copy",
+            label: t("chat.toolbar.copy"),
             icon: <Copy className="h-4 w-4" />,
             onSelect: () => {
-                void copyToClipboard(message.content).then((ok) => (ok ? toast.success("Copied") : toast.error("Couldn't copy")))
+                void copyToClipboard(message.content).then((ok) => (ok ? toast.success(t("chat.copied")) : toast.error(t("chat.copyFailed"))))
             },
         },
         ...(onQuote && persisted
-            ? [{ label: "Reply", icon: <Reply className="h-4 w-4" />, onSelect: () => onQuote(message) }]
+            ? [{ label: t("chat.toolbar.reply"), icon: <Reply className="h-4 w-4" />, onSelect: () => onQuote(message) }]
             : []),
         ...(onReact && persisted
-            ? [{ label: "React", icon: <Smile className="h-4 w-4" />, onSelect: () => onReact(message.id) }]
+            ? [{ label: t("chat.toolbar.react"), icon: <Smile className="h-4 w-4" />, onSelect: () => onReact(message.id) }]
             : []),
         ...(canMutate
             ? [
-                  { label: "Edit", icon: <Pencil className="h-4 w-4" />, onSelect: () => setEditOpen(true) },
+                  { label: t("chat.toolbar.edit"), icon: <Pencil className="h-4 w-4" />, onSelect: () => setEditOpen(true) },
                   {
-                      label: "Delete",
+                      label: t("chat.toolbar.delete"),
                       icon: <Trash2 className="h-4 w-4" />,
                       danger: true,
                       onSelect: () => setDelOpen(true),
@@ -78,18 +80,18 @@ export function WidgetMessageToolbar({ uuid, message, isMine, onQuote, onReact, 
                     className={cn(
                         "hidden sm:flex absolute -top-3 opacity-0 group-hover:opacity-100 focus-within:opacity-100 transition-opacity",
                         "gap-0.5 rounded-md border border-border bg-background shadow-sm p-0.5",
-                        isMine ? "right-2" : "left-2",
+                        isMine ? "end-2" : "start-2",
                     )}
                     role="toolbar"
-                    aria-label="Message actions"
+                    aria-label={t("chat.toolbar.label")}
                 >
                     <button
                         className="p-1 hover:bg-muted rounded"
                         onClick={() => {
-                            void copyToClipboard(message.content).then((ok) => (ok ? toast.success("Copied") : toast.error("Couldn't copy")))
+                            void copyToClipboard(message.content).then((ok) => (ok ? toast.success(t("chat.copied")) : toast.error(t("chat.copyFailed"))))
                         }}
-                        title="Copy"
-                        aria-label="Copy"
+                        title={t("chat.toolbar.copy")}
+                        aria-label={t("chat.toolbar.copy")}
                     >
                         <Copy className="h-3 w-3" />
                     </button>
@@ -97,8 +99,8 @@ export function WidgetMessageToolbar({ uuid, message, isMine, onQuote, onReact, 
                         <button
                             className="p-1 hover:bg-muted rounded"
                             onClick={() => onReact(message.id)}
-                            title="React"
-                            aria-label="React"
+                            title={t("chat.toolbar.react")}
+                            aria-label={t("chat.toolbar.react")}
                         >
                             <Smile className="h-3 w-3" />
                         </button>
@@ -107,8 +109,8 @@ export function WidgetMessageToolbar({ uuid, message, isMine, onQuote, onReact, 
                         <button
                             className="p-1 hover:bg-muted rounded"
                             onClick={() => onQuote(message)}
-                            title="Reply"
-                            aria-label="Reply"
+                            title={t("chat.toolbar.reply")}
+                            aria-label={t("chat.toolbar.reply")}
                         >
                             <Reply className="h-3 w-3" />
                         </button>
@@ -118,16 +120,16 @@ export function WidgetMessageToolbar({ uuid, message, isMine, onQuote, onReact, 
                             <button
                                 className="p-1 hover:bg-muted rounded"
                                 onClick={() => setEditOpen(true)}
-                                title="Edit"
-                                aria-label="Edit"
+                                title={t("chat.toolbar.edit")}
+                                aria-label={t("chat.toolbar.edit")}
                             >
                                 <Pencil className="h-3 w-3" />
                             </button>
                             <button
                                 className="p-1 hover:bg-muted rounded text-destructive"
                                 onClick={() => setDelOpen(true)}
-                                title="Delete"
-                                aria-label="Delete"
+                                title={t("chat.toolbar.delete")}
+                                aria-label={t("chat.toolbar.delete")}
                             >
                                 <Trash2 className="h-3 w-3" />
                             </button>

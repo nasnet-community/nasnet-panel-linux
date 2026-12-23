@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
 import type { HealthSample } from "@/lib/types/health"
 
@@ -6,12 +7,13 @@ import type { HealthSample } from "@/lib/types/health"
 export function RttSparkline({
     history,
     className,
-    label = "Round-trip time, last 15 minutes",
+    label,
 }: {
     history: HealthSample[] | undefined
     className?: string
     label?: string
 }) {
+    const { t } = useTranslation("router")
     const samples = (history ?? []).slice(-180)
     if (samples.length < 2) return null
     const max = Math.max(...samples.map((s) => s.rtt_ms), 1)
@@ -28,7 +30,7 @@ export function RttSparkline({
             preserveAspectRatio="none"
             className={cn("text-chart-2 h-7 w-28 shrink-0", className)}
             role="img"
-            aria-label={label}
+            aria-label={label ?? t("health.sparkline")}
         >
             <polygon points={`0,${h} ${line} ${w},${h}`} fill="currentColor" opacity="0.12" />
             <polyline points={line} fill="none" stroke="currentColor" strokeWidth="1.5" />

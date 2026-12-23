@@ -894,6 +894,7 @@ func (s *Server) ListUsers(ctx context.Context, req *pb.InboundSelector) (*pb.Us
 	for _, u := range users {
 		pbUsers = append(pbUsers, &pb.UserInfo{
 			Email: u.Email,
+			Uuid:  u.UUID,
 			Level: int32(u.Level),
 		})
 	}

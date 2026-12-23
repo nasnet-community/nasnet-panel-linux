@@ -5,6 +5,7 @@ import { useSubExhaustionPrediction } from "@/lib/queries/use-sub-panel-analytic
 import { formatBytes, parseDateLocal } from "@/lib/utils"
 import { AlertTriangle } from "lucide-react"
 import type { ReactNode } from "react"
+import { useTranslation } from "react-i18next"
 import type { SubPanelData } from "@/lib/types/sub-panel"
 import { cleanServerName, dataLeftPercent, dataTone, shortDate, TREND_STYLE } from "./plan-state"
 
@@ -27,6 +28,7 @@ function Metric({ label, loading, children }: { label: string; loading?: boolean
 }
 
 export function DataDetailDialog({ open, onOpenChange, data, uuid }: DataDetailDialogProps) {
+    const { t } = useTranslation("customer")
     const { data: prediction, isLoading } = useSubExhaustionPrediction(uuid)
 
     const hasForecast = !!prediction && prediction.confidence > 0 && prediction.daily_avg_bytes > 0
@@ -44,7 +46,7 @@ export function DataDetailDialog({ open, onOpenChange, data, uuid }: DataDetailD
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="max-w-sm overflow-y-auto">
                 <DialogHeader>
-                    <DialogTitle>Data usage</DialogTitle>
+                    <DialogTitle>{t("dataDialog.title")}</DialogTitle>
                 </DialogHeader>
 
                 <div className="space-y-4">
@@ -68,26 +70,26 @@ export function DataDetailDialog({ open, onOpenChange, data, uuid }: DataDetailD
                                 <span className="text-2xl font-bold tracking-tight leading-none">
                                     {Math.round(dataLeftPercent(data))}%
                                 </span>
-                                <span className="text-xs font-medium text-muted-foreground mt-0.5">left</span>
+                                <span className="text-xs font-medium text-muted-foreground mt-0.5">{t("stats.left")}</span>
                             </CircularProgress>
                         )}
                         <p className="text-sm text-muted-foreground">
                             {data.is_unlimited
-                                ? `${data.data_used_display} used`
-                                : `${data.data_used_display} of ${data.data_limit_display} used`}
+                                ? t("dataDialog.used", { used: data.data_used_display })
+                                : t("dataDialog.usedOf", { used: data.data_used_display, limit: data.data_limit_display })}
                         </p>
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
-                        <Metric label="Left">
+                        <Metric label={t("dataDialog.left")}>
                             <p className="text-sm font-semibold">{data.data_remaining_display}</p>
                         </Metric>
-                        <Metric label="Daily use" loading={isLoading}>
+                        <Metric label={t("forecast.dailyUse")} loading={isLoading}>
                             <p className="text-sm font-semibold">
                                 {hasForecast ? formatBytes(prediction.daily_avg_bytes, 1) : "—"}
                             </p>
                         </Metric>
-                        <Metric label="Trend" loading={isLoading}>
+                        <Metric label={t("forecast.trend")} loading={isLoading}>
                             {hasForecast && trend && TrendIcon ? (
                                 <div className={`flex items-center gap-1 text-sm font-semibold ${trend.color}`}>
                                     <TrendIcon className="w-3.5 h-3.5" />
@@ -97,7 +99,7 @@ export function DataDetailDialog({ open, onOpenChange, data, uuid }: DataDetailD
                                 <p className="text-sm font-semibold text-muted-foreground">&mdash;</p>
                             )}
                         </Metric>
-                        <Metric label="Lasts until" loading={isLoading}>
+                        <Metric label={t("dataDialog.lastsUntil")} loading={isLoading}>
                             <p className="text-sm font-semibold">
                                 {hasForecast && prediction.exhaustion_date
                                     ? `~${shortDate(parseDateLocal(prediction.exhaustion_date))}`
@@ -108,7 +110,7 @@ export function DataDetailDialog({ open, onOpenChange, data, uuid }: DataDetailD
 
                     {servers.length > 0 && (
                         <div className="space-y-2">
-                            <p className="text-xs text-muted-foreground font-medium">Usage by server</p>
+                            <p className="text-xs text-muted-foreground font-medium">{t("dataDialog.byServer")}</p>
                             <div className="space-y-2">
                                 {servers.map((server, i) => {
                                     const barPercent =
@@ -120,7 +122,7 @@ export function DataDetailDialog({ open, onOpenChange, data, uuid }: DataDetailD
                                         <div key={`${server.address}-${server.port}-${i}`} className="space-y-1">
                                             <div className="flex items-center justify-between gap-2 text-xs">
                                                 <span className="min-w-0 truncate">
-                                                    <span className="font-medium">
+                                                    <span className="font-medium" dir="auto">
                                                         {server.flag} {cleanServerName(server)}
                                                     </span>
                                                     <span className="text-muted-foreground">
@@ -149,8 +151,8 @@ export function DataDetailDialog({ open, onOpenChange, data, uuid }: DataDetailD
                             <AlertTriangle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
                             <span>
                                 {daysShort > 0
-                                    ? `At this pace your data runs out ${daysShort} ${daysShort === 1 ? "day" : "days"} before your plan ends.`
-                                    : "At this pace your data runs out before your plan ends."}
+                                    ? t("forecast.runsOutDaysBefore", { count: daysShort })
+                                    : t("forecast.runsOutBefore")}
                             </span>
                         </div>
                     )}

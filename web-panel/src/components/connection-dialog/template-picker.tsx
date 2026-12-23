@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { Check, Search, X } from "lucide-react"
+import { Trans, useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 import { FormSection } from "./section"
@@ -47,7 +48,7 @@ function TemplateCard({ item, selected, onClick }: { item: TemplateItem; selecte
             onClick={onClick}
             title={item.description}
             className={cn(
-                "flex min-h-[58px] flex-col justify-center gap-1.5 rounded-lg border p-3 text-left transition-colors",
+                "flex min-h-[58px] flex-col justify-center gap-1.5 rounded-lg border p-3 text-start transition-colors",
                 selected
                     ? "border-primary bg-primary/[0.06] ring-1 ring-primary/30"
                     : "hover:bg-accent/50",
@@ -58,7 +59,7 @@ function TemplateCard({ item, selected, onClick }: { item: TemplateItem; selecte
                 {item.name}
             </span>
             <span className="flex flex-wrap items-center gap-1">
-                {item.tokens.map((t) => <Tok key={t}>{t}</Tok>)}
+                {item.tokens.map((tok) => <Tok key={tok}>{tok}</Tok>)}
             </span>
         </button>
     )
@@ -81,6 +82,7 @@ export function TemplatePicker({
     sourceHint,
     searchExamples = ["reality", "grpc", "tcp", "fallbacks"],
 }: TemplatePickerProps) {
+    const { t } = useTranslation("cores")
     const [query, setQuery] = useState("")
     const [expanded, setExpanded] = useState(false)
     const inputRef = useRef<HTMLInputElement>(null)
@@ -89,8 +91,8 @@ export function TemplatePicker({
     useEffect(() => {
         const onKey = (e: globalThis.KeyboardEvent) => {
             if (e.key !== "/" || e.metaKey || e.ctrlKey || e.altKey) return
-            const t = e.target as HTMLElement | null
-            if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return
+            const target = e.target as HTMLElement | null
+            if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA" || target.tagName === "SELECT" || target.isContentEditable)) return
             const el = inputRef.current
             if (!el) return
             e.preventDefault()
@@ -113,15 +115,15 @@ export function TemplatePicker({
 
     if (applied && !expanded && !q) {
         return (
-            <div className="flex items-center gap-3 rounded-lg border bg-card py-2.5 pl-3.5 pr-3">
+            <div className="flex items-center gap-3 rounded-lg border bg-card py-2.5 ps-3.5 pe-3">
                 <Check className="h-4 w-4 shrink-0 text-status-success" />
-                <span className="text-xs text-text-tertiary">Started from</span>
+                <span className="text-xs text-text-tertiary">{t("connection.startedFrom")}</span>
                 <span className="text-[14px] font-medium leading-[18px]">{applied.name}</span>
-                <span className="ml-1 hidden items-center gap-1 sm:flex">
-                    {applied.tokens.map((t) => <Tok key={t}>{t}</Tok>)}
+                <span className="ms-1 hidden items-center gap-1 sm:flex">
+                    {applied.tokens.map((tok) => <Tok key={tok}>{tok}</Tok>)}
                 </span>
-                <Button type="button" variant="ghost" size="sm" className="ml-auto" onClick={() => setExpanded(true)}>
-                    Change template
+                <Button type="button" variant="ghost" size="sm" className="ms-auto" onClick={() => setExpanded(true)}>
+                    {t("connection.changeTemplate")}
                 </Button>
             </div>
         )
@@ -129,7 +131,7 @@ export function TemplatePicker({
 
     const search = (
         <div className="relative w-full sm:w-60">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="pointer-events-none absolute start-2.5 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <input
                 ref={inputRef}
                 value={query}
@@ -141,21 +143,21 @@ export function TemplatePicker({
                         else e.currentTarget.blur()
                     }
                 }}
-                placeholder={`Search ${items.length} templates`}
-                aria-label="Search templates"
-                className="h-8 w-full rounded-md border border-input bg-input/30 pl-8 pr-8 text-[14px] shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
+                placeholder={t("connection.searchPlaceholder", { count: items.length })}
+                aria-label={t("connection.searchAria")}
+                className="h-8 w-full rounded-md border border-border bg-surface-alt ps-8 pe-8 text-[14px] shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
             />
             {query ? (
                 <button
                     type="button"
-                    aria-label="Clear search"
+                    aria-label={t("connection.clearSearch")}
                     onClick={() => setQuery("")}
-                    className="absolute right-1.5 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded text-text-tertiary hover:text-foreground"
+                    className="absolute end-1.5 top-1/2 grid h-5 w-5 -translate-y-1/2 place-items-center rounded text-text-tertiary hover:text-foreground"
                 >
                     <X className="h-3.5 w-3.5" />
                 </button>
             ) : (
-                <kbd className="pointer-events-none absolute right-2 top-1/2 -translate-y-1/2 rounded border bg-card px-1 font-mono text-[12px] leading-4 text-text-tertiary">/</kbd>
+                <kbd className="pointer-events-none absolute end-2 top-1/2 -translate-y-1/2 rounded border bg-card px-1 font-mono text-[12px] leading-4 text-text-tertiary">/</kbd>
             )}
         </div>
     )
@@ -174,8 +176,8 @@ export function TemplatePicker({
     if (q) {
         bodyContent = filtered.length > 0
             ? grid(filtered)
-            : <p className="py-3 text-sm text-muted-foreground">No templates match “{query.trim()}”.</p>
-        hint = <>{filtered.length} of {items.length} · matches name and stack tokens. <span className="font-mono">Esc</span> clears.</>
+            : <p className="py-3 text-sm text-muted-foreground">{t("connection.noMatch", { query: query.trim() })}</p>
+        hint = <Trans t={t} i18nKey="connection.matchHint" values={{ shown: filtered.length, total: items.length }} components={{ key: <span className="font-mono" dir="ltr" /> }} />
     } else if (groups && groups.length > 0) {
         bodyContent = (
             <div className="flex flex-col gap-3">
@@ -198,10 +200,10 @@ export function TemplatePicker({
         if (rest > 0) {
             hint = (
                 <>
-                    {rest} more{sourceHint ? ` ${sourceHint}` : ""}. Type to search:{" "}
+                    {t("connection.moreHint", { count: rest, source: sourceHint ? ` ${sourceHint}` : "" })}{" "}
                     {searchExamples.map((ex, i) => (
                         <span key={ex}>
-                            {i > 0 && ", "}
+                            {i > 0 && t("connection.listSeparator")}
                             <button type="button" className="font-mono hover:text-foreground" onClick={() => { setQuery(ex); inputRef.current?.focus() }}>{ex}</button>
                         </span>
                     ))}…
@@ -211,7 +213,7 @@ export function TemplatePicker({
     }
 
     return (
-        <FormSection title="Start from a template" right={search}>
+        <FormSection title={t("connection.startFromTemplate")} right={search}>
             {bodyContent}
             {hint && <p className="text-xs text-muted-foreground">{hint}</p>}
         </FormSection>

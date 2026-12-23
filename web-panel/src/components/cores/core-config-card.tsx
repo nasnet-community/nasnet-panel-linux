@@ -1,4 +1,6 @@
 import { useState } from "react"
+import { Trans, useTranslation } from "react-i18next"
+import i18n from "@/i18n"
 import { Copy, QrCode, Check, TriangleAlert, Info } from "lucide-react"
 import { toast } from "@/lib/toast"
 import { copyToClipboard, cn } from "@/lib/utils"
@@ -12,9 +14,9 @@ import { CoreConfigQrDialog } from "./core-config-qr-dialog"
 function importHint(protocol: CoreProtocol): string | null {
     switch (protocol) {
         case "ssh":
-            return "Import into an SSH-tunnel client, or connect from a terminal with the host, port, username and password."
+            return i18n.t("cores:config.hintSsh")
         case "mtproto":
-            return "Open the link on a device with Telegram installed to add the proxy."
+            return i18n.t("cores:config.hintMtproto")
         default:
             return null
     }
@@ -34,19 +36,20 @@ function linkLabel(uri: string): string | null {
         }
         return domain ? `FakeTLS · ${domain}` : "FakeTLS"
     }
-    if (secret.startsWith("dd")) return "Secure (dd)"
-    return "Classic"
+    if (secret.startsWith("dd")) return i18n.t("cores:mtproto.modeSecure")
+    return i18n.t("cores:mtproto.modeClassic")
 }
 
 /** One link row with its own copy/QR — a multi-mode artifact must not be
  *  copied or QR-encoded as one blob. */
 function LinkRow({ uri, label }: { uri: string; label: string | null }) {
+    const { t } = useTranslation("cores")
     const [qrOpen, setQrOpen] = useState(false)
     const [copied, setCopied] = useState(false)
     const copy = async () => {
         await copyToClipboard(uri)
         setCopied(true)
-        toast.success("Copied to clipboard")
+        toast.success(t("config.copied"))
         setTimeout(() => setCopied(false), 1500)
     }
     return (
@@ -56,17 +59,17 @@ function LinkRow({ uri, label }: { uri: string; label: string | null }) {
                     {label}
                 </p>
             )}
-            <pre className="max-h-32 overflow-auto whitespace-pre-wrap break-all font-mono text-xs leading-relaxed text-foreground">
+            <pre dir="ltr" className="max-h-32 overflow-auto whitespace-pre-wrap break-all font-mono text-xs leading-relaxed text-foreground">
                 {uri}
             </pre>
             <div className="mt-2 flex flex-wrap gap-2">
                 <Button variant="outline" size="sm" onClick={copy}>
                     {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-                    Copy link
+                    {t("config.copyLink")}
                 </Button>
                 <Button variant="outline" size="sm" onClick={() => setQrOpen(true)}>
                     <QrCode className="size-4" />
-                    QR code
+                    {t("config.qrCode")}
                 </Button>
             </div>
             <CoreConfigQrDialog open={qrOpen} onOpenChange={setQrOpen} value={uri} />
@@ -75,6 +78,7 @@ function LinkRow({ uri, label }: { uri: string; label: string | null }) {
 }
 
 function ConfigView({ art, protocol }: { art: ClientArtifact; protocol: CoreProtocol }) {
+    const { t } = useTranslation("cores")
     const [qrOpen, setQrOpen] = useState(false)
     const [copied, setCopied] = useState(false)
 
@@ -85,7 +89,7 @@ function ConfigView({ art, protocol }: { art: ClientArtifact; protocol: CoreProt
     const copy = async () => {
         await copyToClipboard(art.content)
         setCopied(true)
-        toast.success("Copied to clipboard")
+        toast.success(t("config.copied"))
         setTimeout(() => setCopied(false), 1500)
     }
 
@@ -94,8 +98,11 @@ function ConfigView({ art, protocol }: { art: ClientArtifact; protocol: CoreProt
         <p className="flex items-start gap-1.5 rounded-lg border border-amber-500/30 bg-amber-500/5 p-2.5 text-xs text-muted-foreground">
             <Info className="mt-0.5 size-3.5 shrink-0 text-amber-500" />
             <span>
-                This node has no public address, so the link uses the one you opened the panel on. Set the
-                panel's public address (<span className="font-mono">APP_BASE_URL</span>) so links work from outside.
+                <Trans
+                    t={t}
+                    i18nKey="config.addressMissing"
+                    components={{ code: <span className="font-mono" dir="ltr" /> }}
+                />
             </span>
         </p>
     )
@@ -116,7 +123,7 @@ function ConfigView({ art, protocol }: { art: ClientArtifact; protocol: CoreProt
         <div className="space-y-3">
             {addressNote}
             <div className="rounded-lg border bg-muted/40 p-3">
-                <pre className="max-h-56 overflow-auto whitespace-pre-wrap break-all font-mono text-xs leading-relaxed text-foreground">
+                <pre dir="ltr" className="max-h-56 overflow-auto whitespace-pre-wrap break-all font-mono text-xs leading-relaxed text-foreground">
                     {art.content}
                 </pre>
             </div>
@@ -124,11 +131,11 @@ function ConfigView({ art, protocol }: { art: ClientArtifact; protocol: CoreProt
             <div className="flex flex-wrap gap-2">
                 <Button variant="outline" size="sm" onClick={copy}>
                     {copied ? <Check className="size-4" /> : <Copy className="size-4" />}
-                    Copy link
+                    {t("config.copyLink")}
                 </Button>
                 <Button variant="outline" size="sm" onClick={() => setQrOpen(true)}>
                     <QrCode className="size-4" />
-                    QR code
+                    {t("config.qrCode")}
                 </Button>
             </div>
 
@@ -150,6 +157,7 @@ export function CoreConfigCard({
     protocol: CoreProtocol
     enabled?: boolean
 }) {
+    const { t } = useTranslation("cores")
     const { data: art, isLoading, isError, error } = useCoreUserConfig(userId, host, enabled)
 
     if (isLoading) {
@@ -169,9 +177,9 @@ export function CoreConfigCard({
             <div className={cn("flex items-start gap-2 rounded-lg border border-red-500/30 bg-red-500/5 p-3 text-sm")}>
                 <TriangleAlert className="mt-0.5 size-4 shrink-0 text-red-500" />
                 <div>
-                    <p className="font-medium text-red-600 dark:text-red-400">Couldn't build client config</p>
+                    <p className="font-medium text-red-600 dark:text-red-400">{t("config.buildFailed")}</p>
                     <p className="text-muted-foreground">
-                        {error instanceof Error ? error.message : "The node may be offline or the protocol config is incomplete."}
+                        {error instanceof Error ? error.message : t("config.buildFailedHint")}
                     </p>
                 </div>
             </div>

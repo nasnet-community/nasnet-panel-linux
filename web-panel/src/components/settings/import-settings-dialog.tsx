@@ -1,9 +1,11 @@
 import { useRef, useState } from "react"
 import { ArrowRight, FileUp, Loader2 } from "lucide-react"
+import { useTranslation } from "react-i18next"
+import i18n from "@/i18n"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useImportSettings } from "@/lib/queries/use-settings"
-import { CARDS, EVENTS, RETENTION, CHANNEL_LABEL, type Channel, type Values } from "./catalog"
+import { CARDS, EVENTS, L, RETENTION, CHANNEL_LABEL, type Channel, type Values } from "./catalog"
 
 interface Entry { key: string; value: string }
 
@@ -18,17 +20,18 @@ function labelFor(key: string): string {
     const ev = /^notification_(telegram|discord|webhook)_(.+)$/.exec(key)
     if (ev) {
         const label = EVENTS.flatMap(g => g.items).find(i => i[0] === ev[2])?.[1]
-        if (label) return `Alert events · ${CHANNEL_LABEL[ev[1] as Channel]} · ${label}`
+        if (label) return `${L("cards.alert-events.title")} · ${CHANNEL_LABEL[ev[1] as Channel]} · ${label}`
     }
     const ds = RETENTION.flatMap(g => g.rows).find(r => r[0] === key)
-    if (ds) return `Retention · ${ds[1]}`
+    if (ds) return `${L("cards.retention.title")} · ${ds[1]}`
     return key
 }
 
 const masked = (v: string) => v.startsWith("***")
-const show = (v: string, secret: boolean) => (secret ? "••••" : v === "" ? "empty" : v)
+const show = (v: string, secret: boolean) => (secret ? "••••" : v === "" ? i18n.t("settings:import.empty") : v)
 
 export function ImportSettingsDialog({ open, onOpenChange, values }: { open: boolean; onOpenChange: (o: boolean) => void; values: Values }) {
+    const { t } = useTranslation("settings")
     const fileRef = useRef<HTMLInputElement>(null)
     const importSettings = useImportSettings()
     const [file, setFile] = useState<{ name: string; entries: Entry[] } | null>(null)
@@ -47,7 +50,7 @@ export function ImportSettingsDialog({ open, onOpenChange, values }: { open: boo
             setFile({ name: f.name, entries })
         } catch {
             setFile(null)
-            setError("That isn't a settings export. Pick a file from Export settings.")
+            setError(t("import.notExport"))
         }
     }
 
@@ -61,10 +64,10 @@ export function ImportSettingsDialog({ open, onOpenChange, values }: { open: boo
         else changes.push(e)
     }
     const skipped = [
-        same && `${same} unchanged`,
-        secrets && `${secrets} masked ${secrets === 1 ? "secret" : "secrets"}`,
-        unknown && `${unknown} ${unknown === 1 ? "key" : "keys"} this panel doesn't have or can't change`,
-    ].filter(Boolean).join(", ")
+        same && t("import.unchanged", { count: same }),
+        secrets && t("import.masked", { count: secrets }),
+        unknown && t("import.unknown", { count: unknown }),
+    ].filter(Boolean).join(t("catalog.listSep"))
 
     const apply = async () => {
         try {
@@ -77,22 +80,22 @@ export function ImportSettingsDialog({ open, onOpenChange, values }: { open: boo
         <Dialog open={open} onOpenChange={close}>
             <DialogContent className="sm:max-w-xl">
                 <DialogHeader>
-                    <DialogTitle>Import settings</DialogTitle>
+                    <DialogTitle>{t("import.title")}</DialogTitle>
                     <DialogDescription>
-                        {file ? <><span className="font-mono text-foreground">{file.name}</span> · {changes.length === 1 ? "1 change" : `${changes.length} changes`}</> : "Pick a file made with Export settings. You see every change before it's applied."}
+                        {file ? <><span dir="ltr" className="font-mono text-foreground">{file.name}</span> · {t("import.changes", { count: changes.length })}</> : t("import.pick")}
                     </DialogDescription>
                 </DialogHeader>
                 <input ref={fileRef} type="file" accept=".json,application/json" className="hidden" onChange={e => { const f = e.target.files?.[0]; if (f) void read(f) }} />
                 {!file && (
                     <Button type="button" variant="outline" className="h-20 w-full flex-col gap-1.5 border-dashed" onClick={() => fileRef.current?.click()}>
-                        <FileUp className="size-5 text-muted-foreground" />Choose a file
+                        <FileUp className="size-5 text-muted-foreground" />{t("import.choose")}
                     </Button>
                 )}
                 {error && <p className="text-sm text-red-500">{error}</p>}
                 {file && changes.length > 0 && (
                     <div className="max-h-[50vh] overflow-auto rounded-lg border border-border">
                         <div className="sticky top-0 grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_14px_minmax(0,1fr)] gap-2 border-b border-border bg-muted/60 px-3 py-1.5 text-xs text-muted-foreground">
-                            <span>Setting</span><span>Now</span><span /><span>In the file</span>
+                            <span>{t("import.setting")}</span><span>{t("import.now")}</span><span /><span>{t("import.inFile")}</span>
                         </div>
                         {changes.map(e => {
                             const secret = masked(values[e.key] ?? "")
@@ -100,21 +103,21 @@ export function ImportSettingsDialog({ open, onOpenChange, values }: { open: boo
                                 <div key={e.key} className="grid grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_14px_minmax(0,1fr)] items-center gap-2 border-b border-border/40 px-3 py-1.5 text-[13px] last:border-0">
                                     <span className="[overflow-wrap:anywhere]">{labelFor(e.key)}</span>
                                     <span className="truncate text-muted-foreground line-through">{show(values[e.key] ?? "", secret)}</span>
-                                    <ArrowRight className="size-3 text-muted-foreground" aria-hidden />
+                                    <ArrowRight className="size-3 text-muted-foreground rtl:rotate-180" aria-hidden />
                                     <span className="truncate font-medium">{show(e.value, secret)}</span>
                                 </div>
                             )
                         })}
                     </div>
                 )}
-                {file && changes.length === 0 && <p className="text-sm text-muted-foreground">Nothing in this file differs from what's set.</p>}
-                {file && skipped && <p className="text-xs text-muted-foreground">Left out: {skipped}.</p>}
+                {file && changes.length === 0 && <p className="text-sm text-muted-foreground">{t("import.noDiff")}</p>}
+                {file && skipped && <p className="text-xs text-muted-foreground">{t("import.leftOut", { skipped })}</p>}
                 <DialogFooter>
-                    <Button variant="ghost" onClick={() => close(false)}>Cancel</Button>
-                    {file && <Button variant="outline" onClick={reset}>Another file</Button>}
+                    <Button variant="ghost" onClick={() => close(false)}>{t("import.cancel")}</Button>
+                    {file && <Button variant="outline" onClick={reset}>{t("import.another")}</Button>}
                     <Button onClick={apply} disabled={!changes.length || importSettings.isPending}>
-                        {importSettings.isPending && <Loader2 className="mr-1.5 size-4 animate-spin" />}
-                        {changes.length ? `Apply ${changes.length === 1 ? "1 change" : `${changes.length} changes`}` : "Apply"}
+                        {importSettings.isPending && <Loader2 className="me-1.5 size-4 animate-spin" />}
+                        {changes.length ? t("import.applyCount", { count: changes.length }) : t("import.apply")}
                     </Button>
                 </DialogFooter>
             </DialogContent>

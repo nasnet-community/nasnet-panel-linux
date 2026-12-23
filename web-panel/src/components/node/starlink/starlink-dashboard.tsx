@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react"
 import { motion, useReducedMotion } from "framer-motion"
+import { useTranslation } from "react-i18next"
 import { AlertCircle, Loader2, RefreshCw, Satellite, WifiOff } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useQueryClient } from "@tanstack/react-query"
@@ -54,6 +55,7 @@ const noMotion = { hidden: { opacity: 1 }, visible: { opacity: 1 } } as const
 const fmtMbps = (v: number) => (v >= 100 ? v.toFixed(0) : v >= 10 ? v.toFixed(1) : v.toFixed(2))
 
 export function StarlinkDashboard({ nodeId, nodeName, isOnline }: StarlinkDashboardProps) {
+    const { t } = useTranslation("starlink")
     const isMobile = useIsMobile()
     const reduceMotion = useReducedMotion()
     const containerVar = reduceMotion ? noMotion : containerVariants
@@ -119,9 +121,9 @@ export function StarlinkDashboard({ nodeId, nodeName, isOnline }: StarlinkDashbo
         setRange(r)
         if (!tabsFor(r).includes(tab)) setTab("throughput")
     }
-    const focusChart = (t: ChartTab) => {
-        if (!tabsFor(timeRange).includes(t)) setRange(t === "power" ? "15m" : "1h")
-        setTab(t)
+    const focusChart = (target: ChartTab) => {
+        if (!tabsFor(timeRange).includes(target)) setRange(target === "power" ? "15m" : "1h")
+        setTab(target)
         chartRef.current?.scrollIntoView({ behavior: reduceMotion ? "auto" : "smooth", block: "center" })
     }
     const onActionStarted = (a: StarlinkAction) => {
@@ -130,7 +132,7 @@ export function StarlinkDashboard({ nodeId, nodeName, isOnline }: StarlinkDashbo
 
     // ─── Whole-tab states ───────────────────────────────────────────
     if (!isOnline) {
-        return <EmptyState icon={WifiOff} title="Node offline" body="The node must be online to fetch Starlink metrics." />
+        return <EmptyState icon={WifiOff} title={t("dashboard.offlineTitle")} body={t("dashboard.offlineBody")} />
     }
 
     if (statusQ.isLoading && !status) {
@@ -152,15 +154,15 @@ export function StarlinkDashboard({ nodeId, nodeName, isOnline }: StarlinkDashbo
     // status call out, and that must not read as "Failed to load".
     if (waiting && (statusQ.isError || (status && !status.available))) {
         return (
-            <EmptyState icon={Loader2} spin title={waiting.action === "factory-reset" ? "Dish is resetting" : "Dish is restarting"}
-                body="The dish API is down while it restarts. This page comes back by itself when the dish answers again." />
+            <EmptyState icon={Loader2} spin title={waiting.action === "factory-reset" ? t("dashboard.resetting") : t("dashboard.restarting")}
+                body={t("dashboard.restartingBody")} />
         )
     }
 
     if (statusQ.isError || !status) {
-        const message = statusQ.error instanceof Error ? statusQ.error.message : "Failed to load Starlink status"
+        const message = statusQ.error instanceof Error ? statusQ.error.message : t("dashboard.loadFailedMessage")
         return (
-            <EmptyState icon={AlertCircle} tone="red" title="Failed to load" body={message}>
+            <EmptyState icon={AlertCircle} tone="red" title={t("dashboard.loadFailed")} body={message}>
                 <button
                     onClick={() => {
                         statusQ.refetch()
@@ -170,7 +172,7 @@ export function StarlinkDashboard({ nodeId, nodeName, isOnline }: StarlinkDashbo
                     className="mt-4 flex items-center gap-2 rounded-md border border-red-500/20 bg-red-500/10 px-3 py-1.5 text-xs font-semibold text-red-400 transition-colors hover:bg-red-500/20 disabled:opacity-50"
                 >
                     <RefreshCw className={`h-3.5 w-3.5 ${statusQ.isFetching ? "animate-spin" : ""}`} />
-                    Retry
+                    {t("dashboard.retry")}
                 </button>
             </EmptyState>
         )
@@ -178,8 +180,8 @@ export function StarlinkDashboard({ nodeId, nodeName, isOnline }: StarlinkDashbo
 
     if (!status.available) {
         return (
-            <EmptyState icon={Satellite} tone="red" title="Dish unreachable"
-                body="Verify the dish address in node settings and ensure the dish is powered on." />
+            <EmptyState icon={Satellite} tone="red" title={t("dishUnreachable")}
+                body={t("dashboard.unreachableBody")} />
         )
     }
 
@@ -188,7 +190,7 @@ export function StarlinkDashboard({ nodeId, nodeName, isOnline }: StarlinkDashbo
             nodeId={nodeId}
             nodeName={nodeName}
             status={status}
-            disabledReason={agentOutdated ? "Update the node agent to use dish actions" : undefined}
+            disabledReason={agentOutdated ? t("dashboard.actionsNeedAgent") : undefined}
             onStarted={onActionStarted}
         />
     )
@@ -203,32 +205,32 @@ export function StarlinkDashboard({ nodeId, nodeName, isOnline }: StarlinkDashbo
 
                 <motion.div className={`grid grid-cols-2 gap-3 md:gap-4 ${liveAvailable ? "lg:grid-cols-5" : "lg:grid-cols-4"}`} variants={containerVar}>
                     <motion.div variants={cardVar}>
-                        <StarlinkMetricCard label="Latency" value={status.pop_ping_latency_ms.toFixed(0)} unit="ms"
+                        <StarlinkMetricCard label={t("metric.latency")} value={status.pop_ping_latency_ms.toFixed(0)} unit="ms"
                             valueColor={latencyColor(status.pop_ping_latency_ms)} sparklineData={sparkSeries(kpiPoints, "latency")}
                             sparklineColor={slPalette.latency} sparklineId="latency" onClick={() => focusChart("latency")}
                             format={(v) => v.toFixed(0)} polarity="lower-better" />
                     </motion.div>
                     <motion.div variants={cardVar}>
-                        <StarlinkMetricCard label="Drop rate" value={(status.pop_ping_drop_rate * 100).toFixed(1)} unit="%"
+                        <StarlinkMetricCard label={t("metric.dropRate")} value={(status.pop_ping_drop_rate * 100).toFixed(1)} unit="%"
                             valueColor={dropRateColor(status.pop_ping_drop_rate)} sparklineData={sparkSeries(kpiPoints, "drop_pct")}
                             sparklineColor={slPalette.dropRate} sparklineId="drop" onClick={() => focusChart("loss")}
                             format={(v) => v.toFixed(1)} polarity="lower-better" deltaFloor={0.05} />
                     </motion.div>
                     <motion.div variants={cardVar}>
-                        <StarlinkMetricCard label="Download" value={formatMbps(status.downlink_throughput_bps)} unit="Mbps"
+                        <StarlinkMetricCard label={t("metric.download")} value={formatMbps(status.downlink_throughput_bps)} unit="Mbps"
                             valueColor="text-foreground" sparklineData={sparkSeries(kpiPoints, "dl_mbps")}
                             sparklineColor={slPalette.download} sparklineId="dl" onClick={() => focusChart("throughput")}
                             format={fmtMbps} polarity="higher-better" deltaFloor={0.01} />
                     </motion.div>
                     <motion.div variants={cardVar}>
-                        <StarlinkMetricCard label="Upload" value={formatMbps(status.uplink_throughput_bps)} unit="Mbps"
+                        <StarlinkMetricCard label={t("metric.upload")} value={formatMbps(status.uplink_throughput_bps)} unit="Mbps"
                             valueColor="text-foreground" sparklineData={sparkSeries(kpiPoints, "ul_mbps")}
                             sparklineColor={slPalette.upload} sparklineId="ul" onClick={() => focusChart("throughput")}
                             format={fmtMbps} polarity="higher-better" deltaFloor={0.01} />
                     </motion.div>
                     {liveAvailable && (
                         <motion.div variants={cardVar} className="col-span-2 lg:col-span-1">
-                            <StarlinkMetricCard label="Power" value={power == null ? "—" : power.toFixed(0)} unit="W"
+                            <StarlinkMetricCard label={t("metric.power")} value={power == null ? "—" : power.toFixed(0)} unit="W"
                                 valueColor="text-foreground" sparklineData={sparkSeries(livePoints, "power_w")}
                                 sparklineColor={slPalette.power} sparklineId="power" onClick={() => focusChart("power")}
                                 format={(v) => v.toFixed(0)} polarity="lower-better" />
@@ -275,7 +277,7 @@ export function StarlinkDashboard({ nodeId, nodeName, isOnline }: StarlinkDashbo
             <StarlinkDetailDrawer
                 isOpen={drawer !== null}
                 onClose={() => setDrawer(null)}
-                title={drawer === "sky" ? "Sky & alignment" : "Alerts & events"}
+                title={drawer === "sky" ? t("dashboard.drawerSky") : t("dashboard.drawerAlerts")}
             >
                 {drawer === "sky" && (
                     <div className="space-y-5">
@@ -284,7 +286,7 @@ export function StarlinkDashboard({ nodeId, nodeName, isOnline }: StarlinkDashbo
                             <StarlinkObstructionDetail status={status} mapData={mapQ.data} />
                         ) : (
                             <div className="flex h-[280px] items-center justify-center rounded-2xl border-2 border-dashed border-border px-6 text-center text-sm text-muted-foreground">
-                                {mapQ.isError ? "Failed to load the obstruction map." : mapQ.isLoading ? "Loading obstruction map…" : "No obstruction map available."}
+                                {mapQ.isError ? t("dashboard.mapFailed") : mapQ.isLoading ? t("dashboard.mapLoading") : t("dashboard.mapNone")}
                             </div>
                         )}
                         <StarlinkAlignment status={status} />

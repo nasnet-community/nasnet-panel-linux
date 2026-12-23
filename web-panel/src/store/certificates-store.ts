@@ -1,15 +1,15 @@
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
 
-export type LedgerFilter = "all" | "valid" | "expiring" | "revoked" | "orphan" | "legacy"
+export type LedgerFilter = "valid" | "expiring" | "revoked" | "orphan" | "legacy"
 
 interface CertificatesState {
-    ledgerOpen: boolean
-    filter: LedgerFilter
+    /** Ticked statuses; none ticked shows every certificate. */
+    filters: LedgerFilter[]
     search: string
     selected: Set<number>
-    setLedgerOpen: (open: boolean) => void
-    setFilter: (filter: LedgerFilter) => void
+    toggleFilter: (filter: LedgerFilter) => void
+    clearFilters: () => void
     setSearch: (search: string) => void
     toggleSelected: (id: number) => void
     setSelected: (ids: number[]) => void
@@ -19,12 +19,11 @@ interface CertificatesState {
 export const useCertificatesStore = create<CertificatesState>()(
     persist(
         (set) => ({
-            ledgerOpen: false,
-            filter: "all",
+            filters: [],
             search: "",
             selected: new Set<number>(),
-            setLedgerOpen: (ledgerOpen) => set({ ledgerOpen }),
-            setFilter: (filter) => set({ filter, selected: new Set() }),
+            toggleFilter: (f) => set((s) => ({ filters: s.filters.includes(f) ? s.filters.filter(x => x !== f) : [...s.filters, f], selected: new Set() })),
+            clearFilters: () => set({ filters: [], selected: new Set() }),
             setSearch: (search) => set({ search }),
             toggleSelected: (id) => set((s) => {
                 const next = new Set(s.selected)
@@ -37,7 +36,10 @@ export const useCertificatesStore = create<CertificatesState>()(
         }),
         {
             name: "certificates-page",
-            partialize: (s) => ({ ledgerOpen: s.ledgerOpen, filter: s.filter }),
+            version: 1,
+            // Version 0 kept a single filter; start the new multi-select empty.
+            migrate: () => ({ filters: [] }),
+            partialize: (s) => ({ filters: s.filters }),
         },
     ),
 )

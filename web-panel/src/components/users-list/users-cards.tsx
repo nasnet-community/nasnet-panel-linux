@@ -1,5 +1,6 @@
 import { useRef, type MouseEvent, type PointerEvent, type ReactNode } from "react"
 import { Link } from "react-router"
+import { useTranslation } from "react-i18next"
 import { Check } from "lucide-react"
 import { Skeleton } from "@/components/ui/skeleton"
 import { cn } from "@/lib/utils"
@@ -33,6 +34,7 @@ function useLongPress(onLongPress: () => void, ms = 500) {
 }
 
 function UserCard({ user, selecting, selected, onToggle }: { user: UserListItem; selecting: boolean; selected: boolean; onToggle: (u: UserListItem) => void }) {
+    const { t } = useTranslation("users")
     const { fired, handlers } = useLongPress(() => onToggle(user))
     const name = listName(user)
     const line = subLine(user)
@@ -78,10 +80,10 @@ function UserCard({ user, selecting, selected, onToggle }: { user: UserListItem;
                                     {line.data ? (
                                         <>
                                             <DataBar pct={line.data.pct} warn={line.data.warn} className="w-10" />
-                                            <span className={cn("font-mono text-[11.5px]", line.data.warn ? "text-status-warning" : "text-text-secondary")}>{line.data.used}/{line.data.limit} GB</span>
+                                            <span dir="ltr" className={cn("font-mono text-[11.5px]", line.data.warn ? "text-status-warning" : "text-text-secondary")}>{line.data.used}/{line.data.limit} GB</span>
                                         </>
                                     ) : (
-                                        <span className="text-muted-foreground">Unlimited</span>
+                                        <span className="text-muted-foreground">{t("list.unlimited")}</span>
                                     )}
                                 </>
                             ) : (
@@ -89,7 +91,7 @@ function UserCard({ user, selecting, selected, onToggle }: { user: UserListItem;
                             )}
                         </>
                     ) : (
-                        <span className="text-muted-foreground">No subscription</span>
+                        <span className="text-muted-foreground">{t("list.noSubscription")}</span>
                     )}
                 </span>
             </span>

@@ -4,6 +4,8 @@ import { BarChart, Bar, XAxis, Tooltip, ResponsiveContainer } from "recharts"
 import { Card, CardContent } from "@/components/ui/card"
 import { TrendingUp } from "lucide-react"
 import { cn } from "@/lib/utils"
+import { useTranslation } from "react-i18next"
+import { intlLocale } from "@/i18n/format"
 import { useUsageTrend } from "@/lib/queries/use-usage-trend"
 import type { UsageTrendRange } from "@/lib/types/sub-panel"
 import { buildChartPoints, UNIT_FACTOR, type ChartPoint } from "./usage-trend-transforms"
@@ -12,6 +14,7 @@ import { useChartPalette } from "@/lib/design/palette"
 type Props = { uuid: string }
 
 export function UsageTrendChart({ uuid }: Props) {
+  const { t } = useTranslation("customer")
   const c = useChartPalette()
   const UPLOAD_COLOR = c.chart5
   const DOWNLOAD_COLOR = c.success
@@ -28,12 +31,12 @@ export function UsageTrendChart({ uuid }: Props) {
   const unit = data?.unit_hint ?? "MB"
 
   return (
-    <Card className="border-border/50 bg-card/60 backdrop-blur-md py-0 gap-0">
+    <Card className="border-border/50 bg-card py-0 gap-0">
       <CardContent className="p-3.5 sm:p-4 md:p-5">
         <div className="flex items-center justify-between mb-3">
           <div className="flex items-center gap-2">
             <TrendingUp className="w-4 h-4 text-emerald-400" />
-            <h2 className="text-sm font-medium text-muted-foreground">Daily usage</h2>
+            <h2 className="text-sm font-medium text-muted-foreground">{t("usageTrend.title")}</h2>
           </div>
           <RangeToggle range={range} onChange={setRange} />
         </div>
@@ -51,13 +54,13 @@ export function UsageTrendChart({ uuid }: Props) {
         <div className="flex items-center gap-4 mt-2 text-xs text-muted-foreground">
           <span className="flex items-center gap-1.5">
             <span className="inline-block w-2.5 h-2.5 rounded-sm" style={{ background: DOWNLOAD_COLOR }} />
-            Download
+            {t("usageTrend.download")}
           </span>
           <span className="flex items-center gap-1.5">
             <span className="inline-block w-2.5 h-2.5 rounded-sm" style={{
               background: `repeating-linear-gradient(45deg, ${UPLOAD_COLOR}, ${UPLOAD_COLOR} 1.5px, rgba(0,0,0,0.45) 1.5px, rgba(0,0,0,0.45) 3px)`,
             }} />
-            Upload
+            {t("usageTrend.upload")}
           </span>
         </div>
       </CardContent>
@@ -66,8 +69,9 @@ export function UsageTrendChart({ uuid }: Props) {
 }
 
 function RangeToggle({ range, onChange }: { range: UsageTrendRange; onChange: (r: UsageTrendRange) => void }) {
+  const { t } = useTranslation("customer")
   return (
-    <div className="inline-flex rounded-md border border-border/50 p-0.5 text-xs" role="tablist" aria-label="Time range">
+    <div className="inline-flex rounded-md border border-border/50 p-0.5 text-xs" role="tablist" aria-label={t("usageTrend.rangeLabel")}>
       {(["7d", "30d"] as const).map(r => (
         <button
           key={r}
@@ -81,7 +85,7 @@ function RangeToggle({ range, onChange }: { range: UsageTrendRange; onChange: (r
             range === r ? "bg-muted text-foreground" : "text-muted-foreground hover:text-foreground",
           )}
         >
-          {r}
+          {t(`usageTrend.range.${r}`)}
         </button>
       ))}
     </div>
@@ -108,25 +112,26 @@ function ChartBody({
   reducedMotion: boolean
   rangeDays: number
 }) {
+  const { t } = useTranslation("customer")
   const c = useChartPalette()
   const UPLOAD_COLOR = c.chart5
   const DOWNLOAD_COLOR = c.success
 
   if (loading) {
-    return <div role="status" aria-label="Loading traffic chart" className="h-[140px] rounded-md bg-muted/30 animate-pulse" />
+    return <div role="status" aria-label={t("usageTrend.loading")} className="h-[140px] rounded-md bg-muted/30 animate-pulse" />
   }
   if (error) {
-    return <p className="h-[140px] flex items-center justify-center text-xs text-muted-foreground">Trend unavailable</p>
+    return <p className="h-[140px] flex items-center justify-center text-xs text-muted-foreground">{t("usageTrend.unavailable")}</p>
   }
   if (points.length === 0 || points.every(p => p.total === 0)) {
-    return <p className="h-[140px] flex items-center justify-center text-xs text-muted-foreground">No traffic recorded yet</p>
+    return <p className="h-[140px] flex items-center justify-center text-xs text-muted-foreground">{t("usageTrend.empty")}</p>
   }
 
   // recharts: interval 0 = show every tick; non-zero skips that many between ticks.
   const tickInterval = rangeDays === 30 ? 4 : 0
 
   return (
-    <div className="text-muted-foreground" style={{ opacity: refetching ? 0.6 : 1, transition: "opacity 150ms" }}>
+    <div className="text-muted-foreground" dir="ltr" style={{ opacity: refetching ? 0.6 : 1, transition: "opacity 150ms" }}>
       <ResponsiveContainer width="100%" height={140}>
         <BarChart data={points} margin={{ top: 8, right: 0, left: 0, bottom: 0 }}>
           <defs>
@@ -153,7 +158,7 @@ function ChartBody({
 
 function formatAxisDate(iso: string): string {
   const d = new Date(iso + "T00:00:00Z")
-  return d.toLocaleDateString(undefined, { month: "numeric", day: "numeric" })
+  return d.toLocaleDateString(intlLocale(), { month: "numeric", day: "numeric" })
 }
 
 type TooltipProps = {
@@ -163,15 +168,16 @@ type TooltipProps = {
 }
 
 function ChartTooltip({ unit, active, payload }: TooltipProps) {
+  const { t } = useTranslation("customer")
   if (!active || !payload || !payload.length) return null
   const row = payload[0].payload
-  const localDate = new Date(row.date + "T00:00:00Z").toLocaleDateString(undefined, { month: "short", day: "numeric" })
+  const localDate = new Date(row.date + "T00:00:00Z").toLocaleDateString(intlLocale(), { month: "short", day: "numeric" })
 
   if (row.total === 0) {
     return (
       <div className="rounded-md border border-border/50 bg-background/95 px-2.5 py-1.5 text-xs shadow-md">
         <div className="font-medium">{localDate}</div>
-        <div className="text-muted-foreground">No traffic</div>
+        <div className="text-muted-foreground">{t("usageTrend.noTraffic")}</div>
       </div>
     )
   }
@@ -181,9 +187,9 @@ function ChartTooltip({ unit, active, payload }: TooltipProps) {
       <div className="font-medium">{localDate}</div>
       {/* The bar fills are tuned for a dark chart; as tooltip *text* they fall
           under AA, so the glyphs get a darker ink on a light surface. */}
-      <div className="flex items-center gap-2"><span className="text-cyan-700 dark:text-cyan-400">▲</span>Upload {formatValue(row.upload, unit)}</div>
-      <div className="flex items-center gap-2"><span className="text-emerald-700 dark:text-emerald-400">▼</span>Download {formatValue(row.download, unit)}</div>
-      <div className="text-muted-foreground">Total {formatValue(row.total, unit)}</div>
+      <div className="flex items-center gap-2"><span className="text-cyan-700 dark:text-cyan-400">▲</span>{t("usageTrend.upload")} {formatValue(row.upload, unit)}</div>
+      <div className="flex items-center gap-2"><span className="text-emerald-700 dark:text-emerald-400">▼</span>{t("usageTrend.download")} {formatValue(row.download, unit)}</div>
+      <div className="text-muted-foreground">{t("usageTrend.total")} {formatValue(row.total, unit)}</div>
     </div>
   )
 }

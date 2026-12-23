@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react"
 import { AlertCircle } from "lucide-react"
+import { useTranslation } from "react-i18next"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 import { Form } from "@/components/ui/form"
 import { ConnectionDialogShell } from "@/components/connection-dialog/connection-dialog-shell"
@@ -39,6 +40,7 @@ export function InboundSettingsDialog({
     onSave,
     mode,
 }: InboundSettingsDialogProps) {
+    const { t } = useTranslation("nodeNet")
     const [loading, setLoading] = useState(false)
     // True once the user pressed Save with a failing form; keeps the error
     // summary in the footer until the errors are gone.
@@ -83,18 +85,18 @@ export function InboundSettingsDialog({
     const handleOpenChange = useCallback(async (next: boolean) => {
         if (!next && hasChanges) {
             const ok = await confirm({
-                title: "Discard changes?",
+                title: t("inboundDialog.discard.title"),
                 description: mode === "create"
-                    ? "This inbound has not been created yet. Closing now loses what you entered."
-                    : "Your edits to this inbound have not been saved.",
-                confirmLabel: "Discard",
-                cancelLabel: "Keep editing",
+                    ? t("inboundDialog.discard.createDescription")
+                    : t("inboundDialog.discard.editDescription"),
+                confirmLabel: t("inboundDialog.discard.confirm"),
+                cancelLabel: t("inboundDialog.discard.cancel"),
                 variant: "warning",
             })
             if (!ok) return
         }
         onOpenChange(next)
-    }, [hasChanges, confirm, mode, onOpenChange])
+    }, [hasChanges, confirm, mode, onOpenChange, t])
 
     // Applying a template resets every tab. Ask first when the user has
     // already changed something beyond tag/remark, which the reset keeps.
@@ -102,16 +104,16 @@ export function InboundSettingsDialog({
         const dirtyKeys = Object.keys(form.formState.dirtyFields).filter((k) => k !== "tag" && k !== "remark")
         if (dirtyKeys.length > 0) {
             const ok = await confirm({
-                title: "Replace current settings?",
-                description: "The template fills every tab and replaces what you changed. Tag and remark are kept.",
-                confirmLabel: "Apply template",
-                cancelLabel: "Keep my settings",
+                title: t("inboundDialog.replace.title"),
+                description: t("inboundDialog.replace.description"),
+                confirmLabel: t("inboundDialog.replace.confirm"),
+                cancelLabel: t("inboundDialog.replace.cancel"),
                 variant: "warning",
             })
             if (!ok) return
         }
         applyPreset(presetId)
-    }, [form, confirm, applyPreset])
+    }, [form, confirm, applyPreset, t])
 
     const handleSave = async (skipDestCheck = false) => {
         const valid = await form.trigger()
@@ -150,9 +152,9 @@ export function InboundSettingsDialog({
     }
 
     const title = mode === "create"
-        ? "New inbound"
-        : <>Edit inbound{inbound?.tag && <span className="font-normal text-text-tertiary"> · {inbound.tag}</span>}</>
-    const primaryLabel = mode === "create" ? "Create inbound" : "Save changes"
+        ? t("inboundDialog.newTitle")
+        : <>{t("inboundDialog.editTitle")}{inbound?.tag && <span className="font-normal text-text-tertiary"> · <span dir="ltr">{inbound.tag}</span></span>}</>
+    const primaryLabel = mode === "create" ? t("inboundDialog.create") : t("inboundDialog.saveChanges")
 
     const statusSlot = submitted && errorList.length > 0
         ? <ErrorSummary errors={errorList} onJump={(tab) => setActiveTab(tab as TabId)} />
@@ -161,7 +163,7 @@ export function InboundSettingsDialog({
             : hasChanges ? <UnsavedIndicator /> : null
 
     const secondaryAction = currentDestReport?.blocking
-        ? { label: "Save anyway", onClick: () => { void handleSave(true) } }
+        ? { label: t("inboundDialog.saveAnyway"), onClick: () => { void handleSave(true) } }
         : undefined
 
     const renderTab = () => {
@@ -193,7 +195,7 @@ export function InboundSettingsDialog({
             open={open}
             onOpenChange={(next) => { void handleOpenChange(next) }}
             title={title}
-            description="Configure the inbound listener, protocol, transport and advanced options"
+            description={t("inboundDialog.description")}
             stack={stack}
             rail={rail}
             activeTab={activeTab}
@@ -212,17 +214,18 @@ export function InboundSettingsDialog({
 // Footer line while a save is held back by the Reality dest check. The full
 // report sits in the Transport tab next to the field that needs changing.
 function DestBlockedNotice({ onJump }: { onJump: () => void }) {
+    const { t } = useTranslation("nodeNet")
     return (
         <div className="flex items-center gap-2 text-status-danger">
             <AlertCircle className="h-4 w-4 shrink-0" />
             <span className="truncate">
-                REALITY destination failed its check.{" "}
+                {t("inboundDialog.destFailed")}{" "}
                 <button
                     type="button"
                     onClick={onJump}
                     className="underline underline-offset-[3px] hover:text-foreground"
                 >
-                    Review
+                    {t("inboundDialog.review")}
                 </button>
             </span>
         </div>

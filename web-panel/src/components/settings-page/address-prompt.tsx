@@ -1,5 +1,7 @@
 import { useState } from "react"
 import { TriangleAlert } from "lucide-react"
+import { useTranslation } from "react-i18next"
+import i18n from "@/i18n"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -10,9 +12,9 @@ const IPV6 = /^[0-9a-f:.]+$/i
 
 function addressProblem(raw: string, current: string): string {
     const v = raw.trim()
-    if (!v) return "Enter an address."
-    if (v.toLowerCase() === current.toLowerCase()) return "That's the current address."
-    if (!(HOST.test(v) || (v.includes(":") && IPV6.test(v)))) return "Use an IP address or a host name."
+    if (!v) return i18n.t("settings:address.empty")
+    if (v.toLowerCase() === current.toLowerCase()) return i18n.t("settings:address.same")
+    if (!(HOST.test(v) || (v.includes(":") && IPV6.test(v)))) return i18n.t("settings:address.invalid")
     return ""
 }
 
@@ -26,6 +28,7 @@ export function AddressPrompt({ open, onOpenChange, current, description, warnin
     warning: string
     onSubmit: (address: string) => void
 }) {
+    const { t } = useTranslation("settings")
     const [value, setValue] = useState("")
     const [touched, setTouched] = useState(false)
     const problem = addressProblem(value, current)
@@ -39,7 +42,7 @@ export function AddressPrompt({ open, onOpenChange, current, description, warnin
         <Dialog open={open} onOpenChange={close}>
             <DialogContent className="sm:max-w-md">
                 <DialogHeader>
-                    <DialogTitle>Change the address</DialogTitle>
+                    <DialogTitle>{t("address.title")}</DialogTitle>
                     <DialogDescription>{description}</DialogDescription>
                 </DialogHeader>
                 <p className="flex items-start gap-2 rounded-md bg-amber-500/10 px-3 py-2 text-xs">
@@ -56,19 +59,19 @@ export function AddressPrompt({ open, onOpenChange, current, description, warnin
                     }}
                 >
                     <div className="space-y-1.5">
-                        <Label htmlFor="node-new-address">New address</Label>
+                        <Label htmlFor="node-new-address">{t("address.label")}</Label>
                         <Input
-                            id="node-new-address" value={value} placeholder="IP address or host name" autoComplete="off" spellCheck={false}
+                            id="node-new-address" value={value} placeholder={t("address.placeholder")} autoComplete="off" spellCheck={false}
                             onChange={e => setValue(e.target.value)} onBlur={() => setTouched(true)}
-                            aria-invalid={!!shown} aria-describedby="node-new-address-hint" className="h-11 font-mono sm:h-9" autoFocus
+                            aria-invalid={!!shown} aria-describedby="node-new-address-hint" dir="ltr" className="h-11 font-mono sm:h-9 rtl:text-end" autoFocus
                         />
                         <p id="node-new-address-hint" className={shown ? "text-xs text-red-500" : "text-xs text-muted-foreground"}>
-                            {shown || "With a host name, the next move only needs a DNS change."}
+                            {shown || t("address.hint")}
                         </p>
                     </div>
                     <DialogFooter>
-                        <Button type="button" variant="outline" onClick={() => close(false)}>Cancel</Button>
-                        <Button type="submit" disabled={!!problem}>Change address</Button>
+                        <Button type="button" variant="outline" onClick={() => close(false)}>{t("address.cancel")}</Button>
+                        <Button type="submit" disabled={!!problem}>{t("address.submit")}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

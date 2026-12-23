@@ -24,6 +24,7 @@ import {
   ClockIcon,
   Loader2Icon,
 } from "lucide-react"
+import { Trans, useTranslation } from "react-i18next"
 
 export interface NukeDialogProps {
   open: boolean
@@ -66,7 +67,7 @@ function ModalShell({
       className={cn(
         "relative flex min-h-0 flex-col overflow-hidden",
         // Left accent bar
-        "before:pointer-events-none before:absolute before:left-0 before:top-0 before:h-full before:w-[3px] before:rounded-l-[inherit]",
+        "before:pointer-events-none before:absolute before:start-0 before:top-0 before:h-full before:w-[3px] before:rounded-s-[inherit]",
         accent === "red"
           ? "before:bg-red-500"
           : "before:bg-amber-500/70",
@@ -79,11 +80,12 @@ function ModalShell({
 }
 
 function StepBadge({ step }: { step: Step }) {
+  const { t } = useTranslation("node")
   const labels: Record<Step, string> = {
-    preview: "01 / PREVIEW",
-    confirm: "02 / CONFIRM",
-    running: "EXECUTING",
-    done: "COMPLETE",
+    preview: t("nuke.steps.preview"),
+    confirm: t("nuke.steps.confirm"),
+    running: t("nuke.steps.running"),
+    done: t("nuke.steps.done"),
   }
   const colors: Record<Step, string> = {
     preview: "text-amber-500 border-amber-500/40 bg-amber-500/8",
@@ -121,7 +123,7 @@ function PreviewStat({
   return (
     <div className="flex items-baseline justify-between gap-4">
       <span className="font-mono text-xs text-muted-foreground">{label}</span>
-      <span className="font-mono text-xs font-semibold tabular-nums text-foreground">
+      <span dir="ltr" className="font-mono text-xs font-semibold tabular-nums text-foreground">
         {value}
       </span>
     </div>
@@ -139,6 +141,7 @@ export function NukeDialog({
   nodeName,
   plannedPhases,
 }: NukeDialogProps) {
+  const { t } = useTranslation("node")
   const [step, setStep] = useState<Step>("preview")
   const [shredRoot, setShredRoot] = useState(false)
   const [keepRecord, setKeepRecord] = useState(false)
@@ -277,27 +280,26 @@ export function NukeDialog({
   const stepContent = {
     // ── Step 1: Preview ───────────────────────────────────────────────────────
     preview: (
-      <ModalShell accent="neutral" className="gap-5 p-6 pl-8">
+      <ModalShell accent="neutral" className="gap-5 p-6 ps-8">
         {/* Header */}
         <div className="flex items-start justify-between gap-3">
           <div className="space-y-1.5">
             <div className="flex items-center gap-2.5">
               <ZapIcon className="size-4 text-amber-500" />
               <DialogTitle className="font-mono text-sm font-semibold tracking-tight text-foreground">
-                Node Nuke
+                {t("nuke.title")}
               </DialogTitle>
               <StepBadge step="preview" />
             </div>
             <DialogDescription className="font-mono text-xs text-muted-foreground">
-              Reviewing destruction plan for{" "}
-              <span className="font-semibold text-foreground">{nodeName}</span>
+              <Trans t={t} i18nKey="nuke.reviewing" values={{ name: nodeName }} components={{ b: <span className="font-semibold text-foreground" /> }} />
             </DialogDescription>
           </div>
         </div>
 
         {/* Phase list */}
         <div>
-          <SectionLabel>Execution phases</SectionLabel>
+          <SectionLabel>{t("nuke.executionPhases")}</SectionLabel>
           <div className="rounded-md border border-border/50 bg-muted/30 p-3">
             <NukeProgress
               plannedPhases={plannedPhases}
@@ -311,14 +313,14 @@ export function NukeDialog({
         {/* Preview stats — shown after dry-run */}
         {previewReport && !previewing && (
           <div>
-            <SectionLabel>Projected impact</SectionLabel>
+            <SectionLabel>{t("nuke.projectedImpact")}</SectionLabel>
             <div className="space-y-1 rounded-md border border-border/50 bg-muted/30 px-3 py-2.5">
               <PreviewStat
-                label="Files to remove"
+                label={t("nuke.filesToRemove")}
                 value={previewTotalFiles.toLocaleString()}
               />
               <PreviewStat
-                label="Space to reclaim"
+                label={t("nuke.spaceToReclaim")}
                 value={
                   previewTotalBytes < 1024 * 1024
                     ? `${(previewTotalBytes / 1024).toFixed(1)} KB`
@@ -326,12 +328,12 @@ export function NukeDialog({
                 }
               />
               <PreviewStat
-                label="Phases at risk"
+                label={t("nuke.phasesAtRisk")}
                 value={
                   previewFailedPhases > 0 ? (
                     <span className="text-red-400">{previewFailedPhases}</span>
                   ) : (
-                    <span className="text-emerald-400">none</span>
+                    <span className="text-emerald-400">{t("nuke.none")}</span>
                   )
                 }
               />
@@ -341,14 +343,14 @@ export function NukeDialog({
 
         {/* Error */}
         {error && (
-          <p className="rounded-md border border-red-500/30 bg-red-500/8 px-3 py-2 font-mono text-[12px] text-red-400">
+          <p dir="ltr" className="rounded-md border border-red-500/30 bg-red-500/8 px-3 py-2 font-mono text-[12px] text-red-400">
             {error}
           </p>
         )}
 
         {/* Options */}
         <div>
-          <SectionLabel>Options</SectionLabel>
+          <SectionLabel>{t("nuke.options")}</SectionLabel>
           <div className="space-y-3">
             <label className="flex cursor-pointer items-start gap-3">
               <Checkbox
@@ -358,10 +360,10 @@ export function NukeDialog({
               />
               <div className="space-y-0.5">
                 <p className="text-sm font-medium leading-none">
-                  Also shred /root/*
+                  <Trans t={t} i18nKey="nuke.shredRoot" components={{ path: <span dir="ltr" /> }} />
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Overwrites home directory contents before removal
+                  {t("nuke.shredRootHint")}
                 </p>
               </div>
             </label>
@@ -373,10 +375,10 @@ export function NukeDialog({
               />
               <div className="space-y-0.5">
                 <p className="text-sm font-medium leading-none">
-                  Keep hub record for audit
+                  {t("nuke.keepRecord")}
                 </p>
                 <p className="text-xs text-muted-foreground">
-                  Preserves the node entry in the hub database
+                  {t("nuke.keepRecordHint")}
                 </p>
               </div>
             </label>
@@ -397,15 +399,15 @@ export function NukeDialog({
             ) : (
               <EyeIcon className="size-3" />
             )}
-            {previewing ? "Running…" : "Preview (dry-run)"}
+            {previewing ? t("nuke.running") : t("nuke.preview")}
           </Button>
           <Button
             size="sm"
             onClick={() => setStep("confirm")}
             className="gap-1.5 bg-amber-500 font-mono text-xs text-black hover:bg-amber-400"
           >
-            Continue
-            <ArrowRightIcon className="size-3" />
+            {t("nuke.continue")}
+            <ArrowRightIcon className="size-3 rtl:rotate-180" />
           </Button>
         </div>
       </ModalShell>
@@ -413,13 +415,13 @@ export function NukeDialog({
 
     // ── Step 2: Confirm ───────────────────────────────────────────────────────
     confirm: (
-      <ModalShell accent="red" className="gap-5 p-6 pl-8">
+      <ModalShell accent="red" className="gap-5 p-6 ps-8">
         {/* Header — elevated threat signal */}
         <div className="space-y-3">
           <div className="flex items-center gap-2.5">
             <AlertTriangleIcon className="size-4 text-red-500" />
             <DialogTitle className="font-mono text-sm font-semibold tracking-tight text-foreground">
-              Final Confirmation
+              {t("nuke.finalConfirmation")}
             </DialogTitle>
             <StepBadge step="confirm" />
           </div>
@@ -427,19 +429,17 @@ export function NukeDialog({
           {/* Warning banner */}
           <div className="rounded-md border border-red-500/30 bg-red-500/6 px-4 py-3">
             <p className="font-mono text-xs font-semibold uppercase tracking-widest text-red-400">
-              Irreversible operation
+              {t("nuke.irreversible")}
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              All data on{" "}
-              <span className="font-semibold text-foreground">{nodeName}</span>{" "}
-              will be permanently destroyed. This cannot be undone.
+              <Trans t={t} i18nKey="nuke.allDataDestroyed" values={{ name: nodeName }} components={{ b: <span className="font-semibold text-foreground" /> }} />
             </p>
           </div>
         </div>
 
         {/* Summary of what will happen */}
         <div>
-          <SectionLabel>What will be nuked</SectionLabel>
+          <SectionLabel>{t("nuke.whatWillBeNuked")}</SectionLabel>
           <ul className="space-y-1.5">
             {plannedPhases.map((phase) => (
               <li
@@ -453,7 +453,7 @@ export function NukeDialog({
             {shredRoot && (
               <li className="flex items-center gap-2 font-mono text-xs text-red-400">
                 <span className="size-1.5 rounded-full bg-red-500 shrink-0" />
-                /root/* (shred)
+                <Trans t={t} i18nKey="nuke.shredItem" components={{ path: <span dir="ltr" /> }} />
               </li>
             )}
           </ul>
@@ -461,13 +461,9 @@ export function NukeDialog({
 
         {/* Type-to-confirm */}
         <div className="space-y-2">
-          <SectionLabel>Type to confirm</SectionLabel>
+          <SectionLabel>{t("nuke.typeToConfirm")}</SectionLabel>
           <label className="block text-xs text-muted-foreground">
-            Enter{" "}
-            <span className="rounded border border-border/60 bg-muted px-1.5 py-0.5 font-mono text-[12px] font-semibold text-foreground">
-              NUKE {nodeName}
-            </span>{" "}
-            exactly
+            <Trans t={t} i18nKey="nuke.enterExactly" values={{ phrase: `NUKE ${nodeName}` }} components={{ code: <span dir="ltr" className="rounded border border-border/60 bg-muted px-1.5 py-0.5 font-mono text-[12px] font-semibold text-foreground" /> }} />
           </label>
           <Input
             autoFocus
@@ -481,15 +477,16 @@ export function NukeDialog({
             )}
             spellCheck={false}
             autoComplete="off"
+            dir="ltr"
           />
           {typed.length > 0 && !canExecute && (
             <p className="font-mono text-[11px] text-red-400/70">
-              ✗ Does not match — keep typing
+              {t("nuke.noMatch")}
             </p>
           )}
           {canExecute && (
             <p className="font-mono text-[11px] text-emerald-400">
-              ✓ Confirmed — ready to execute
+              {t("nuke.confirmed")}
             </p>
           )}
         </div>
@@ -505,8 +502,8 @@ export function NukeDialog({
             }}
             className="gap-1.5 font-mono text-xs"
           >
-            <ArrowLeftIcon className="size-3" />
-            Back
+            <ArrowLeftIcon className="size-3 rtl:rotate-180" />
+            {t("nuke.back")}
           </Button>
           <Button
             size="sm"
@@ -520,7 +517,7 @@ export function NukeDialog({
             )}
           >
             <ZapIcon className="size-3" />
-            Execute Nuke
+            {t("nuke.execute")}
           </Button>
         </div>
       </ModalShell>
@@ -528,17 +525,17 @@ export function NukeDialog({
 
     // ── Running ───────────────────────────────────────────────────────────────
     running: (
-      <ModalShell accent="red" className="gap-5 p-6 pl-8">
+      <ModalShell accent="red" className="gap-5 p-6 ps-8">
         <div className="space-y-1.5">
           <div className="flex items-center gap-2.5">
             <Loader2Icon className="size-4 animate-spin text-amber-400" />
             <DialogTitle className="font-mono text-sm font-semibold tracking-tight">
-              Nuking {nodeName}
+              {t("nuke.nuking", { name: nodeName })}
             </DialogTitle>
             <StepBadge step="running" />
           </div>
           <DialogDescription className="font-mono text-xs text-muted-foreground">
-            Do not close this window. Streaming live phase data…
+            {t("nuke.doNotClose")}
           </DialogDescription>
         </div>
 
@@ -558,7 +555,7 @@ export function NukeDialog({
             disabled
             className="cursor-not-allowed font-mono text-xs opacity-40"
           >
-            Cancel (disabled)
+            {t("nuke.cancelDisabled")}
           </Button>
         </div>
       </ModalShell>
@@ -570,7 +567,7 @@ export function NukeDialog({
         accent={
           finalReport && resultLabel(finalReport) === "SUCCESS" ? "neutral" : "red"
         }
-        className="gap-5 p-6 pl-8"
+        className="gap-5 p-6 ps-8"
       >
         {/* Result header */}
         <div className="space-y-3">
@@ -583,7 +580,7 @@ export function NukeDialog({
               <XCircleIcon className="size-4 text-red-500" />
             )}
             <DialogTitle className="font-mono text-sm font-semibold tracking-tight">
-              Nuke {finalReport ? resultLabel(finalReport) : "FAILED"}
+              {t(`nuke.result.${finalReport ? resultLabel(finalReport) : "FAILED"}`)}
             </DialogTitle>
             <StepBadge step="done" />
           </div>
@@ -609,13 +606,13 @@ export function NukeDialog({
                   resultLabel(finalReport) === "FAILED" && "text-red-400",
                 )}
               >
-                {resultLabel(finalReport) === "SUCCESS" && "Node destroyed successfully"}
-                {resultLabel(finalReport) === "PARTIAL" && "Partial completion — some phases failed"}
-                {resultLabel(finalReport) === "FAILED" && "Nuke failed — manual cleanup required"}
+                {resultLabel(finalReport) === "SUCCESS" && t("nuke.successBanner")}
+                {resultLabel(finalReport) === "PARTIAL" && t("nuke.partialBanner")}
+                {resultLabel(finalReport) === "FAILED" && t("nuke.failedBanner")}
               </p>
               <div className="mt-2 flex items-center gap-1.5 font-mono text-[12px] text-muted-foreground">
                 <ClockIcon className="size-3" />
-                <span>Total duration: {formatMs(finalReport.total_duration_ms)}</span>
+                <span>{t("nuke.totalDuration")} <span dir="ltr">{formatMs(finalReport.total_duration_ms)}</span></span>
               </div>
             </div>
           )}
@@ -623,16 +620,16 @@ export function NukeDialog({
           {error && !finalReport && (
             <div className="rounded-md border border-red-500/30 bg-red-500/6 px-4 py-3">
               <p className="font-mono text-xs font-semibold uppercase tracking-widest text-red-400">
-                Stream error
+                {t("nuke.streamError")}
               </p>
-              <p className="mt-1 font-mono text-[12px] text-muted-foreground">{error}</p>
+              <p dir="ltr" className="mt-1 font-mono text-[12px] text-muted-foreground">{error}</p>
             </div>
           )}
         </div>
 
         {/* Final phase list */}
         <div>
-          <SectionLabel>Phase summary</SectionLabel>
+          <SectionLabel>{t("nuke.phaseSummary")}</SectionLabel>
           <div className="rounded-md border border-border/50 bg-muted/30 p-3">
             <NukeProgress
               plannedPhases={plannedPhases}
@@ -648,7 +645,7 @@ export function NukeDialog({
             onClick={() => onOpenChange(false)}
             className="font-mono text-xs"
           >
-            Close
+            {t("nuke.close")}
           </Button>
         </div>
       </ModalShell>

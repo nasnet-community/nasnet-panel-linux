@@ -1,4 +1,5 @@
 import type { ReactNode } from "react"
+import { useTranslation } from "react-i18next"
 import { ChevronRight } from "lucide-react"
 import { Card } from "@/components/ui/card"
 import { cn } from "@/lib/utils"
@@ -24,6 +25,7 @@ interface StarlinkCardProps {
 export function StarlinkCard({
     title, aside, onClick, ariaLabel, className, bodyClassName, children,
 }: StarlinkCardProps) {
+    const { t } = useTranslation("starlink")
     const interactive = !!onClick
 
     return (
@@ -32,7 +34,7 @@ export function StarlinkCard({
                 ? {
                     role: "button",
                     tabIndex: 0,
-                    "aria-label": ariaLabel ?? `${title}. Open detail.`,
+                    "aria-label": ariaLabel ?? t("card.openDetail", { title }),
                     onClick,
                     onKeyDown: (e: React.KeyboardEvent) => {
                         if (e.key === "Enter" || e.key === " ") { e.preventDefault(); onClick() }
@@ -48,7 +50,7 @@ export function StarlinkCard({
             <div className="flex h-5 items-center justify-between gap-2">
                 <p className={T.eyebrow}>{title}</p>
                 {interactive
-                    ? <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50 transition-colors group-hover:text-muted-foreground" aria-hidden />
+                    ? <ChevronRight className="h-3.5 w-3.5 shrink-0 text-muted-foreground/50 rtl:rotate-180 transition-colors group-hover:text-muted-foreground" aria-hidden />
                     : aside}
             </div>
             <div className={cn("flex flex-col gap-3", bodyClassName)}>{children}</div>

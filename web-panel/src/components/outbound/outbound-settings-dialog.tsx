@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react"
+import { useTranslation } from "react-i18next"
 import { toast } from "@/lib/toast"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 import { Form } from "@/components/ui/form"
@@ -35,6 +36,7 @@ export function OutboundSettingsDialog({
     mode,
     allOutbounds = [],
 }: OutboundSettingsDialogProps) {
+    const { t } = useTranslation("nodeNet")
     const [loading, setLoading] = useState(false)
     const [submitted, setSubmitted] = useState(false)
     const confirm = useConfirm()
@@ -63,33 +65,33 @@ export function OutboundSettingsDialog({
     const handleOpenChange = useCallback(async (next: boolean) => {
         if (!next && hasChanges) {
             const ok = await confirm({
-                title: "Discard changes?",
+                title: t("inboundDialog.discard.title"),
                 description: mode === "create"
-                    ? "This outbound has not been created yet. Closing now loses what you entered."
-                    : "Your edits to this outbound have not been saved.",
-                confirmLabel: "Discard",
-                cancelLabel: "Keep editing",
+                    ? t("outboundDialog.discardCreate")
+                    : t("outboundDialog.discardEdit"),
+                confirmLabel: t("inboundDialog.discard.confirm"),
+                cancelLabel: t("inboundDialog.discard.cancel"),
                 variant: "warning",
             })
             if (!ok) return
         }
         onOpenChange(next)
-    }, [hasChanges, confirm, mode, onOpenChange])
+    }, [hasChanges, confirm, mode, onOpenChange, t])
 
     const handleApplyPreset = useCallback(async (presetId: string) => {
         const dirtyKeys = Object.keys(form.formState.dirtyFields).filter((k) => k !== "tag" && k !== "remark")
         if (dirtyKeys.length > 0) {
             const ok = await confirm({
-                title: "Replace current settings?",
-                description: "The template fills every tab and replaces what you changed. Tag and remark are kept.",
-                confirmLabel: "Apply template",
-                cancelLabel: "Keep my settings",
+                title: t("inboundDialog.replace.title"),
+                description: t("inboundDialog.replace.description"),
+                confirmLabel: t("inboundDialog.replace.confirm"),
+                cancelLabel: t("inboundDialog.replace.cancel"),
                 variant: "warning",
             })
             if (!ok) return
         }
         applyPreset(presetId)
-    }, [form, confirm, applyPreset])
+    }, [form, confirm, applyPreset, t])
 
     // Validate + persist. Returns the saved values, or null when validation
     // failed or the save threw (both already surfaced to the user).
@@ -112,7 +114,7 @@ export function OutboundSettingsDialog({
             onOpenChange(false)
             return payload
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : "Failed to save outbound")
+            toast.error(err instanceof Error ? err.message : t("outboundDialog.saveFailed"))
             return null
         } finally {
             setLoading(false)
@@ -129,9 +131,9 @@ export function OutboundSettingsDialog({
     const canTest = mode === "edit" && !!onTest && !!outbound && canTestOutbound({ ...outbound, protocol })
 
     const title = mode === "create"
-        ? "New outbound"
-        : <>Edit outbound{outbound?.tag && <span className="font-normal text-text-tertiary"> · {outbound.tag}</span>}</>
-    const primaryLabel = mode === "create" ? "Create outbound" : "Save changes"
+        ? t("outboundDialog.newTitle")
+        : <>{t("outboundDialog.editTitle")}{outbound?.tag && <span className="font-normal text-text-tertiary"> · <span dir="ltr">{outbound.tag}</span></span>}</>
+    const primaryLabel = mode === "create" ? t("outboundDialog.create") : t("inboundDialog.saveChanges")
 
     const statusSlot = submitted && errorList.length > 0
         ? <ErrorSummary errors={errorList} onJump={(tab) => setActiveTab(tab as TabId)} />
@@ -166,7 +168,7 @@ export function OutboundSettingsDialog({
             open={open}
             onOpenChange={(next) => { void handleOpenChange(next) }}
             title={title}
-            description="Configure the outbound protocol, server, transport and advanced options"
+            description={t("outboundDialog.description")}
             stack={stack}
             rail={rail}
             activeTab={activeTab}
@@ -175,7 +177,7 @@ export function OutboundSettingsDialog({
             primaryLabel={primaryLabel}
             onPrimary={() => { void save() }}
             loading={loading}
-            secondaryAction={canTest ? { label: "Save & test", onClick: () => { void handleSaveAndTest() } } : undefined}
+            secondaryAction={canTest ? { label: t("outboundDialog.saveAndTest"), onClick: () => { void handleSaveAndTest() } } : undefined}
         >
             <Form {...form}>{renderTab()}</Form>
         </ConnectionDialogShell>

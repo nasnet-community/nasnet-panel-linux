@@ -1,5 +1,6 @@
 import React, { useRef, useCallback, useEffect } from "react"
 import { motion, useMotionValue, useTransform, animate } from "framer-motion"
+import { useTranslation } from "react-i18next"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
 import { cn, formatBytes } from "@/lib/utils"
@@ -62,6 +63,7 @@ export const SwipeableOutboundRow = React.memo(function SwipeableOutboundRow({
     onDelete,
     expandedContent,
 }: SwipeableOutboundRowProps) {
+    const { t } = useTranslation("nodeNet")
     const x = useMotionValue(0)
     const longPressTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
     const dragEndTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
@@ -175,7 +177,7 @@ export const SwipeableOutboundRow = React.memo(function SwipeableOutboundRow({
                     onClick={() => handleAction(() => onEdit(outbound))}
                 >
                     <HiOutlineCog className="w-5 h-5" />
-                    <span className="text-[11px] font-medium">Edit</span>
+                    <span className="text-[11px] font-medium">{t("row.edit")}</span>
                 </button>
                 <button
                     className="w-16 flex flex-col items-center justify-center gap-1 bg-emerald-600 text-white active:bg-emerald-700 disabled:opacity-50"
@@ -183,7 +185,7 @@ export const SwipeableOutboundRow = React.memo(function SwipeableOutboundRow({
                     disabled={!canTest || isTesting || testDisabled}
                 >
                     <HiOutlineStatusOnline className={cn("w-5 h-5", isTesting && "animate-pulse")} />
-                    <span className="text-[11px] font-medium">{isTesting ? "…" : "Test"}</span>
+                    <span className="text-[11px] font-medium">{isTesting ? "…" : t("testCell.test")}</span>
                 </button>
                 <button
                     className={cn(
@@ -193,14 +195,14 @@ export const SwipeableOutboundRow = React.memo(function SwipeableOutboundRow({
                     onClick={() => handleAction(() => onToggleDisabled(outbound))}
                 >
                     {disabled ? <Power className="w-5 h-5" /> : <HiOutlineBan className="w-5 h-5" />}
-                    <span className="text-[11px] font-medium">{disabled ? "Enable" : "Disable"}</span>
+                    <span className="text-[11px] font-medium">{disabled ? t("row.enable") : t("row.disable")}</span>
                 </button>
                 <button
                     className="w-16 flex flex-col items-center justify-center gap-1 bg-red-600 text-white active:bg-red-700"
                     onClick={() => handleAction(() => onDelete(outbound))}
                 >
                     <Trash2 className="w-5 h-5" />
-                    <span className="text-[11px] font-medium">Delete</span>
+                    <span className="text-[11px] font-medium">{t("row.delete")}</span>
                 </button>
             </motion.div>
 
@@ -244,26 +246,26 @@ export const SwipeableOutboundRow = React.memo(function SwipeableOutboundRow({
                         </span>
                         {isDefault && (
                             <Badge variant="outline" className="h-4 px-1 text-[10px] uppercase tracking-wide font-medium text-primary border-primary/30 bg-primary/5 shrink-0">
-                                Default
+                                {t("outboundRow.default")}
                             </Badge>
                         )}
-                        {disabled && <span className="text-[12px] text-muted-foreground shrink-0">Disabled</span>}
+                        {disabled && <span className="text-[12px] text-muted-foreground shrink-0">{t("row.disabled")}</span>}
                     </div>
 
                     <div className="shrink-0">
                         {isExpanded
                             ? <HiChevronDown className="w-4 h-4 text-muted-foreground" />
-                            : <HiChevronRight className="w-4 h-4 text-muted-foreground" />}
+                            : <HiChevronRight className="w-4 h-4 text-muted-foreground rtl:rotate-180" />}
                     </div>
                 </div>
 
                 {/* Line 2: where it sends traffic */}
-                <p className="mt-0.5 ml-[34px] font-mono text-[12px] text-muted-foreground truncate" title={route}>
+                <p className="mt-0.5 ms-[34px] font-mono text-[12px] text-muted-foreground truncate" title={route}>
                     {route}
                 </p>
 
                 {/* Line 3: protocol, traffic, test */}
-                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 ml-[34px] font-mono text-[12px] text-muted-foreground tabular-nums">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1 mt-1.5 ms-[34px] font-mono text-[12px] text-muted-foreground tabular-nums">
                     <Badge
                         variant="outline"
                         className={cn(

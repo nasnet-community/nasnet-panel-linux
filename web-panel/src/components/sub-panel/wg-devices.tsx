@@ -24,7 +24,8 @@ import {
 } from "@/components/ui/select"
 import { ConfirmDialogProvider, useConfirm } from "@/components/ui/confirm-dialog"
 import { toast } from "@/lib/toast"
-import { cn, copyToClipboard, getRelativeTime } from "@/lib/utils"
+import { cn, copyToClipboard } from "@/lib/utils"
+import { useTranslation } from "react-i18next"
 import {
     ApiError,
     useAddWgDevice,
@@ -35,7 +36,7 @@ import {
     useWgServers,
 } from "@/lib/queries/use-wg-devices"
 import type { WgDevice, WgServerOption } from "@/lib/types/sub-panel"
-import { shortDate } from "./plan-state"
+import { relativeAgo, shortDate } from "./plan-state"
 
 function fmtBytes(n: number): string {
     if (!n || n < 0) return "0 B"
@@ -98,15 +99,16 @@ function ConfigReveal({
     fresh: boolean
     onClose: () => void
 }) {
+    const { t } = useTranslation("customer")
     const [copied, setCopied] = useState(false)
     const copy = async () => {
         const ok = await copyToClipboard(conf)
         if (!ok) {
-            toast.error("Couldn’t copy — long-press to copy manually")
+            toast.error(t("header.copyFailedManual"))
             return
         }
         setCopied(true)
-        toast.success("Config copied")
+        toast.success(t("wg.configCopied"))
         setTimeout(() => setCopied(false), 2000)
     }
     return (
@@ -114,8 +116,8 @@ function ConfigReveal({
             <CardContent className="flex flex-col items-center gap-3 p-4">
                 <p className={cn("text-center text-xs", fresh ? "text-amber-500" : "text-muted-foreground")}>
                     {fresh
-                        ? "Scan or import it into WireGuard. You can open it again later from the device list."
-                        : "Keep it private — anyone with this config can use your device slot."}
+                        ? t("wg.freshNotice")
+                        : t("wg.privateNotice")}
                 </p>
                 <div className="rounded-lg bg-white p-3">
                     <QRCodeSVG value={conf} size={200} level="M" bgColor="#ffffff" fgColor="#000000" />
@@ -123,14 +125,14 @@ function ConfigReveal({
                 <div className="grid w-full grid-cols-2 gap-2">
                     <Button variant="outline" className="w-full" onClick={copy}>
                         {copied ? <Check className="size-4 text-emerald-500" /> : <Copy className="size-4" />}
-                        {copied ? "Copied!" : "Copy config"}
+                        {copied ? t("servers.copiedShort") : t("wg.copyConfig")}
                     </Button>
                     <Button variant="outline" className="w-full" onClick={() => downloadConf(confFilename(label), conf)}>
-                        <Download className="size-4" /> Download .conf
+                        <Download className="size-4" /> {t("wg.downloadConf")}
                     </Button>
                 </div>
                 <Button className="w-full" onClick={onClose}>
-                    Done
+                    {t("wg.done")}
                 </Button>
             </CardContent>
         </Card>
@@ -150,6 +152,7 @@ function AddDeviceSheet({
     pending: boolean
     onCreate: (label: string, server?: WgServerOption) => void
 }) {
+    const { t } = useTranslation("customer")
     const multi = servers.length > 1
     const [name, setName] = useState("")
     const [selected, setSelected] = useState<string | undefined>(undefined)
@@ -168,22 +171,22 @@ function AddDeviceSheet({
         <Sheet open={open} onOpenChange={onOpenChange}>
             <SheetContent side="bottom" className="rounded-t-2xl">
                 <SheetHeader className="pb-1">
-                    <SheetTitle className="text-[15px]">Add WireGuard device</SheetTitle>
+                    <SheetTitle className="text-[15px]">{t("wg.addTitle")}</SheetTitle>
                     <SheetDescription className="text-xs">
-                        A new config is generated for this device. Name it so you can tell your devices apart.
+                        {t("wg.addDescription")}
                     </SheetDescription>
                 </SheetHeader>
 
                 <div className="space-y-4 px-4 pb-6">
                     <div className="space-y-1.5">
                         <Label htmlFor="wg-device-name" className="text-xs text-muted-foreground">
-                            Name (optional)
+                            {t("wg.nameLabel")}
                         </Label>
                         <Input
                             id="wg-device-name"
                             value={name}
                             onChange={(e) => setName(e.target.value)}
-                            placeholder="e.g. My Phone"
+                            placeholder={t("wg.namePlaceholder")}
                             maxLength={48}
                             autoComplete="off"
                         />
@@ -191,10 +194,10 @@ function AddDeviceSheet({
 
                     {multi && (
                         <div className="space-y-1.5">
-                            <Label className="text-xs text-muted-foreground">Server</Label>
+                            <Label className="text-xs text-muted-foreground">{t("wg.server")}</Label>
                             <Select value={selected} onValueChange={setSelected}>
                                 <SelectTrigger className="w-full">
-                                    <SelectValue placeholder="Choose a server" />
+                                    <SelectValue placeholder={t("wg.chooseServer")} />
                                 </SelectTrigger>
                                 <SelectContent>
                                     {servers.map((s) => (
@@ -205,7 +208,7 @@ function AddDeviceSheet({
                                 </SelectContent>
                             </Select>
                             {selectedServer?.endpoint && (
-                                <p className="text-[12px] text-muted-foreground font-mono">
+                                <p className="text-[12px] text-muted-foreground font-mono" dir="ltr">
                                     {selectedServer.endpoint}
                                 </p>
                             )}
@@ -217,7 +220,7 @@ function AddDeviceSheet({
                         disabled={pending || servers.length === 0}
                         onClick={() => onCreate(name.trim(), selectedServer)}
                     >
-                        {pending ? "Creating…" : "Create config"}
+                        {pending ? t("wg.creating") : t("wg.createConfig")}
                     </Button>
                 </div>
             </SheetContent>
@@ -227,16 +230,18 @@ function AddDeviceSheet({
 
 /** Only an exception earns a pill; every working device was "active". */
 function StatusBadge({ status }: { status: string }) {
+    const { t } = useTranslation("customer")
     if (status === "active") return null
     return (
         <Badge variant="outline" className="h-5 px-1.5 text-xs font-semibold text-muted-foreground border-border">
-            {status || "disabled"}
+            {status ? t(`wg.status.${status}`, { defaultValue: status }) : t("wg.status.disabled")}
         </Badge>
     )
 }
 
 /** `online` comes from the panel API, so it matches the header's "Online now". */
 function LastSeen({ online, lastSeen }: { online: boolean; lastSeen?: string | null }) {
+    const { t } = useTranslation("customer")
     return (
         <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
             <span
@@ -244,15 +249,16 @@ function LastSeen({ online, lastSeen }: { online: boolean; lastSeen?: string | n
                 aria-hidden
             />
             {online
-                ? "Online now"
+                ? t("header.onlineNow")
                 : lastSeen
-                  ? `Last seen ${getRelativeTime(new Date(lastSeen).getTime())}`
-                  : "Not connected yet"}
+                  ? t("wg.lastSeen", { time: relativeAgo(new Date(lastSeen).getTime()) })
+                  : t("header.notConnected")}
         </div>
     )
 }
 
 function WgDevicesInner({ uuid, onlineIds }: { uuid: string; onlineIds: number[] }) {
+    const { t } = useTranslation("customer")
     const confirm = useConfirm()
     const devicesQ = useWgDevices(uuid, true)
     const serversQ = useWgServers(uuid, true)
@@ -280,12 +286,12 @@ function WgDevicesInner({ uuid, onlineIds }: { uuid: string; onlineIds: number[]
             )
             setReveal({ label: res.device.label || label || "wireguard", conf: res.config, fresh: true })
             setSheetOpen(false)
-            toast.success("Device added")
+            toast.success(t("wg.added"))
         } catch (e) {
             if (e instanceof ApiError && e.status === 409) {
-                toast.error("Device limit reached")
+                toast.error(t("wg.limitReached"))
             } else {
-                toast.error("Could not add device")
+                toast.error(t("wg.addFailed"))
             }
         }
     }
@@ -296,9 +302,9 @@ function WgDevicesInner({ uuid, onlineIds }: { uuid: string; onlineIds: number[]
             return (await showConfig.mutateAsync(d.id)).config
         } catch (e) {
             if (e instanceof ApiError && e.status === 409) {
-                toast.error("This device predates config re-download — regenerate to get a new one")
+                toast.error(t("wg.predates"))
             } else {
-                toast.error("Could not load config")
+                toast.error(t("wg.loadFailed"))
             }
             return null
         }
@@ -317,51 +323,51 @@ function WgDevicesInner({ uuid, onlineIds }: { uuid: string; onlineIds: number[]
 
     const onRotate = async (d: WgDevice) => {
         const ok = await confirm({
-            title: "Regenerate config?",
-            description: `“${d.label}” will get a new config. The current one stops working immediately.`,
-            confirmLabel: "Regenerate",
+            title: t("wg.rotateTitle"),
+            description: t("wg.rotateDescription", { label: d.label }),
+            confirmLabel: t("wg.rotateConfirm"),
             variant: "warning",
         })
         if (!ok) return
         try {
             const res = await rotate.mutateAsync(d.id)
             setReveal({ label: d.label, conf: res.config, fresh: true })
-            toast.success("Config regenerated")
+            toast.success(t("wg.rotated"))
         } catch {
-            toast.error("Could not regenerate")
+            toast.error(t("wg.rotateFailed"))
         }
     }
 
     const onRemove = async (d: WgDevice) => {
         const ok = await confirm({
-            title: "Remove device?",
-            description: `“${d.label}” will stop working immediately.`,
-            confirmLabel: "Remove",
+            title: t("wg.removeTitle"),
+            description: t("wg.removeDescription", { label: d.label }),
+            confirmLabel: t("wg.removeConfirm"),
             variant: "destructive",
         })
         if (!ok) return
         try {
             await remove.mutateAsync(d.id)
-            toast.success("Device removed")
+            toast.success(t("wg.removed"))
         } catch {
-            toast.error("Could not remove")
+            toast.error(t("wg.removeFailed"))
         }
     }
 
     const loading = devicesQ.isLoading || serversQ.isLoading
 
     return (
-        <Card className="border-border/50 bg-card/60 backdrop-blur-md py-0 gap-0 overflow-hidden">
+        <Card className="border-border/50 bg-card py-0 gap-0 overflow-hidden">
             <CardContent className="p-0">
                 {/* Header */}
                 <div className="flex items-center justify-between gap-2 px-3.5 md:px-4 pt-3 md:pt-3.5 pb-2 md:pb-2.5">
                     <div className="flex items-center gap-2">
                         <ShieldCheck className="h-4 w-4 text-emerald-400" />
-                        <h2 className="text-sm font-medium text-muted-foreground">WireGuard devices</h2>
+                        <h2 className="text-sm font-medium text-muted-foreground">{t("wg.title")}</h2>
                     </div>
                     {!loading && (
                         <span className="text-xs text-muted-foreground">
-                            {max > 0 ? `${used} of ${max}` : used}
+                            {max > 0 ? t("wg.usedOf", { used, max }) : t("wg.usedCount", { used })}
                         </span>
                     )}
                 </div>
@@ -386,7 +392,7 @@ function WgDevicesInner({ uuid, onlineIds }: { uuid: string; onlineIds: number[]
                         <>
                             {list.length === 0 && !reveal && (
                                 <p className="text-sm text-muted-foreground py-1">
-                                    No devices yet. Add one to get a WireGuard config.
+                                    {t("wg.empty")}
                                 </p>
                             )}
 
@@ -402,7 +408,7 @@ function WgDevicesInner({ uuid, onlineIds }: { uuid: string; onlineIds: number[]
                                         <div className="min-w-0 space-y-0.5">
                                             <div className="flex items-center gap-2 min-w-0">
                                                 <Smartphone className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                                                <span className="text-sm font-medium truncate">{d.label}</span>
+                                                <span className="text-sm font-medium truncate" dir="auto">{d.label}</span>
                                                 <StatusBadge status={d.status} />
                                             </div>
                                             <LastSeen online={onlineIds.includes(d.id)} lastSeen={d.last_seen} />
@@ -418,7 +424,7 @@ function WgDevicesInner({ uuid, onlineIds }: { uuid: string; onlineIds: number[]
                                                 })()}
                                             {/* Counted since the device was added, not per plan period. */}
                                             <div className="text-xs text-muted-foreground">
-                                                {fmtBytes((d.up_bytes || 0) + (d.down_bytes || 0))} since {shortDate(new Date(d.created_at))}
+                                                {t("wg.usedSince", { amount: fmtBytes((d.up_bytes || 0) + (d.down_bytes || 0)), date: shortDate(new Date(d.created_at)) })}
                                             </div>
                                         </div>
                                         <div className="flex gap-1.5 shrink-0">
@@ -426,8 +432,8 @@ function WgDevicesInner({ uuid, onlineIds }: { uuid: string; onlineIds: number[]
                                                 variant="outline"
                                                 size="icon"
                                                 className="size-11"
-                                                aria-label="Show config"
-                                                title="Show config"
+                                                aria-label={t("wg.showConfig")}
+                                                title={t("wg.showConfig")}
                                                 disabled={showConfig.isPending}
                                                 onClick={() => void onShow(d)}
                                             >
@@ -441,7 +447,7 @@ function WgDevicesInner({ uuid, onlineIds }: { uuid: string; onlineIds: number[]
                                                         variant="outline"
                                                         size="icon"
                                                         className="size-11"
-                                                        aria-label={`More actions for ${d.label}`}
+                                                        aria-label={t("wg.moreActions", { label: d.label })}
                                                     >
                                                         <Ellipsis className="size-4" />
                                                     </Button>
@@ -453,7 +459,7 @@ function WgDevicesInner({ uuid, onlineIds }: { uuid: string; onlineIds: number[]
                                                         onSelect={() => void onDownload(d)}
                                                     >
                                                         <Download className="size-4" />
-                                                        Download config
+                                                        {t("wg.downloadConfig")}
                                                     </DropdownMenuItem>
                                                     <DropdownMenuItem
                                                         className="gap-2 min-h-10"
@@ -461,7 +467,7 @@ function WgDevicesInner({ uuid, onlineIds }: { uuid: string; onlineIds: number[]
                                                         onSelect={() => void onRotate(d)}
                                                     >
                                                         <RotateCw className="size-4" />
-                                                        Regenerate config
+                                                        {t("wg.regenerateConfig")}
                                                     </DropdownMenuItem>
                                                     <DropdownMenuSeparator />
                                                     <DropdownMenuItem
@@ -470,7 +476,7 @@ function WgDevicesInner({ uuid, onlineIds }: { uuid: string; onlineIds: number[]
                                                         onSelect={() => void onRemove(d)}
                                                     >
                                                         <Trash2 className="size-4" />
-                                                        Remove device
+                                                        {t("wg.removeDevice")}
                                                     </DropdownMenuItem>
                                                 </DropdownMenuContent>
                                             </DropdownMenu>
@@ -480,20 +486,20 @@ function WgDevicesInner({ uuid, onlineIds }: { uuid: string; onlineIds: number[]
                             </div>
 
                             <Button
-                                variant="outline"
+                                variant="success"
                                 className="w-full h-11"
                                 disabled={full || servers.length === 0}
                                 onClick={() => setSheetOpen(true)}
                             >
                                 <Plus className="size-4" />
-                                {full ? "Device limit reached" : "Add device"}
+                                {full ? t("wg.limitReached") : t("wg.addDevice")}
                                 {!full && max > 0 && (
-                                    <span className="font-normal text-muted-foreground">· {max - used} left</span>
+                                    <span className="font-normal text-muted-foreground">· {t("wg.slotsLeft", { count: max - used })}</span>
                                 )}
                             </Button>
                             {full && (
                                 <p className="text-center text-xs text-muted-foreground">
-                                    Remove a device or upgrade your plan to add more.
+                                    {t("wg.fullHint")}
                                 </p>
                             )}
                         </>

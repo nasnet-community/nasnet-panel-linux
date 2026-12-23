@@ -1,15 +1,20 @@
 import { z } from "zod"
+import type { TOptions } from "i18next"
+import i18n from "@/i18n"
+
+const msg = (key: string, vars?: TOptions) => i18n.t(`lib:validation.${key}`, vars ?? {}) as string
+const err = (key: string) => ({ error: () => msg(key) })
 
 const ipRegex = /^(\d{1,3}\.){3}\d{1,3}$|^([a-fA-F0-9:]+)$|^[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?(\.[a-zA-Z0-9]([a-zA-Z0-9-]*[a-zA-Z0-9])?)*$/
 
 export const nodeSchema = z.object({
-    name: z.string().min(1, "Name is required").max(100, "Name too long"),
+    name: z.string().min(1, err("nameRequired")).max(100, err("nameTooLong")),
     ip: z
         .string()
-        .min(1, "IP address is required")
-        .regex(ipRegex, "Invalid IP address or hostname"),
+        .min(1, err("ipRequired"))
+        .regex(ipRegex, err("ipInvalid")),
     api_port: z.string().optional().default(""),
-    agent_port: z.string().min(1, "Agent Port is required").default("9090"),
+    agent_port: z.string().min(1, err("agentPortRequired")).default("9090"),
     country: z.string().optional().default(""),
     datacenter: z.string().optional().default(""),
     is_stealth: z.boolean().optional().default(false),

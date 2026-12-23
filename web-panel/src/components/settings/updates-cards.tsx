@@ -1,6 +1,8 @@
 import { useState, type ReactNode } from "react"
 import { Link, useNavigate } from "react-router"
 import { ArrowUpRight, CloudDownload, Loader2, RefreshCw, RotateCcw, Upload } from "lucide-react"
+import { useTranslation } from "react-i18next"
+import type { TFunction } from "i18next"
 import { Button } from "@/components/ui/button"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 import { SettingRow, SettingsGroup, StateBadge } from "@/components/settings-page/settings-group"
@@ -15,42 +17,45 @@ import { UpdateDialog, UpdateProgressDialog, UploadDialog } from "./update-dialo
 const RELEASES = "https://github.com/nasnet-community/nasnet-panel-linux/releases"
 
 function Version({ v }: { v: string }) {
+    const { t } = useTranslation("settings")
     return (
         <span className="inline-flex items-center gap-2">
-            <span className="font-mono text-[13px]">{v}</span>
-            {isPrerelease(v) && <StateBadge tone="muted">beta</StateBadge>}
+            <span dir="ltr" className="font-mono text-[13px]">{v}</span>
+            {isPrerelease(v) && <StateBadge tone="muted">{t("updates.beta")}</StateBadge>}
         </span>
     )
 }
 
 function Loading({ card }: { card: CardDef }) {
     const { isError } = useUpdates()
+    const { t } = useTranslation("settings")
     return (
         <SettingsGroup id={card.id} icon={card.icon} title={card.title} description={card.description}>
-            <SettingRow label="Status">
-                <span className="text-muted-foreground">{isError ? "Couldn't load the update status." : "Loading…"}</span>
+            <SettingRow label={t("card.status")}>
+                <span className="text-muted-foreground">{isError ? t("updates.loadFailed") : t("updates.loading")}</span>
             </SettingRow>
         </SettingsGroup>
     )
 }
 
 /** The rows that differ by install kind: a command to run instead of a button. */
-function commandRow(st: UpdateStatus) {
+function commandRow(st: UpdateStatus, t: TFunction<"settings">) {
     const k = st.kind
     if (k.name === "systemd" || !k.command) return null
-    const label = k.name === "docker" ? "On the host" : k.name === "not_root" ? "Once, from the CLI" : "From the CLI"
-    const hint = k.name === "docker" ? "Run it in the folder with docker-compose.yml."
-        : k.name === "not_root" ? "Choose Auto-Update. It also switches the install to root."
-            : "Choose Update. It rebuilds from git."
+    const label = k.name === "docker" ? t("updates.cmd.docker") : k.name === "not_root" ? t("updates.cmd.notRoot") : t("updates.cmd.cli")
+    const hint = k.name === "docker" ? t("updates.cmd.dockerHint")
+        : k.name === "not_root" ? t("updates.cmd.notRootHint")
+            : t("updates.cmd.cliHint")
     return (
         <SettingRow label={label} hint={hint} action={<CopyValue text={k.command} />}>
-            <span className="font-mono text-[13px] [overflow-wrap:anywhere]">{k.command}</span>
+            <span dir="ltr" className="font-mono text-[13px] [overflow-wrap:anywhere]">{k.command}</span>
         </SettingRow>
     )
 }
 
 export function UpdatePanelCard({ card }: { card: CardDef }) {
     const { data: st } = useUpdates()
+    const { t } = useTranslation("settings")
     const check = useCheckUpdates()
     const rollback = useRollback()
     const cancel = useCancelSchedule()
@@ -70,9 +75,9 @@ export function UpdatePanelCard({ card }: { card: CardDef }) {
     const runRollback = async () => {
         if (!st.rollback) return
         if (!await confirm({
-            title: `Roll back to ${st.rollback.version}?`,
-            description: `The panel restarts on ${st.rollback.version}, with its node agents, Xray and system files. The database stays as it is; ${st.rollback.version} ignores what ${st.current} added. The panel, the bot, subscription pages and this router's Xray are down for about a minute.`,
-            confirmLabel: "Roll back",
+            title: t("updates.rollbackTitle", { version: st.rollback.version }),
+            description: t("updates.rollbackText", { version: st.rollback.version, current: st.current }),
+            confirmLabel: t("updates.rollbackConfirm"),
             variant: "warning",
         })) return
         rollback.mutate(undefined, { onSuccess: follow })
@@ -80,67 +85,67 @@ export function UpdatePanelCard({ card }: { card: CardDef }) {
     const runCancel = async () => {
         if (!st.schedule) return
         if (!await confirm({
-            title: "Cancel the scheduled update?",
-            description: `${st.schedule.version} won't install at ${weekdayTime(st.schedule.at)}. You can update or schedule it again any time.`,
-            confirmLabel: "Cancel update",
-            cancelLabel: "Keep it",
+            title: t("updates.cancelTitle"),
+            description: t("updates.cancelText", { version: st.schedule.version, at: weekdayTime(st.schedule.at) }),
+            confirmLabel: t("updates.cancelConfirm"),
+            cancelLabel: t("updates.keepIt"),
         })) return
         cancel.mutate()
     }
 
     const notice = st.net_pending && systemd && offer
-        ? <span className="flex flex-wrap items-center gap-x-2 gap-y-1">Updates wait while a network change is armed. Keep or revert it first.
-            <Link to="/router" className="inline-flex items-center gap-1 text-xs font-medium text-foreground hover:underline hover:underline-offset-4">Open Router<ArrowUpRight className="size-3" aria-hidden /></Link></span>
+        ? <span className="flex flex-wrap items-center gap-x-2 gap-y-1">{t("updates.netPending")}
+            <Link to="/router" className="inline-flex items-center gap-1 text-xs font-medium text-foreground hover:underline hover:underline-offset-4">{t("updates.openRouter")}<ArrowUpRight className="size-3 rtl:-scale-x-100" aria-hidden /></Link></span>
         : st.kind.name === "not_root"
-            ? "This install runs the panel as a normal user. Update it once with sudo nasnet → Auto-Update, which also switches it to root. After that, updates run from here."
+            ? t("updates.notRoot")
             : undefined
 
     const lastCheck = st.check
-    const checkHint = lastCheck?.error ? `Failed: ${lastCheck.error}` : lastCheck ? `Through ${routeLabel(lastCheck.route, st.mirror_url)}` : undefined
+    const checkHint = lastCheck?.error ? t("updates.checkFailed", { error: lastCheck.error }) : lastCheck ? t("updates.through", { route: routeLabel(lastCheck.route, st.mirror_url) }) : undefined
 
     return (
         <>
             <SettingsGroup
                 id={card.id} icon={card.icon} title={card.title}
-                description={st.check_enabled ? card.description : "Automatic checks are off"}
+                description={st.check_enabled ? card.description : t("updates.checksOff")}
                 tone={line.tone === "off" ? undefined : line.tone}
                 notice={notice}
             >
                 <StatusRow line={status} />
                 {job && (
                     <SettingRow
-                        label="Progress"
-                        hint={job.route ? `Through ${routeLabel(job.route, st.mirror_url)}` : undefined}
-                        action={<Button type="button" variant="outline" size="sm" className="h-8" onClick={() => follow(job.id)}>Show progress</Button>}
+                        label={t("updates.progress")}
+                        hint={job.route ? t("updates.through", { route: routeLabel(job.route, st.mirror_url) }) : undefined}
+                        action={<Button type="button" variant="outline" size="sm" className="h-8" onClick={() => follow(job.id)}>{t("updates.showProgress")}</Button>}
                     >
                         <span className="inline-flex items-center gap-2">
                             <Loader2 className="size-3.5 animate-spin text-blue-500" aria-hidden />
-                            {step ? `${step.label}${step.detail ? ` · ${step.detail}` : ""}` : "Working…"}
+                            {step ? `${step.label}${step.detail ? ` · ${step.detail}` : ""}` : t("updates.working")}
                         </span>
                     </SettingRow>
                 )}
-                <SettingRow label="Running" hint={st.kind.name === "docker" ? "In Docker" : st.built_at ? `Built ${day(st.built_at)}` : undefined}>
+                <SettingRow label={t("updates.running")} hint={st.kind.name === "docker" ? t("updates.inDocker") : st.built_at ? t("updates.built", { date: day(st.built_at) }) : undefined}>
                     <Version v={st.current} />
                 </SettingRow>
                 {st.rollback && !job && (
                     <SettingRow
-                        label="Previous"
-                        hint={`You can go back until ${day(st.rollback.until)}. The database stays as it is.`}
-                        action={<Button type="button" variant="outline" size="sm" className="h-8 gap-1.5" onClick={runRollback} disabled={rollback.isPending}><RotateCcw className="size-3.5" />Roll back…</Button>}
+                        label={t("updates.previous")}
+                        hint={t("updates.previousHint", { date: day(st.rollback.until) })}
+                        action={<Button type="button" variant="outline" size="sm" className="h-8 gap-1.5" onClick={runRollback} disabled={rollback.isPending}><RotateCcw className="size-3.5" />{t("updates.rollback")}</Button>}
                     >
                         <Version v={st.rollback.version} />
                     </SettingRow>
                 )}
                 {offer && !job && (
                     <SettingRow
-                        label="Available"
-                        hint={`Released ${day(offer.built_at)}${systemd ? ` · ${mb(offer.size)} to download` : ""}`}
+                        label={t("updates.available")}
+                        hint={`${t("updates.released", { date: day(offer.built_at) })}${systemd ? ` · ${t("updates.toDownload", { size: mb(offer.size) })}` : ""}`}
                         action={systemd && (
                             <Button
                                 type="button" size="sm" variant={line.state === "failed" ? "outline" : "default"} className="h-8 gap-1.5"
                                 onClick={() => setDialog("update")} disabled={!!st.net_pending}
                             >
-                                <CloudDownload className="size-3.5" />{line.state === "failed" ? "Try again…" : st.schedule ? "Update now…" : "Update…"}
+                                <CloudDownload className="size-3.5" />{line.state === "failed" ? t("updates.tryAgain") : st.schedule ? t("updates.updateNow") : t("updates.update")}
                             </Button>
                         )}
                     >
@@ -149,32 +154,32 @@ export function UpdatePanelCard({ card }: { card: CardDef }) {
                 )}
                 {st.schedule && !job && (
                     <SettingRow
-                        label="Scheduled"
-                        hint="Your time. If the panel is down then, it skips the update and tells you."
-                        action={<Button type="button" variant="outline" size="sm" className="h-8" onClick={runCancel} disabled={cancel.isPending}>Cancel…</Button>}
+                        label={t("updates.scheduled")}
+                        hint={t("updates.scheduledHint")}
+                        action={<Button type="button" variant="outline" size="sm" className="h-8" onClick={runCancel} disabled={cancel.isPending}>{t("updates.cancel")}</Button>}
                     >
                         {weekdayTime(st.schedule.at)}
                     </SettingRow>
                 )}
-                {commandRow(st)}
+                {commandRow(st, t)}
                 <SettingRow
-                    label="Last check"
+                    label={t("updates.lastCheck")}
                     hint={checkHint}
                     action={
                         <Button type="button" variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => check.mutate()} disabled={check.isPending || !!job}>
-                            {check.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}Check now
+                            {check.isPending ? <Loader2 className="size-3.5 animate-spin" /> : <RefreshCw className="size-3.5" />}{t("updates.checkNow")}
                         </Button>
                     }
                 >
-                    {lastCheck ? `${since(lastCheck.checked_at)} ago` : <span className="text-muted-foreground">Never</span>}
+                    {lastCheck ? t("updates.ago", { duration: since(lastCheck.checked_at) }) : <span className="text-muted-foreground">{t("updates.never")}</span>}
                 </SettingRow>
                 {systemd && !job && (
                     <SettingRow
-                        label="Offline"
-                        hint="For a server that can't reach GitHub. Checked before anything installs."
-                        action={<Button type="button" variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => setDialog("upload")}><Upload className="size-3.5" />Upload…</Button>}
+                        label={t("updates.offline")}
+                        hint={t("updates.offlineHint")}
+                        action={<Button type="button" variant="outline" size="sm" className="h-8 gap-1.5" onClick={() => setDialog("upload")}><Upload className="size-3.5" />{t("updates.upload")}</Button>}
                     >
-                        Upload the update file
+                        {t("updates.uploadFile")}
                     </SettingRow>
                 )}
             </SettingsGroup>
@@ -190,33 +195,35 @@ export function UpdatePanelCard({ card }: { card: CardDef }) {
 /** The notes of the release on offer, folded to their lines. */
 export function UpdateNotesCard({ card }: { card: CardDef }) {
     const { data: st } = useUpdates()
+    const { t } = useTranslation("settings")
     const offer = st?.available ?? (st?.check?.blocked ? st.check.latest : undefined)
     if (!offer) return null
     const lines = plainNotes(offer.notes)
     return (
         <SettingsGroup
-            id={card.id} icon={card.icon} title={`What's new in ${offer.version}`} description={card.description}
+            id={card.id} icon={card.icon} title={t("updates.whatsNew", { version: offer.version })} description={card.description}
             action={
                 <Button asChild variant="ghost" size="sm" className="h-8 gap-1 px-2 text-muted-foreground hover:text-foreground">
-                    <a href={`${RELEASES}/tag/${offer.version}`} target="_blank" rel="noreferrer">On GitHub<ArrowUpRight className="size-3.5" aria-hidden /></a>
+                    <a href={`${RELEASES}/tag/${offer.version}`} target="_blank" rel="noreferrer">{t("updates.onGithub")}<ArrowUpRight className="size-3.5 rtl:-scale-x-100" aria-hidden /></a>
                 </Button>
             }
         >
             {lines.length
-                ? <ul className="list-disc space-y-1 py-3 pl-9 pr-4 text-sm">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
-                : <p className="px-4 py-3 text-sm text-muted-foreground">This release has no notes.</p>}
+                ? <ul dir="ltr" className="list-disc space-y-1 py-3 pl-9 pr-4 text-sm">{lines.map((l, i) => <li key={i}>{l}</li>)}</ul>
+                : <p className="px-4 py-3 text-sm text-muted-foreground">{t("updates.noNotes")}</p>}
         </SettingsGroup>
     )
 }
 
-function names(xs: NodeXray[]) {
-    const n = xs.map(x => (x.local ? "the built-in node" : x.name))
-    return n.length <= 2 ? n.join(" and ") : `${n.slice(0, 2).join(", ")} and ${n.length - 2} more`
+function names(xs: NodeXray[], t: TFunction<"settings">) {
+    const n = xs.map(x => (x.local ? t("updates.parts.builtIn") : x.name))
+    return n.length <= 2 ? n.join(t("updates.parts.and")) : t("updates.parts.andMore", { names: n.slice(0, 2).join(t("catalog.listSep")), count: n.length - 2 })
 }
 
 /** What updates elsewhere. Every row is a link; nothing updates from here. */
 export function UpdatePartsCard({ card }: { card: CardDef }) {
     const { data: st } = useUpdates()
+    const { t } = useTranslation("settings")
     const navigate = useNavigate()
     const setSelected = useNodesStore(s => s.setSelected)
     if (!st) return null
@@ -227,38 +234,41 @@ export function UpdatePartsCard({ card }: { card: CardDef }) {
     }
     const openLink = (ids: number[]) => (
         <button type="button" onClick={() => open(ids)} className="inline-flex items-center gap-1 text-xs font-medium text-foreground hover:underline hover:underline-offset-4">
-            Open Nodes<ArrowUpRight className="size-3" aria-hidden />
+            {t("updates.parts.openNodes")}<ArrowUpRight className="size-3 rtl:-scale-x-100" aria-hidden />
         </button>
     )
 
-    let agentLine: StatusLine = { tone: "off", text: "No remote nodes yet" }
+    let agentLine: StatusLine = { tone: "off", text: t("updates.parts.noRemote") }
     if (agents && agents.total > 0) {
         agentLine = agents.due.length
-            ? { tone: "warn", text: `${agents.due.length} of ${agents.total} remote nodes need an update`, hint: "Their agent is older than the one this panel ships. Push it from Nodes." }
-            : { tone: "ok", text: agents.total === 1 ? "The remote node is current" : `All ${agents.total} remote nodes are current`, hint: "They ship with the panel. Push them from Nodes." }
+            ? { tone: "warn", text: t("updates.parts.agentsDue", { count: agents.due.length, total: agents.total }), hint: t("updates.parts.agentsDueHint") }
+            : { tone: "ok", text: agents.total === 1 ? t("updates.parts.oneCurrent") : t("updates.parts.allCurrent", { count: agents.total }), hint: t("updates.parts.agentsHint") }
     }
 
-    let xrayLine: StatusLine = { tone: "off", text: "No node has reported its Xray yet", hint: `Tested with ${st.tested_xray}.` }
+    let xrayLine: StatusLine = { tone: "off", text: t("updates.parts.noXray"), hint: t("updates.parts.tested", { version: st.tested_xray }) }
     if (xray && (xray.current || xray.older.length || xray.newer.length)) {
         const newer = xray.newer.length
-            ? ` ${names(xray.newer)} ${xray.newer.length === 1 ? `runs ${xray.newer[0].version}, which isn't` : "run newer versions, which aren't"} tested with this panel.`
+            ? ` ${xray.newer.length === 1
+                ? t("updates.parts.newerOne", { names: names(xray.newer, t), version: xray.newer[0].version })
+                : t("updates.parts.newerMany", { names: names(xray.newer, t) })}`
             : ""
         if (xray.older.length) {
-            xrayLine = { tone: "warn", text: `${xray.older.length === 1 ? "1 node runs" : `${xray.older.length} nodes run`} an older Xray`, hint: `Tested with ${xray.tested}.${newer}` }
+            xrayLine = { tone: "warn", text: t("updates.parts.older", { count: xray.older.length }), hint: `${t("updates.parts.tested", { version: xray.tested })}${newer}` }
         } else if (xray.newer.length) {
-            xrayLine = { tone: "warn", text: `${xray.newer.length === 1 ? xray.newer[0].local ? "The built-in node runs" : `${xray.newer[0].name} runs` : `${xray.newer.length} nodes run`} a newer Xray`, hint: `${newer.trim()} This panel is tested with ${xray.tested}.` }
+            const who = xray.newer.length === 1 ? (xray.newer[0].local ? t("updates.parts.builtInRuns") : t("updates.parts.nameRuns", { name: xray.newer[0].name })) : t("updates.parts.nodesRun", { count: xray.newer.length })
+            xrayLine = { tone: "warn", text: t("updates.parts.newer", { who }), hint: `${newer.trim()} ${t("updates.parts.testedWith", { version: xray.tested })}` }
         } else {
-            xrayLine = { tone: "ok", text: `All nodes run the tested ${xray.tested}` }
+            xrayLine = { tone: "ok", text: t("updates.parts.allTested", { version: xray.tested }) }
         }
     }
 
     return (
         <SettingsGroup id={card.id} icon={card.icon} title={card.title} description={card.description}>
-            <PartRow label="Node agents" line={agentLine} action={agents?.due.length ? openLink(agents.due) : undefined} />
+            <PartRow label={t("updates.parts.agents")} line={agentLine} action={agents?.due.length ? openLink(agents.due) : undefined} />
             <PartRow label="Xray" line={xrayLine} action={xray?.older.length ? openLink(xray.older.map(x => x.id)) : undefined} />
             <PartRow
-                label="Geofiles"
-                line={{ tone: "ok", text: geofiles.built_at ? `Built in, from ${day(geofiles.built_at)}` : "Built in", hint: "They update with the panel." }}
+                label={t("updates.parts.geofiles")}
+                line={{ tone: "ok", text: geofiles.built_at ? t("updates.parts.builtInFrom", { date: day(geofiles.built_at) }) : t("updates.parts.builtInShort"), hint: t("updates.parts.geofilesHint") }}
             />
         </SettingsGroup>
     )
@@ -277,19 +287,20 @@ function PartRow({ label, line, action }: { label: string; line: StatusLine; act
 }
 
 const RESULT = {
-    ok: { tone: "ok", update: "Updated", rollback: "Rolled back" },
-    rolled_back: { tone: "danger", update: "Rolled back", rollback: "Rolled back" },
-    failed: { tone: "danger", update: "Failed", rollback: "Failed" },
+    ok: { tone: "ok", update: "updated", rollback: "rolledBack" },
+    rolled_back: { tone: "danger", update: "rolledBack", rollback: "rolledBack" },
+    failed: { tone: "danger", update: "failed", rollback: "failed" },
 } as const
 
 export function UpdateHistoryCard({ card }: { card: CardDef }) {
     const { data: st } = useUpdates()
+    const { t } = useTranslation("settings")
     if (!st) return null
     return (
         <SettingsGroup id={card.id} icon={card.icon} title={card.title} description={card.description}>
             {st.history.length === 0 && (
                 <SettingRow label="">
-                    <span className="text-muted-foreground">No updates from the panel yet.</span>
+                    <span className="text-muted-foreground">{t("updates.history.none")}</span>
                 </SettingRow>
             )}
             {st.history.map(h => {
@@ -298,10 +309,10 @@ export function UpdateHistoryCard({ card }: { card: CardDef }) {
                     <SettingRow
                         key={h.id}
                         label={dateTime(h.finished_at)}
-                        hint={h.result === "ok" ? `Took ${took(h)}` : h.reason}
-                        action={<StateBadge tone={r.tone}>{r[h.kind]}</StateBadge>}
+                        hint={h.result === "ok" ? t("updates.history.took", { took: took(h) }) : h.reason}
+                        action={<StateBadge tone={r.tone}>{t(`updates.history.${r[h.kind]}`)}</StateBadge>}
                     >
-                        <span className="font-mono text-[13px]">{h.from} → {h.to}</span>
+                        <span dir="ltr" className="font-mono text-[13px]">{h.from} → {h.to}</span>
                     </SettingRow>
                 )
             })}

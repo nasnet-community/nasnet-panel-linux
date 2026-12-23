@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
 
 /** One segment of the path a packet takes into the network.
@@ -15,12 +16,13 @@ export function Wire({
     arrow?: boolean
     className?: string
 }) {
+    const { t } = useTranslation("router")
     if (state === "cut") {
         return (
             <span
                 className={cn("flex min-w-6 flex-1 items-center gap-1", className)}
                 role="img"
-                aria-label="blocked here"
+                aria-label={t("wire.blocked")}
             >
                 <span className="bg-status-warning/40 h-px flex-1" />
                 <span className="text-status-warning text-xs font-medium">✕</span>
@@ -43,7 +45,7 @@ export function Wire({
                 <span className="border-border-strong h-0 flex-1 border-t border-dashed" />
             )}
             {arrow && (
-                <span className="h-0 w-0 border-y-[3px] border-l-[5px] border-y-transparent border-l-current" />
+                <span className="h-0 w-0 border-y-[3px] border-s-[5px] border-y-transparent border-s-current" />
             )}
         </span>
     )
@@ -59,6 +61,7 @@ export function PortSocket({
 }) {
     return (
         <span
+            dir="ltr"
             className={cn(
                 "bg-surface-3 border-border shrink-0 rounded-md border px-2 py-0.5 font-mono text-xs font-medium tabular-nums",
                 className,

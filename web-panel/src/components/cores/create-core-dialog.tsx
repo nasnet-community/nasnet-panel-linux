@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { ArrowLeft } from "lucide-react"
+import { useTranslation } from "react-i18next"
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription } from "@/components/ui/dialog"
 import { Sheet, SheetContent, SheetTitle, SheetDescription } from "@/components/ui/sheet"
 import { Button } from "@/components/ui/button"
@@ -25,6 +26,7 @@ export interface CreateCoreDialogProps {
 }
 
 export function CreateCoreDialog({ nodeId, node, open, onOpenChange, editInbound }: CreateCoreDialogProps) {
+    const { t } = useTranslation("cores")
     const isMobile = useIsMobile()
     const isEdit = !!editInbound
     const [picked, setPicked] = useState<CoreProtocol | null>(null)
@@ -45,13 +47,13 @@ export function CreateCoreDialog({ nodeId, node, open, onOpenChange, editInbound
     const meta = protocol ? coreProtocolMeta(protocol) : null
 
     const title = isEdit
-        ? `Edit ${meta?.label} tunnel`
+        ? t("create.editTitle", { protocol: meta?.label })
         : protocol
-          ? `Configure ${meta?.label}`
-          : "New tunnel"
+          ? t("create.configureTitle", { protocol: meta?.label })
+          : t("list.newTunnel")
     const description = protocol
-        ? `On ${node.name}`
-        : "Choose a protocol to stand up a listener on this node."
+        ? t("create.onNode", { name: node.name })
+        : t("create.chooseProtocol")
 
     const content = protocol ? (
         <CoreFormBody
@@ -78,10 +80,10 @@ export function CreateCoreDialog({ nodeId, node, open, onOpenChange, editInbound
                             <button
                                 type="button"
                                 onClick={() => setPicked(null)}
-                                className="-ml-1 rounded-lg p-1 hover:bg-accent"
-                                aria-label="Back"
+                                className="-ms-1 rounded-lg p-1 hover:bg-accent"
+                                aria-label={t("create.back")}
                             >
-                                <ArrowLeft className="size-5" />
+                                <ArrowLeft className="size-5 rtl:rotate-180" />
                             </button>
                         )}
                         <div>
@@ -120,7 +122,7 @@ export function CreateCoreDialog({ nodeId, node, open, onOpenChange, editInbound
 }
 
 function TabDot() {
-    return <span className="ml-1.5 size-1.5 rounded-full bg-destructive" aria-hidden />
+    return <span className="ms-1.5 size-1.5 rounded-full bg-destructive" aria-hidden />
 }
 
 function CoreFormBody({
@@ -138,6 +140,7 @@ function CoreFormBody({
     onClose: () => void
     onBack?: () => void
 }) {
+    const { t } = useTranslation("cores")
     const { form, slot, isEdit, submit, getSettings, setSettings, isSubmitting } = useCoreForm({
         nodeId,
         protocol,
@@ -164,10 +167,10 @@ function CoreFormBody({
                     <div className="px-5 pt-4">
                         <TabsList>
                             <TabsTrigger value="general">
-                                General{generalHasError && <TabDot />}
+                                {t("create.tabGeneral")}{generalHasError && <TabDot />}
                             </TabsTrigger>
                             <TabsTrigger value="config">
-                                Configuration{configHasError && <TabDot />}
+                                {t("create.tabConfig")}{configHasError && <TabDot />}
                             </TabsTrigger>
                         </TabsList>
                     </div>
@@ -195,21 +198,21 @@ function CoreFormBody({
                 >
                     {onBack && (
                         <Button type="button" variant="ghost" onClick={onBack}>
-                            <ArrowLeft className="size-4" />
-                            Back
+                            <ArrowLeft className="size-4 rtl:rotate-180" />
+                            {t("create.back")}
                         </Button>
                     )}
                     <div className="flex items-center gap-2">
                         {isEdit && (
-                            <p className="mr-1 hidden text-xs text-muted-foreground sm:block">
-                                Applies on save; active sessions may briefly reconnect.
+                            <p className="me-1 hidden text-xs text-muted-foreground sm:block">
+                                {t("create.appliesOnSave")}
                             </p>
                         )}
                         <Button type="button" variant="outline" onClick={onClose}>
-                            Cancel
+                            {t("addUser.cancel")}
                         </Button>
                         <Button type="submit" disabled={isSubmitting}>
-                            {isSubmitting ? "Saving…" : isEdit ? "Save changes" : "Create tunnel"}
+                            {isSubmitting ? t("create.saving") : isEdit ? t("create.saveChanges") : t("create.createTunnel")}
                         </Button>
                     </div>
                 </div>

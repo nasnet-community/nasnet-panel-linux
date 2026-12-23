@@ -1,4 +1,5 @@
 import { useState, useCallback } from "react"
+import { Trans, useTranslation } from "react-i18next"
 import { FaTelegram } from "react-icons/fa"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Separator } from "@/components/ui/separator"
@@ -14,13 +15,13 @@ import { useConfirm } from "@/components/ui/confirm-dialog"
 import { BulkManageInboundsDialog } from "@/components/subscription/bulk-manage-inbounds-dialog"
 import { Loader2 } from "lucide-react"
 import {
-    useExtendSubscription,
     usePauseSubscription,
     useResumeSubscription,
     useRevokeSubscription,
     useSetDataLimit,
     useSetBandwidthLimit,
     useSetMaxDevices,
+    useExtendSubscription,
     useSetExpiry,
     useResetData,
     useRenameSubscription,
@@ -33,20 +34,24 @@ import {
     useSetSubscriptionUUID,
 } from "@/lib/queries"
 import { useAccountsBySubscription } from "@/lib/queries/use-accounts"
+import i18n from "@/i18n"
+import { Button } from "@/components/ui/button"
+import { Unlink, UserPen, UserPlus } from "lucide-react"
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "@/components/ui/tooltip"
 import { useSubscriptionsStore } from "@/store/subscriptions-store"
+import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
 import { useSubscriptionDerived } from "@/lib/subscription-derived"
-import { SubscriptionStatusStrip, OverviewSection } from "./sections/overview-section"
-import { IdentitySection } from "./sections/identity-section"
+import { OverviewSection } from "./sections/overview-section"
+import { IdentitySection, SubscriptionLabelLine } from "./sections/identity-section"
 import { LimitsSection } from "./sections/limits-section"
 import { AccessSection } from "./sections/access-section"
 import { DangerSection } from "./sections/danger-section"
 import { formatBytes } from "@/lib/utils"
 import { EntityMaintenanceCard } from "@/components/maintenance/entity-maintenance-card"
 import { AccessHistoryDialog } from "./access-history/access-history-dialog"
-import { Button } from "@/components/ui/button"
-import { History } from "lucide-react"
 
 export function SubscriptionDetailsSheet() {
+    const { t } = useTranslation("subscriptions")
     const { detailsSheet, closeDetailsSheet } = useSubscriptionsStore()
     const { subscription: initialSubscription, open } = detailsSheet
     const confirm = useConfirm()
@@ -106,34 +111,17 @@ export function SubscriptionDetailsSheet() {
     const handleSetUUID = async (uuid: string) => {
         if (!subscription) return
         const ok = await confirm({
-            title: "Apply UUID to all accounts?",
-            description: (
-                <>
-                    This will overwrite the UUID on every account under this subscription and
-                    re-sync with Xray nodes. Users currently connected with the old UUID will
-                    lose access until they reload their subscription.
-                </>
-            ),
-            confirmLabel: "Apply",
+            title: t("details.setUuid.title"),
+            description: t("details.setUuid.description"),
+            confirmLabel: t("actions.apply"),
             variant: "warning",
         })
         if (!ok) return
         await runMutationAsPromise(setUuidMutation, { id: subscription.id, uuid })
     }
 
-    const handleExtend = async (days: number) => {
+    const handleExtend = (days: number) => {
         if (!subscription) return
-        const ok = await confirm({
-            title: "Extend duration",
-            description: (
-                <>
-                    Add <strong className="text-foreground">{days} days</strong> to this
-                    subscription?
-                </>
-            ),
-            confirmLabel: "Extend",
-        })
-        if (!ok) return
         extendMutation.mutate({ id: subscription.id, days })
     }
 
@@ -157,18 +145,29 @@ export function SubscriptionDetailsSheet() {
         setMaxDevicesMutation.mutate({ id: subscription.id, maxDevices })
     }
 
-    const handlePauseResume = () => {
+    const handlePauseResume = async () => {
         if (!subscription || !derived) return
-        if (derived.isActive) pauseMutation.mutate(subscription.id)
-        else resumeMutation.mutate(subscription.id)
+        if (!derived.isActive) {
+            resumeMutation.mutate(subscription.id)
+            return
+        }
+        // Pausing cuts the customer off, so ask first. Resuming needs no confirm.
+        const ok = await confirm({
+            title: t("details.pause.title"),
+            description: t("details.pause.description"),
+            confirmLabel: t("actions.pause"),
+            variant: "warning",
+        })
+        if (!ok) return
+        pauseMutation.mutate(subscription.id)
     }
 
     const handleReset = async () => {
         if (!subscription) return
         const ok = await confirm({
-            title: "Reset data usage",
-            description: "This resets the usage counter to 0. Limits remain unchanged.",
-            confirmLabel: "Reset",
+            title: t("details.reset.title"),
+            description: t("details.reset.description"),
+            confirmLabel: t("actions.reset"),
         })
         if (!ok) return
         resetDataMutation.mutate(subscription.id)
@@ -177,10 +176,9 @@ export function SubscriptionDetailsSheet() {
     const handleRevoke = async () => {
         if (!subscription) return
         const ok = await confirm({
-            title: "Revoke subscription",
-            description:
-                "The user will lose access immediately. This pauses the subscription and disables all accounts on the Xray nodes.",
-            confirmLabel: "Yes, revoke",
+            title: t("details.revoke.title"),
+            description: t("details.revoke.description"),
+            confirmLabel: t("details.revoke.confirm"),
             variant: "warning",
         })
         if (!ok) return
@@ -193,14 +191,16 @@ export function SubscriptionDetailsSheet() {
         if (!subscription) return
         const confirmWord = subscription.label?.trim() || `sub-${subscription.id}`
         const ok = await confirm({
-            title: "Delete permanently",
+            title: t("details.delete.title"),
             description: (
-                <>
-                    This removes the subscription <strong className="font-mono text-foreground">#{subscription.id}</strong>{" "}
-                    and all associated accounts from every Xray node and the database. <strong>Cannot be undone.</strong>
-                </>
+                <Trans
+                    t={t}
+                    i18nKey="details.delete.description"
+                    values={{ id: subscription.id }}
+                    components={{ id: <strong className="font-mono text-foreground" />, b: <strong /> }}
+                />
             ),
-            confirmLabel: "Delete permanently",
+            confirmLabel: t("details.delete.title"),
             variant: "destructive",
             typeToConfirm: confirmWord,
         })
@@ -218,83 +218,149 @@ export function SubscriptionDetailsSheet() {
     const handleUnlinkUser = async () => {
         if (!subscription) return
         const ok = await confirm({
-            title: "Unlink user",
-            description: "The subscription will become a standalone manual subscription.",
-            confirmLabel: "Yes, unlink",
+            title: t("details.unlink.title"),
+            description: t("details.unlink.description"),
+            confirmLabel: t("details.unlink.confirm"),
             variant: "warning",
         })
         if (!ok) return
         assignUserMutation.mutate({ subId: subscription.id, userId: null })
     }
 
-    const planName = !subscription ? "" : (subscription.label || `Subscription #${subscription.id}`)
     const username = !subscription
         ? ""
         : subscription.user_id === null || subscription.user_id === 0
-            ? "Unassigned"
-            : subscription.user?.username || `User #${subscription.user_id}`
-
-    const headerTitle = subscription
-        ? `${planName}${subscription.label && subscription.label !== planName ? " · " + subscription.label : ""}`
-        : "Subscription"
+            ? t("details.unassigned")
+            : subscription.user?.username || t("table.userFallback", { id: subscription.user_id })
 
     const showSkeleton = !subscription && subscriptionLoading
 
     return (
         <>
-            <Dialog open={open} onOpenChange={(v) => !v && closeDetailsSheet()}>
-                <DialogContent
-                    className="max-w-xl p-0 gap-0 max-h-[95vh] overflow-hidden flex flex-col"
-                    onInteractOutside={(e) => e.preventDefault()}
+            {/* A side pane: the list stays visible beside it, at the end edge in either direction. */}
+            <Sheet open={open} onOpenChange={(v) => !v && closeDetailsSheet()}>
+                <SheetContent
+                    side={i18n.dir() === "rtl" ? "left" : "right"}
+                    className="w-full p-0 gap-0 overflow-hidden flex flex-col sm:max-w-2xl lg:max-w-3xl"
+                    // Focus the pane itself on open, not its first button: focusing the pencil
+                    // would pop its tooltip open every time. Tab still moves through the pane.
+                    onOpenAutoFocus={(e) => {
+                        e.preventDefault()
+                        ;(e.currentTarget as HTMLElement | null)?.focus()
+                    }}
                 >
-                    {/* Header */}
-                    {subscription ? (
-                        <DialogHeader className="px-4 pt-4 pb-2 border-b bg-background shrink-0 space-y-1">
-                            <DialogTitle className="text-sm font-semibold leading-tight truncate pr-10">
-                                {headerTitle}
-                            </DialogTitle>
-                            <DialogDescription className="sr-only">
-                                Details and management actions for subscription #{subscription.id}
-                            </DialogDescription>
-                            <SubscriptionStatusStrip subscription={subscription} />
-                            <div className="flex items-center gap-1.5 text-sm text-muted-foreground flex-wrap">
-                                <span className="font-medium text-foreground">{username}</span>
-                                {subscription.user?.telegram_id && subscription.user.telegram_id > 0 && (
-                                    <>
-                                        <span>·</span>
-                                        <FaTelegram className="w-3 h-3 text-[#229ED9]" />
-                                        <span className="font-mono text-xs">{subscription.user.telegram_id}</span>
-                                    </>
-                                )}
-                            </div>
-                        </DialogHeader>
-                    ) : (
-                        <DialogHeader className="px-4 pt-4 pb-2 border-b bg-background shrink-0 space-y-1">
-                            <DialogTitle className="sr-only">Loading subscription</DialogTitle>
-                            <DialogDescription className="sr-only">
-                                Loading subscription details
-                            </DialogDescription>
-                            <Skeleton className="h-4 w-48" />
-                            <Skeleton className="h-4 w-32" />
-                        </DialogHeader>
-                    )}
+                    {/* Header: only the title; everything about this subscription is below the line. */}
+                    <SheetHeader className="px-4 py-4 border-b bg-popover shrink-0">
+                        <SheetTitle className="text-base font-semibold leading-tight pe-10">{t("details.paneTitle")}</SheetTitle>
+                        <SheetDescription className="sr-only">
+                            {subscription ? t("details.srDescription", { id: subscription.id }) : t("details.loadingDescription")}
+                        </SheetDescription>
+                    </SheetHeader>
 
                     {/* Body */}
                     <div className="flex-1 min-h-0 overflow-y-auto">
-                        <div className="px-4 py-3 space-y-4">
+                        {/* Extra room at the bottom so the last section doesn't sit on the edge. */}
+                        <div className="px-4 pt-3 pb-10 space-y-4">
                             {showSkeleton ? (
                                 <SheetSkeleton />
                             ) : subscription && derived ? (
                                 <>
-                                    <OverviewSection subscription={subscription} derived={derived} />
-                                    <Separator />
-                                    <IdentitySection
+                                    {/* Plan and label, status, and who it belongs to. */}
+                                    <div className="space-y-1.5">
+                                        <SubscriptionLabelLine
+                                            subscription={subscription}
+                                            onRename={handleRename}
+                                            trailing={
+                                                <EntityMaintenanceCard
+                                                    type="subscription"
+                                                    id={subscription.id}
+                                                    initialEnabled={!!subscription.maintenance_mode}
+                                                    initialMessage={subscription.maintenance_message || ""}
+                                                    initialSince={subscription.maintenance_since}
+                                                    invalidateKey={["subscriptions"] as const}
+                                                    variant="inline"
+                                                />
+                                            }
+                                        />
+                                        {/* Who it belongs to, with the user assignment buttons. */}
+                                        <div className="flex items-center gap-1.5 text-sm text-muted-foreground flex-wrap">
+                                            <span className="font-medium text-foreground">{username}</span>
+                                            {subscription.user?.telegram_id && subscription.user.telegram_id > 0 && (
+                                                <>
+                                                    <span>·</span>
+                                                    <FaTelegram className="w-3 h-3 text-[#229ED9]" />
+                                                    <span className="font-mono text-xs">{subscription.user.telegram_id}</span>
+                                                </>
+                                            )}
+                                            <span className="ms-auto flex gap-1.5">
+                                                {subscription.user_id && subscription.user_id > 0 ? (
+                                                    <>
+                                                        <TooltipProvider delayDuration={200}>
+                                                        <Tooltip>
+                                                            <TooltipTrigger asChild>
+                                                                <Button variant="outline" size="icon" className="h-7 w-7" onClick={() => setAssignUserOpen(true)} aria-label={t("access.change")}>
+                                                                    <UserPen className="h-3.5 w-3.5" />
+                                                                </Button>
+                                                            </TooltipTrigger>
+                                                            <TooltipContent side="bottom" className="max-w-56">
+                                                                <p className="font-medium">{t("access.change")}</p>
+                                                                <p className="opacity-80">{t("access.changeHint")}</p>
+                                                            </TooltipContent>
+                                                        </Tooltip>
+                                                        <Tooltip>
+                                                            <TooltipTrigger asChild>
+                                                                <Button variant="destructive" size="icon" className="h-7 w-7" onClick={handleUnlinkUser} aria-label={t("access.unlink")}>
+                                                                    <Unlink className="h-3.5 w-3.5" />
+                                                                </Button>
+                                                            </TooltipTrigger>
+                                                            <TooltipContent side="bottom" className="max-w-56">
+                                                                <p className="font-medium">{t("access.unlink")}</p>
+                                                                <p className="opacity-80">{t("access.unlinkHint")}</p>
+                                                            </TooltipContent>
+                                                        </Tooltip>
+                                                        </TooltipProvider>
+                                                    </>
+                                                ) : (
+                                                    <Button variant="success" size="sm" className="h-7 text-xs" onClick={() => setAssignUserOpen(true)}>
+                                                        <UserPlus className="w-3.5 h-3.5 me-1" />
+                                                        {t("access.assign")}
+                                                    </Button>
+                                                )}
+                                            </span>
+                                        </div>
+                                    </div>
+                                    <OverviewSection
                                         subscription={subscription}
-                                        accounts={accounts}
-                                        accountsLoading={accountsLoading}
-                                        onRename={handleRename}
-                                        onRegenerateKey={handleRegenerateKey}
-                                        onSetUUID={handleSetUUID}
+                                        derived={derived}
+                                        afterCards={
+                                            <IdentitySection
+                                                subscription={subscription}
+                                                accounts={accounts}
+                                                accountsLoading={accountsLoading}
+                                                onRegenerateKey={handleRegenerateKey}
+                                                onSetUUID={handleSetUUID}
+                                                actions={
+                                                    <DangerSection
+                                                        part="actions"
+                                                        onAccessHistory={() => setAccessHistoryOpen(true)}
+                                                        subscription={subscription}
+                                                        derived={derived}
+                                                        onPauseResume={handlePauseResume}
+                                                        onReset={handleReset}
+                                                        onRevoke={handleRevoke}
+                                                        onDelete={handleDelete}
+                                                        onSetPanelPassword={handleSetPanelPassword}
+                                                        mutationsPending={{
+                                                            pauseResume: pauseMutation.isPending || resumeMutation.isPending,
+                                                            reset: resetDataMutation.isPending,
+                                                            revoke: revokeMutation.isPending,
+                                                            delete: deleteMutation.isPending,
+                                                            panelPassword: panelPasswordMutation.isPending,
+                                                        }}
+                                                    />
+                                                }
+                                            />
+                                        }
                                     />
                                     <Separator />
                                     <LimitsSection
@@ -321,62 +387,42 @@ export function SubscriptionDetailsSheet() {
                                         ips={ipsData}
                                         ipsLoading={ipsLoading}
                                         onAssignInbound={() => setAssignInboundOpen(true)}
-                                        onAssignUser={() => setAssignUserOpen(true)}
-                                        onUnlinkUser={handleUnlinkUser}
-                                    />
-                                    <div className="pt-1">
-                                        <Button
-                                            variant="outline"
-                                            size="sm"
-                                            className="h-8 gap-1.5 text-xs"
-                                            onClick={() => setAccessHistoryOpen(true)}
-                                        >
-                                            <History className="w-3.5 h-3.5" />
-                                            View Access History
-                                        </Button>
-                                    </div>
-                                    <Separator />
-                                    <EntityMaintenanceCard
-                                        type="subscription"
-                                        id={subscription.id}
-                                        initialEnabled={!!subscription.maintenance_mode}
-                                        initialMessage={subscription.maintenance_message || ""}
-                                        initialSince={subscription.maintenance_since}
-                                        invalidateKey={["subscriptions"] as const}
-                                        variant="compact"
-                                    />
-                                    <Separator />
-                                    <DangerSection
-                                        subscription={subscription}
-                                        derived={derived}
-                                        onPauseResume={handlePauseResume}
-                                        onReset={handleReset}
-                                        onRevoke={handleRevoke}
-                                        onDelete={handleDelete}
-                                        onSetPanelPassword={handleSetPanelPassword}
-                                        mutationsPending={{
-                                            pauseResume: pauseMutation.isPending || resumeMutation.isPending,
-                                            reset: resetDataMutation.isPending,
-                                            revoke: revokeMutation.isPending,
-                                            delete: deleteMutation.isPending,
-                                            panelPassword: panelPasswordMutation.isPending,
-                                        }}
+                                        security={
+                                            <DangerSection
+                                                part="security"
+                                            onAccessHistory={() => setAccessHistoryOpen(true)}
+                                            subscription={subscription}
+                                            derived={derived}
+                                            onPauseResume={handlePauseResume}
+                                            onReset={handleReset}
+                                            onRevoke={handleRevoke}
+                                            onDelete={handleDelete}
+                                            onSetPanelPassword={handleSetPanelPassword}
+                                            mutationsPending={{
+                                                pauseResume: pauseMutation.isPending || resumeMutation.isPending,
+                                                reset: resetDataMutation.isPending,
+                                                revoke: revokeMutation.isPending,
+                                                delete: deleteMutation.isPending,
+                                                panelPassword: panelPasswordMutation.isPending,
+                                            }}
+                                            />
+                                        }
                                     />
                                 </>
                             ) : null}
                         </div>
                     </div>
-                </DialogContent>
-            </Dialog>
+                </SheetContent>
+            </Sheet>
 
             {/* Assign User form dialog (stays inline — it's a form, not a confirm) */}
             <Dialog open={assignUserOpen} onOpenChange={setAssignUserOpen}>
                 <DialogContent>
                     <DialogHeader>
                         <DialogTitle>
-                            {subscription?.user_id && subscription.user_id > 0 ? "Change user" : "Assign user"}
+                            {subscription?.user_id && subscription.user_id > 0 ? t("details.changeUser") : t("details.assignUser")}
                         </DialogTitle>
-                        <DialogDescription>Search for a user to link to this subscription.</DialogDescription>
+                        <DialogDescription>{t("details.assignUserDescription")}</DialogDescription>
                     </DialogHeader>
                     <UserSearchSelect
                         value={null}
@@ -388,12 +434,12 @@ export function SubscriptionDetailsSheet() {
                                 )
                             }
                         }}
-                        placeholder="Search users…"
+                        placeholder={t("details.searchUsers")}
                     />
                     {assignUserMutation.isPending && (
                         <div className="flex items-center justify-center gap-2 text-sm text-muted-foreground">
                             <Loader2 className="w-4 h-4 animate-spin" />
-                            Assigning…
+                            {t("details.assigning")}
                         </div>
                     )}
                 </DialogContent>

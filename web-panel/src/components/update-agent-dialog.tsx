@@ -1,5 +1,6 @@
 import { useState, useRef, useEffect } from "react"
 import { Upload, Loader2, AlertTriangle, Package, CheckCircle2, XCircle, Circle } from "lucide-react"
+import { Trans, useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
 import {
     Dialog,
@@ -41,6 +42,7 @@ export function UpdateAgentDialog({
     onOpenChange,
     onSuccess,
 }: UpdateAgentDialogProps) {
+    const { t } = useTranslation("nodes")
     const [status, setStatus] = useState<UpdateStep>("idle")
     const [progress, setProgress] = useState<UpdateProgress[]>([])
     const [error, setError] = useState<string | null>(null)
@@ -94,23 +96,23 @@ export function UpdateAgentDialog({
             })
 
             if (!response.ok) {
-                throw new Error(await response.text() || "Failed to start update stream")
+                throw new Error(await response.text() || t("updateAgent.streamFailed"))
             }
 
             const reader = response.body?.getReader()
-            if (!reader) throw new Error("No response body")
+            if (!reader) throw new Error(t("updateAgent.noBody"))
 
             const decoder = new TextDecoder()
             let buffer = ""
 
             // Initial generic steps
             const steps: UpdateProgress[] = [
-                { step: "init", message: "Initializing...", status: "pending" },
-                { step: "connect", message: "Connecting to agent...", status: "pending" },
-                { step: "check_arch", message: "Checking system...", status: "pending" },
-                { step: "prep_binary", message: "Preparing binary...", status: "pending" },
-                { step: "upload", message: "Uploading...", status: "pending" },
-                { step: "install", message: "Installing...", status: "pending" },
+                { step: "init", message: t("updateAgent.steps.init"), status: "pending" },
+                { step: "connect", message: t("updateAgent.steps.connect"), status: "pending" },
+                { step: "check_arch", message: t("updateAgent.steps.checkArch"), status: "pending" },
+                { step: "prep_binary", message: t("updateAgent.steps.prepBinary"), status: "pending" },
+                { step: "upload", message: t("updateAgent.steps.upload"), status: "pending" },
+                { step: "install", message: t("updateAgent.steps.install"), status: "pending" },
             ]
             setProgress(steps)
 
@@ -130,10 +132,10 @@ export function UpdateAgentDialog({
                 }
             }
         } catch (err) {
-            setError(err instanceof Error ? err.message : "Stream connection failed")
+            setError(err instanceof Error ? err.message : t("updateAgent.streamConnectionFailed"))
             // Mark current step as error
             setProgress(prev => prev.map(p =>
-                p.status === "running" ? { ...p, status: "error", error: "Connection failed" } : p
+                p.status === "running" ? { ...p, status: "error", error: t("updateAgent.connectionFailed") } : p
             ))
         }
     }
@@ -142,11 +144,11 @@ export function UpdateAgentDialog({
         setStatus(data.step as UpdateStep)
 
         if (data.status === "error") {
-            setError(data.error || "Unknown error")
+            setError(data.error || t("updateAgent.unknownError"))
         }
 
         if (data.step === "complete") {
-            toast.success("Agent update completed successfully")
+            toast.success(t("updateAgent.completed"))
             void queryClient.invalidateQueries({ queryKey: queryKeys.nodeOverview(nodeId) })
             void queryClient.invalidateQueries({ queryKey: queryKeys.agentUpdates() })
             onSuccess?.()
@@ -201,13 +203,13 @@ export function UpdateAgentDialog({
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         <Package className="h-5 w-5" />
-                        Update Agent
+                        {t("updateAgent.title")}
                     </DialogTitle>
                     <DialogDescription>
                         {status === "idle" ? (
-                            <span>Update the agent binary on <strong>{nodeName}</strong> to the latest version.</span>
+                            <span><Trans t={t} i18nKey="updateAgent.description" values={{ name: nodeName }} components={{ b: <strong /> }} /></span>
                         ) : (
-                            <span>Updating agent on <strong>{nodeName}</strong>...</span>
+                            <span><Trans t={t} i18nKey="updateAgent.updating" values={{ name: nodeName }} components={{ b: <strong /> }} /></span>
                         )}
                     </DialogDescription>
                 </DialogHeader>
@@ -217,17 +219,17 @@ export function UpdateAgentDialog({
                         <div className="space-y-4">
                             {currentVersion && (
                                 <div className="flex items-center justify-between text-sm">
-                                    <span className="text-muted-foreground">Current Version:</span>
-                                    <span className="font-mono text-foreground">{currentVersion}</span>
+                                    <span className="text-muted-foreground">{t("updateAgent.currentVersion")}</span>
+                                    <span dir="ltr" className="font-mono text-foreground">{currentVersion}</span>
                                 </div>
                             )}
 
                             <div className="flex items-start gap-2 p-3 rounded-md bg-blue-500/10 border border-blue-500/20">
                                 <Package className="h-5 w-5 text-blue-500 shrink-0 mt-0.5" />
                                 <div className="text-sm text-blue-500">
-                                    <p className="font-medium">Automated Update</p>
+                                    <p className="font-medium">{t("updateAgent.automated")}</p>
                                     <p className="text-blue-500/80">
-                                        The system will automatically detect the node's architecture and push the latest compatible binary from the server.
+                                        {t("updateAgent.automatedBody")}
                                     </p>
                                 </div>
                             </div>
@@ -235,9 +237,9 @@ export function UpdateAgentDialog({
                             <div className="flex items-start gap-2 p-3 rounded-md bg-amber-500/10 border border-amber-500/20">
                                 <AlertTriangle className="h-5 w-5 text-amber-500 shrink-0 mt-0.5" />
                                 <div className="text-sm text-amber-500">
-                                    <p className="font-medium">Agent will restart</p>
+                                    <p className="font-medium">{t("updateAgent.restart")}</p>
                                     <p className="text-amber-500/80">
-                                        The agent service will automatically restart after the update.
+                                        {t("updateAgent.restartBody")}
                                     </p>
                                 </div>
                             </div>
@@ -248,7 +250,7 @@ export function UpdateAgentDialog({
                                 <div className="p-3 rounded-md bg-red-500/10 border border-red-500/20 text-red-500 text-sm flex items-start gap-2">
                                     <AlertTriangle className="h-5 w-5 shrink-0" />
                                     <div>
-                                        <p className="font-medium">Update Failed</p>
+                                        <p className="font-medium">{t("updateAgent.failed")}</p>
                                         <p>{error}</p>
                                     </div>
                                 </div>
@@ -277,9 +279,9 @@ export function UpdateAgentDialog({
                                     <div className="h-12 w-12 rounded-full bg-green-100 flex items-center justify-center">
                                         <CheckCircle2 className="h-6 w-6 text-green-600" />
                                     </div>
-                                    <h3 className="font-medium text-lg">Update Successful</h3>
+                                    <h3 className="font-medium text-lg">{t("updateAgent.success")}</h3>
                                     <p className="text-sm text-muted-foreground">
-                                        The agent has been updated and restarted.
+                                        {t("updateAgent.successBody")}
                                     </p>
                                 </div>
                             )}
@@ -291,11 +293,11 @@ export function UpdateAgentDialog({
                     {status === "idle" ? (
                         <>
                             <Button variant="outline" onClick={() => onOpenChange(false)}>
-                                Cancel
+                                {t("page.cancel")}
                             </Button>
                             <Button onClick={startUpdate}>
-                                <Upload className="mr-2 h-4 w-4" />
-                                Update Now
+                                <Upload className="me-2 h-4 w-4" />
+                                {t("updateAgent.updateNow")}
                             </Button>
                         </>
                     ) : (
@@ -304,7 +306,7 @@ export function UpdateAgentDialog({
                             variant={status === "complete" ? "default" : "outline"}
                             disabled={status !== "complete" && !error}
                         >
-                            {status === "complete" ? "Done" : "Close"}
+                            {status === "complete" ? t("page.done") : t("templates.close")}
                         </Button>
                     )}
                 </DialogFooter>

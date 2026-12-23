@@ -1,5 +1,7 @@
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
 import { Copy, Download, KeyRound } from "lucide-react"
+import i18n from "@/i18n"
 import { toast } from "@/lib/toast"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -20,10 +22,11 @@ interface CertDetailsDrawerProps {
 
 async function copy(text: string, label: string) {
     await copyToClipboard(text)
-    toast.success(`${label} copied`)
+    toast.success(i18n.t("certificates:details.copiedLabel", { label }))
 }
 
 export function CertDetailsDrawer({ cert, row, onClose }: CertDetailsDrawerProps) {
+    const { t } = useTranslation("certificates")
     const { data, isLoading } = useCertificateDetails(cert?.id ?? null)
     const confirm = useConfirm()
     // Keyed by cert id so switching certs never shows another cert's key.
@@ -34,17 +37,17 @@ export function CertDetailsDrawer({ cert, row, onClose }: CertDetailsDrawerProps
         if (!cert) return
         const isCA = cert.type === "ca"
         void confirm({
-            title: "Reveal the private key?",
+            title: t("details.revealTitle"),
             description: isCA
-                ? "Anyone with the CA key can issue certificates every node trusts. The reveal is written to the audit log."
-                : "The reveal is written to the audit log.",
+                ? t("details.revealCA")
+                : t("details.revealAudit"),
             variant: "warning",
             typeToConfirm: isCA ? cert.common_name : undefined,
-            confirmLabel: "Reveal",
+            confirmLabel: t("details.reveal"),
             onConfirm: async () => {
                 try {
                     const res = await revealPrivateKey(cert.id, isCA ? cert.common_name : undefined)
-                    if (!res.success || !res.data) throw new Error(res.error || "Couldn't load the key")
+                    if (!res.success || !res.data) throw new Error(res.error || t("details.keyLoadFailed"))
                     setRevealed({ id: cert.id, key: res.data.private_key })
                 } catch (e) {
                     toast.error(certErrorMessage(e))
@@ -64,53 +67,53 @@ export function CertDetailsDrawer({ cert, row, onClose }: CertDetailsDrawerProps
                 <SheetHeader>
                     <SheetTitle className="break-all font-mono text-base">{cert?.common_name}</SheetTitle>
                     <SheetDescription>
-                        {cert ? certTypeLabel(cert.type) : ""} certificate{cert?.node_name ? ` · ${cert.node_name}` : ""}
+                        {cert?.node_name ? t("details.subtitleNode", { type: cert ? certTypeLabel(cert.type) : "", node: cert.node_name }) : t("details.subtitle", { type: cert ? certTypeLabel(cert.type) : "" })}
                     </SheetDescription>
                 </SheetHeader>
                 {cert && (
                     <div className="flex flex-col gap-4 px-4 pb-6">
                         <div className="flex items-center gap-2">
                             <Badge variant="outline" className={cn("px-2 py-0 text-[12px]", cert.is_revoked ? toneBadge.muted : toneBadge[tone])}>
-                                {cert.is_revoked ? "Revoked" : cert.days_left < 0 ? "Expired" : "Valid"}
+                                {cert.is_revoked ? t("details.revoked") : cert.days_left < 0 ? t("details.expired") : t("details.valid")}
                             </Badge>
-                            {!cert.is_revoked && <span className={cn("text-xs", toneText[tone])}>{daysLabel(cert.days_left)} left</span>}
+                            {!cert.is_revoked && <span className={cn("text-xs", toneText[tone])}>{t("shared.left", { days: daysLabel(cert.days_left) })}</span>}
                         </div>
 
                         {presentedHere && (
                             <div className="grid grid-cols-2 gap-3 rounded-lg border border-border/60 p-3 text-xs">
                                 <div>
-                                    <div className={T.eyebrow}>On record</div>
+                                    <div className={T.eyebrow}>{t("details.onRecord")}</div>
                                     <div className="mt-1 truncate font-mono">{cert.serial.slice(0, 16)}…</div>
                                 </div>
                                 <div>
-                                    <div className={T.eyebrow}>Node presents</div>
+                                    <div className={T.eyebrow}>{t("details.nodePresents")}</div>
                                     <div className={cn("mt-1 truncate font-mono", presentedHere.serial !== cert.serial && "text-amber-500")}>
                                         {presentedHere.serial.slice(0, 16)}…
                                     </div>
-                                    <div className={T.meta}>seen {formatDateTime(presentedHere.seen_at)}</div>
+                                    <div className={T.meta}>{t("details.seen", { date: formatDateTime(presentedHere.seen_at) })}</div>
                                 </div>
                             </div>
                         )}
 
                         <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-xs">
-                            <dt className="text-muted-foreground">Serial</dt>
+                            <dt className="text-muted-foreground">{t("details.serial")}</dt>
                             <dd className="flex min-w-0 items-center gap-1">
                                 <span className="truncate font-mono">{cert.serial}</span>
-                                <button type="button" onClick={() => void copy(cert.serial, "Serial")} aria-label="Copy serial"><Copy className="h-3 w-3" /></button>
+                                <button type="button" onClick={() => void copy(cert.serial, t("details.serial"))} aria-label={t("details.copySerial")}><Copy className="h-3 w-3" /></button>
                             </dd>
-                            <dt className="text-muted-foreground">Valid from</dt>
+                            <dt className="text-muted-foreground">{t("details.validFrom")}</dt>
                             <dd>{formatDateTime(cert.not_before)}</dd>
-                            <dt className="text-muted-foreground">Valid until</dt>
+                            <dt className="text-muted-foreground">{t("details.validUntil")}</dt>
                             <dd>{formatDateTime(cert.not_after)}</dd>
-                            {cert.revoked_at && (<><dt className="text-muted-foreground">Revoked</dt><dd>{formatDateTime(cert.revoked_at)}</dd></>)}
-                            {data?.issuer && (<><dt className="text-muted-foreground">Issuer</dt><dd>{data.issuer}</dd></>)}
-                            {names.length > 0 && (<><dt className="text-muted-foreground">Names</dt><dd className="break-all font-mono">{names.join(", ")}</dd></>)}
+                            {cert.revoked_at && (<><dt className="text-muted-foreground">{t("details.revoked")}</dt><dd>{formatDateTime(cert.revoked_at)}</dd></>)}
+                            {data?.issuer && (<><dt className="text-muted-foreground">{t("details.issuer")}</dt><dd>{data.issuer}</dd></>)}
+                            {names.length > 0 && (<><dt className="text-muted-foreground">{t("details.names")}</dt><dd className="break-all font-mono">{names.join(", ")}</dd></>)}
                             {data?.fingerprint_sha256 && (
                                 <>
                                     <dt className="text-muted-foreground">SHA-256</dt>
                                     <dd className="flex min-w-0 items-center gap-1">
                                         <span className="truncate font-mono">{data.fingerprint_sha256}</span>
-                                        <button type="button" onClick={() => void copy(data.fingerprint_sha256!, "Fingerprint")} aria-label="Copy fingerprint"><Copy className="h-3 w-3" /></button>
+                                        <button type="button" onClick={() => void copy(data.fingerprint_sha256!, t("details.fingerprint"))} aria-label={t("details.copyFingerprint")}><Copy className="h-3 w-3" /></button>
                                     </dd>
                                 </>
                             )}
@@ -118,16 +121,16 @@ export function CertDetailsDrawer({ cert, row, onClose }: CertDetailsDrawerProps
 
                         <div className="flex flex-col gap-2">
                             <div className="flex items-center justify-between">
-                                <span className={T.eyebrow}>Certificate (PEM)</span>
+                                <span className={T.eyebrow}>{t("details.pem")}</span>
                                 {data?.certificate && (
                                     <div className="flex gap-1">
-                                        <Button variant="ghost" size="sm" className="h-8" onClick={() => void copy(data.certificate, "Certificate")}><Copy className="mr-1 h-3.5 w-3.5" />Copy</Button>
-                                        <Button variant="ghost" size="sm" className="h-8" onClick={() => downloadText(data.certificate, `${cert.common_name}.crt`)}><Download className="mr-1 h-3.5 w-3.5" />Download</Button>
+                                        <Button variant="ghost" size="sm" className="h-8" onClick={() => void copy(data.certificate, t("details.certificate"))}><Copy className="me-1 h-3.5 w-3.5" />{t("shared.copy")}</Button>
+                                        <Button variant="ghost" size="sm" className="h-8" onClick={() => downloadText(data.certificate, `${cert.common_name}.crt`)}><Download className="me-1 h-3.5 w-3.5" />{t("shared.download")}</Button>
                                     </div>
                                 )}
                             </div>
-                            <pre className="max-h-48 overflow-auto rounded-lg bg-muted/40 p-3 font-mono text-[12px] leading-4">
-                                {isLoading ? "Loading…" : data?.certificate ?? "Unavailable"}
+                            <pre dir="ltr" className="max-h-48 overflow-auto rounded-lg bg-muted/40 p-3 font-mono text-[12px] leading-4">
+                                {isLoading ? t("details.loading") : data?.certificate ?? t("details.unavailable")}
                             </pre>
                         </div>
 
@@ -135,19 +138,19 @@ export function CertDetailsDrawer({ cert, row, onClose }: CertDetailsDrawerProps
                             key ? (
                                 <div className="flex flex-col gap-2">
                                     <div className="flex items-center justify-between">
-                                        <span className={T.eyebrow}>Private key</span>
-                                        <Button variant="ghost" size="sm" className="h-8" onClick={() => void copy(key, "Private key")}><Copy className="mr-1 h-3.5 w-3.5" />Copy</Button>
+                                        <span className={T.eyebrow}>{t("details.privateKey")}</span>
+                                        <Button variant="ghost" size="sm" className="h-8" onClick={() => void copy(key, t("details.privateKey"))}><Copy className="me-1 h-3.5 w-3.5" />{t("shared.copy")}</Button>
                                     </div>
-                                    <pre className="max-h-48 overflow-auto rounded-lg bg-muted/40 p-3 font-mono text-[12px] leading-4">{key}</pre>
+                                    <pre dir="ltr" className="max-h-48 overflow-auto rounded-lg bg-muted/40 p-3 font-mono text-[12px] leading-4">{key}</pre>
                                 </div>
                             ) : (
                                 <Button variant="outline" size="sm" className="h-11 self-start sm:h-8" onClick={reveal}>
-                                    <KeyRound className="mr-1.5 h-3.5 w-3.5" />Reveal private key
+                                    <KeyRound className="me-1.5 h-3.5 w-3.5" />{t("details.revealKey")}
                                 </Button>
                             )
                         )}
                         {cert.type === "agent" && data && !data.has_private_key && (
-                            <p className={T.meta}>Node keys never leave the node.</p>
+                            <p className={T.meta}>{t("details.nodeKeys")}</p>
                         )}
                     </div>
                 )}

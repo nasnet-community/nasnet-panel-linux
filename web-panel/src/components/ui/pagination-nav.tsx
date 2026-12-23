@@ -1,6 +1,7 @@
 import { Button } from "@/components/ui/button"
 import { HiOutlineChevronLeft, HiOutlineChevronRight } from "react-icons/hi"
 import { cn } from "@/lib/utils"
+import { useTranslation } from "react-i18next"
 
 interface PaginationNavProps {
     page: number
@@ -19,16 +20,17 @@ export function PaginationNav({
     showingCount,
     className,
 }: PaginationNavProps) {
+    const { t } = useTranslation("common")
     const hasPrevPage = page > 1
 
     return (
         <div className={cn("flex flex-col-reverse sm:flex-row items-center sm:justify-between gap-4 sm:gap-0 pt-4 pb-8 sm:py-4", className)}>
-            <p className="text-sm text-muted-foreground text-center sm:text-left w-full sm:w-auto">
+            <p className="text-sm text-muted-foreground text-center sm:text-start w-full sm:w-auto">
                 {totalPages
-                    ? `Page ${page} of ${totalPages}`
+                    ? t("pagination.pageOf", { page, total: totalPages })
                     : showingCount !== undefined
-                        ? `Showing ${showingCount} items \u00b7 Page ${page}`
-                        : `Page ${page}`}
+                        ? t("pagination.showingPage", { count: showingCount, page })
+                        : t("pagination.page", { page })}
             </p>
             <div className="flex items-center justify-between sm:justify-end gap-2 w-full sm:w-auto">
                 <Button
@@ -37,8 +39,8 @@ export function PaginationNav({
                     onClick={() => onPageChange(page - 1)}
                     disabled={!hasPrevPage}
                 >
-                    <HiOutlineChevronLeft className="w-4 h-4 mr-1" />
-                    Previous
+                    <HiOutlineChevronLeft className="w-4 h-4 me-1 rtl:rotate-180" />
+                    {t("pagination.previous")}
                 </Button>
                 <Button
                     variant="outline"
@@ -46,8 +48,8 @@ export function PaginationNav({
                     onClick={() => onPageChange(page + 1)}
                     disabled={!hasNextPage}
                 >
-                    Next
-                    <HiOutlineChevronRight className="w-4 h-4 ml-1" />
+                    {t("pagination.next")}
+                    <HiOutlineChevronRight className="w-4 h-4 ms-1 rtl:rotate-180" />
                 </Button>
             </div>
         </div>

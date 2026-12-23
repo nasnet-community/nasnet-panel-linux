@@ -1,19 +1,13 @@
 @import "tailwindcss";
-@import "tw-animate-css";
+/* NasNet design system: tokens for both themes, type, radii, fonts and the
+   dark variant. It also brings tw-animate-css. */
+@import "@nasnet-community/ui/theme.css";
+@import "@nasnet-community/ui/fonts.css";
 @import "@xterm/xterm/css/xterm.css";
 @import "react-grid-layout/css/styles.css";
 
-/* Design tokens — primitives + semantic + Tailwind v4 bridge.
-   Shared by admin panel and sub-panel. See styles/tokens.css for definitions. */
-@import "./styles/tokens.css";
-
-/* Font CSS variable bridge — @fontsource-variable uses different names */
-:root {
-  --font-geist-sans: "Geist Variable", system-ui, sans-serif;
-  --font-geist-mono: "Geist Mono Variable", ui-monospace, monospace;
-}
-
-@custom-variant dark (&:is(.dark *));
+/* The panel's own token names, pointed at nasnet-ui's. */
+@import "./styles/compat.css";
 
 @layer base {
   * {
@@ -105,8 +99,8 @@
 }
 
 @keyframes nuke-border-pulse {
-  0%, 100% { border-color: var(--warning-base); opacity: 1; }
-  50%      { border-color: var(--warning-strong); opacity: 0.55; }
+  0%, 100% { border-color: var(--warning); opacity: 1; }
+  50%      { border-color: var(--warning-hover); opacity: 0.55; }
 }
 
 @layer utilities {

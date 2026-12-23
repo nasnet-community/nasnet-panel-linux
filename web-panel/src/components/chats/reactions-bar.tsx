@@ -1,6 +1,7 @@
 import { useState } from "react"
 import * as Popover from "@radix-ui/react-popover"
 import { Plus } from "lucide-react"
+import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
 import {
     useMessageReactions,
@@ -20,6 +21,7 @@ interface Props {
 }
 
 export function ReactionsBar({ messageId, scope, selfReactor, selfAdminId }: Props) {
+    const { t } = useTranslation("chats")
     const { data: reactions = [] } = useMessageReactions(scope, messageId)
     const add = useAddReaction(scope)
     const remove = useRemoveReaction(scope)
@@ -69,7 +71,7 @@ export function ReactionsBar({ messageId, scope, selfReactor, selfAdminId }: Pro
                             ? "bg-primary/10 border-primary/40"
                             : "bg-muted/60 border-border hover:bg-muted",
                     )}
-                    title={g.me ? "Remove your reaction" : "Add reaction"}
+                    title={g.me ? t("reactions.remove") : t("reactions.add")}
                 >
                     {emoji} {g.count}
                 </button>
@@ -78,8 +80,8 @@ export function ReactionsBar({ messageId, scope, selfReactor, selfAdminId }: Pro
                 <Popover.Trigger asChild>
                     <button
                         className="px-1.5 py-0.5 rounded-full text-xs border border-dashed border-border text-muted-foreground hover:bg-muted/40 inline-flex items-center"
-                        aria-label="Change reaction"
-                        title={myEmoji ? "Change your reaction" : "Add reaction"}
+                        aria-label={t("reactions.change")}
+                        title={myEmoji ? t("reactions.changeYours") : t("reactions.add")}
                     >
                         <Plus className="h-3 w-3" />
                     </button>

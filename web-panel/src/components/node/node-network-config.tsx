@@ -1,5 +1,6 @@
 import React, { useState, useMemo } from "react"
 import { useSearchParams } from "react-router"
+import { Trans, useTranslation } from "react-i18next"
 import { useQuery, useQueryClient } from "@tanstack/react-query"
 import { NodePools } from "@/components/pools/node-pools"
 import { poolAPI } from "@/lib/api/outbound-pools"
@@ -112,9 +113,9 @@ const TESTABLE_OUTBOUND_PROTOCOLS = (protocol: string) => !UNTESTABLE_OUTBOUND_P
 const DEFAULT_TEST_CONCURRENCY = 4
 
 const ROUTING_VIEWS = [
-    { value: "rules", label: "Rules" },
-    { value: "presets", label: "Presets" },
-    { value: "balancers", label: "Balancers" },
+    { value: "rules", labelKey: "config.routingViews.rules" },
+    { value: "presets", labelKey: "config.routingViews.presets" },
+    { value: "balancers", labelKey: "config.routingViews.balancers" },
 ] as const
 
 type RoutingView = (typeof ROUTING_VIEWS)[number]["value"]
@@ -135,6 +136,7 @@ interface AccountChipProps {
 }
 
 function AccountChip({ title, count, accounts, icon: Icon, colorClass, bgClass }: AccountChipProps) {
+    const { t } = useTranslation("nodeNet")
     if (count === 0) return null
     return (
         <Tooltip>
@@ -150,12 +152,12 @@ function AccountChip({ title, count, accounts, icon: Icon, colorClass, bgClass }
                     <div className="flex flex-col gap-0.5 text-xs text-muted-foreground">
                         {accounts.slice(0, 5).map(acc => (
                             <div key={acc.id} className="truncate max-w-[200px]">
-                                {acc.email || `ID: ${acc.id}`}
+                                {acc.email || t("config.accountChip.id", { id: acc.id })}
                             </div>
                         ))}
                         {count > 5 && (
                             <div className="text-xs opacity-70 italic pt-1">
-                                ... and {count - 5} more
+                                {t("config.accountChip.more", { n: count - 5 })}
                             </div>
                         )}
                     </div>
@@ -170,6 +172,7 @@ export function NodeNetworkConfig({
     onRefresh,
     isOnline = false
 }: NodeNetworkConfigProps) {
+    const { t, i18n } = useTranslation("nodeNet")
     const [actionLoading, setActionLoading] = useState<string | null>(null)
     const [expandedRows, setExpandedRows] = useState<Set<number>>(new Set())
 
@@ -402,11 +405,13 @@ export function NodeNetworkConfig({
     const defaultOutbound = useMemo(() => defaultOutboundTag(allOutbounds), [allOutbounds])
     const outboundRoutes = useMemo(
         () => new Map(outbounds.map(o => [o.id, describeOutboundRoute(o)] as const)),
-        [outbounds],
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [outbounds, i18n.language],
     )
     const outboundDetails = useMemo(
         () => new Map(outbounds.map(o => [o.id, buildOutboundDetails(o)] as const)),
-        [outbounds],
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+        [outbounds, i18n.language],
     )
 
     const handleOutboundSort = (field: OutboundSortField) => {
@@ -585,9 +590,9 @@ export function NodeNetworkConfig({
 
     const handleDeleteInbound = async (inbound: Inbound) => {
         const ok = await confirm({
-            title: "Delete inbound",
-            description: <>Delete inbound <span className="font-mono font-semibold">{inbound.tag}</span>? This cannot be undone.</>,
-            confirmLabel: "Delete",
+            title: t("config.deleteInbound.title"),
+            description: <Trans t={t} i18nKey="config.deleteInbound.description" values={{ tag: inbound.tag }} components={{ tag: <span dir="ltr" className="font-mono font-semibold" /> }} />,
+            confirmLabel: t("config.delete"),
             variant: "destructive",
         })
         if (!ok) return
@@ -636,9 +641,9 @@ export function NodeNetworkConfig({
         if (selectedInbounds.size === 0) return
         const count = selectedInbounds.size
         const confirmed = await confirm({
-            title: `Delete ${count} inbound${count > 1 ? "s" : ""}`,
-            description: `This will permanently delete ${count} inbound${count > 1 ? "s" : ""} and cannot be undone.`,
-            confirmLabel: "Delete",
+            title: t("config.bulkDeleteInbounds.title", { count }),
+            description: t("config.bulkDeleteInbounds.description", { count }),
+            confirmLabel: t("config.delete"),
             variant: "destructive",
             ...(count > 5 ? { typeToConfirm: String(count) } : {}),
         })
@@ -657,9 +662,9 @@ export function NodeNetworkConfig({
         })
 
         if (failedTags.length === 0) {
-            toast.success(`Deleted ${okCount} inbound(s)`)
+            toast.success(t("config.toast.deletedInbounds", { n: okCount }))
         } else {
-            toast.warning(`Deleted ${okCount}, failed ${failedTags.length}: ${failedTags.slice(0, 3).join(", ")}${failedTags.length > 3 ? "…" : ""}`)
+            toast.warning(t("config.toast.deletedPartial", { ok: okCount, failed: failedTags.length, list: `${failedTags.slice(0, 3).join(", ")}${failedTags.length > 3 ? "…" : ""}` }))
         }
 
         setSelectedInbounds(new Set())
@@ -673,7 +678,7 @@ export function NodeNetworkConfig({
 
         const targets = inbounds.filter(i => selectedInbounds.has(i.id) && i.is_disabled !== disable)
         if (targets.length === 0) {
-            toast.info(`All selected inbounds are already ${disable ? "disabled" : "enabled"}`)
+            toast.info(disable ? t("config.toast.inboundsAlreadyDisabled") : t("config.toast.inboundsAlreadyEnabled"))
             return
         }
 
@@ -687,11 +692,11 @@ export function NodeNetworkConfig({
             else failedTags.push(targets[idx].tag)
         })
 
-        const verb = disable ? "Disabled" : "Enabled"
+        const failedList = `${failedTags.slice(0, 3).join(", ")}${failedTags.length > 3 ? "…" : ""}`
         if (failedTags.length === 0) {
-            toast.success(`${verb} ${okCount} inbound(s)`)
+            toast.success(disable ? t("config.toast.disabledInbounds", { n: okCount }) : t("config.toast.enabledInbounds", { n: okCount }))
         } else {
-            toast.warning(`${verb} ${okCount}, failed ${failedTags.length}: ${failedTags.slice(0, 3).join(", ")}${failedTags.length > 3 ? "…" : ""}`)
+            toast.warning(t(disable ? "config.toast.disabledPartial" : "config.toast.enabledPartial", { ok: okCount, failed: failedTags.length, list: failedList }))
         }
 
         setSelectedInbounds(new Set())
@@ -707,7 +712,7 @@ export function NodeNetworkConfig({
         if (outboundDialog.mode === "create") {
             await addOutbound.mutateAsync(data)
         } else {
-            if (outboundDialog.outbound?.managed || !data.id) throw new Error("Managed outbounds cannot be edited")
+            if (outboundDialog.outbound?.managed || !data.id) throw new Error(t("config.managedCannotEdit"))
             await updateOutbound.mutateAsync({ outboundId: data.id, outbound: data })
         }
         setOutboundDialog({ open: false, mode: "create", outbound: null })
@@ -717,9 +722,9 @@ export function NodeNetworkConfig({
     const handleDeleteOutbound = async (outbound: Outbound) => {
         if (outbound.managed || outbound.id <= 0) return
         const ok = await confirm({
-            title: "Delete outbound",
-            description: <>Delete outbound <span className="font-mono font-semibold">{outbound.tag}</span>? This cannot be undone.</>,
-            confirmLabel: "Delete",
+            title: t("config.deleteOutbound.title"),
+            description: <Trans t={t} i18nKey="config.deleteOutbound.description" values={{ tag: outbound.tag }} components={{ tag: <span dir="ltr" className="font-mono font-semibold" /> }} />,
+            confirmLabel: t("config.delete"),
             variant: "destructive",
         })
         if (!ok) return
@@ -769,15 +774,15 @@ export function NodeNetworkConfig({
             if (!opts?.silent) {
                 const { result } = entry
                 if (result.success) {
-                    toast.success(`${outbound.tag}: ${result.message || `Connected (${result.latency_ms}ms)`}`)
+                    toast.success(`${outbound.tag}: ${result.message || t("config.toast.connected", { ms: result.latency_ms })}`)
                 } else {
-                    toast.error(`${outbound.tag}: ${result.error || "Test failed"}`)
+                    toast.error(`${outbound.tag}: ${result.error || t("config.toast.testFailed")}`)
                 }
             }
             return entry
         } catch (e) {
             if (!opts?.silent) {
-                toast.error(e instanceof Error ? e.message : "Failed to test outbound")
+                toast.error(e instanceof Error ? e.message : t("config.toast.testError"))
             }
             return null
         } finally {
@@ -789,7 +794,7 @@ export function NodeNetworkConfig({
     // deliberately off here — running it across many upstreams burns real traffic.
     const runTestQueue = async (queue: Outbound[]) => {
         if (queue.length === 0) {
-            toast.info("No testable outbounds")
+            toast.info(t("config.toast.noTestable"))
             return
         }
 
@@ -810,11 +815,11 @@ export function NodeNetworkConfig({
         setTestAllProgress(null)
         const failed = queue.length - passed
         if (failed === 0) {
-            toast.success(`All ${queue.length} outbound${queue.length === 1 ? "" : "s"} passed`)
+            toast.success(t("config.toast.allPassed", { count: queue.length }))
         } else if (passed === 0) {
-            toast.error(`All ${queue.length} outbound${queue.length === 1 ? "" : "s"} failed`)
+            toast.error(t("config.toast.allFailed", { count: queue.length }))
         } else {
-            toast.warning(`${passed} passed, ${failed} failed`)
+            toast.warning(t("config.toast.somePassed", { passed, failed }))
         }
     }
 
@@ -836,10 +841,10 @@ export function NodeNetworkConfig({
         const ids = selected.map(o => o.id)
         const referenced = selected.filter(o => usageCount(outboundUsage.get(o.tag)) > 0).length
         const confirmed = await confirm({
-            title: `Delete ${count} outbound${count > 1 ? "s" : ""}`,
-            description: `This will permanently delete ${count} outbound${count > 1 ? "s" : ""}.`
-                + (referenced > 0 ? ` ${referenced} of them ${referenced === 1 ? "is" : "are"} targeted by routing rules.` : ""),
-            confirmLabel: "Delete",
+            title: t("config.bulkDeleteOutbounds.title", { count }),
+            description: t("config.bulkDeleteOutbounds.description", { count })
+                + (referenced > 0 ? ` ${t("config.bulkDeleteOutbounds.referenced", { count: referenced })}` : ""),
+            confirmLabel: t("config.delete"),
             variant: "destructive",
             ...(count > 5 ? { typeToConfirm: String(count) } : {}),
         })
@@ -857,9 +862,9 @@ export function NodeNetworkConfig({
         })
 
         if (failedTags.length === 0) {
-            toast.success(`Deleted ${okCount} outbound(s)`)
+            toast.success(t("config.toast.deletedOutbounds", { n: okCount }))
         } else {
-            toast.warning(`Deleted ${okCount}, failed ${failedTags.length}: ${failedTags.slice(0, 3).join(", ")}${failedTags.length > 3 ? "…" : ""}`)
+            toast.warning(t("config.toast.deletedPartial", { ok: okCount, failed: failedTags.length, list: `${failedTags.slice(0, 3).join(", ")}${failedTags.length > 3 ? "…" : ""}` }))
         }
 
         setSelectedOutbounds(new Set())
@@ -873,7 +878,7 @@ export function NodeNetworkConfig({
 
         const targets = outbounds.filter(o => selectedOutbounds.has(o.id) && o.is_disabled !== disable)
         if (targets.length === 0) {
-            toast.info(`All selected outbounds are already ${disable ? "disabled" : "enabled"}`)
+            toast.info(disable ? t("config.toast.outboundsAlreadyDisabled") : t("config.toast.outboundsAlreadyEnabled"))
             return
         }
 
@@ -887,11 +892,11 @@ export function NodeNetworkConfig({
             else failedTags.push(targets[idx].tag)
         })
 
-        const verb = disable ? "Disabled" : "Enabled"
+        const failedList = `${failedTags.slice(0, 3).join(", ")}${failedTags.length > 3 ? "…" : ""}`
         if (failedTags.length === 0) {
-            toast.success(`${verb} ${okCount} outbound(s)`)
+            toast.success(disable ? t("config.toast.disabledOutbounds", { n: okCount }) : t("config.toast.enabledOutbounds", { n: okCount }))
         } else {
-            toast.warning(`${verb} ${okCount}, failed ${failedTags.length}: ${failedTags.slice(0, 3).join(", ")}${failedTags.length > 3 ? "…" : ""}`)
+            toast.warning(t(disable ? "config.toast.disabledPartial" : "config.toast.enabledPartial", { ok: okCount, failed: failedTags.length, list: failedList }))
         }
 
         setSelectedOutbounds(new Set())
@@ -904,9 +909,9 @@ export function NodeNetworkConfig({
     const handleDeleteRule = async (rule: RoutingRule & { _unsaved?: boolean }) => {
         if (rule._unsaved) return // Can't delete unsaved rules from DB
         const ok = await confirm({
-            title: "Delete routing rule",
-            description: <>Delete routing rule <span className="font-mono font-semibold">{rule.rule_tag}</span>?</>,
-            confirmLabel: "Delete",
+            title: t("config.deleteRule.title"),
+            description: <Trans t={t} i18nKey="config.deleteRule.description" values={{ tag: rule.rule_tag }} components={{ tag: <span dir="ltr" className="font-mono font-semibold" /> }} />,
+            confirmLabel: t("config.delete"),
             variant: "destructive",
         })
         if (!ok) return
@@ -957,9 +962,9 @@ export function NodeNetworkConfig({
 
     const handleDeleteReverseProxy = async (rp: ReverseProxy) => {
         const ok = await confirm({
-            title: "Delete hand-built entry",
-            description: <>Delete <span className="font-mono font-semibold">{rp.tag}</span> and its routing rule?</>,
-            confirmLabel: "Delete",
+            title: t("config.deleteReverseProxy.title"),
+            description: <Trans t={t} i18nKey="config.deleteReverseProxy.description" values={{ tag: rp.tag }} components={{ tag: <span dir="ltr" className="font-mono font-semibold" /> }} />,
+            confirmLabel: t("config.delete"),
             variant: "destructive",
         })
         if (!ok) return
@@ -1002,64 +1007,64 @@ export function NodeNetworkConfig({
                             value="inbounds"
                             className="rounded-none border-b-2 border-transparent px-1.5 py-2.5 md:px-2 md:py-3 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none transition-colors hover:text-foreground/80"
                         >
-                            <HiOutlineGlobeAlt className="w-4 h-4 mr-1.5 md:mr-2" />
-                            Inbounds
-                            <Badge variant="secondary" className="ml-2 px-1.5 py-0 text-xs bg-muted/50 hidden sm:inline-flex">{inbounds.length}</Badge>
+                            <HiOutlineGlobeAlt className="w-4 h-4 me-1.5 md:me-2" />
+                            {t("config.tabs.inbounds")}
+                            <Badge variant="secondary" className="ms-2 px-1.5 py-0 text-xs bg-muted/50 hidden sm:inline-flex">{inbounds.length}</Badge>
                         </TabsTrigger>
                         <TabsTrigger
                             value="outbounds"
                             className="rounded-none border-b-2 border-transparent px-1.5 py-2.5 md:px-2 md:py-3 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none transition-colors hover:text-foreground/80"
                         >
-                            <HiOutlineSwitchHorizontal className="w-4 h-4 mr-1.5 md:mr-2" />
-                            Outbounds
-                            <Badge variant="secondary" className="ml-2 px-1.5 py-0 text-xs bg-muted/50 hidden sm:inline-flex">{allOutbounds.length - poolMembers.length}</Badge>
+                            <HiOutlineSwitchHorizontal className="w-4 h-4 me-1.5 md:me-2" />
+                            {t("config.tabs.outbounds")}
+                            <Badge variant="secondary" className="ms-2 px-1.5 py-0 text-xs bg-muted/50 hidden sm:inline-flex">{allOutbounds.length - poolMembers.length}</Badge>
                         </TabsTrigger>
                         <TabsTrigger
                             value="pools"
                             className="rounded-none border-b-2 border-transparent px-1.5 py-2.5 md:px-2 md:py-3 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none transition-colors hover:text-foreground/80"
                         >
-                            <HiOutlineCollection className="w-4 h-4 mr-1.5 md:mr-2" />
-                            Subscription pools
+                            <HiOutlineCollection className="w-4 h-4 me-1.5 md:me-2" />
+                            {t("config.tabs.pools")}
                         </TabsTrigger>
                         <TabsTrigger
                             value="routing"
                             className="rounded-none border-b-2 border-transparent px-1.5 py-2.5 md:px-2 md:py-3 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none transition-colors hover:text-foreground/80"
                         >
-                            <HiOutlineMap className="w-4 h-4 mr-1.5 md:mr-2" />
-                            Routing
-                            <Badge variant="secondary" className="ml-2 px-1.5 py-0 text-xs bg-muted/50 hidden sm:inline-flex">{routingRules.length}</Badge>
+                            <HiOutlineMap className="w-4 h-4 me-1.5 md:me-2" />
+                            {t("config.tabs.routing")}
+                            <Badge variant="secondary" className="ms-2 px-1.5 py-0 text-xs bg-muted/50 hidden sm:inline-flex">{routingRules.length}</Badge>
                         </TabsTrigger>
                         <TabsTrigger
                             value="reverse"
                             className="rounded-none border-b-2 border-transparent px-1.5 py-2.5 md:px-2 md:py-3 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none transition-colors hover:text-foreground/80"
                         >
-                            <HiOutlineArrowsExpand className="w-4 h-4 mr-1.5 md:mr-2" />
-                            Reverse
-                            <Badge variant="secondary" className="ml-2 px-1.5 py-0 text-xs bg-muted/50 hidden sm:inline-flex">{reverseProxies.length + reverseTunnels.length}</Badge>
+                            <HiOutlineArrowsExpand className="w-4 h-4 me-1.5 md:me-2" />
+                            {t("config.tabs.reverse")}
+                            <Badge variant="secondary" className="ms-2 px-1.5 py-0 text-xs bg-muted/50 hidden sm:inline-flex">{reverseProxies.length + reverseTunnels.length}</Badge>
                         </TabsTrigger>
                         <TabsTrigger
                             value="dns"
                             className="rounded-none border-b-2 border-transparent px-1.5 py-2.5 md:px-2 md:py-3 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none transition-colors hover:text-foreground/80"
                         >
-                            <HiOutlineGlobeAlt className="w-4 h-4 mr-1.5 md:mr-2" />
+                            <HiOutlineGlobeAlt className="w-4 h-4 me-1.5 md:me-2" />
                             DNS
                         </TabsTrigger>
                         <TabsTrigger
                             value="settings"
                             className="rounded-none border-b-2 border-transparent px-1.5 py-2.5 md:px-2 md:py-3 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none transition-colors hover:text-foreground/80"
                         >
-                            <HiOutlineAdjustments className="w-4 h-4 mr-1.5 md:mr-2" />
-                            Settings
+                            <HiOutlineAdjustments className="w-4 h-4 me-1.5 md:me-2" />
+                            {t("config.tabs.settings")}
                         </TabsTrigger>
                         <TabsTrigger
                             value="config"
                             className="rounded-none border-b-2 border-transparent px-1.5 py-2.5 md:px-2 md:py-3 data-[state=active]:border-primary data-[state=active]:bg-transparent data-[state=active]:shadow-none transition-colors hover:text-foreground/80"
                         >
-                            <HiOutlineCode className="w-4 h-4 mr-1.5 md:mr-2" />
-                            Xray Config
+                            <HiOutlineCode className="w-4 h-4 me-1.5 md:me-2" />
+                            {t("config.tabs.config")}
                         </TabsTrigger>
                     </TabsList>
-                    <div className="absolute right-0 top-0 h-full w-8 bg-gradient-to-l from-background to-transparent pointer-events-none md:hidden" />
+                    <div className="absolute end-0 top-0 h-full w-8 bg-gradient-to-l rtl:bg-gradient-to-r from-background to-transparent pointer-events-none md:hidden" />
                 </div>
 
                 {/* Inbounds Content */}
@@ -1092,9 +1097,9 @@ export function NodeNetworkConfig({
                                                 <Checkbox
                                                     checked={selectedInbounds.size === inbounds.length && inbounds.length > 0}
                                                     onCheckedChange={toggleAllInbounds}
-                                                    aria-label="Select all inbounds"
+                                                    aria-label={t("config.selectAllInbounds")}
                                                 />
-                                                {selectedInbounds.size > 0 ? `${selectedInbounds.size} selected` : "Select all"}
+                                                {selectedInbounds.size > 0 ? t("config.selected", { n: selectedInbounds.size }) : t("config.selectAll")}
                                             </label>
                                         </div>
                                         {sortedInbounds.map((inbound) => {
@@ -1118,7 +1123,7 @@ export function NodeNetworkConfig({
                                                     onToggleSelect={toggleInboundSelection}
                                                     onLongPress={(id) => { toggleInboundSelection(id) }}
                                                     onEdit={(inb) => setInboundDialog({ open: true, mode: "edit", inbound: inb })}
-                                                    onCopy={async (inb) => { await copyToClipboard(`${inb.tag}:${inb.port}`); toast.success("Copied") }}
+                                                    onCopy={async (inb) => { await copyToClipboard(`${inb.tag}:${inb.port}`); toast.success(t("config.toast.copied")) }}
                                                     onToggleDisabled={handleToggleInbound}
                                                     onDelete={handleDeleteInbound}
                                                     onMigrate={handleMigrateInbound}
@@ -1193,16 +1198,16 @@ export function NodeNetworkConfig({
                             ) : (
                                 <div className="flex flex-col items-center justify-center py-16 text-muted-foreground rounded-2xl border-2 border-dashed bg-muted/5">
                                     <HiOutlineGlobeAlt className="w-12 h-12 opacity-50 mb-4" />
-                                    <h3 className="text-lg font-medium text-foreground mb-1">No Inbounds Configured</h3>
-                                    <p className="text-sm mb-4">Create an inbound or import the ones Xray already runs</p>
+                                    <h3 className="text-lg font-medium text-foreground mb-1">{t("config.emptyInbounds.title")}</h3>
+                                    <p className="text-sm mb-4">{t("config.emptyInbounds.description")}</p>
                                     <div className="flex gap-2">
                                         <Button variant="outline" size="sm" onClick={handleDiscover}>
-                                            <HiOutlineDownload className="w-4 h-4 mr-2" />
-                                            Import from Xray
+                                            <HiOutlineDownload className="w-4 h-4 me-2" />
+                                            {t("config.importFromXray")}
                                         </Button>
-                                        <Button size="sm" onClick={() => setInboundDialog({ open: true, mode: "create", inbound: null })}>
-                                            <HiOutlinePlus className="w-4 h-4 mr-2" />
-                                            Add Inbound
+                                        <Button variant="success" size="sm" onClick={() => setInboundDialog({ open: true, mode: "create", inbound: null })}>
+                                            <HiOutlinePlus className="w-4 h-4 me-2" />
+                                            {t("config.addInbound")}
                                         </Button>
                                     </div>
                                 </div>
@@ -1237,7 +1242,7 @@ export function NodeNetworkConfig({
                             {outbounds.length > 0 ? (
                                 <div className="space-y-3">
                                     <BulkActionBar
-                                        label="Bulk outbound actions"
+                                        label={t("config.bulkOutboundActions")}
                                         count={selectedOutbounds.size}
                                         onCancel={clearOutboundSelection}
                                         onDisable={() => handleBulkOutboundToggle(true)}
@@ -1254,9 +1259,9 @@ export function NodeNetworkConfig({
                                                 <Checkbox
                                                     checked={selectedOutbounds.size === outbounds.length && outbounds.length > 0}
                                                     onCheckedChange={toggleAllOutbounds}
-                                                    aria-label="Select all outbounds"
+                                                    aria-label={t("config.selectAllOutbounds")}
                                                 />
-                                                {selectedOutbounds.size > 0 ? `${selectedOutbounds.size} selected` : "Select all"}
+                                                {selectedOutbounds.size > 0 ? t("config.selected", { n: selectedOutbounds.size }) : t("config.selectAll")}
                                             </label>
                                         </div>
                                         {sortedOutbounds.map((outbound) => {
@@ -1363,11 +1368,11 @@ export function NodeNetworkConfig({
                             ) : (
                                 <div className="flex flex-col items-center justify-center py-16 text-muted-foreground rounded-2xl border-2 border-dashed bg-muted/5">
                                     <HiOutlineSwitchHorizontal className="w-12 h-12 opacity-50 mb-4" />
-                                    <h3 className="text-lg font-medium text-foreground mb-1">No Custom Outbounds Configured</h3>
-                                    <p className="text-sm mb-4">Add an upstream proxy or routing target</p>
-                                    <Button size="sm" onClick={() => setOutboundDialog({ open: true, mode: "create", outbound: null })}>
-                                        <HiOutlinePlus className="w-4 h-4 mr-2" />
-                                        Add Outbound
+                                    <h3 className="text-lg font-medium text-foreground mb-1">{t("config.emptyOutbounds.title")}</h3>
+                                    <p className="text-sm mb-4">{t("config.emptyOutbounds.description")}</p>
+                                    <Button variant="success" size="sm" onClick={() => setOutboundDialog({ open: true, mode: "create", outbound: null })}>
+                                        <HiOutlinePlus className="w-4 h-4 me-2" />
+                                        {t("config.addOutbound")}
                                     </Button>
                                 </div>
                             )}
@@ -1376,24 +1381,24 @@ export function NodeNetworkConfig({
                                 <Card className="p-4">
                                     <details>
                                         <summary className="cursor-pointer text-sm font-medium">
-                                            Pool members
-                                            <span className="ml-2 font-normal text-muted-foreground">
-                                                {poolMembers.filter(o => !o.is_disabled).length} active · from {new Set(poolMembers.map(o => o.managed_pool_id)).size} subscription pool{new Set(poolMembers.map(o => o.managed_pool_id)).size === 1 ? "" : "s"}
+                                            {t("config.poolMembers.title")}
+                                            <span className="ms-2 font-normal text-muted-foreground">
+                                                {t("config.poolMembers.summary", { active: poolMembers.filter(o => !o.is_disabled).length, count: new Set(poolMembers.map(o => o.managed_pool_id)).size })}
                                             </span>
                                         </summary>
-                                        <p className="mt-2 text-xs text-muted-foreground">Read-only: each subscription pool adds and removes its members after a scan.</p>
+                                        <p className="mt-2 text-xs text-muted-foreground">{t("config.poolMembers.readOnly")}</p>
                                         <div className="mt-3 divide-y divide-border/60">
                                             {poolMembers.map(o => (
                                                 <div key={o.id} className={cn("flex min-w-0 items-center gap-3 py-2 text-sm", o.is_disabled && "opacity-50")}>
                                                     <Badge variant="outline" className="shrink-0 text-[11px] uppercase">{o.protocol}</Badge>
                                                     <span className="min-w-0 flex-1 truncate font-mono text-[13px]" title={o.tag}>{o.remark || o.address || o.tag}</span>
-                                                    <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">from {nodePools.find(p => p.id === o.managed_pool_id)?.name ?? `subscription pool #${o.managed_pool_id}`}</span>
-                                                    {o.is_disabled && <span className="shrink-0 text-xs text-muted-foreground">inactive</span>}
+                                                    <span className="hidden shrink-0 text-xs text-muted-foreground sm:inline">{t("config.poolMembers.from", { name: nodePools.find(p => p.id === o.managed_pool_id)?.name ?? t("config.poolMembers.poolFallback", { id: o.managed_pool_id }) })}</span>
+                                                    {o.is_disabled && <span className="shrink-0 text-xs text-muted-foreground">{t("config.poolMembers.inactive")}</span>}
                                                 </div>
                                             ))}
                                         </div>
                                         <Button variant="ghost" size="sm" className="mt-2" onClick={() => setActiveTab("pools")}>
-                                            Open subscription pools
+                                            {t("config.poolMembers.open")}
                                         </Button>
                                     </details>
                                 </Card>
@@ -1421,7 +1426,7 @@ export function NodeNetworkConfig({
                                         : "text-muted-foreground hover:text-foreground"
                                         }`}
                                 >
-                                    {v.label}
+                                    {t(v.labelKey)}
                                     <span className="text-[12px] px-1.5 rounded bg-white/[0.08]">{count}</span>
                                 </button>
                             )
@@ -1508,7 +1513,7 @@ export function NodeNetworkConfig({
                 <AnimatePresence>
                     {activeTab === "inbounds" && selectedInbounds.size === 0 && (
                         <motion.button
-                            className="fixed bottom-[100px] right-6 z-40 md:hidden w-14 h-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center active:scale-95"
+                            className="fixed bottom-[100px] end-6 z-40 md:hidden w-14 h-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center active:scale-95"
                             onClick={() => setInboundDialog({ open: true, mode: "create", inbound: null })}
                             initial={{ scale: 0, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}
@@ -1520,7 +1525,7 @@ export function NodeNetworkConfig({
                     )}
                     {activeTab === "outbounds" && selectedOutbounds.size === 0 && (
                         <motion.button
-                            className="fixed bottom-[100px] right-6 z-40 md:hidden w-14 h-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center active:scale-95"
+                            className="fixed bottom-[100px] end-6 z-40 md:hidden w-14 h-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center active:scale-95"
                             onClick={() => setOutboundDialog({ open: true, mode: "create", outbound: null })}
                             initial={{ scale: 0, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}
@@ -1532,7 +1537,7 @@ export function NodeNetworkConfig({
                     )}
                     {activeTab === "routing" && (
                         <motion.button
-                            className="fixed bottom-[100px] right-6 z-40 md:hidden w-14 h-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center active:scale-95"
+                            className="fixed bottom-[100px] end-6 z-40 md:hidden w-14 h-14 rounded-full bg-primary text-primary-foreground shadow-lg flex items-center justify-center active:scale-95"
                             onClick={() => setRoutingDialog({ open: true, mode: "create", rule: null })}
                             initial={{ scale: 0, opacity: 0 }}
                             animate={{ scale: 1, opacity: 1 }}

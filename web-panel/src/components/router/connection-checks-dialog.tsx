@@ -1,6 +1,8 @@
 import { useMemo, useState } from "react"
 import { ChevronDown, Plus, X } from "lucide-react"
 import { toast } from "@/lib/toast"
+import { useTranslation } from "react-i18next"
+import i18n from "@/i18n"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Input } from "@/components/ui/input"
@@ -66,16 +68,19 @@ function reachSentence(scope: Scope, lineLabel: string, siblings: CheckSibling[]
     if (scope === "line") {
         const rest =
             others.length === 0
-                ? "No other line uses it."
-                : `${listOf(others)} keep${others.length === 1 ? "s" : ""} the shared list.`
-        return `Tested every 5 seconds. These checks apply to ${lineLabel} only. ${rest}`
+                ? i18n.t("router:checks.noOtherLine")
+                : i18n.t("router:checks.othersKeepShared", { names: listOf(others), count: others.length })
+        return i18n.t("router:checks.reachLine", { line: lineLabel, seconds: 5, rest })
     }
-    return `Tested every 5 seconds. This is the shared list, so changes affect ${listOf([lineLabel, ...others])}.`
+    return i18n.t("router:checks.reachGroup", { names: listOf([lineLabel, ...others]), seconds: 5 })
 }
 
 function listOf(names: string[]): string {
     if (names.length <= 1) return names[0] ?? ""
-    return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`
+    return i18n.t("router:checks.listAnd", {
+        rest: names.slice(0, -1).join(i18n.t("router:checks.listSep")),
+        last: names[names.length - 1],
+    })
 }
 
 // The bulk endpoint takes whole rows, and an unseeded key is created on write.
@@ -120,6 +125,7 @@ function ChecksForm({
     siblings = [],
     valueOf,
 }: ChecksProps & { valueOf: Read }) {
+    const { t: tr } = useTranslation("router")
     const save = useUpdateSettings()
     const group = groupOf(slot)
     const initial = readScope(slot, valueOf)
@@ -168,7 +174,7 @@ function ChecksForm({
             ...(draft.label.trim() ? { label: draft.label.trim() } : {}),
         }
         if (rows.some((r) => sameTarget(r, t))) {
-            setAddError("That server is already listed")
+            setAddError(tr("checks.alreadyListed"))
             return
         }
         setRows((prev) => [...prev, t])
@@ -190,10 +196,10 @@ function ChecksForm({
                     setting(k, ""),
                 ),
             )
-            toast.success(`${lineLabel} is back on the shared list`)
+            toast.success(tr("checks.backOnShared", { line: lineLabel }))
             onOpenChange(false)
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Failed to save the checks")
+            toast.error(e instanceof Error ? e.message : tr("checks.saveFailed"))
         }
     }
 
@@ -229,36 +235,38 @@ function ChecksForm({
             await save.mutateAsync(payload)
             toast.success(
                 scope === "line"
-                    ? `Checks updated for ${lineLabel}`
-                    : `Checks updated for all ${group} lines`,
+                    ? tr("checks.updatedLine", { line: lineLabel })
+                    : group === "domestic"
+                      ? tr("checks.updatedDomestic")
+                      : tr("checks.updatedForeign"),
             )
             onOpenChange(false)
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Failed to save the checks")
+            toast.error(e instanceof Error ? e.message : tr("checks.saveFailed"))
         }
     }
 
     const scopeOptions: { value: Scope; label: string }[] = [
-        { value: "group", label: group === "domestic" ? "All domestic lines" : "All foreign lines" },
-        { value: "line", label: `Just ${lineLabel}` },
+        { value: "group", label: group === "domestic" ? tr("checks.allDomestic") : tr("checks.allForeign") },
+        { value: "line", label: tr("checks.justLine", { line: lineLabel }) },
     ]
 
     return (
         <ResponsiveDialog
             open
             onOpenChange={onOpenChange}
-            title={`Connection checks · ${lineLabel}`}
+            title={tr("checks.title", { line: lineLabel })}
             description={reachSentence(scope, lineLabel, siblings)}
             onSave={() => void commit()}
             saveDisabled={save.isPending || checked.length === 0}
         >
             <div className="space-y-6">
                 <div className="border-border/60 flex items-center justify-between gap-3 border-b pb-4">
-                    <span className="text-sm font-medium">Applies to</span>
+                    <span className="text-sm font-medium">{tr("checks.appliesTo")}</span>
                     <div
-                        className="divide-border border-border flex w-fit divide-x overflow-hidden rounded-md border"
+                        className="divide-border border-border flex w-fit divide-x overflow-hidden rounded-md border rtl:divide-x-reverse"
                         role="group"
-                        aria-label="Which lines use this list"
+                        aria-label={tr("checks.scopeAria")}
                     >
                         {scopeOptions.map((o) => (
                             <button
@@ -281,7 +289,7 @@ function ChecksForm({
 
                 <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-3">
-                        <span className="text-sm font-medium">Servers to test</span>
+                        <span className="text-sm font-medium">{tr("checks.servers")}</span>
                         {scope === "line" ? (
                             <Button
                                 variant="ghost"
@@ -289,11 +297,11 @@ function ChecksForm({
                                 disabled={save.isPending}
                                 onClick={() => void backToShared()}
                             >
-                                Use the shared list
+                                {tr("checks.useShared")}
                             </Button>
                         ) : (
                             <Button variant="ghost" size="xs" onClick={restoreDefaults}>
-                                Restore defaults
+                                {tr("checks.restoreDefaults")}
                             </Button>
                         )}
                     </div>
@@ -315,7 +323,7 @@ function ChecksForm({
                                     />
                                     <div className="flex min-w-0 flex-wrap items-center gap-x-2.5 gap-y-1">
                                         <span className="text-sm">{t.label || t.address}</span>
-                                        <span className="text-text-tertiary font-mono text-xs">
+                                        <span className="text-text-tertiary font-mono text-xs" dir="ltr">
                                             {t.address}
                                         </span>
                                         <span className="bg-surface-3 text-text-tertiary rounded px-1.5 font-mono text-[12px]">
@@ -323,7 +331,7 @@ function ChecksForm({
                                         </span>
                                         {!splitAddress(t.address).port && (
                                             <span className="text-status-warning text-[12px]">
-                                                no port
+                                                {tr("checks.noPort")}
                                             </span>
                                         )}
                                     </div>
@@ -331,8 +339,8 @@ function ChecksForm({
                                         <Button
                                             variant="ghost"
                                             size="icon"
-                                            className="ml-auto h-6 w-6 shrink-0"
-                                            aria-label={`Remove ${t.label || t.address}`}
+                                            className="ms-auto h-6 w-6 shrink-0"
+                                            aria-label={tr("checks.removeAria", { name: t.label || t.address })}
                                             onClick={() => remove(t)}
                                         >
                                             <X className="h-3.5 w-3.5" />
@@ -347,22 +355,23 @@ function ChecksForm({
                         <Input
                             value={draft.label}
                             onChange={(e) => setDraft({ ...draft, label: e.target.value })}
-                            placeholder="Name"
-                            aria-label="Name for the server you are adding"
+                            placeholder={tr("checks.name")}
+                            aria-label={tr("checks.nameAria")}
                             maxLength={31}
                             className="min-w-[8.75rem] flex-1"
                         />
                         <Input
                             value={draft.host}
                             onChange={(e) => setDraft({ ...draft, host: e.target.value })}
-                            placeholder="Address"
-                            aria-label="Address of the server you are adding"
+                            placeholder={tr("checks.address")}
+                            aria-label={tr("checks.addressAria")}
+                            dir="ltr"
                             className="min-w-[9.375rem] flex-1"
                         />
                         <div
-                            className="divide-border border-border flex w-fit shrink-0 divide-x overflow-hidden rounded-md border"
+                            className="divide-border border-border flex w-fit shrink-0 divide-x overflow-hidden rounded-md border rtl:divide-x-reverse"
                             role="group"
-                            aria-label="How to test it"
+                            aria-label={tr("checks.howAria")}
                         >
                             {(["tcp", "dns"] as const).map((p) => (
                                 <button
@@ -386,22 +395,22 @@ function ChecksForm({
                         <Input
                             value={draft.port}
                             onChange={(e) => setDraft({ ...draft, port: e.target.value })}
-                            aria-label="Port"
+                            aria-label={tr("checks.port")}
                             className="w-[4.75rem] shrink-0 tabular-nums"
                         />
                         <Button
-                            variant="outline"
+                            variant="success"
                             size="icon"
                             className="shrink-0"
                             disabled={atCap}
-                            aria-label="Add this server"
+                            aria-label={tr("checks.addAria")}
                             onClick={add}
                         >
                             <Plus className="h-4 w-4" />
                         </Button>
                     </div>
                     {checked.length === 0 && (
-                        <p className="text-status-warning text-xs">Select at least one server before saving.</p>
+                        <p className="text-status-warning text-xs">{tr("checks.selectOne")}</p>
                     )}
                     {addError && <p className="text-status-danger text-xs">{addError}</p>}
                 </div>
@@ -411,10 +420,10 @@ function ChecksForm({
                         type="button"
                         aria-expanded={advanced}
                         onClick={() => setAdvanced((v) => !v)}
-                        className="flex w-full items-center justify-between gap-2 text-left"
+                        className="flex w-full items-center justify-between gap-2 text-start"
                     >
                         <span className="text-sm font-medium">
-                            Advanced · when does a line count as slow?
+                            {tr("checks.advanced")}
                         </span>
                         <ChevronDown
                             className={cn(
@@ -426,31 +435,31 @@ function ChecksForm({
                     {advanced && (
                         <div className="space-y-2.5">
                             <label className="text-text-secondary flex items-center justify-between gap-3 text-sm">
-                                More than this share of checks failing
+                                {tr("checks.lossLabel")}
                                 <span className="flex items-center gap-2">
                                     <Input
                                         value={loss}
                                         onChange={(e) => setLoss(e.target.value)}
-                                        aria-label="Failing share that counts as slow"
+                                        aria-label={tr("checks.lossAria")}
                                         className="w-[4.75rem] tabular-nums"
                                     />
                                     <span className="text-text-tertiary">%</span>
                                 </span>
                             </label>
                             <label className="text-text-secondary flex items-center justify-between gap-3 text-sm">
-                                Answers slower than
+                                {tr("checks.rttLabel")}
                                 <span className="flex items-center gap-2">
                                     <Input
                                         value={rtt}
                                         onChange={(e) => setRtt(e.target.value)}
-                                        aria-label="Answer time that counts as slow"
+                                        aria-label={tr("checks.rttAria")}
                                         className="w-[4.75rem] tabular-nums"
                                     />
                                     <span className="text-text-tertiary">ms</span>
                                 </span>
                             </label>
                             <p className="text-text-tertiary text-xs">
-                                A slow line stays in use. It is only marked so you can see it.
+                                {tr("checks.slowHint")}
                             </p>
                         </div>
                     )}

@@ -1,8 +1,13 @@
 import { z } from "zod"
+import type { TOptions } from "i18next"
+import i18n from "@/i18n"
+
+const msg = (key: string, vars?: TOptions) => i18n.t(`lib:validation.${key}`, vars ?? {}) as string
+const err = (key: string) => ({ error: () => msg(key) })
 
 export const reverseProxySchema = z.object({
     type: z.enum(["bridge", "portal"]),
-    tag: z.string().min(1, "Tag is required").max(100),
+    tag: z.string().min(1, err("tagRequired")).max(100),
     domain: z.string().max(200),
     interconnection_tag: z.string(),
     outbound_tag: z.string(),
@@ -13,14 +18,14 @@ export const reverseProxySchema = z.object({
         if (!data.interconnection_tag) {
             ctx.addIssue({
                 code: z.ZodIssueCode.custom,
-                message: "Interconnection outbound is required for Bridge",
+                message: msg("bridgeInterconnection"),
                 path: ["interconnection_tag"],
             })
         }
         if (!data.outbound_tag) {
             ctx.addIssue({
                 code: z.ZodIssueCode.custom,
-                message: "Outbound is required for Bridge",
+                message: msg("bridgeOutbound"),
                 path: ["outbound_tag"],
             })
         }
@@ -28,14 +33,14 @@ export const reverseProxySchema = z.object({
         if (!data.interconnection_tags || data.interconnection_tags.length === 0) {
             ctx.addIssue({
                 code: z.ZodIssueCode.custom,
-                message: "At least one interconnection inbound is required for Portal",
+                message: msg("portalInterconnection"),
                 path: ["interconnection_tags"],
             })
         }
         if (!data.inbound_tags || data.inbound_tags.length === 0) {
             ctx.addIssue({
                 code: z.ZodIssueCode.custom,
-                message: "At least one inbound is required for Portal",
+                message: msg("portalInbound"),
                 path: ["inbound_tags"],
             })
         }

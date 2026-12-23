@@ -6,6 +6,7 @@ import { DateSeparator } from "./date-separator"
 import { ReactionsBar } from "./reactions-bar"
 import type { ChatMessage } from "@/lib/api/chat"
 import { motion } from "framer-motion"
+import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
 
 type Row =
@@ -21,6 +22,7 @@ interface Props {
 }
 
 export function VirtualizedThread({ messages, subscriptionId, selfAdminId, onQuote, onJump }: Props) {
+    const { t } = useTranslation("chats")
     const parentRef = useRef<HTMLDivElement>(null)
 
     const messageById = useMemo(() => {
@@ -100,7 +102,7 @@ export function VirtualizedThread({ messages, subscriptionId, selfAdminId, onQuo
                                         const orig = messageById.get(m.reply_to_message_id)
                                         if (orig) {
                                             replyToBlock = {
-                                                senderLabel: orig.sender_type === "admin" ? "Admin" : "User",
+                                                senderLabel: orig.sender_type === "admin" ? t("sender.admin") : t("sender.user"),
                                                 content: orig.content,
                                                 onJump: () => onJump?.(orig.id),
                                             }
@@ -131,7 +133,7 @@ export function VirtualizedThread({ messages, subscriptionId, selfAdminId, onQuo
                                                     replyTo={replyToBlock}
                                                 />
                                             </MessageToolbar>
-                                            <div className={cn("flex w-full", mine ? "justify-end pr-2" : "justify-start pl-2")}>
+                                            <div className={cn("flex w-full", mine ? "justify-end pe-2" : "justify-start ps-2")}>
                                                 <ReactionsBar
                                                     messageId={m.id}
                                                     scope={{ subscriptionId }}

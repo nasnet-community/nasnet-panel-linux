@@ -22,16 +22,30 @@ import (
 // "up", and must have delivered something within staleAfter. The portal sends
 // a keepalive every ten seconds or so, so a quiet tunnel still passes.
 //
-// A connection silent for deadAfter is closed. The core waits on a connection
-// until it fails, and one that died without a reset (the machine slept, a NAT
-// forgot it) never fails, so without this the tunnel stays down until a
-// restart. Closing it makes the core dial the portal again. It is well past
-// staleAfter, so a stall that clears in time still comes back on its own.
+// When the whole tunnel has been silent for deadAfter, its connections are
+// closed. The core waits on a connection until it fails, and one that died
+// without a reset (the machine slept, a NAT forgot it) never fails, so without
+// this the tunnel stays down until a restart. Closing it makes the core dial
+// the portal again. It is well past staleAfter, so a stall that clears in time
+// still comes back on its own. A connection that never heard a byte is closed
+// after deadAfter too.
+//
+// One quiet connection next to one that still hears the portal is left open.
+// The portal stops the keepalives on a connection once it has carried 256
+// flows and opens another, but the flows already on it go on, and many of them
+// send nothing back for minutes: a download, a chat app waiting for a message.
+// If such a connection's peer is gone, the kernel's keepalive fails it.
 const (
 	upAfter    = 3 * time.Second
 	staleAfter = 40 * time.Second
 	deadAfter  = 90 * time.Second
 )
+
+// linkKeepAlive is how the kernel checks a quiet connection to a portal: a probe
+// after 15 s with nothing heard, then every 15 s, and four that go unanswered
+// fail it. Xray's own default probes every 45 s and leaves the count to the
+// system, which takes over seven minutes on Linux.
+var linkKeepAlive = net.KeepAliveConfig{Enable: true, Idle: 15 * time.Second, Interval: 15 * time.Second, Count: 4}
 
 // tracker tells what the Xray core keeps to itself: whether each tunnel is
 // connected and how many connections run through it. It watches the sockets
@@ -113,6 +127,11 @@ func (t *tracker) refresh() {
 func (tn *tunnel) refresh(now time.Time) {
 	var dead []*linkConn
 	tn.mu.Lock()
+	var newest int64
+	for l := range tn.links {
+		newest = max(newest, l.lastRead.Load())
+	}
+	silent := now.Sub(time.Unix(0, newest)) > deadAfter
 	up := false
 	for l := range tn.links {
 		heard := l.lastRead.Load()
@@ -121,7 +140,7 @@ func (tn *tunnel) refresh(now time.Time) {
 			last = time.Unix(0, heard)
 		}
 		switch {
-		case now.Sub(last) > deadAfter:
+		case now.Sub(last) > deadAfter && (heard == 0 || silent):
 			dead = append(dead, l)
 		case heard != 0 && now.Sub(l.opened) >= upAfter && now.Sub(last) <= staleAfter:
 			up = true
@@ -223,6 +242,8 @@ func addrPort(want netip.Addr, src xnet.Address, dest xnet.Destination) netip.Ad
 }
 
 func (tn *tunnel) newLink(t *tracker, tc *net.TCPConn) *linkConn {
+	// on failure Xray's own keepalive stays, which only takes longer
+	_ = tc.SetKeepAliveConfig(linkKeepAlive)
 	l := &linkConn{TCPConn: tc, now: t.now, tn: tn, opened: t.now()}
 	tn.mu.Lock()
 	tn.links[l] = struct{}{}

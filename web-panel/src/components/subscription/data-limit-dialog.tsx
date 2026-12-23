@@ -1,4 +1,6 @@
 import { useEffect, useState, useCallback } from "react"
+import { useTranslation } from "react-i18next"
+import { intlLocale } from "@/i18n/format"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -35,6 +37,7 @@ export function DataLimitDialog({
     onOpenChange: (open: boolean) => void
     subscription: Subscription | null
 }) {
+    const { t } = useTranslation("subscriptions")
     const [limitValue, setLimitValue] = useState("")
     const [isUnlimited, setIsUnlimited] = useState(false)
     const setLimitMutation = useSetDataLimit()
@@ -107,13 +110,13 @@ export function DataLimitDialog({
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         <HiOutlineDatabase className="w-5 h-5 text-primary" />
-                        Data Limit
+                        {t("actions.dataLimit")}
                     </DialogTitle>
                     <DialogDescription>
-                        Subscription #{subscription.id}
+                        {t("dataLimit.subscriptionId", { id: subscription.id })}
                         {isCustom && (
-                            <span className="ml-2 text-amber-500 text-xs font-medium">
-                                (custom override)
+                            <span className="ms-2 text-amber-500 text-xs font-medium">
+                                {t("dataLimit.customOverride")}
                             </span>
                         )}
                     </DialogDescription>
@@ -123,11 +126,11 @@ export function DataLimitDialog({
                     {/* Usage progress bar */}
                     <div className="space-y-2">
                         <div className="flex justify-between text-xs text-muted-foreground">
-                            <span>{formatBytes(subscription.data_used)} used</span>
+                            <span>{t("usage.amountUsed", { amount: formatBytes(subscription.data_used) })}</span>
                             <span>
                                 {isUnlimited || effectiveNewLimitGb === 0
-                                    ? "Unlimited"
-                                    : `${effectiveNewLimitGb.toFixed(1)} GB limit`}
+                                    ? t("usage.unlimited")
+                                    : t("dataLimit.gbLimit", { gb: effectiveNewLimitGb.toFixed(1) })}
                             </span>
                         </div>
                         <div className="h-2 bg-muted rounded-full overflow-hidden">
@@ -141,23 +144,23 @@ export function DataLimitDialog({
                         </div>
                         {!isUnlimited && effectiveNewLimitGb > 0 && (
                             <p className={cn("text-[11px] font-medium", getUsageTextColor(usagePercent))}>
-                                {usagePercent.toFixed(1)}% used
+                                {t("usage.percentUsed", { percent: usagePercent.toLocaleString(intlLocale(), { minimumFractionDigits: 1, maximumFractionDigits: 1 }) })}
                             </p>
                         )}
                     </div>
 
                     {/* Plan default info */}
                     <div className="flex items-center justify-between text-xs rounded-md bg-muted/50 px-3 py-2">
-                        <span className="text-muted-foreground">Plan default</span>
+                        <span className="text-muted-foreground">{t("dataLimit.planDefault")}</span>
                         <span className="font-medium">
-                            {planDefaultGb === "Unlimited" ? planDefaultGb : `${planDefaultGb} GB`}
+                            {planDefaultGb === "Unlimited" ? t("usage.unlimited") : `${planDefaultGb} GB`}
                         </span>
                     </div>
 
                     {/* Unlimited toggle */}
                     <div className="flex items-center justify-between">
                         <Label htmlFor="unlimited-toggle" className="text-sm font-medium cursor-pointer">
-                            Unlimited
+                            {t("usage.unlimited")}
                         </Label>
                         <Switch
                             id="unlimited-toggle"
@@ -215,20 +218,20 @@ export function DataLimitDialog({
                         type="button"
                         onClick={handleReset}
                         disabled={setLimitMutation.isPending}
-                        className="mr-auto inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
+                        className="me-auto inline-flex items-center gap-1 text-xs text-muted-foreground hover:text-foreground transition-colors disabled:opacity-50"
                     >
                         <RotateCcw className="w-3 h-3" />
-                        Reset to default
+                        {t("dataLimit.resetToDefault")}
                     </button>
                     <Button variant="outline" size="sm" onClick={() => onOpenChange(false)}>
-                        Cancel
+                        {t("actions.cancel")}
                     </Button>
                     <Button
                         size="sm"
                         onClick={handleApply}
                         disabled={setLimitMutation.isPending}
                     >
-                        {setLimitMutation.isPending ? "Applying..." : "Apply"}
+                        {setLimitMutation.isPending ? t("actions.applying") : t("actions.apply")}
                     </Button>
                 </DialogFooter>
             </DialogContent>

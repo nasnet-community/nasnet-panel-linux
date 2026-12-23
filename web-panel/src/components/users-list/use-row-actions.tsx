@@ -1,4 +1,6 @@
 import { useState, type ReactNode } from "react"
+import { useTranslation } from "react-i18next"
+import i18n from "@/i18n"
 import { toast } from "@/lib/toast"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 import { NumberDialog } from "@/components/user/user-dialogs"
@@ -9,10 +11,11 @@ import type { UserListItem } from "@/lib/types"
 import { listName } from "./format"
 import type { UserRowActions } from "./row-actions"
 
-export const BAN_COPY = "The bot ignores them, notices stop, and their active subscriptions are paused until you unban them."
-export const UNBAN_COPY = "Resumes the subscriptions their ban paused."
+export const banCopy = () => i18n.t("users:actions.banCopy")
+export const unbanCopy = () => i18n.t("users:actions.unbanCopy")
 
 export function useUserRowActions(): { actions: UserRowActions; dialogs: ReactNode } {
+    const { t } = useTranslation("users")
     const confirm = useConfirm()
     const ban = useBanUser()
     const toggleAdmin = useToggleAdmin()
@@ -23,21 +26,19 @@ export function useUserRowActions(): { actions: UserRowActions; dialogs: ReactNo
     const actions: UserRowActions = {
         busy: ban.isPending || toggleAdmin.isPending || updateTelegramId.isPending,
         copyTelegramId: async (u) => {
-            if (await copyToClipboard(String(u.telegram_id))) toast.success("Telegram ID copied")
+            if (await copyToClipboard(String(u.telegram_id))) toast.success(t("actions.telegramIdCopied"))
         },
         copyLink: async (s) => {
-            if (s.subscription_url && (await copyToClipboard(s.subscription_url))) toast.success("Subscription link copied")
+            if (s.subscription_url && (await copyToClipboard(s.subscription_url))) toast.success(t("actions.linkCopied"))
         },
         newSubscription: (u) => openCreateManualDialog(u.id, u),
         linkTelegram: (u) => setTelegramUser(u),
         toggleAdmin: async (u) => {
             const name = listName(u)
             const ok = await confirm({
-                title: u.is_admin ? `Remove bot admin from ${name}?` : `Make ${name} a bot admin?`,
-                description: u.is_admin
-                    ? "Takes the bot's admin commands away from this Telegram account. Panel access is unchanged."
-                    : "Gives this Telegram account the bot's admin commands. Panel access is unchanged.",
-                confirmLabel: u.is_admin ? "Remove bot admin" : "Make bot admin",
+                title: u.is_admin ? t("actions.removeAdminTitle", { name }) : t("actions.makeAdminTitle", { name }),
+                description: u.is_admin ? t("actions.removeAdminBody") : t("actions.makeAdminBody"),
+                confirmLabel: u.is_admin ? t("actions.removeAdmin") : t("actions.makeAdmin"),
                 variant: u.is_admin ? "default" : "warning",
             })
             if (ok) toggleAdmin.mutate({ userId: u.id, isAdmin: u.is_admin })
@@ -46,8 +47,8 @@ export function useUserRowActions(): { actions: UserRowActions; dialogs: ReactNo
             const name = listName(u)
             const ok = await confirm(
                 u.is_banned
-                    ? { title: `Unban ${name}?`, description: UNBAN_COPY, confirmLabel: "Unban" }
-                    : { title: `Ban ${name}?`, description: BAN_COPY, confirmLabel: "Ban", variant: "destructive" },
+                    ? { title: t("actions.unbanTitle", { name }), description: t("actions.unbanCopy"), confirmLabel: t("actions.unban") }
+                    : { title: t("actions.banTitle", { name }), description: t("actions.banCopy"), confirmLabel: t("actions.ban"), variant: "destructive" },
             )
             if (ok) ban.mutate({ userId: u.id, isBanned: u.is_banned })
         },
@@ -58,13 +59,13 @@ export function useUserRowActions(): { actions: UserRowActions; dialogs: ReactNo
             <NumberDialog
                 open={telegramUser !== null}
                 onOpenChange={(open) => !open && setTelegramUser(null)}
-                title="Link Telegram ID"
-                description="The chat ID the bot uses to reach this customer."
-                label="Telegram ID"
+                title={t("actions.linkTelegramTitle")}
+                description={t("actions.telegramIdHelp")}
+                label={t("actions.telegramId")}
                 initial=""
                 min={1}
                 pending={updateTelegramId.isPending}
-                confirmLabel={() => "Save"}
+                confirmLabel={() => t("actions.save")}
                 onSubmit={(telegramId) => telegramUser && updateTelegramId.mutate({ userId: telegramUser.id, telegramId }, { onSuccess: () => setTelegramUser(null) })}
             />
         </>

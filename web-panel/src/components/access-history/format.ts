@@ -1,26 +1,35 @@
 // Shared formatting for the access-history page. Times render in the
 // browser's zone; UTC goes into tooltips for matching against other logs.
 
+import i18n from "@/i18n"
+import { intlLocale, isFarsi } from "@/i18n/format"
+
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
 
-export const fmtInt = (n: number) => n.toLocaleString("en-US")
+const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹"
+/** Persian digits (and decimal separator) while the panel is in Farsi. */
+const digits = (s: string) => (isFarsi() ? s.replace(/\d/g, d => PERSIAN_DIGITS[Number(d)]).replace(/(\d)\.(\d)/g, "$1٫$2") : s)
+/** Locale for dates: the browser's in English, Farsi with Persian digits in Farsi. */
+export const dateLoc = (): string | string[] => (isFarsi() ? intlLocale() : [])
+
+export const fmtInt = (n: number) => n.toLocaleString(intlLocale())
 
 export function fmtCompact(n: number): string {
-    const trim = (v: number) => v.toFixed(1).replace(/\.0$/, "")
-    if (n >= 1_000_000) return `${trim(n / 1_000_000)}M`
-    if (n >= 1_000) return `${trim(n / 1_000)}k`
-    return n.toLocaleString("en-US")
+    const trim = (v: number) => digits(v.toFixed(1).replace(/\.0$/, ""))
+    if (n >= 1_000_000) return i18n.t("logs:format.millions", { n: trim(n / 1_000_000) })
+    if (n >= 1_000) return i18n.t("logs:format.thousands", { n: trim(n / 1_000) })
+    return n.toLocaleString(intlLocale())
 }
 
 export function fmtShare(part: number, total: number): string {
-    if (total <= 0) return "0%"
+    if (total <= 0) return digits("0%")
     const pct = (part / total) * 100
-    if (pct > 0 && pct < 0.1) return `${pct.toFixed(2)}%`
-    if (pct < 10) return `${pct.toFixed(1).replace(/\.0$/, "")}%`
+    if (pct > 0 && pct < 0.1) return digits(`${pct.toFixed(2)}%`)
+    if (pct < 10) return digits(`${pct.toFixed(1).replace(/\.0$/, "")}%`)
     // 99.92% must not read as all of it.
-    if (part < total && pct > 99) return `${(Math.floor(pct * 10) / 10).toFixed(1)}%`
-    return `${Math.round(pct)}%`
+    if (part < total && pct > 99) return digits(`${(Math.floor(pct * 10) / 10).toFixed(1)}%`)
+    return digits(`${Math.round(pct)}%`)
 }
 
 /** Short zone name of the viewer, e.g. "BST" or "GMT+3:30". */
@@ -28,7 +37,7 @@ export function tzName(at: Date = new Date()): string {
     const part = new Intl.DateTimeFormat(undefined, { timeZoneName: "short" })
         .formatToParts(at)
         .find(p => p.type === "timeZoneName")
-    return part?.value ?? "local"
+    return part?.value ?? i18n.t("logs:format.local")
 }
 
 type TimeLike = string | number | Date
@@ -37,37 +46,37 @@ const toDate = (v: TimeLike) => (v instanceof Date ? v : new Date(v))
 
 /** "Sat, Sep 19, 18:00" */
 export function fmtDayTime(v: TimeLike): string {
-    return toDate(v).toLocaleString([], { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })
+    return toDate(v).toLocaleString(dateLoc(), { weekday: "short", month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })
 }
 
 /** "Sep 26, 15:00" */
 export function fmtShortTime(v: TimeLike): string {
-    return toDate(v).toLocaleString([], { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })
+    return toDate(v).toLocaleString(dateLoc(), { month: "short", day: "numeric", hour: "2-digit", minute: "2-digit", hour12: false })
 }
 
 /** "14:00 UTC, Sep 26" */
 export function fmtUTC(v: TimeLike): string {
     const d = toDate(v)
-    const hm = d.toLocaleTimeString([], { timeZone: "UTC", hour: "2-digit", minute: "2-digit", hour12: false })
-    const md = d.toLocaleDateString([], { timeZone: "UTC", month: "short", day: "numeric" })
-    return `${hm} UTC, ${md}`
+    const hm = d.toLocaleTimeString(dateLoc(), { timeZone: "UTC", hour: "2-digit", minute: "2-digit", hour12: false })
+    const md = d.toLocaleDateString(dateLoc(), { timeZone: "UTC", month: "short", day: "numeric" })
+    return i18n.t("logs:format.utc", { time: hm, date: md })
 }
 
 /** "Sep 19, 17:10 to Sep 26, 17:10 BST" */
 export function fmtWindow(from: Date, to: Date): string {
-    return `${fmtShortTime(from)} to ${fmtShortTime(to)} ${tzName(to)}`
+    return i18n.t("logs:format.window", { from: fmtShortTime(from), to: fmtShortTime(to), zone: tzName(to) })
 }
 
 export function fmtAgo(v: TimeLike, now: number = Date.now()): string {
     const ms = Math.max(0, now - toDate(v).getTime())
     const min = Math.floor(ms / 60_000)
-    if (min < 1) return "just now"
-    if (min < 60) return `${min} min ago`
+    if (min < 1) return i18n.t("logs:format.justNow")
+    if (min < 60) return i18n.t("logs:format.minAgo", { count: min })
     const h = Math.floor(min / 60)
-    if (h < 24) return `${h}h ago`
+    if (h < 24) return i18n.t("logs:format.hoursAgo", { count: h })
     const d = Math.floor(h / 24)
-    if (d === 1) return "yesterday"
-    return `${d} days ago`
+    if (d === 1) return i18n.t("logs:format.yesterday")
+    return i18n.t("logs:format.daysAgo", { count: d })
 }
 
 const IPV4 = /^\d{1,3}(\.\d{1,3}){3}$/
@@ -132,5 +141,5 @@ export function dayTicks(from: number, to: number, max = 8): number[] {
 /** "Sun 20" */
 export function fmtDayTick(ms: number): string {
     const d = new Date(ms)
-    return `${d.toLocaleDateString([], { weekday: "short" })} ${d.getDate()}`
+    return `${d.toLocaleDateString(dateLoc(), { weekday: "short" })} ${digits(String(d.getDate()))}`
 }

@@ -11,9 +11,9 @@ const badgeVariants = cva(
                 secondary: "bg-secondary text-secondary-foreground",
                 // emerald-500 only clears AA on a dark surface — light mode needs a
                 // darker ink against the same tinted background.
-                success: "bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20",
-                warning: "bg-amber-500/10 text-amber-500 border border-amber-500/20",
-                danger: "bg-red-500/10 text-red-500 border border-red-500/20",
+                success: "bg-success-soft text-success-text border border-success/30",
+                warning: "bg-warning-soft text-warning-text border border-warning/30",
+                danger: "bg-destructive-soft text-destructive-text border border-destructive/30",
                 outline: "text-foreground border border-border",
             },
         },

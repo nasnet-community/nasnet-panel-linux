@@ -8,6 +8,8 @@ import {
 import { CircularProgress } from "@/components/ui/circular-progress"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Clock } from "lucide-react"
+import { useTranslation } from "react-i18next"
+import { intlLocale } from "@/i18n/format"
 import { useSubUsagePattern } from "@/lib/queries/use-sub-panel-analytics"
 import type { SubPanelData, SubPanelHourlyUsagePoint } from "@/lib/types/sub-panel"
 import {
@@ -33,7 +35,7 @@ interface TimeDetailDialogProps {
 }
 
 function formatDate(dateStr: string): string {
-    return new Date(dateStr).toLocaleDateString("en-US", {
+    return new Date(dateStr).toLocaleDateString(intlLocale(), {
         month: "short",
         day: "numeric",
         year: "numeric",
@@ -49,6 +51,7 @@ const barColorMap: Record<Tone, string> = {
 
 function PeakActivityChart({ data }: { data: SubPanelHourlyUsagePoint[] }) {
     // The API buckets by UTC hour; show the visitor's own hours.
+    const { t } = useTranslation("customer")
     const hours = useMemo(() => localHourBuckets(data), [data])
     const maxCount = Math.max(...hours)
 
@@ -58,18 +61,18 @@ function PeakActivityChart({ data }: { data: SubPanelHourlyUsagePoint[] }) {
         <div className="space-y-2">
             <div className="flex items-center gap-1.5">
                 <Clock className="w-3.5 h-3.5 text-muted-foreground" />
-                <span className="text-xs text-muted-foreground font-medium">Busiest hours</span>
+                <span className="text-xs text-muted-foreground font-medium">{t("hours.title")}</span>
             </div>
 
             <HourBars hours={hours} className="h-12" />
 
-            <div className="flex justify-between">
-                <span className="text-xs text-muted-foreground">12 am</span>
-                <span className="text-xs text-muted-foreground">11 pm</span>
+            <div className="flex justify-between" dir="ltr">
+                <span className="text-xs text-muted-foreground">{hourLabel(0)}</span>
+                <span className="text-xs text-muted-foreground">{hourLabel(23)}</span>
             </div>
 
             <p className="text-xs text-muted-foreground">
-                Busiest around <span className="font-semibold text-foreground">{hourLabel(hours.indexOf(maxCount))}</span>
+                {t("hours.busiestAround")} <span className="font-semibold text-foreground">{hourLabel(hours.indexOf(maxCount))}</span>
             </p>
         </div>
     )
@@ -85,6 +88,7 @@ function Metric({ label, value, wide }: { label: string; value: string; wide?: b
 }
 
 export function TimeDetailDialog({ open, onOpenChange, data, uuid }: TimeDetailDialogProps) {
+    const { t } = useTranslation("customer")
     const { data: usagePattern, isLoading: patternLoading } = useSubUsagePattern(uuid)
 
     const hasEnd = hasEndDate(data)
@@ -114,7 +118,7 @@ export function TimeDetailDialog({ open, onOpenChange, data, uuid }: TimeDetailD
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         <Clock className="w-4 h-4 text-muted-foreground" />
-                        Time
+                        {t("stats.time")}
                     </DialogTitle>
                 </DialogHeader>
 
@@ -128,14 +132,14 @@ export function TimeDetailDialog({ open, onOpenChange, data, uuid }: TimeDetailD
                                 color={tone}
                             >
                                 {ended ? (
-                                    <span className="text-xl font-bold tracking-tight leading-none">{cancelled ? "Cancelled" : "Ended"}</span>
+                                    <span className="text-xl font-bold tracking-tight leading-none">{cancelled ? t("status.cancelled") : t("stats.ended")}</span>
                                 ) : (
                                     <>
                                         <span className="text-2xl font-bold tracking-tight leading-none">
                                             {displayDays > 0 ? displayDays : compactLeft}
                                         </span>
                                         <span className="text-xs font-medium text-muted-foreground mt-0.5">
-                                            {displayDays === 1 ? "day left" : displayDays > 1 ? "days left" : "left"}
+                                            {displayDays > 0 ? t("stats.daysLeft", { count: displayDays }) : t("stats.left")}
                                         </span>
                                     </>
                                 )}
@@ -146,7 +150,7 @@ export function TimeDetailDialog({ open, onOpenChange, data, uuid }: TimeDetailD
                             </div>
                         )}
                         <p className="text-xs text-muted-foreground">
-                            {!hasEnd ? "No end date" : cancelled ? "Cancelled" : ended ? `Ended ${data.end_date ? formatDate(data.end_date) : ""}` : `${compactLeft} left`}
+                            {!hasEnd ? t("timeDialog.noEndDate") : cancelled ? t("status.cancelled") : ended ? t("timeDialog.endedOn", { date: data.end_date ? formatDate(data.end_date) : "" }) : t("timeDialog.left", { time: compactLeft })}
                         </p>
                     </div>
 
@@ -155,14 +159,15 @@ export function TimeDetailDialog({ open, onOpenChange, data, uuid }: TimeDetailD
                         <div className="space-y-1.5">
                             <div className="relative h-2 rounded-full bg-muted/30 overflow-hidden">
                                 <div
-                                    className={`absolute inset-y-0 left-0 rounded-full ${barColorMap[tone]}`}
+                                    className={`absolute inset-y-0 start-0 rounded-full ${barColorMap[tone]}`}
                                     style={{ width: `${elapsedPercent}%` }}
                                 />
                                 <div
-                                    className="absolute top-1/2 -translate-y-1/2 w-2.5 h-2.5 rounded-full border-2 border-background bg-foreground"
+                                    className="absolute top-1/2 w-2.5 h-2.5 rounded-full border-2 border-background bg-foreground"
                                     style={{
-                                        left: `${elapsedPercent}%`,
-                                        transform: "translate(-50%, -50%)",
+                                        insetInlineStart: `${elapsedPercent}%`,
+                                        marginInlineStart: "-0.3125rem",
+                                        transform: "translateY(-50%)",
                                     }}
                                 />
                             </div>
@@ -174,14 +179,14 @@ export function TimeDetailDialog({ open, onOpenChange, data, uuid }: TimeDetailD
                     )}
 
                     <div className="grid grid-cols-2 gap-3">
-                        <Metric label="Elapsed" value={data.start_date ? `${daysElapsed} days` : "—"} />
-                        <Metric label="Left" value={!hasEnd ? "No end date" : ended ? "None" : compactLeft} />
-                        <Metric label="Plan" value={data.plan_name || "—"} />
+                        <Metric label={t("timeDialog.elapsed")} value={data.start_date ? t("timeDialog.daysValue", { count: daysElapsed }) : "—"} />
+                        <Metric label={t("dataDialog.left")} value={!hasEnd ? t("timeDialog.noEndDate") : ended ? t("timeDialog.none") : compactLeft} />
+                        <Metric label={t("timeDialog.plan")} value={data.plan_name || "—"} />
                         <Metric
-                            label="Length"
-                            value={spanDays !== null ? `${spanDays} days` : data.plan_duration ? `${data.plan_duration} days` : "—"}
+                            label={t("timeDialog.length")}
+                            value={spanDays !== null ? t("timeDialog.daysValue", { count: spanDays }) : data.plan_duration ? t("timeDialog.daysValue", { count: data.plan_duration }) : "—"}
                         />
-                        {createdDiffers && <Metric label="Created" value={formatDate(data.created_at)} wide />}
+                        {createdDiffers && <Metric label={t("timeDialog.created")} value={formatDate(data.created_at)} wide />}
                     </div>
 
                     {patternLoading ? (

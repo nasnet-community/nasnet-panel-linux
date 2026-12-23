@@ -1,4 +1,6 @@
+import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
+import { isFarsi } from "@/i18n/format"
 import { HiOutlineSortAscending, HiOutlineSortDescending, HiOutlineSelector } from "react-icons/hi"
 
 export type SortDir = "asc" | "desc"
@@ -17,13 +19,14 @@ interface SortableHeadProps<F extends string> {
 export function SortableHead<F extends string>({
     field, sortField, sortDir, onSort, align = "left", children,
 }: SortableHeadProps<F>) {
+    const { t } = useTranslation("nodeNet")
     const active = sortField === field
     const Icon = !active ? HiOutlineSelector : sortDir === "asc" ? HiOutlineSortAscending : HiOutlineSortDescending
     return (
         <button
             type="button"
             onClick={() => onSort(field)}
-            aria-label={`Sort by ${field}`}
+            aria-label={t("sortableHead.sortBy", { field: isFarsi() && typeof children === "string" ? children : field })}
             className={cn(
                 "flex items-center gap-1 text-[12px] font-medium uppercase tracking-wide transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm",
                 align === "right" && "justify-end w-full",
@@ -41,7 +44,7 @@ export function PlainHead({ children, align = "left" }: { children: React.ReactN
     return (
         <span className={cn(
             "block text-[12px] font-medium uppercase tracking-wide text-muted-foreground",
-            align === "right" && "text-right",
+            align === "right" && "text-end",
         )}>
             {children}
         </span>

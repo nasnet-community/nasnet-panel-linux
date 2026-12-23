@@ -1,6 +1,8 @@
 import { useEffect } from "react"
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion"
 import { useParams } from "react-router"
+import { useTranslation } from "react-i18next"
+import i18n from "@/i18n"
 import { useTheme } from "@/components/providers/theme-provider"
 import { useSubPanel, AuthRequiredError, SubPanelNotFoundError } from "@/lib/queries/use-sub-panel"
 // import { ChatWidget } from "@/components/sub-panel/chat-widget"
@@ -16,7 +18,7 @@ import { TelegramChatId } from "@/components/sub-panel/telegram-chat-id"
 import { PanelSkeleton } from "@/components/sub-panel/panel-skeleton"
 import { DataForecast } from "@/components/sub-panel/data-forecast"
 import { UsageHeatmap } from "@/components/sub-panel/usage-heatmap"
-import { cn, copyToClipboard, getRelativeTime } from "@/lib/utils"
+import { cn, copyToClipboard } from "@/lib/utils"
 import { Card, CardContent } from "@/components/ui/card"
 import { AlertCircle, Copy, LinkIcon, Monitor, Wifi } from "lucide-react"
 import { toast } from "@/lib/toast"
@@ -26,7 +28,7 @@ import { NetworkConstellationBg } from "@/components/sub-panel/backgrounds/netwo
 import { useMaintenanceStatus } from "@/hooks/use-maintenance-status"
 import { MaintenanceBanner } from "@/components/maintenance/maintenance-banner"
 import { UsageTrendChart } from "@/components/sub-panel/usage-trend-chart"
-import { compactRemaining, hasEndDate, hasEnded, timeTone, wholeDaysLeft } from "@/components/sub-panel/plan-state"
+import { compactRemaining, hasEndDate, hasEnded, relativeAgo, timeTone, wholeDaysLeft } from "@/components/sub-panel/plan-state"
 import type { SubPanelData } from "@/lib/types/sub-panel"
 
 const CONFIG_ID_REGEX = /^[a-zA-Z0-9_-]{8,64}$/
@@ -36,29 +38,30 @@ function onlineLabel(data: SubPanelData): string {
         // online_count counts server entries (one per host), not devices.
         const wg = data.online_devices ?? []
         const devices = wg.length + (data.online_ips?.length ?? 0)
-        if (devices > 1) return `Online now · ${devices} devices`
-        return wg.length === 1 ? `Online now · ${wg[0].label}` : "Online now"
+        if (devices > 1) return i18n.t("customer:header.onlineDevices", { count: devices })
+        return wg.length === 1 ? i18n.t("customer:header.onlineDevice", { label: wg[0].label }) : i18n.t("customer:header.onlineNow")
     }
-    if (data.last_active_at) return `Last online ${getRelativeTime(new Date(data.last_active_at).getTime())}`
-    return "Not connected yet"
+    if (data.last_active_at) return i18n.t("customer:header.lastOnline", { time: relativeAgo(new Date(data.last_active_at).getTime()) })
+    return i18n.t("customer:header.notConnected")
 }
 
 /** "2 days", or "23h" under a day — a plan with 23 hours left may end tomorrow. */
 function endsInLabel(data: SubPanelData): string {
     const days = wholeDaysLeft(data)
-    return days >= 1 ? `${days} ${days === 1 ? "day" : "days"}` : compactRemaining(data)
+    return days >= 1 ? i18n.t("customer:header.days", { count: days }) : compactRemaining(data)
 }
 
 function InvalidUuidView() {
+    const { t } = useTranslation("customer")
     return (
         <div className="min-h-screen bg-background">
             <PanelHeader />
             <main className="max-w-2xl md:max-w-3xl mx-auto px-4 md:px-6 py-4">
                 <div className="flex flex-col items-center justify-center py-20 text-center space-y-3">
                     <LinkIcon className="h-10 w-10 text-muted-foreground/50" />
-                    <h2 className="text-lg font-semibold">Invalid Subscription Link</h2>
+                    <h2 className="text-lg font-semibold">{t("page.invalidTitle")}</h2>
                     <p className="text-sm text-muted-foreground max-w-sm">
-                        This subscription link format is invalid. Please check the URL and try again.
+                        {t("page.invalidDescription")}
                     </p>
                 </div>
             </main>
@@ -67,6 +70,7 @@ function InvalidUuidView() {
 }
 
 function SubPanelContent({ uuid }: { uuid: string }) {
+    const { t } = useTranslation("customer")
     const { data, isLoading, error, refetch } = useSubPanel(uuid)
     const queryClient = useQueryClient()
     const eventStatus = useSubPanelEvents(uuid, { enabled: !!data })
@@ -98,8 +102,8 @@ function SubPanelContent({ uuid }: { uuid: string }) {
     // index.html ships the admin-panel title; this page is customer-facing.
     const pageLabel = data?.label
     useEffect(() => {
-        document.title = pageLabel ? `${pageLabel} — Subscription` : "Subscription"
-    }, [pageLabel])
+        document.title = pageLabel ? t("page.documentTitleLabel", { label: pageLabel }) : t("page.documentTitle")
+    }, [pageLabel, t])
 
     const isAuthRequired = error instanceof AuthRequiredError
     const authLabel = isAuthRequired ? error.label : ""
@@ -163,7 +167,7 @@ function SubPanelContent({ uuid }: { uuid: string }) {
 
             <PanelHeader />
 
-            {/* pb clears the fixed 56px support button (bottom-6 right-6) plus the
+            {/* pb clears the fixed 56px support button (bottom-6 end-6) plus the
                 home-indicator inset, so the last card is never sitting under it. */}
             <main className="relative z-[1] max-w-2xl md:max-w-3xl mx-auto px-4 md:px-6 pt-4 md:pt-6 pb-[calc(6rem+env(safe-area-inset-bottom))] space-y-3 md:space-y-4">
                 <AnimatePresence mode="wait">
@@ -191,23 +195,23 @@ function SubPanelContent({ uuid }: { uuid: string }) {
                             <AlertCircle className="h-10 w-10 text-muted-foreground/50" />
                             {error instanceof SubPanelNotFoundError ? (
                                 <>
-                                    <h2 className="text-lg font-semibold">Subscription Not Found</h2>
+                                    <h2 className="text-lg font-semibold">{t("page.notFoundTitle")}</h2>
                                     <p className="text-sm text-muted-foreground max-w-sm">
-                                        This subscription link is invalid or has been removed. Please check the URL or contact support.
+                                        {t("page.notFoundDescription")}
                                     </p>
                                 </>
                             ) : (
                                 <>
-                                    <h2 className="text-lg font-semibold">Couldn’t load subscription</h2>
+                                    <h2 className="text-lg font-semibold">{t("page.loadErrorTitle")}</h2>
                                     <p className="text-sm text-muted-foreground max-w-sm">
-                                        Something went wrong reaching the server. Check your connection and try again.
+                                        {t("page.loadErrorDescription")}
                                     </p>
                                     <button
                                         type="button"
                                         onClick={() => refetch()}
                                         className="mt-1 inline-flex items-center gap-1.5 h-9 px-4 text-sm font-medium rounded-md bg-muted/50 hover:bg-muted transition-colors"
                                     >
-                                        Retry
+                                        {t("page.retry")}
                                     </button>
                                 </>
                             )}
@@ -231,11 +235,11 @@ function SubPanelContent({ uuid }: { uuid: string }) {
                                 before the first real content. */}
                             <motion.div variants={itemVariants} className="flex items-start justify-between gap-2">
                                 <div className="min-w-0 space-y-0.5">
-                                    <h1 className="text-lg md:text-xl font-bold tracking-tight truncate">{data.label}</h1>
+                                    <h1 className="text-lg md:text-xl font-bold tracking-tight truncate" dir="auto">{data.label}</h1>
                                     <div className="flex flex-wrap items-center gap-x-1.5 text-xs text-muted-foreground">
                                         {data.plan_name && data.plan_name !== data.label && (
                                             <>
-                                                <span className="truncate">{data.plan_name}</span>
+                                                <span className="truncate" dir="auto">{data.plan_name}</span>
                                                 <span aria-hidden>·</span>
                                             </>
                                         )}
@@ -262,14 +266,14 @@ function SubPanelContent({ uuid }: { uuid: string }) {
                                     />
                                     <button
                                         type="button"
-                                        aria-label="Copy subscription link"
-                                        title="Copy subscription link"
+                                        aria-label={t("header.copyLink")}
+                                        title={t("header.copyLink")}
                                         onClick={async () => {
                                             const ok = await copyToClipboard(data.subscription_url)
-                                            if (ok) toast.success("Subscription URL copied")
-                                            else toast.error("Couldn’t copy — long-press to copy manually")
+                                            if (ok) toast.success(t("header.linkCopied"))
+                                            else toast.error(t("header.copyFailedManual"))
                                         }}
-                                        className="grid place-items-center size-11 -mr-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
+                                        className="grid place-items-center size-11 -me-2 rounded-md text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
                                     >
                                         <Copy className="w-4 h-4" />
                                     </button>
@@ -307,13 +311,13 @@ function SubPanelContent({ uuid }: { uuid: string }) {
                                                 <WgDevices uuid={uuid} onlineIds={data.online_devices?.map((d) => d.id) ?? []} />
                                             </motion.div>
                                         )}
-                                        {coreTunnels.map((t, i) => (
-                                            <motion.div key={`${t.protocol}-${t.node_name}-${i}`} variants={itemVariants}>
+                                        {coreTunnels.map((tunnel, i) => (
+                                            <motion.div key={`${tunnel.protocol}-${tunnel.node_name}-${i}`} variants={itemVariants}>
                                                 <CoreConfigCard
-                                                    protocol={t.protocol}
-                                                    content={t.content}
-                                                    nodeName={t.node_name}
-                                                    dataUsedDisplay={t.data_used_display}
+                                                    protocol={tunnel.protocol}
+                                                    content={tunnel.content}
+                                                    nodeName={tunnel.node_name}
+                                                    dataUsedDisplay={tunnel.data_used_display}
                                                 />
                                             </motion.div>
                                         ))}
@@ -325,13 +329,13 @@ function SubPanelContent({ uuid }: { uuid: string }) {
                             {data.online_ips && data.online_ips.length > 0 && (
                                 <>
                                     <motion.div {...scrollRevealProps}>
-                                        <Card className="border-border/50 bg-card/60 backdrop-blur-md py-0 gap-0">
+                                        <Card className="border-border/50 bg-card py-0 gap-0">
                                             <CardContent className="p-3.5 sm:p-4 md:p-5 space-y-2">
                                                 <div className="flex items-center justify-between">
                                                     <div className="flex items-center gap-2">
                                                         <Wifi className="w-4 h-4 text-emerald-400" />
                                                         <h2 className="text-sm font-medium text-muted-foreground">
-                                                            Connected IPs <span className="font-semibold text-foreground">{data.online_ips.length}</span>
+                                                            {t("ips.title")} <span className="font-semibold text-foreground">{data.online_ips.length}</span>
                                                         </h2>
                                                     </div>
                                                     {data.online_ips.length > 1 && (
@@ -341,12 +345,12 @@ function SubPanelContent({ uuid }: { uuid: string }) {
                                                             onClick={async () => {
                                                                 const allIPs = data.online_ips!.join("\n")
                                                                 const ok = await copyToClipboard(allIPs)
-                                                                if (ok) toast.success(`Copied ${data.online_ips!.length} IPs`)
-                                                                else toast.error("Couldn’t copy")
+                                                                if (ok) toast.success(t("ips.copiedAll", { count: data.online_ips!.length }))
+                                                                else toast.error(t("ips.copyFailed"))
                                                             }}
                                                         >
                                                             <Copy className="w-3 h-3" />
-                                                            Copy all
+                                                            {t("ips.copyAll")}
                                                         </button>
                                                     )}
                                                 </div>
@@ -355,16 +359,16 @@ function SubPanelContent({ uuid }: { uuid: string }) {
                                                         <button
                                                             key={ip}
                                                             type="button"
-                                                            className="w-full flex items-center justify-between min-h-11 px-2 rounded-md hover:bg-muted/50 active:bg-muted/70 transition-colors cursor-pointer text-left group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
+                                                            className="w-full flex items-center justify-between min-h-11 px-2 rounded-md hover:bg-muted/50 active:bg-muted/70 transition-colors cursor-pointer text-start group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
                                                             onClick={async () => {
                                                                 const ok = await copyToClipboard(ip)
-                                                                if (ok) toast.success(`Copied ${ip}`)
-                                                                else toast.error("Couldn’t copy")
+                                                                if (ok) toast.success(t("ips.copied", { ip }))
+                                                                else toast.error(t("ips.copyFailed"))
                                                             }}
                                                         >
                                                             <div className="flex items-center gap-2 min-w-0">
                                                                 <Monitor className="w-3.5 h-3.5 shrink-0 text-emerald-400" />
-                                                                <span className="text-sm font-mono truncate">{ip}</span>
+                                                                <span className="text-sm font-mono truncate" dir="ltr">{ip}</span>
                                                                 {geoData?.[ip] && (
                                                                     <span className="text-xs text-muted-foreground shrink-0 flex items-center gap-1">
                                                                         <span>{geoData[ip].flag}</span>
@@ -372,7 +376,7 @@ function SubPanelContent({ uuid }: { uuid: string }) {
                                                                     </span>
                                                                 )}
                                                             </div>
-                                                            <Copy className="w-3.5 h-3.5 shrink-0 ml-2 text-muted-foreground/60 group-hover:text-foreground transition-colors" />
+                                                            <Copy className="w-3.5 h-3.5 shrink-0 ms-2 text-muted-foreground/60 group-hover:text-foreground transition-colors" />
                                                         </button>
                                                     ))}
                                                 </div>
@@ -422,17 +426,17 @@ function SubPanelContent({ uuid }: { uuid: string }) {
                                             animate={{ opacity: [0.4, 1, 0.4] }}
                                             transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
                                         />
-                                        Live updates on
+                                        {t("footer.live")}
                                     </>
                                 ) : eventStatus === "connecting" ? (
                                     <>
                                         <span className="inline-block h-1.5 w-1.5 rounded-full bg-amber-500 animate-pulse" />
-                                        Connecting…
+                                        {t("footer.connecting")}
                                     </>
                                 ) : (
                                     <>
                                         <span className="inline-block h-1.5 w-1.5 rounded-full bg-zinc-500" />
-                                        Live updates paused, refreshing every 15s
+                                        {t("footer.paused")}
                                     </>
                                 )}
                             </motion.div>

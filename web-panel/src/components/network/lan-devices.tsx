@@ -14,6 +14,7 @@ import { deviceName, lastSeenLabel, NAME_PROVENANCE_NOTES } from "@/lib/network-
 import { cn } from "@/lib/utils"
 import type { LANDevice } from "@/lib/types/network"
 import { toast } from "@/lib/toast"
+import { Trans, useTranslation } from "react-i18next"
 
 interface Props {
     /** The LAN is off, so there is no bridge to read. */
@@ -23,6 +24,7 @@ interface Props {
 }
 
 function NameCell({ device }: { device: LANDevice }) {
+    const { t } = useTranslation("router")
     const save = useSetDeviceLabel()
     const [editing, setEditing] = useState(false)
     const [draft, setDraft] = useState("")
@@ -32,9 +34,9 @@ function NameCell({ device }: { device: LANDevice }) {
         try {
             await save.mutateAsync({ mac: device.mac, label: draft.trim() })
             setEditing(false)
-            toast.success(draft.trim() ? "Name saved" : "Name removed")
+            toast.success(draft.trim() ? t("devices.nameSaved") : t("devices.nameRemoved"))
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Failed to save the name")
+            toast.error(e instanceof Error ? e.message : t("devices.nameFailed"))
         }
     }
 
@@ -49,8 +51,8 @@ function NameCell({ device }: { device: LANDevice }) {
                         if (e.key === "Enter") void commit()
                         if (e.key === "Escape") setEditing(false)
                     }}
-                    placeholder="Name this device"
-                    aria-label={`Name for ${device.mac}`}
+                    placeholder={t("devices.namePlaceholder")}
+                    aria-label={t("devices.nameAria", { mac: device.mac })}
                     className="h-7 max-w-[15rem] text-sm"
                     maxLength={63}
                 />
@@ -58,7 +60,7 @@ function NameCell({ device }: { device: LANDevice }) {
                     size="icon"
                     variant="ghost"
                     className="h-7 w-7"
-                    aria-label="Save the name"
+                    aria-label={t("devices.saveName")}
                     onClick={() => void commit()}
                 >
                     <Check className="h-3.5 w-3.5" />
@@ -67,7 +69,7 @@ function NameCell({ device }: { device: LANDevice }) {
                     size="icon"
                     variant="ghost"
                     className="h-7 w-7"
-                    aria-label="Discard"
+                    aria-label={t("devices.discard")}
                     onClick={() => setEditing(false)}
                 >
                     <X className="h-3.5 w-3.5" />
@@ -100,15 +102,14 @@ function NameCell({ device }: { device: LANDevice }) {
                         <Dice5 className="text-muted-foreground h-3.5 w-3.5 shrink-0" />
                     </TooltipTrigger>
                     <TooltipContent className="max-w-xs">
-                        This device uses a randomized MAC address. It gets a new one each time it
-                        joins, so a name would not stay attached to it.
+                        {t("devices.randomized")}
                     </TooltipContent>
                 </Tooltip>
             ) : (
                 <Button
                     size="icon"
                     variant="ghost"
-                    aria-label={`Rename ${name}`}
+                    aria-label={t("devices.rename", { name })}
                     className="h-6 w-6 shrink-0 opacity-0 transition-opacity group-hover/name:opacity-100 focus-visible:opacity-100"
                     onClick={() => {
                         setDraft(device.label)
@@ -123,6 +124,7 @@ function NameCell({ device }: { device: LANDevice }) {
 }
 
 function DeviceRow({ device }: { device: LANDevice }) {
+    const { t } = useTranslation("router")
     const { from } = deviceName(device)
     // When the operator has named it, keep the device's own claim visible —
     // it is how you tell two identical boxes apart.
@@ -140,13 +142,13 @@ function DeviceRow({ device }: { device: LANDevice }) {
                         )}
                     />
                     <span className="sr-only">
-                        {device.online ? "Connected" : "Not connected"}
+                        {device.online ? t("devices.connected") : t("devices.notConnected")}
                     </span>
                     <div className="min-w-0">
                         <NameCell device={device} />
                         {secondary && (
                             <div className="text-muted-foreground truncate text-xs">
-                                calls itself {secondary}
+                                {t("devices.callsItself", { name: secondary })}
                             </div>
                         )}
                     </div>
@@ -155,19 +157,19 @@ function DeviceRow({ device }: { device: LANDevice }) {
 
             <TableCell className="font-mono text-xs whitespace-nowrap">
                 {device.ips.length === 0 ? (
-                    <span className="text-muted-foreground font-sans">No address</span>
+                    <span className="text-muted-foreground font-sans">{t("devices.noAddress")}</span>
                 ) : (
-                    <span>
+                    <span dir="ltr">
                         {device.ips[0]}
                         {device.ips.length > 1 && (
                             <Tooltip>
                                 <TooltipTrigger asChild>
-                                    <span className="text-muted-foreground ml-1.5 cursor-default font-sans">
+                                    <span className="text-muted-foreground ms-1.5 cursor-default font-sans">
                                         +{device.ips.length - 1}
                                     </span>
                                 </TooltipTrigger>
                                 <TooltipContent>
-                                    Also reachable at {device.ips.slice(1).join(", ")}
+                                    {t("devices.alsoAt", { ips: device.ips.slice(1).join(", ") })}
                                 </TooltipContent>
                             </Tooltip>
                         )}
@@ -180,15 +182,15 @@ function DeviceRow({ device }: { device: LANDevice }) {
             </TableCell>
 
             <TableCell className="text-muted-foreground hidden truncate text-sm md:table-cell">
-                {device.vendor || (device.randomized ? "—" : "Unknown")}
+                {device.vendor || (device.randomized ? "—" : t("devices.unknown"))}
             </TableCell>
 
             <TableCell className="text-muted-foreground hidden text-sm whitespace-nowrap xl:table-cell">
                 {device.port || "—"}
             </TableCell>
 
-            <TableCell className="text-muted-foreground text-right text-sm whitespace-nowrap">
-                {device.online ? lastSeenLabel(device.last_seen_seconds) : "Not connected"}
+            <TableCell className="text-muted-foreground text-end text-sm whitespace-nowrap">
+                {device.online ? lastSeenLabel(device.last_seen_seconds) : t("devices.notConnected")}
             </TableCell>
         </TableRow>
     )
@@ -197,6 +199,7 @@ function DeviceRow({ device }: { device: LANDevice }) {
 /** What is on the LAN bridge right now, assembled from the DHCP leases, the
  *  neighbour table and the bridge's forwarding database. */
 export function LanDevices({ lanEnabled, action }: Props) {
+    const { t } = useTranslation("router")
     const devices = useLANDevices(lanEnabled)
 
     if (!lanEnabled) return null
@@ -207,7 +210,7 @@ export function LanDevices({ lanEnabled, action }: Props) {
             <Alert variant="warning">
                 <TriangleAlert className="h-4 w-4" />
                 <AlertDescription>
-                    The bridge could not be read, so it is not known what is connected.{" "}
+                    {t("devices.readError")}{" "}
                     {devices.error?.message}
                 </AlertDescription>
             </Alert>
@@ -229,23 +232,24 @@ export function LanDevices({ lanEnabled, action }: Props) {
                     <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1">
                         <CardTitle className="flex items-center gap-2">
                             <MonitorSmartphone className="h-4 w-4" />
-                            Connected devices
+                            {t("devices.title")}
                         </CardTitle>
                         <div className="flex items-center gap-3">
                             {total > 0 && (
                                 <div className="text-muted-foreground flex items-center gap-1.5 text-sm">
-                                    <span className="text-foreground font-medium tabular-nums">
-                                        {online}
-                                    </span>
-                                    connected
-                                    {online !== total && <span>of {total} seen</span>}
+                                    <Trans
+                                        t={t}
+                                        i18nKey="devices.connectedCount"
+                                        values={{ count: online }}
+                                        components={{
+                                            n: <span className="text-foreground font-medium tabular-nums" />,
+                                        }}
+                                    />
+                                    {online !== total && <span>{t("devices.ofSeen", { total })}</span>}
                                     {/* The lag is surprising enough to explain, but not
                                         important enough to spend three lines on. */}
                                     <InfoPopover>
-                                        A device shows up as soon as it sends anything. One that
-                                        leaves keeps showing as connected for up to {offlineAfter}{" "}
-                                        minute{offlineAfter === 1 ? "" : "s"}, which is how long
-                                        this box remembers it.
+                                        {t("devices.lagInfo", { count: offlineAfter })}
                                     </InfoPopover>
                                 </div>
                             )}
@@ -253,7 +257,7 @@ export function LanDevices({ lanEnabled, action }: Props) {
                         </div>
                     </div>
                     <CardDescription>
-                        Everything reaching the internet through this box's local network.
+                        {t("devices.description")}
                     </CardDescription>
                 </CardHeader>
 
@@ -263,8 +267,7 @@ export function LanDevices({ lanEnabled, action }: Props) {
                         <Alert variant="warning">
                             <TriangleAlert className="h-4 w-4" />
                             <AlertDescription>
-                                The DHCP lease file could not be read, so devices show no name and
-                                any device that has left is missing entirely.
+                                {t("devices.leasesError")}
                             </AlertDescription>
                         </Alert>
                     )}
@@ -272,8 +275,7 @@ export function LanDevices({ lanEnabled, action }: Props) {
                         <Alert variant="warning">
                             <TriangleAlert className="h-4 w-4" />
                             <AlertDescription>
-                                The neighbour table could not be read. Devices using a fixed address
-                                may show no address.
+                                {t("devices.neighboursError")}
                             </AlertDescription>
                         </Alert>
                     )}
@@ -281,26 +283,26 @@ export function LanDevices({ lanEnabled, action }: Props) {
                     {total === 0 ? (
                         <EmptyState
                             icon={MonitorSmartphone}
-                            title="Nothing is connected yet"
-                            description="Plug a device into a LAN port, or connect a switch to reach several at once."
+                            title={t("devices.emptyTitle")}
+                            description={t("devices.emptyDescription")}
                         />
                     ) : (
                         <div className="overflow-x-auto">
                             <Table>
                                 <TableHeader>
                                     <TableRow>
-                                        <TableHead className="w-[30%]">Device</TableHead>
-                                        <TableHead className="w-[14%]">Address</TableHead>
+                                        <TableHead className="w-[30%]">{t("devices.colDevice")}</TableHead>
+                                        <TableHead className="w-[14%]">{t("devices.colAddress")}</TableHead>
                                         <TableHead className="hidden w-[16%] lg:table-cell">
-                                            MAC address
+                                            {t("devices.colMac")}
                                         </TableHead>
                                         <TableHead className="hidden w-[20%] md:table-cell">
-                                            Made by
+                                            {t("devices.colVendor")}
                                         </TableHead>
                                         <TableHead className="hidden w-[10%] xl:table-cell">
-                                            Plugged into
+                                            {t("uplink.pluggedInto")}
                                         </TableHead>
-                                        <TableHead className="text-right">Last seen</TableHead>
+                                        <TableHead className="text-end">{t("devices.colLastSeen")}</TableHead>
                                     </TableRow>
                                 </TableHeader>
                                 <TableBody>

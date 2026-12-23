@@ -2,6 +2,7 @@ import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import type { DNSOutboundSettings } from "@/lib/types"
+import { useTranslation } from "react-i18next"
 
 interface DNSOutboundFormProps {
     settings?: DNSOutboundSettings
@@ -9,19 +10,20 @@ interface DNSOutboundFormProps {
 }
 
 export function DNSOutboundForm({ settings, onChange }: DNSOutboundFormProps) {
+    const { t } = useTranslation("common")
     const data = settings || {}
 
     return (
         <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                    <Label>Network</Label>
+                    <Label>{t("protocol.network")}</Label>
                     <Select
                         value={data.network || ""}
                         onValueChange={(value) => onChange({ ...data, network: value })}
                     >
                         <SelectTrigger className="w-full">
-                            <SelectValue placeholder="Default" />
+                            <SelectValue placeholder={t("protocol.default")} />
                         </SelectTrigger>
                         <SelectContent>
                             <SelectItem value="tcp">TCP</SelectItem>
@@ -30,25 +32,25 @@ export function DNSOutboundForm({ settings, onChange }: DNSOutboundFormProps) {
                     </Select>
                 </div>
                 <div className="space-y-2">
-                    <Label>Non-IP Query</Label>
+                    <Label>{t("protocol.nonIpQuery")}</Label>
                     <Select
                         value={data.nonIPQuery || ""}
                         onValueChange={(value) => onChange({ ...data, nonIPQuery: value })}
                     >
                         <SelectTrigger className="w-full">
-                            <SelectValue placeholder="Default" />
+                            <SelectValue placeholder={t("protocol.default")} />
                         </SelectTrigger>
                         <SelectContent>
-                            <SelectItem value="drop">Drop</SelectItem>
-                            <SelectItem value="skip">Skip</SelectItem>
-                            <SelectItem value="reject">Reject</SelectItem>
+                            <SelectItem value="drop">{t("protocol.drop")}</SelectItem>
+                            <SelectItem value="skip">{t("protocol.skip")}</SelectItem>
+                            <SelectItem value="reject">{t("protocol.reject")}</SelectItem>
                         </SelectContent>
                     </Select>
                 </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
                 <div className="space-y-2">
-                    <Label>DNS Address</Label>
+                    <Label>{t("protocol.dnsAddress")}</Label>
                     <Input
                         placeholder="8.8.8.8"
                         value={data.address || ""}
@@ -56,7 +58,7 @@ export function DNSOutboundForm({ settings, onChange }: DNSOutboundFormProps) {
                     />
                 </div>
                 <div className="space-y-2">
-                    <Label>DNS Port</Label>
+                    <Label>{t("protocol.dnsPort")}</Label>
                     <Input
                         type="number"
                         placeholder="53"
@@ -65,7 +67,7 @@ export function DNSOutboundForm({ settings, onChange }: DNSOutboundFormProps) {
                     />
                 </div>
                 <div className="space-y-2">
-                    <Label>User Level</Label>
+                    <Label>{t("protocol.userLevel")}</Label>
                     <Input
                         type="number"
                         placeholder="0"
@@ -75,9 +77,9 @@ export function DNSOutboundForm({ settings, onChange }: DNSOutboundFormProps) {
                 </div>
             </div>
             <div className="space-y-2">
-                <Label>Block Record Types</Label>
+                <Label>{t("protocol.blockTypes")}</Label>
                 <Input
-                    placeholder="28 (AAAA), 65 (HTTPS) — comma-separated type numbers"
+                    placeholder={t("protocol.blockTypesPlaceholder")}
                     value={(data.blockTypes || []).join(", ")}
                     onChange={(e) => {
                         const types = e.target.value
@@ -88,7 +90,7 @@ export function DNSOutboundForm({ settings, onChange }: DNSOutboundFormProps) {
                     }}
                 />
                 <p className="text-xs text-muted-foreground">
-                    Block specific DNS record types. Common: 28 (AAAA/IPv6), 65 (HTTPS/SVCB).
+                    {t("protocol.blockTypesHelp")}
                 </p>
             </div>
             <p className="text-xs text-muted-foreground">

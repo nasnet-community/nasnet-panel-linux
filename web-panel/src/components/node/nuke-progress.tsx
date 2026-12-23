@@ -58,7 +58,7 @@ export function NukeProgress({
         >
           <div
             className={cn(
-              'absolute left-0 top-0 h-full rounded-full transition-all duration-500',
+              'absolute start-0 top-0 h-full rounded-full transition-all duration-500',
               finished
                 ? received.some((r) => !r.ok)
                   ? 'bg-red-500'
@@ -83,7 +83,7 @@ export function NukeProgress({
             <li
               key={name}
               className={cn(
-                'flex flex-col gap-0.5 border-l-2 py-1.5 pl-3 pr-2 transition-colors duration-300',
+                'flex flex-col gap-0.5 border-s-2 py-1.5 ps-3 pe-2 transition-colors duration-300',
                 status === 'running' && 'nuke-phase-running border-amber-400',
                 status === 'ok' && 'border-emerald-500/70',
                 status === 'skipped' && 'border-muted-foreground/20',
@@ -107,7 +107,7 @@ export function NukeProgress({
                 </span>
 
                 {r && (status === 'ok' || status === 'skipped') && (
-                  <span className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground/60">
+                  <span dir="ltr" className="shrink-0 font-mono text-[11px] tabular-nums text-muted-foreground/60">
                     {r.files_removed}f&nbsp;/&nbsp;{formatBytes(r.bytes_removed)}&nbsp;·&nbsp;{r.duration_ms}ms
                   </span>
                 )}
@@ -121,7 +121,7 @@ export function NukeProgress({
 
               {/* Inline error — only when failed and error text is present */}
               {r && !r.ok && r.error && (
-                <p className="pl-6 font-mono text-[11px] leading-tight text-red-400/80">
+                <p dir="ltr" className="ps-6 font-mono text-[11px] leading-tight text-red-400/80">
                   {r.error}
                 </p>
               )}

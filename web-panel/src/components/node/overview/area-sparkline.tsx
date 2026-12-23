@@ -1,6 +1,7 @@
 import { useId } from "react"
 import { Area, AreaChart, CartesianGrid, ReferenceLine, ResponsiveContainer, Tooltip, YAxis } from "recharts"
 import { cn } from "@/lib/utils"
+import i18n from "@/i18n"
 import { T } from "../node-ui"
 import { clockTime } from "./overview-helpers"
 
@@ -59,7 +60,7 @@ export function AreaSparkline({ data, color, max = 100, height = 45, threshold, 
                             if (!active || !p || p.v === null) return null
                             return (
                                 <div className="whitespace-nowrap rounded-lg border border-border bg-popover px-3 py-2 text-xs shadow-lg">
-                                    <div className={cn(T.meta, "mb-1")}>{clockTime(p.t)} (average)</div>
+                                    <div className={cn(T.meta, "mb-1")}>{i18n.t("node:sparkline.average", { time: clockTime(p.t) })}</div>
                                     <div className="tabular-nums">
                                         {label && <span style={{ color }}>{label} </span>}
                                         {format(p.v)}

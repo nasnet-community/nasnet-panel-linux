@@ -1,5 +1,6 @@
 import { useMemo, useState } from "react"
 import { type UseFormReturn } from "react-hook-form"
+import { useTranslation } from "react-i18next"
 import { type OutboundFormData } from "@/lib/validations/outbound-schema"
 import { SockoptForm } from "@/components/shared/sockopt-form"
 import { Label } from "@/components/ui/label"
@@ -16,6 +17,7 @@ interface AdvancedTabProps {
 }
 
 export function AdvancedTab({ form, allOutbounds = [], currentTag }: AdvancedTabProps) {
+    const { t } = useTranslation("nodeNet")
     const sockopt = form.watch("sockopt_settings") as SockoptSettings | null | undefined
     const mux = (form.watch("mux_settings") || {}) as MuxSettings
     const dialerProxy = sockopt?.dialerProxy || ""
@@ -45,10 +47,10 @@ export function AdvancedTab({ form, allOutbounds = [], currentTag }: AdvancedTab
 
     return (
         <div className="space-y-7">
-            <FormSection title="Mux (multiplexing)">
+            <FormSection title={t("advanced.mux")}>
                 <SwitchRow
-                    label="Enable Mux"
-                    help="Multiplex connections over a single TCP link."
+                    label={t("advanced.enableMux")}
+                    help={t("advanced.enableMuxHelp")}
                     checked={mux.enabled ?? false}
                     onCheckedChange={(checked) => updateMux({ enabled: checked })}
                 />
@@ -56,17 +58,17 @@ export function AdvancedTab({ form, allOutbounds = [], currentTag }: AdvancedTab
                     <div className="space-y-4 rounded-md border bg-muted/20 p-4">
                         <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
                             <div className="space-y-2">
-                                <Label>Concurrency</Label>
+                                <Label>{t("advanced.concurrency")}</Label>
                                 <Input
                                     type="number"
                                     placeholder="128"
                                     value={mux.concurrency ?? ""}
                                     onChange={(e) => updateMux({ concurrency: parseInt(e.target.value) || 0 })}
                                 />
-                                <p className="text-xs text-muted-foreground">-1 to 1024. Xray 26.11.9+ uses at least 128.</p>
+                                <p className="text-xs text-muted-foreground">{t("advanced.concurrencyHint")}</p>
                             </div>
                             <div className="space-y-2">
-                                <Label>XUDP Concurrency</Label>
+                                <Label>{t("advanced.xudpConcurrency")}</Label>
                                 <Input
                                     type="number"
                                     placeholder="8"
@@ -83,9 +85,9 @@ export function AdvancedTab({ form, allOutbounds = [], currentTag }: AdvancedTab
                             >
                                 <SelectTrigger className="w-full"><SelectValue /></SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="reject">Reject</SelectItem>
-                                    <SelectItem value="allow">Allow</SelectItem>
-                                    <SelectItem value="skip">Skip</SelectItem>
+                                    <SelectItem value="reject">{t("advanced.reject")}</SelectItem>
+                                    <SelectItem value="allow">{t("advanced.allow")}</SelectItem>
+                                    <SelectItem value="skip">{t("advanced.skip")}</SelectItem>
                                 </SelectContent>
                             </Select>
                         </div>
@@ -93,22 +95,22 @@ export function AdvancedTab({ form, allOutbounds = [], currentTag }: AdvancedTab
                 )}
             </FormSection>
 
-            <FormSection title="Routing">
+            <FormSection title={t("config.tabs.routing")}>
                 <Disclosure
-                    title="Proxy chaining"
-                    summary={dialerProxy ? `via ${dialerProxy}` : "off"}
+                    title={t("advanced.proxyChaining")}
+                    summary={dialerProxy ? t("route.via", { iface: dialerProxy }) : t("advanced.off")}
                     defaultOpen={!!dialerProxy}
                     onOpenChange={(open) => { if (!open && dialerProxy) setDialerProxy("") }}
                 >
                     <div className="space-y-2">
-                        <Label>Outbound tag</Label>
+                        <Label>{t("advanced.outboundTag")}</Label>
                         {chainableOutbounds.length > 0 ? (
                             <Select
                                 value={dialerProxy}
                                 onValueChange={setDialerProxy}
                             >
                                 <SelectTrigger className="w-full">
-                                    <SelectValue placeholder="Select an outbound" />
+                                    <SelectValue placeholder={t("advanced.selectOutbound")} />
                                 </SelectTrigger>
                                 <SelectContent>
                                     {chainableOutbounds.map((o) => (
@@ -119,25 +121,26 @@ export function AdvancedTab({ form, allOutbounds = [], currentTag }: AdvancedTab
                                 </SelectContent>
                             </Select>
                         ) : (
-                            <p className="text-xs italic text-muted-foreground">No other outbounds available to chain to</p>
+                            <p className="text-xs italic text-muted-foreground">{t("advanced.noChainable")}</p>
                         )}
-                        <p className="text-xs text-muted-foreground">Dial this outbound's server through another outbound (sockopt dialerProxy). It keeps its own transport and TLS. Collapsing clears it.</p>
+                        <p className="text-xs text-muted-foreground">{t("advanced.chainingHint")}</p>
                     </div>
                 </Disclosure>
 
                 <div className="space-y-2">
-                    <Label htmlFor="send-through">Send through <span className="text-xs font-normal text-text-tertiary">optional</span></Label>
+                    <Label htmlFor="send-through">{t("outboundPanel.sendThrough")} <span className="text-xs font-normal text-text-tertiary">{t("form.optional")}</span></Label>
                     <Input
                         id="send-through"
+                        dir="ltr"
                         placeholder="0.0.0.0"
                         value={sendThrough}
                         onChange={(e) => form.setValue("send_through", e.target.value, { shouldDirty: true })}
                     />
-                    <p className="text-xs text-muted-foreground">Local address to bind outgoing connections to. Leave empty for the default route.</p>
+                    <p className="text-xs text-muted-foreground">{t("advanced.sendThroughHint")}</p>
                 </div>
             </FormSection>
 
-            <FormSection title="Socket options">
+            <FormSection title={t("advanced.socketOptions")}>
                 <SockoptForm
                     hideDialerProxy
                     data={socketOptions}
@@ -145,10 +148,10 @@ export function AdvancedTab({ form, allOutbounds = [], currentTag }: AdvancedTab
                 />
             </FormSection>
 
-            <FormSection title="Packet masking (FinalMask)">
+            <FormSection title={t("advanced.packetMasking")}>
                 <SwitchRow
-                    label="Mask packet headers"
-                    help="Anti-detection for TCP, UDP and QUIC packet shapes."
+                    label={t("advanced.maskHeaders")}
+                    help={t("advanced.maskHeadersHelp")}
                     checked={showFinalMask}
                     onCheckedChange={(checked) => {
                         setShowFinalMask(checked)

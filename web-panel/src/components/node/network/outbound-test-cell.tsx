@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip"
 import { cn, countryFlag, formatRelativeTime } from "@/lib/utils"
@@ -34,6 +35,7 @@ export function latencyTone(ms: number): string {
 export function OutboundTestCell({
     entry, isTesting, canTest, disabled, protocol, onTest, onView, align = "right",
 }: OutboundTestCellProps) {
+    const { t } = useTranslation("nodeNet")
     const wrap = cn("flex items-center", align === "right" ? "justify-end" : "justify-start")
 
     if (!canTest) {
@@ -41,9 +43,9 @@ export function OutboundTestCell({
             <div className={wrap}>
                 <Tooltip>
                     <TooltipTrigger asChild>
-                        <span className="text-[12px] font-mono text-muted-foreground/50 cursor-help">n/a</span>
+                        <span className="text-[12px] font-mono text-muted-foreground/50 cursor-help">{t("testCell.na")}</span>
                     </TooltipTrigger>
-                    <TooltipContent>A {protocol} outbound has no upstream to probe</TooltipContent>
+                    <TooltipContent>{t("testCell.noUpstream", { protocol })}</TooltipContent>
                 </Tooltip>
             </div>
         )
@@ -53,7 +55,7 @@ export function OutboundTestCell({
         return (
             <div className={cn(wrap, "gap-1.5 text-[12px] text-muted-foreground")}>
                 <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                Testing…
+                {t("testCell.testing")}
             </div>
         )
     }
@@ -69,7 +71,7 @@ export function OutboundTestCell({
                     className="text-muted-foreground hover:text-foreground"
                 >
                     <HiOutlineStatusOnline className="w-3.5 h-3.5" />
-                    Test
+                    {t("testCell.test")}
                 </Button>
             </div>
         )
@@ -80,7 +82,7 @@ export function OutboundTestCell({
     const Icon = result.success ? (partial ? HiOutlineExclamationCircle : HiOutlineCheckCircle) : HiOutlineXCircle
     const iconTone = result.success ? (partial ? "text-amber-500" : "text-emerald-500") : "text-red-500"
     const flag = countryFlag(result.country)
-    const tip = result.ip ? `Exit IP: ${result.ip}` : result.error || result.message || "No details"
+    const tip = result.ip ? t("testCell.exitIp", { ip: result.ip }) : result.error || result.message || t("testCell.noDetails")
 
     return (
         <div className={wrap}>
@@ -89,7 +91,7 @@ export function OutboundTestCell({
                     <button
                         type="button"
                         onClick={(e) => { e.stopPropagation(); onView() }}
-                        aria-label={`Test result: ${result.success ? "passed" : "failed"}, open details`}
+                        aria-label={result.success ? t("testCell.resultPassed") : t("testCell.resultFailed")}
                         className={cn(
                             "inline-flex flex-col gap-0.5 rounded-md px-1 -mx-1 hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
                             align === "right" ? "items-end" : "items-start",
@@ -99,7 +101,7 @@ export function OutboundTestCell({
                             <Icon className={cn("w-4 h-4", iconTone)} />
                             {flag && <span className="text-sm leading-none">{flag}</span>}
                             {result.latency_ms > 0 && (
-                                <span className={cn("font-medium", latencyTone(result.latency_ms))}>{result.latency_ms}ms</span>
+                                <span className={cn("font-medium", latencyTone(result.latency_ms))}>{t("testCell.ms", { ms: result.latency_ms })}</span>
                             )}
                         </span>
                         <span className="text-[11px] text-muted-foreground/70">{formatRelativeTime(entry.tested_at)}</span>

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react"
 import { useQuery } from "@tanstack/react-query"
+import { useTranslation } from "react-i18next"
 import { ResponsiveDialog } from "@/components/ui/responsive-dialog"
 import { Label } from "@/components/ui/label"
 import { Input } from "@/components/ui/input"
@@ -42,6 +43,7 @@ interface ReverseTunnelDialogProps {
 }
 
 export function ReverseTunnelDialog({ open, onOpenChange, mode, tunnel, nodeId, nodes, inbounds, onCreated }: ReverseTunnelDialogProps) {
+    const { t } = useTranslation("certificates")
     const editing = tunnel != null
     const create = useCreateReverseTunnel()
     const update = useUpdateReverseTunnel()
@@ -114,9 +116,9 @@ export function ReverseTunnelDialog({ open, onOpenChange, mode, tunnel, nodeId, 
 
     const save = async () => {
         setError(null)
-        if (!external && !otherId) return setError(role === "portal" ? "Choose the bridge node" : "Choose the portal node")
-        if (showPortal && !portalInboundId) return setError("Choose the portal inbound the bridge connects to")
-        if (showLink && !link.trim().startsWith("vless://")) return setError("Paste the external portal's vless:// link")
+        if (!external && !otherId) return setError(role === "portal" ? t("reverseTunnel.chooseBridge") : t("reverseTunnel.choosePortal"))
+        if (showPortal && !portalInboundId) return setError(t("reverseTunnel.choosePortalInbound"))
+        if (showLink && !link.trim().startsWith("vless://")) return setError(t("reverseTunnel.pasteLink"))
         const data: ReverseTunnelInput = {
             name: name.trim(),
             portal_node_id: portalNodeId || null,
@@ -137,44 +139,44 @@ export function ReverseTunnelDialog({ open, onOpenChange, mode, tunnel, nodeId, 
             }
             onOpenChange(false)
         } catch (e) {
-            setError(e instanceof Error ? e.message : "Save failed")
+            setError(e instanceof Error ? e.message : t("reverseTunnel.saveFailed"))
         }
     }
 
     const busy = create.isPending || update.isPending
-    const title = editing ? "Edit reverse tunnel" : external ? "Tunnel to an external server" : "Tunnel to another node"
+    const title = editing ? t("reverseTunnel.editTitle") : external ? t("reverseTunnel.externalTitle") : t("reverseTunnel.nodesTitle")
 
     return (
         <ResponsiveDialog
             open={open}
             onOpenChange={onOpenChange}
             title={title}
-            description="The bridge dials the portal; traffic the portal routes into the tunnel leaves through the bridge's internet."
+            description={t("reverseTunnel.description")}
             onSave={save}
-            saveLabel={busy ? "Saving..." : editing ? "Save Changes" : "Create Tunnel"}
+            saveLabel={busy ? t("shared.saving") : editing ? t("shared.saveChanges") : t("reverseTunnel.createTunnel")}
             saveDisabled={busy}
             footerNote={error ? <span className="text-destructive">{error}</span> : undefined}
         >
             <div className="space-y-5">
                 <div className="space-y-2">
-                    <Label>This node is the</Label>
+                    <Label>{t("reverseTunnel.roleLabel")}</Label>
                     <Select value={role} onValueChange={(v) => setRole(v as Role)} disabled={editing}>
                         <SelectTrigger className="w-full">
                             <SelectValue />
                         </SelectTrigger>
                         <SelectContent>
-                            <SelectItem value="portal">Portal: users connect here, traffic leaves through the bridge</SelectItem>
-                            <SelectItem value="bridge">Bridge: dials the portal, traffic leaves through this node</SelectItem>
+                            <SelectItem value="portal">{t("reverseTunnel.rolePortal")}</SelectItem>
+                            <SelectItem value="bridge">{t("reverseTunnel.roleBridge")}</SelectItem>
                         </SelectContent>
                     </Select>
                 </div>
 
                 {!external && (
                     <div className="space-y-2">
-                        <Label>{role === "portal" ? "Bridge node" : "Portal node"}</Label>
+                        <Label>{role === "portal" ? t("reverseTunnel.bridgeNode") : t("reverseTunnel.portalNode")}</Label>
                         <Select value={otherId ? String(otherId) : ""} onValueChange={(v) => { setOtherId(Number(v)); setPortalInboundId(0); setRouted([]); setExit(MANAGED_EXIT) }} disabled={editing}>
                             <SelectTrigger className="w-full">
-                                <SelectValue placeholder="Choose a node..." />
+                                <SelectValue placeholder={t("reverseTunnel.chooseNode")} />
                             </SelectTrigger>
                             <SelectContent>
                                 {otherNodes.map((n) => (
@@ -182,7 +184,7 @@ export function ReverseTunnelDialog({ open, onOpenChange, mode, tunnel, nodeId, 
                                         <span className="inline-flex items-center gap-2">
                                             {n.country_code && <CountryFlag code={n.country_code} className="h-3 w-4 rounded-[2px]" />}
                                             {n.name}
-                                            {!n.is_online && <span className="text-xs text-muted-foreground">offline</span>}
+                                            {!n.is_online && <span className="text-xs text-muted-foreground">{t("reverseTunnel.offline")}</span>}
                                         </span>
                                     </SelectItem>
                                 ))}
@@ -193,15 +195,16 @@ export function ReverseTunnelDialog({ open, onOpenChange, mode, tunnel, nodeId, 
 
                 {showLink && (
                     <div className="space-y-2">
-                        <Label>Portal link</Label>
+                        <Label>{t("reverseTunnel.portalLink")}</Label>
                         <Textarea
                             value={link}
                             onChange={(e) => setLink(e.target.value)}
                             placeholder="vless://id@portal.example.com:443?security=reality&..."
                             className="font-mono text-xs min-h-24"
+                            dir="ltr"
                         />
                         <p className="text-xs text-muted-foreground">
-                            A VLESS link for a client of the external portal. After saving, the panel shows the client entry to add on the portal.
+                            {t("reverseTunnel.portalLinkHint")}
                         </p>
                     </div>
                 )}
@@ -209,13 +212,13 @@ export function ReverseTunnelDialog({ open, onOpenChange, mode, tunnel, nodeId, 
                 {showPortal && (portalNodeId > 0) && (
                     <>
                         <div className="space-y-2">
-                            <Label>Portal inbound</Label>
+                            <Label>{t("reverseTunnel.portalInbound")}</Label>
                             {vlessInbounds.length === 0 ? (
-                                <p className="text-sm text-muted-foreground border rounded-md px-3 py-2">The portal node has no enabled VLESS inbound</p>
+                                <p className="text-sm text-muted-foreground border rounded-md px-3 py-2">{t("reverseTunnel.noVlessInbound")}</p>
                             ) : (
                                 <Select value={portalInboundId ? String(portalInboundId) : ""} onValueChange={(v) => { setPortalInboundId(Number(v)); setHost(OWN_ADDRESS) }}>
                                     <SelectTrigger className="w-full">
-                                        <SelectValue placeholder="Choose the inbound the bridge connects to..." />
+                                        <SelectValue placeholder={t("reverseTunnel.chooseInbound")} />
                                     </SelectTrigger>
                                     <SelectContent>
                                         {vlessInbounds.map((i) => (
@@ -228,33 +231,33 @@ export function ReverseTunnelDialog({ open, onOpenChange, mode, tunnel, nodeId, 
                                 </Select>
                             )}
                             <p className="text-xs text-muted-foreground">
-                                The tunnel gets its own hidden user here. Customers on this inbound keep working, and can't take the tunnel over.
+                                {t("reverseTunnel.portalInboundHint")}
                             </p>
                         </div>
 
                         {hosts.length > 0 && (
                             <div className="space-y-2">
-                                <Label>Bridge dials</Label>
+                                <Label>{t("reverseTunnel.bridgeDials")}</Label>
                                 <Select value={host} onValueChange={setHost}>
                                     <SelectTrigger className="w-full">
                                         <SelectValue />
                                     </SelectTrigger>
                                     <SelectContent>
-                                        <SelectItem value={OWN_ADDRESS}>The inbound's own address</SelectItem>
+                                        <SelectItem value={OWN_ADDRESS}>{t("reverseTunnel.ownAddress")}</SelectItem>
                                         {hosts.map((h) => (
                                             <SelectItem key={h.id} value={String(h.id)}>
-                                                {h.remark || "Host"} <span className="font-mono text-muted-foreground">{h.address}{h.port ? `:${h.port}` : ""}</span>
+                                                {h.remark || t("reverseTunnel.host")} <span className="font-mono text-muted-foreground" dir="ltr">{h.address}{h.port ? `:${h.port}` : ""}</span>
                                             </SelectItem>
                                         ))}
                                     </SelectContent>
                                 </Select>
-                                <p className="text-xs text-muted-foreground">The bridge connects the way a customer's link for this host does.</p>
+                                <p className="text-xs text-muted-foreground">{t("reverseTunnel.bridgeDialsHint")}</p>
                             </div>
                         )}
 
                         {routable.length > 0 && (
                             <div className="space-y-2">
-                                <Label>Send these portal inbounds through the tunnel</Label>
+                                <Label>{t("reverseTunnel.routeInbounds")}</Label>
                                 <div className="border rounded-md p-3 max-h-40 overflow-y-auto space-y-2">
                                     {routable.map((i) => (
                                         <div key={i.id} className="flex items-center gap-2">
@@ -264,7 +267,7 @@ export function ReverseTunnelDialog({ open, onOpenChange, mode, tunnel, nodeId, 
                                     ))}
                                 </div>
                                 <p className="text-xs text-muted-foreground">
-                                    Optional. Routing rules on the portal can also send any traffic to the tunnel, and pools can use it.
+                                    {t("reverseTunnel.routeHint")}
                                 </p>
                             </div>
                         )}
@@ -273,16 +276,16 @@ export function ReverseTunnelDialog({ open, onOpenChange, mode, tunnel, nodeId, 
 
                 {showBridge && bridgeNodeId > 0 && (
                     <div className="space-y-2">
-                        <Label>Traffic leaves the bridge through</Label>
+                        <Label>{t("reverseTunnel.exitLabel")}</Label>
                         <Select value={exit} onValueChange={setExit}>
                             <SelectTrigger className="w-full">
                                 <SelectValue />
                             </SelectTrigger>
                             <SelectContent>
-                                <SelectItem value={MANAGED_EXIT}>Direct, LAN blocked</SelectItem>
+                                <SelectItem value={MANAGED_EXIT}>{t("shared.directLanBlocked")}</SelectItem>
                                 {exitOutbounds.length > 0 && (
                                     <SelectGroup>
-                                        <SelectLabel>Outbounds</SelectLabel>
+                                        <SelectLabel>{t("reverseTunnel.outbounds")}</SelectLabel>
                                         {exitOutbounds.map((o) => (
                                             <SelectItem key={o.id} value={`o:${o.tag}`}>
                                                 <span className="font-mono">{o.tag}</span> <span className="text-muted-foreground">({o.protocol})</span>
@@ -292,7 +295,7 @@ export function ReverseTunnelDialog({ open, onOpenChange, mode, tunnel, nodeId, 
                                 )}
                                 {exitBalancers.length > 0 && (
                                     <SelectGroup>
-                                        <SelectLabel>Balancers</SelectLabel>
+                                        <SelectLabel>{t("reverseTunnel.balancers")}</SelectLabel>
                                         {exitBalancers.map((b) => (
                                             <SelectItem key={b.id} value={`b:${b.tag}`}>
                                                 <span className="font-mono">{b.tag}</span>
@@ -303,18 +306,18 @@ export function ReverseTunnelDialog({ open, onOpenChange, mode, tunnel, nodeId, 
                             </SelectContent>
                         </Select>
                         <p className="text-xs text-muted-foreground">
-                            A Freedom outbound is used through a copy that keeps the bridge's private addresses blocked.
+                            {t("reverseTunnel.exitHint")}
                         </p>
                     </div>
                 )}
 
                 <div className="space-y-2">
-                    <Label>Name</Label>
-                    <Input value={name} onChange={(e) => setName(e.target.value)} placeholder="Portal → Bridge" maxLength={100} />
+                    <Label>{t("reverseTunnel.name")}</Label>
+                    <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t("reverseTunnel.namePlaceholder")} maxLength={100} />
                 </div>
 
                 <Callout tone="info">
-                    Customers sent through a reverse tunnel aren't limited by their bandwidth tier. Saving restarts Xray on the nodes at both ends.
+                    {t("reverseTunnel.callout")}
                 </Callout>
             </div>
         </ResponsiveDialog>

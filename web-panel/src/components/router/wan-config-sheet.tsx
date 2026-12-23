@@ -1,15 +1,16 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from "react"
 import { ArrowLeft, Check, ChevronRight, Loader2, ShieldCheck, TriangleAlert } from "lucide-react"
 import { useQueryClient } from "@tanstack/react-query"
+import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import {
-    Sheet,
-    SheetContent,
-    SheetDescription,
-    SheetHeader,
-    SheetTitle,
-} from "@/components/ui/sheet"
+    Dialog,
+    DialogContent,
+    DialogDescription,
+    DialogHeader,
+    DialogTitle,
+} from "@/components/ui/dialog"
 import {
     applyNetworkChange,
     confirmNetworkApply,
@@ -89,6 +90,7 @@ export function WANConfigSheet({
     live?: UplinkView
     onClose: () => void
 }) {
+    const { t } = useTranslation("router")
     const { iface, request } = target
     const qc = useQueryClient()
     const id = useId()
@@ -163,7 +165,7 @@ export function WANConfigSheet({
                     } else if (state.last_apply_phase === "failed") {
                         setStep("failed")
                         setMessage(
-                            state.last_apply_error || "The router could not apply this change.",
+                            state.last_apply_error || t("wan.applyFailed"),
                         )
                         refresh()
                     }
@@ -181,7 +183,7 @@ export function WANConfigSheet({
             clearTimeout(timer)
             clearInterval(clock)
         }
-    }, [active, qc])
+    }, [active, qc, t])
 
     useEffect(() => {
         if (step === "pending" && applied && remainingSeconds(applied.confirm_deadline_unix) === 0)
@@ -209,11 +211,11 @@ export function WANConfigSheet({
         try {
             const result = await planNetworkChange({ ...request, wan: normalized })
             if (!result.success || !result.data)
-                throw new Error(result.error || "Could not review this change.")
+                throw new Error(result.error || t("wan.reviewFailed"))
             setPlan(result.data)
             setStep("review")
         } catch (e) {
-            setMessage(e instanceof Error ? e.message : "Could not reach the router. Try again.")
+            setMessage(e instanceof Error ? e.message : t("wan.unreachable"))
         } finally {
             setBusy(false)
         }
@@ -232,7 +234,7 @@ export function WANConfigSheet({
                 request_id: requestID.current,
             })
             if (!result.success || !result.data)
-                throw new Error(result.error || "No apply response received.")
+                throw new Error(result.error || t("wan.noApplyResponse"))
             if (!alive.current) return
             setApplied(result.data)
             setStep("pending")
@@ -244,9 +246,7 @@ export function WANConfigSheet({
                 setMessage(e.message)
             } else {
                 setStep("recovering")
-                setMessage(
-                    "The apply response was interrupted. Checking the router for the result. Keep this page open or reconnect using the address below.",
-                )
+                setMessage(t("wan.interrupted"))
             }
         } finally {
             if (alive.current) setBusy(false)
@@ -261,7 +261,7 @@ export function WANConfigSheet({
             const result = await (keep
                 ? confirmNetworkApply(applied.plan_id)
                 : rollbackNetworkApply(applied.plan_id))
-            if (!result.success) throw new Error(result.error || "Could not reach the router.")
+            if (!result.success) throw new Error(result.error || t("wan.unreachableShort"))
             if (alive.current) {
                 setStep(keep ? "kept" : "reverted")
                 refresh()
@@ -269,7 +269,9 @@ export function WANConfigSheet({
         } catch (e) {
             if (alive.current)
                 setMessage(
-                    `${e instanceof Error ? e.message : "Connection interrupted."} Checking the router; automatic recovery remains active.`,
+                    t("wan.settleFailed", {
+                        error: e instanceof Error ? e.message : t("wan.connectionInterrupted"),
+                    }),
                 )
         } finally {
             if (alive.current) setBusy(false)
@@ -284,58 +286,43 @@ export function WANConfigSheet({
     const changes = Object.keys(after).filter(
         (key) => before[key] !== after[key] || iface.role !== "wan",
     )
-    const title =
-        step === "edit"
-            ? "Configure WAN"
-            : step === "review"
-              ? "Review WAN changes"
-              : step === "kept"
-                ? "WAN settings kept"
-                : step === "reverted"
-                  ? "Previous settings restored"
-                  : step === "failed"
-                    ? "Change needs attention"
-                    : step === "pending"
-                      ? "Keep this connection?"
-                      : step === "recovering"
-                        ? "Checking connection"
-                        : "Applying WAN settings"
+    const title = t(`wan.title.${step}`)
 
     return (
-        <Sheet
+        <Dialog
             open
             onOpenChange={(open) => {
                 if (!open) close()
             }}
         >
-            <SheetContent
+            <DialogContent
                 data-wan-editor={iface.if_name}
-                className="w-full gap-0 sm:max-w-xl"
+                className="flex max-h-[90vh] flex-col gap-0 overflow-hidden p-0 sm:max-w-xl"
                 onEscapeKeyDown={(e) => {
                     if (step === "applying" || busy) e.preventDefault()
                 }}
             >
-                <SheetHeader className="border-border-subtle shrink-0 border-b p-5 pr-10 sm:p-6">
+                <DialogHeader className="border-border-subtle shrink-0 border-b p-5 pe-12 text-start sm:p-6">
                     <p className="text-text-tertiary mb-2 flex flex-wrap items-center gap-1.5 text-xs">
-                        Router <ChevronRight className="size-3" />{" "}
-                        {iface.label || (domestic ? "Domestic WAN" : "Secondary WAN")}{" "}
+                        {t("page.title")} <ChevronRight className="size-3 rtl:rotate-180" />{" "}
+                        {iface.label || (domestic ? t("wan.domesticWan") : t("wan.secondaryWan"))}{" "}
                         <span className="font-mono">{iface.if_name}</span>
                     </p>
-                    <SheetTitle className="text-xl tracking-tight">{title}</SheetTitle>
-                    <SheetDescription>
+                    <DialogTitle className="text-xl tracking-tight">{title}</DialogTitle>
+                    <DialogDescription>
                         {step === "edit"
-                            ? "Set how this connection gets its address."
+                            ? t("wan.desc.edit")
                             : step === "review"
-                              ? "Only this WAN will change. Check the details before applying."
+                              ? t("wan.desc.review")
                               : step === "kept"
-                                ? "Your new settings are saved and confirmed."
+                                ? t("wan.desc.kept")
                                 : step === "reverted"
-                                  ? "The router restored your previous WAN configuration."
+                                  ? t("wan.desc.reverted")
                                   : step === "failed"
-                                    ? "The router reported a problem with this change."
-                                    : "The router restores the previous settings unless you confirm within 90 seconds."}
-                    </SheetDescription>
-                </SheetHeader>
+                                    ? t("wan.desc.failed")
+                                    : t("wan.desc.window", { seconds: 90 })}
+                    </DialogDescription>
+                </DialogHeader>
 
                 <div className="min-h-0 flex-1 overflow-y-auto p-5 sm:p-6">
                     {message && (
@@ -358,21 +345,21 @@ export function WANConfigSheet({
                             <div className="bg-surface-2 flex flex-wrap items-center justify-between gap-3 rounded-lg p-3.5">
                                 <div>
                                     <p className="text-text-secondary text-xs">
-                                        Current connection ·{" "}
+                                        {t("wan.currentConnection")} ·{" "}
                                         {original.method === "static"
-                                            ? "Static IPv4"
+                                            ? t("wan.staticIpv4")
                                             : original.method === "rawip"
-                                              ? "Cellular"
+                                              ? t("wan.cellular")
                                               : "DHCP"}
                                     </p>
-                                    <p className="mt-1 font-mono text-sm break-all">
+                                    <p className="mt-1 font-mono text-sm break-all" dir="ltr">
                                         {(live?.addrs ?? iface.addrs)?.filter(
                                             (a) => !a.includes(":"),
-                                        )[0] || "Waiting for an address"}
+                                        )[0] || t("wan.waitingAddress")}
                                     </p>
                                     {live?.gateway && (
                                         <p className="text-text-tertiary mt-1 text-xs">
-                                            Gateway {live.gateway}
+                                            {t("wan.gateway")} <span dir="ltr">{live.gateway}</span>
                                         </p>
                                     )}
                                 </div>
@@ -384,16 +371,16 @@ export function WANConfigSheet({
                                             : "bg-surface-3 text-text-secondary",
                                     )}
                                 >
-                                    {live?.healthy || iface.healthy ? "Connected" : "Checking"}
+                                    {live?.healthy || iface.healthy ? t("wan.connected") : t("wan.checking")}
                                 </span>
                             </div>
                             <fieldset className="space-y-4" disabled={busy}>
-                                <legend className="mb-3 text-sm font-semibold">IP address</legend>
+                                <legend className="mb-3 text-sm font-semibold">{t("wan.ipAddress")}</legend>
                                 <div className="border-border-subtle bg-surface-2 grid grid-cols-2 gap-1 rounded-lg border p-1">
                                     {(
                                         [
-                                            ["dhcp4", "Automatic (DHCP)"],
-                                            ["static", "Static IPv4"],
+                                            ["dhcp4", t("wan.automaticDhcp")],
+                                            ["static", t("wan.staticIpv4")],
                                         ] as const
                                     ).map(([method, label]) => (
                                         <label
@@ -421,19 +408,20 @@ export function WANConfigSheet({
                                 </div>
                                 <p className="text-text-secondary text-xs">
                                     {draft.method === "dhcp4"
-                                        ? "The network supplies this WAN's address and gateway. Your DNS policy stays in place."
-                                        : "Use the address and gateway assigned for this connection."}
+                                        ? t("wan.dhcpHint")
+                                        : t("wan.staticHint")}
                                 </p>
                                 {draft.method === "static" && (
                                     <>
                                         <div className="grid grid-cols-[minmax(0,1fr)_7rem] gap-3">
                                             <Field
                                                 id={`${id}-address`}
-                                                label="IPv4 address"
+                                                label={t("wan.ipv4Address")}
                                                 error={errors.address}
                                             >
                                                 <Input
                                                     {...inputProps("address")}
+                                                    dir="ltr"
                                                     inputMode="decimal"
                                                     autoComplete="off"
                                                     value={address}
@@ -447,7 +435,7 @@ export function WANConfigSheet({
                                             </Field>
                                             <Field
                                                 id={`${id}-prefix`}
-                                                label="Prefix length"
+                                                label={t("wan.prefixLength")}
                                                 error={errors.prefix}
                                             >
                                                 <Input
@@ -465,11 +453,12 @@ export function WANConfigSheet({
                                         </div>
                                         <Field
                                             id={`${id}-gateway`}
-                                            label="Gateway"
+                                            label={t("wan.gateway")}
                                             error={errors.gateway}
                                         >
                                             <Input
                                                 {...inputProps("gateway")}
+                                                dir="ltr"
                                                 inputMode="decimal"
                                                 autoComplete="off"
                                                 value={draft.static_gateway}
@@ -484,7 +473,7 @@ export function WANConfigSheet({
                                             open={draft.gateway_on_link || undefined}
                                         >
                                             <summary className="text-text-secondary cursor-pointer py-1">
-                                                Advanced addressing
+                                                {t("wan.advancedAddressing")}
                                             </summary>
                                             <label className="mt-3 flex items-start gap-2.5">
                                                 <input
@@ -498,11 +487,9 @@ export function WANConfigSheet({
                                                     }
                                                 />
                                                 <span>
-                                                    Gateway outside this subnet
+                                                    {t("wan.onLink")}
                                                     <span className="text-text-tertiary mt-1 block text-xs leading-relaxed">
-                                                        For ISP setups including /32 addresses. The
-                                                        gateway must be directly reachable on this
-                                                        link. Enable only when required by your ISP.
+                                                        {t("wan.onLinkHint")}
                                                     </span>
                                                 </span>
                                             </label>
@@ -514,15 +501,15 @@ export function WANConfigSheet({
                                 className="border-border-subtle space-y-4 border-t pt-5"
                                 disabled={busy}
                             >
-                                <legend className="float-left mb-4 w-full text-sm font-semibold">
+                                <legend className="float-start mb-4 w-full text-sm font-semibold">
                                     DNS
                                 </legend>
                                 {domestic ? (
                                     <>
-                                        <Field id={`${id}-dns-mode`} label="Domestic name lookups">
+                                        <Field id={`${id}-dns-mode`} label={t("wan.dnsMode")}>
                                             <select
                                                 id={`${id}-dns-mode`}
-                                                className="border-input bg-background focus-visible:ring-ring h-10 w-full rounded-md border px-3 text-sm focus-visible:ring-2"
+                                                className="bg-surface-alt border-border focus-visible:ring-ring h-10 w-full rounded-md border px-3 text-sm focus-visible:ring-2"
                                                 value={draft.dns_mode}
                                                 onChange={(e) =>
                                                     update({
@@ -531,8 +518,8 @@ export function WANConfigSheet({
                                                     })
                                                 }
                                             >
-                                                <option value="default">Use router defaults</option>
-                                                <option value="custom">Use custom servers</option>
+                                                <option value="default">{t("wan.dnsDefault")}</option>
+                                                <option value="custom">{t("wan.dnsCustom")}</option>
                                             </select>
                                         </Field>
                                         {draft.dns_mode === "custom" && (
@@ -541,11 +528,12 @@ export function WANConfigSheet({
                                                     <Field
                                                         key={n}
                                                         id={`${id}-dns${n + 1}`}
-                                                        label={`DNS server ${n + 1}${n ? " (optional)" : ""}`}
+                                                        label={n ? t("wan.dnsServerOptional", { n: n + 1 }) : t("wan.dnsServer", { n: n + 1 })}
                                                         error={errors[`dns${n + 1}`]}
                                                     >
                                                         <Input
                                                             {...inputProps(`dns${n + 1}`)}
+                                                            dir="ltr"
                                                             inputMode="decimal"
                                                             autoComplete="off"
                                                             value={draft.dns_servers[n] ?? ""}
@@ -563,11 +551,10 @@ export function WANConfigSheet({
                                             </div>
                                         )}
                                         <p className="text-text-secondary text-xs leading-relaxed">
-                                            Domestic lookups use this WAN. Foreign lookups stay
-                                            inside the VPN.
+                                            {t("wan.dnsHint")}{" "}
                                             {draft.dns_mode === "custom"
-                                                ? " Servers are selected automatically; their order does not set a strict priority."
-                                                : " Default resolver: 217.218.127.127. ISP-provided DNS is not used."}
+                                                ? t("wan.dnsCustomHint")
+                                                : t("wan.dnsDefaultHint")}
                                         </p>
                                     </>
                                 ) : (
@@ -575,11 +562,10 @@ export function WANConfigSheet({
                                         <ShieldCheck className="text-text-secondary size-5 shrink-0" />
                                         <div>
                                             <p className="text-sm font-medium">
-                                                Managed through the VPN
+                                                {t("wan.managedVpn")}
                                             </p>
                                             <p className="text-text-secondary mt-1 text-xs leading-relaxed">
-                                                Foreign DNS stays inside the VPN. This secondary WAN
-                                                does not use custom or ISP-provided DNS.
+                                                {t("wan.managedVpnHint")}
                                             </p>
                                         </div>
                                     </div>
@@ -592,17 +578,17 @@ export function WANConfigSheet({
                         <div className="space-y-5">
                             <div className="border-border-subtle overflow-hidden rounded-lg border">
                                 <div className="bg-surface-2 grid grid-cols-2 gap-4 px-4 py-3 text-xs font-medium">
-                                    <span>Saved settings</span>
-                                    <span>After applying</span>
+                                    <span>{t("wan.savedSettings")}</span>
+                                    <span>{t("wan.afterApplying")}</span>
                                 </div>
                                 {iface.role !== request.role || iface.slot !== request.slot ? (
                                     <div className="border-border-subtle border-t p-4">
                                         <p className="text-text-tertiary mb-2 text-xs">
-                                            WAN assignment
+                                            {t("wan.assignment")}
                                         </p>
                                         <div className="grid grid-cols-2 gap-4 text-sm">
                                             <span>
-                                                {iface.role === "wan" ? iface.slot : "Unassigned"}
+                                                {iface.role === "wan" ? iface.slot : t("wan.unassigned")}
                                             </span>
                                             <span className="font-medium">{request.slot}</span>
                                         </div>
@@ -622,16 +608,13 @@ export function WANConfigSheet({
                             </div>
                             {request.evict_id && (
                                 <p className="text-status-warning text-sm">
-                                    This assignment also removes the interface currently holding
-                                    this role.
+                                    {t("wan.evicts")}
                                 </p>
                             )}
                             <div className="bg-surface-2 flex gap-3 rounded-lg p-4">
                                 <ShieldCheck className="text-text-secondary size-5 shrink-0" />
                                 <p className="text-text-secondary text-sm">
-                                    Your connection may pause. Reconnect, then keep these settings
-                                    within 90 seconds. Otherwise the router restores the previous
-                                    configuration.
+                                    {t("wan.mayPause", { seconds: 90 })}
                                 </p>
                             </div>
                             {plan?.verdicts.map((v, n) => (
@@ -651,7 +634,7 @@ export function WANConfigSheet({
                             {confirmationRequired && (
                                 <Field
                                     id={`${id}-confirm`}
-                                    label="Type CONFIRM to acknowledge the warning"
+                                    label={t("wan.typeConfirm")}
                                 >
                                     <Input
                                         id={`${id}-confirm`}
@@ -662,8 +645,8 @@ export function WANConfigSheet({
                                 </Field>
                             )}
                             <details className="text-text-tertiary text-xs">
-                                <summary className="cursor-pointer">Technical changes</summary>
-                                <ul className="mt-2 list-disc space-y-1 pl-4">
+                                <summary className="cursor-pointer">{t("wan.technicalChanges")}</summary>
+                                <ul className="mt-2 list-disc space-y-1 ps-4" dir="ltr">
                                     {plan?.ops.map((op, n) => (
                                         <li key={n}>{op}</li>
                                     ))}
@@ -684,31 +667,31 @@ export function WANConfigSheet({
                                 </div>
                                 <p className="text-lg font-medium" role="status">
                                     {step === "pending"
-                                        ? "The router is reachable"
-                                        : "Waiting for the router"}
+                                        ? t("wan.reachable")
+                                        : t("wan.waitingRouter")}
                                 </p>
                                 <p className="text-text-secondary mx-auto mt-2 max-w-sm text-sm leading-relaxed">
                                     {step === "pending"
-                                        ? "Check that this connection works, then keep the settings."
-                                        : "The connection may pause while the address changes. We will verify the result when the router responds."}
+                                        ? t("wan.pendingHint")
+                                        : t("wan.waitingHint")}
                                 </p>
                             </div>
                             {applied && (
                                 <div className="bg-surface-2 rounded-lg p-4 text-center">
                                     <p className="font-mono text-3xl tabular-nums">
-                                        {left > 0 ? `${left}s` : "Checking…"}
+                                        {left > 0 ? t("wan.secondsLeft", { count: left }) : t("wan.checkingEllipsis")}
                                     </p>
                                     <p className="text-text-secondary mt-1 text-xs">
                                         {left > 0
-                                            ? "until automatic recovery"
-                                            : "The confirmation window ended. Waiting for the router to report recovery."}
+                                            ? t("wan.untilRecovery")
+                                            : t("wan.windowEnded")}
                                     </p>
                                 </div>
                             )}
                             {alternate && (
                                 <div className="border-border-subtle rounded-lg border p-4">
                                     <p className="text-sm font-medium">
-                                        Reconnecting after an address change
+                                        {t("wan.reconnecting")}
                                     </p>
                                     <a
                                         className="text-primary mt-2 block text-sm break-all underline"
@@ -716,12 +699,10 @@ export function WANConfigSheet({
                                         target="_blank"
                                         rel="noreferrer"
                                     >
-                                        Open panel at the new address
+                                        {t("wan.openNew")}
                                     </a>
                                     <p className="text-text-tertiary mt-2 text-xs">
-                                        You may need to sign in again. The confirmation bar will
-                                        appear there. You can also reconnect through your LAN or
-                                        management port.
+                                        {t("wan.signInAgain")}
                                     </p>
                                 </div>
                             )}
@@ -739,39 +720,39 @@ export function WANConfigSheet({
                             </div>
                             <p className="text-text-secondary text-sm">
                                 {step === "kept"
-                                    ? "This WAN now uses the new settings."
+                                    ? t("wan.final.kept")
                                     : step === "reverted"
-                                      ? "The router confirmed that the previous configuration was restored."
-                                      : "Review the router's reported error before trying again."}
+                                      ? t("wan.final.reverted")
+                                      : t("wan.final.failed")}
                             </p>
                         </div>
                     )}
                 </div>
 
-                <div className="border-border-subtle bg-background flex shrink-0 flex-wrap items-center justify-between gap-3 border-t p-4 sm:px-6">
+                <div className="border-border-subtle bg-popover flex shrink-0 flex-wrap items-center justify-between gap-3 border-t p-4 sm:px-6">
                     <span className="text-text-tertiary text-xs">
                         {step === "edit"
-                            ? "Nothing applied yet"
+                            ? t("wan.footer.edit")
                             : step === "review"
-                              ? "Ready to apply to one WAN"
+                              ? t("wan.footer.review")
                               : active
                                 ? applied
-                                    ? "Automatic recovery active"
-                                    : "Checking apply status"
-                                : "Router confirmed the result"}
+                                    ? t("wan.footer.recoveryActive")
+                                    : t("wan.footer.checkingStatus")
+                                : t("wan.footer.confirmed")}
                     </span>
-                    <div className="ml-auto flex gap-2">
+                    <div className="ms-auto flex gap-2">
                         {step === "edit" && (
                             <>
                                 <Button variant="outline" disabled={busy} onClick={close}>
-                                    Cancel
+                                    {t("wan.cancel")}
                                 </Button>
                                 <Button
                                     type="submit"
                                     form={`${id}-form`}
                                     disabled={busy || !changed}
                                 >
-                                    {busy ? "Checking…" : "Review changes"}
+                                    {busy ? t("wan.checkingEllipsis") : t("wan.reviewChanges")}
                                 </Button>
                             </>
                         )}
@@ -784,7 +765,7 @@ export function WANConfigSheet({
                                         setMessage("")
                                     }}
                                 >
-                                    <ArrowLeft className="size-3.5" /> Edit
+                                    <ArrowLeft className="size-3.5 rtl:rotate-180" /> {t("wan.edit")}
                                 </Button>
                                 <Button
                                     disabled={
@@ -792,7 +773,7 @@ export function WANConfigSheet({
                                     }
                                     onClick={() => void apply()}
                                 >
-                                    Apply changes
+                                    {t("wan.applyChanges")}
                                 </Button>
                             </>
                         )}
@@ -803,25 +784,25 @@ export function WANConfigSheet({
                                     disabled={busy || left <= 0}
                                     onClick={() => void settle(false)}
                                 >
-                                    Revert now
+                                    {t("wan.revertNow")}
                                 </Button>
                                 <Button
                                     disabled={busy || left <= 0}
                                     onClick={() => void settle(true)}
                                 >
-                                    {busy ? "Please wait…" : "Keep settings"}
+                                    {busy ? t("wan.pleaseWait") : t("wan.keepSettings")}
                                 </Button>
                             </>
                         )}
                         {step === "recovering" && !busy && (
                             <Button variant="outline" onClick={onClose}>
-                                Back to router
+                                {t("wan.backToRouter")}
                             </Button>
                         )}
-                        {final && <Button onClick={onClose}>Done</Button>}
+                        {final && <Button onClick={onClose}>{t("wan.done")}</Button>}
                     </div>
                 </div>
-            </SheetContent>
-        </Sheet>
+            </DialogContent>
+        </Dialog>
     )
 }

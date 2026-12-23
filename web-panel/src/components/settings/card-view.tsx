@@ -7,10 +7,10 @@ import { RetentionCard } from "./retention-card"
 import { PasswordCard } from "./password-card"
 import { UpdateHistoryCard, UpdateNotesCard, UpdatePanelCard, UpdatePartsCard } from "./updates-cards"
 
-/** The right card for a catalog entry. match narrows a fields card to the rows a search found. */
-export function CardView({ card, match }: { card: CardDef; match: "all" | Set<string> }) {
+/** The right card for a catalog entry. */
+export function CardView({ card }: { card: CardDef }) {
     switch (card.kind) {
-        case "maintenance": return <MaintenanceCard card={card} match={match} />
+        case "maintenance": return <MaintenanceCard card={card} />
         case "https": return <HttpsCard card={card} />
         case "events": return <AlertEventsCard card={card} />
         case "retention": return <RetentionCard card={card} />
@@ -19,6 +19,6 @@ export function CardView({ card, match }: { card: CardDef; match: "all" | Set<st
         case "update-notes": return <UpdateNotesCard card={card} />
         case "update-parts": return <UpdatePartsCard card={card} />
         case "update-history": return <UpdateHistoryCard card={card} />
-        default: return <SettingsCard card={card} match={match} />
+        default: return <SettingsCard card={card} />
     }
 }

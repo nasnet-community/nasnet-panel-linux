@@ -1,4 +1,5 @@
 import { Cable, Plus } from "lucide-react"
+import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { EmptyState } from "@/components/ui/empty-state"
@@ -46,6 +47,7 @@ export function CoreList({
     /** protocols whose binary the node is missing */
     setupRequired?: Set<string>
 }) {
+    const { t } = useTranslation("cores")
     if (isLoading) {
         return (
             <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
@@ -61,13 +63,13 @@ export function CoreList({
             <div className="rounded-xl border border-dashed">
                 <EmptyState
                     icon={Cable}
-                    title="No tunnels yet"
-                    description="Stand up an SSH or MTProto tunnel on this node."
+                    title={t("list.emptyTitle")}
+                    description={t("list.emptyDescription")}
                 />
                 <div className="flex justify-center pb-10">
-                    <Button onClick={onCreate}>
+                    <Button variant="success" onClick={onCreate}>
                         <Plus className="size-4" />
-                        New tunnel
+                        {t("list.newTunnel")}
                     </Button>
                 </div>
             </div>
@@ -78,8 +80,8 @@ export function CoreList({
         return (
             <EmptyState
                 icon={Cable}
-                title="No matching tunnels"
-                description="No tunnels match the current search or protocol filter."
+                title={t("list.noMatchTitle")}
+                description={t("list.noMatchDescription")}
             />
         )
     }

@@ -1,4 +1,5 @@
 import { useForm } from "react-hook-form"
+import i18n from "@/i18n"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { coreFormSchema, type CoreFormData, SETTINGS_SLOT } from "@/lib/validations/core-schema"
 import { presetFor, CORE_DEFAULT_PORTS } from "@/lib/presets/core-presets"
@@ -82,7 +83,7 @@ export function useCoreForm({
                 const msg = e instanceof Error ? e.message : ""
                 if (/port/i.test(msg) && /(in use|already)/i.test(msg)) {
                     form.setError("port", {
-                        message: "This port is already in use on the node.",
+                        message: i18n.t("cores:form.portInUse"),
                     })
                 }
             }

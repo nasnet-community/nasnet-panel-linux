@@ -74,8 +74,8 @@ func alreadyGone(err error, email string) bool  { return said(err, email, "not f
 // node that has the client already is not an error, which makes it safe to
 // repeat.
 //
-// The agent can't say what credential the existing client has, so Enable
-// leaves it alone. To change the UUID, which is what replacing a link does,
+// Enable doesn't ask what credential the existing client has, so it leaves it
+// alone. To change the UUID, which is what replacing a link does,
 // use Replace.
 func Enable(ctx context.Context, a Agent, c Client) error {
 	if err := c.check(); err != nil {
@@ -124,6 +124,9 @@ type Diff struct {
 	Added    []string // wanted, and the node had no such client
 	Removed  []string // subscription clients nobody wants any more
 	Replaced []string // the node's client had another UUID: removed and added again
+	// Refreshed are clients Recheck put back although the node seemed to have
+	// them, because the agent didn't say what UUID they had.
+	Refreshed []string
 	// Foreign are the emails on the entry that are not a subscription's: the
 	// bridge's client, and anything else someone put there. They are never
 	// touched, and the list is for the caller's log.
@@ -141,14 +144,28 @@ type Diff struct {
 // every email in want must be a subscription's.
 //
 // A client whose UUID differs from the wanted one is removed and added again,
-// but only when the agent reports UUIDs. The real agent doesn't: its ListUsers
-// sends the email and the level and nothing else, so with it a changed UUID
-// goes unseen and a link is replaced by calling Replace. No UUID is guessed.
+// but only when the agent reports UUIDs. Agents before the one that does sent
+// the email and the level and nothing else, so with one of those a changed
+// UUID goes unseen here and no UUID is guessed. Recheck is for when it matters.
 //
 // One failure doesn't stop the rest. The error joins every failure, each one
 // saying which email it was; a cancelled context stops the work and is
 // reported once.
 func Reconcile(ctx context.Context, a Agent, want []Client) (Diff, error) {
+	return reconcile(ctx, a, want, false)
+}
+
+// Recheck is Reconcile for a node that may have just loaded its config file: on
+// a new connection, and once its Xray has started again. The file holds the
+// ids of the last push, while a link replaced since lives only in Xray's
+// memory, so a restart brings the old id back. When the agent doesn't say what
+// UUID a client has, every wanted client the node holds is removed and added
+// again with the wanted one. A connection that is open already survives that.
+func Recheck(ctx context.Context, a Agent, want []Client) (Diff, error) {
+	return reconcile(ctx, a, want, true)
+}
+
+func reconcile(ctx context.Context, a Agent, want []Client, recheck bool) (Diff, error) {
 	wanted := make(map[string]bool, len(want))
 	for _, c := range want {
 		if err := c.check(); err != nil {
@@ -205,8 +222,10 @@ func Reconcile(ctx context.Context, a Agent, want []Client) (Diff, error) {
 	// who should get through come first.
 	for _, c := range want {
 		u, there := have[c.Email]
-		changed := there && u.GetUuid() != "" && !strings.EqualFold(u.GetUuid(), c.UUID)
-		if there && !changed {
+		said := u.GetUuid()
+		changed := there && said != "" && !strings.EqualFold(said, c.UUID)
+		unsure := there && said == "" && recheck
+		if there && !changed && !unsure {
 			continue
 		}
 		if cancelled() {
@@ -229,7 +248,11 @@ func Reconcile(ctx context.Context, a Agent, want []Client) (Diff, error) {
 			d.Removed = append(d.Removed, c.Email) // the node has lost the client
 			continue
 		}
-		d.Replaced = append(d.Replaced, c.Email)
+		if unsure {
+			d.Refreshed = append(d.Refreshed, c.Email)
+		} else {
+			d.Replaced = append(d.Replaced, c.Email)
+		}
 	}
 
 	for _, email := range extra {

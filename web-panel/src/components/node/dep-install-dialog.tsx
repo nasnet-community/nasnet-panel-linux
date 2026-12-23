@@ -17,6 +17,7 @@ import {
     type InstallProgress,
     type InstallStep,
 } from "@/lib/api/core-deps"
+import { useTranslation } from "react-i18next"
 
 export interface DepInstallDialogProps {
     nodeId: number
@@ -43,13 +44,7 @@ function StepIcon({ state }: { state: InstallStep["state"] }) {
     }
 }
 
-const STATUS_LABEL: Record<string, string> = {
-    pending: "Preparing…",
-    running: "Installing dependencies…",
-    succeeded: "Completed",
-    partial: "Completed with warnings",
-    failed: "Failed",
-}
+const STATUS_KEYS = ["pending", "running", "succeeded", "partial", "failed"]
 
 export function DepInstallDialog({
     nodeId,
@@ -59,7 +54,7 @@ export function DepInstallDialog({
     onOpenChange,
     onComplete,
 }: DepInstallDialogProps) {
-    const verb = uninstall ? "Uninstall" : "Install"
+    const { t } = useTranslation("node")
     const [progress, setProgress] = useState<InstallProgress | null>(null)
     const [log, setLog] = useState<string[]>([])
     const [error, setError] = useState<string | null>(null)
@@ -81,7 +76,7 @@ export function DepInstallDialog({
             try {
                 const res = await startDepInstall(nodeId, { cores, uninstall })
                 if (!res.success || !res.data?.job_id) {
-                    throw new Error(res.error || `Failed to start ${uninstall ? "uninstall" : "install"}`)
+                    throw new Error(res.error || (uninstall ? t("depInstall.startUninstallFailed") : t("depInstall.startInstallFailed")))
                 }
                 await streamDepInstall(
                     nodeId,
@@ -108,7 +103,7 @@ export function DepInstallDialog({
                     ac.signal,
                 )
                 if (!cancelled && !terminal) {
-                    setError("Progress connection ended. The node may still be working; refresh Setup status before retrying.")
+                    setError(t("depInstall.connectionEnded"))
                     setRunning(false)
                 }
             } catch (e) {
@@ -142,11 +137,11 @@ export function DepInstallDialog({
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         {running && <Loader2 className="size-4 animate-spin" />}
-                        {uninstall ? "Uninstalling dependencies" : "Installing dependencies"}
+                        {uninstall ? t("depInstall.uninstallingTitle") : t("depInstall.installingTitle")}
                     </DialogTitle>
                     <DialogDescription>
-                        {cores.join(", ")}
-                        {!uninstall && " · pinned release, checksum verified"}
+                        <span dir="ltr">{cores.join(", ")}</span>
+                        {!uninstall && t("depInstall.pinned")}
                     </DialogDescription>
                 </DialogHeader>
 
@@ -162,14 +157,14 @@ export function DepInstallDialog({
                                 )}
                             >
                                 {uninstall && (status === "running" || status === "pending")
-                                    ? "Removing…"
-                                    : STATUS_LABEL[status] ?? status}
+                                    ? t("depInstall.removing")
+                                    : STATUS_KEYS.includes(status) ? t(`depInstall.status.${status}`) : status}
                             </span>
                             <span className="text-xs text-muted-foreground">
-                                {steps.length ? `${doneCount} of ${steps.length} steps` : "Preparing steps"}
+                                {steps.length ? t("depInstall.stepsOf", { done: doneCount, count: steps.length }) : t("depInstall.preparingSteps")}
                             </span>
                         </div>
-                        <Progress value={pct} aria-label="Installation progress" indicatorClassName={status === "failed" ? "bg-red-500" : status === "succeeded" ? "bg-emerald-500" : undefined} />
+                        <Progress value={pct} aria-label={t("depInstall.progressAria")} indicatorClassName={status === "failed" ? "bg-red-500" : status === "succeeded" ? "bg-emerald-500" : undefined} />
                     </div>
 
                     {error && (
@@ -182,7 +177,7 @@ export function DepInstallDialog({
                     <div className="max-h-56 space-y-1 overflow-y-auto rounded-md border p-1">
                         {steps.length === 0 && (
                             <div className="p-3 text-center text-sm text-muted-foreground">
-                                {running ? "Starting…" : "No steps."}
+                                {running ? t("depInstall.starting") : t("depInstall.noSteps")}
                             </div>
                         )}
                         {steps.map((s) => (
@@ -217,11 +212,11 @@ export function DepInstallDialog({
                         <Accordion type="single" collapsible>
                             <AccordionItem value="log" className="border-b-0">
                                 <AccordionTrigger className="py-2 text-xs text-muted-foreground">
-                                    Full log ({log.length} lines)
+                                    {t("depInstall.fullLog", { count: log.length })}
                                 </AccordionTrigger>
                                 <AccordionContent>
                                     <div className="max-h-48 overflow-y-auto rounded-md border bg-muted/30">
-                                        <pre className="whitespace-pre-wrap p-2 font-mono text-[12px] leading-relaxed">
+                                        <pre dir="ltr" className="whitespace-pre-wrap p-2 font-mono text-[12px] leading-relaxed">
                                             {log.join("\n")}
                                         </pre>
                                     </div>
@@ -231,9 +226,9 @@ export function DepInstallDialog({
                     )}
 
                     <div className="flex items-center justify-between gap-3 border-t pt-4">
-                        <span className="text-xs text-muted-foreground">{running ? "Changes are being applied on the node." : status === "succeeded" ? "Dependency status will refresh automatically." : "Check the step details before retrying."}</span>
+                        <span className="text-xs text-muted-foreground">{running ? t("depInstall.applying") : status === "succeeded" ? t("depInstall.willRefresh") : t("depInstall.checkDetails")}</span>
                         <Button variant={running ? "outline" : "default"} disabled={running} onClick={() => onOpenChange(false)}>
-                            {running ? `${verb}ing…` : "Close"}
+                            {running ? (uninstall ? t("depInstall.uninstalling") : t("depInstall.installing")) : t("xrayVersion.close")}
                         </Button>
                     </div>
                 </div>

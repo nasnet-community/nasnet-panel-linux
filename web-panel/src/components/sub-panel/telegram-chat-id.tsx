@@ -6,6 +6,7 @@ import { Bell, Check, Pencil, X, Loader2, Trash2, ExternalLink } from "lucide-re
 import { motion } from "framer-motion"
 import { toast } from "@/lib/toast"
 import { getApiBaseUrl } from '@/lib/config'
+import { useTranslation } from "react-i18next"
 
 const API_BASE_URL = getApiBaseUrl()
 
@@ -19,6 +20,7 @@ interface TelegramChatIdProps {
 }
 
 export function TelegramChatId({ uuid, currentChatId, connectedViaAccount, botUsername }: TelegramChatIdProps) {
+    const { t } = useTranslation("customer")
     const [isEditing, setIsEditing] = useState(false)
     const [value, setValue] = useState("")
     const [connecting, setConnecting] = useState(false)
@@ -43,9 +45,9 @@ export function TelegramChatId({ uuid, currentChatId, connectedViaAccount, botUs
                 if (typeof raw === "string") {
                     msg = raw
                 } else if (raw && typeof raw === "object") {
-                    msg = (raw as { message?: string }).message || "Failed to update"
+                    msg = (raw as { message?: string }).message || t("telegram.updateFailed")
                 } else {
-                    msg = "Failed to update"
+                    msg = t("telegram.updateFailed")
                 }
                 throw new Error(msg)
             }
@@ -55,7 +57,7 @@ export function TelegramChatId({ uuid, currentChatId, connectedViaAccount, botUs
             queryClient.invalidateQueries({ queryKey: ["sub-panel", uuid] })
             setIsEditing(false)
             setShowManual(false)
-            toast.success(chatId === 0 ? "Chat ID removed" : "Telegram Chat ID updated")
+            toast.success(chatId === 0 ? t("telegram.removed") : t("telegram.updated"))
         },
         onError: (err: Error) => {
             toast.error(err.message)
@@ -77,7 +79,7 @@ export function TelegramChatId({ uuid, currentChatId, connectedViaAccount, botUs
     const handleSave = () => {
         const parsed = parseInt(value, 10)
         if (!value || isNaN(parsed) || parsed <= 0) {
-            toast.error("Enter a valid positive Chat ID")
+            toast.error(t("telegram.invalid"))
             return
         }
         mutation.mutate(parsed)
@@ -102,14 +104,14 @@ export function TelegramChatId({ uuid, currentChatId, connectedViaAccount, botUs
                 const msg =
                     typeof raw === "string"
                         ? raw
-                        : (raw as { message?: string })?.message || "Could not start Telegram connect"
+                        : (raw as { message?: string })?.message || t("telegram.connectFailed")
                 throw new Error(msg)
             }
             const url = json?.data?.url
-            if (!url) throw new Error("No link returned")
+            if (!url) throw new Error(t("telegram.noLink"))
             window.open(url, "_blank", "noopener,noreferrer")
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Could not start Telegram connect")
+            toast.error(e instanceof Error ? e.message : t("telegram.connectFailed"))
         } finally {
             setConnecting(false)
         }
@@ -131,24 +133,24 @@ export function TelegramChatId({ uuid, currentChatId, connectedViaAccount, botUs
             rel="noopener noreferrer"
             className="inline-flex items-center gap-1 text-xs font-medium text-sky-700 dark:text-sky-400 hover:text-sky-500 transition-colors rounded-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
         >
-            @{botUsername}
+            <span dir="ltr">@{botUsername}</span>
             <ExternalLink className="w-3 h-3" />
         </a>
     )
 
     return (
-        <Card className="border-border/50 bg-card/60 backdrop-blur-md py-0 gap-0">
+        <Card className="border-border/50 bg-card py-0 gap-0">
             <CardContent className="p-3.5 sm:p-4 md:p-5 space-y-3">
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                         <Bell className="w-4 h-4 text-sky-400" />
-                        <h2 className="text-sm font-medium text-muted-foreground">Notifications</h2>
+                        <h2 className="text-sm font-medium text-muted-foreground">{t("telegram.title")}</h2>
                     </div>
                     {isOn && !manualOpen && (
                         <motion.button
                             type="button"
                             whileTap={{ scale: 0.95 }}
-                            className="flex items-center gap-1.5 min-h-11 px-2 -mr-2 text-xs text-muted-foreground hover:text-foreground rounded-md hover:bg-muted/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
+                            className="flex items-center gap-1.5 min-h-11 px-2 -me-2 text-xs text-muted-foreground hover:text-foreground rounded-md hover:bg-muted/50 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
                             onClick={() => {
                                 if (isSet) {
                                     handleEdit()
@@ -160,7 +162,7 @@ export function TelegramChatId({ uuid, currentChatId, connectedViaAccount, botUs
                             }}
                         >
                             <Pencil className="w-3 h-3" />
-                            Change
+                            {t("telegram.change")}
                         </motion.button>
                     )}
                 </div>
@@ -172,13 +174,13 @@ export function TelegramChatId({ uuid, currentChatId, connectedViaAccount, botUs
                     </span>
                     <div className="min-w-0">
                         <p className="text-sm font-medium">
-                            {isSet ? "On, in Telegram" : connectedViaAccount ? "On, via your Telegram account" : "Off"}
+                            {isSet ? t("telegram.onInTelegram") : connectedViaAccount ? t("telegram.onViaAccount") : t("telegram.off")}
                         </p>
                         {isOn ? (
-                            botLink || <p className="text-xs text-muted-foreground font-mono">Chat ID {currentChatId}</p>
+                            botLink || <p className="text-xs text-muted-foreground font-mono">{t("telegram.chatIdValue", { id: String(currentChatId) })}</p>
                         ) : (
                             <p className="text-xs text-muted-foreground">
-                                Connect Telegram to hear before your plan ends or your data runs out.
+                                {t("telegram.offDescription")}
                             </p>
                         )}
                     </div>
@@ -199,10 +201,10 @@ export function TelegramChatId({ uuid, currentChatId, connectedViaAccount, botUs
                                 ) : (
                                     <BsTelegram className="w-4 h-4" />
                                 )}
-                                Connect Telegram
+                                {t("telegram.connect")}
                             </motion.button>
                         ) : (
-                            <p className="text-xs text-muted-foreground">Telegram bot is not configured.</p>
+                            <p className="text-xs text-muted-foreground">{t("telegram.botNotConfigured")}</p>
                         )}
                         <button
                             type="button"
@@ -211,9 +213,9 @@ export function TelegramChatId({ uuid, currentChatId, connectedViaAccount, botUs
                                 setShowManual(true)
                                 setTimeout(() => inputRef.current?.focus(), 0)
                             }}
-                            className="-ml-2 min-h-11 px-2 rounded-md text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
+                            className="-ms-2 min-h-11 px-2 rounded-md text-xs font-medium text-muted-foreground hover:text-foreground hover:bg-muted/40 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
                         >
-                            Enter a Chat ID instead
+                            {t("telegram.enterManually")}
                         </button>
                     </div>
                 )}
@@ -221,26 +223,27 @@ export function TelegramChatId({ uuid, currentChatId, connectedViaAccount, botUs
                 {manualOpen && (
                     <div className="space-y-1.5">
                         <label htmlFor="sub-chat-id" className="text-xs text-muted-foreground">
-                            {isSet ? "Telegram Chat ID" : connectedViaAccount ? "Send alerts to another Chat ID" : "Telegram Chat ID"}
+                            {isSet ? t("telegram.chatIdLabel") : connectedViaAccount ? t("telegram.anotherChatId") : t("telegram.chatIdLabel")}
                         </label>
                         <div className="flex items-center gap-2">
                             <input
                                 ref={inputRef}
                                 id="sub-chat-id"
                                 type="number"
-                                placeholder="Enter Chat ID"
+                                placeholder={t("telegram.placeholder")}
+                                dir="ltr"
                                 value={value}
                                 onChange={(e) => setValue(e.target.value)}
                                 onKeyDown={handleKeyDown}
                                 disabled={mutation.isPending}
-                                className="flex-1 min-w-0 h-9 px-2.5 text-sm font-mono bg-muted/50 border border-border/50 rounded-md outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/50 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
+                                className="flex-1 min-w-0 h-9 px-2.5 text-sm font-mono bg-surface-alt border border-border rounded-md outline-none focus:ring-1 focus:ring-ring placeholder:text-muted-foreground/50 [appearance:textfield] [&::-webkit-outer-spin-button]:appearance-none [&::-webkit-inner-spin-button]:appearance-none"
                             />
                             <motion.button
                                 type="button"
                                 whileTap={{ scale: 0.9 }}
                                 disabled={mutation.isPending}
                                 onClick={handleSave}
-                                aria-label="Save Chat ID"
+                                aria-label={t("telegram.save")}
                                 className="h-9 w-9 flex items-center justify-center rounded-md bg-emerald-500/10 text-emerald-500 hover:bg-emerald-500/20 transition-colors disabled:opacity-50"
                             >
                                 {mutation.isPending ? (
@@ -254,7 +257,7 @@ export function TelegramChatId({ uuid, currentChatId, connectedViaAccount, botUs
                                 whileTap={{ scale: 0.9 }}
                                 disabled={mutation.isPending}
                                 onClick={handleCancel}
-                                aria-label="Cancel"
+                                aria-label={t("telegram.cancel")}
                                 className="h-9 w-9 flex items-center justify-center rounded-md text-muted-foreground hover:bg-muted/50 transition-colors disabled:opacity-50"
                             >
                                 <X className="w-3.5 h-3.5" />
@@ -265,10 +268,10 @@ export function TelegramChatId({ uuid, currentChatId, connectedViaAccount, botUs
                                 type="button"
                                 disabled={mutation.isPending}
                                 onClick={handleClear}
-                                className="-ml-2 inline-flex items-center gap-1.5 min-h-11 px-2 text-xs font-medium text-destructive hover:text-destructive/80 rounded-md hover:bg-destructive/10 transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
+                                className="-ms-2 inline-flex items-center gap-1.5 min-h-11 px-2 text-xs font-medium text-destructive hover:text-destructive/80 rounded-md hover:bg-destructive/10 transition-colors disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-emerald-500/60"
                             >
                                 <Trash2 className="w-3 h-3" />
-                                Remove this Chat ID
+                                {t("telegram.remove")}
                             </button>
                         )}
                     </div>

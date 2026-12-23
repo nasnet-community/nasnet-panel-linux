@@ -1,5 +1,6 @@
 import React, { useRef, useCallback, useEffect } from "react"
 import { motion, useMotionValue, useTransform, animate } from "framer-motion"
+import { useTranslation } from "react-i18next"
 import { Badge } from "@/components/ui/badge"
 import { cn } from "@/lib/utils"
 import type { RoutingRule } from "@/lib/types"
@@ -35,6 +36,7 @@ export const SwipeableRoutingRow = React.memo(function SwipeableRoutingRow({
     isFirst,
     isLast,
 }: SwipeableRoutingRowProps) {
+    const { t } = useTranslation("nodeNet")
     const x = useMotionValue(0)
     const isDragging = useRef(false)
     const isOpen = useRef(false)
@@ -97,14 +99,14 @@ export const SwipeableRoutingRow = React.memo(function SwipeableRoutingRow({
                         onClick={() => handleAction(() => onEdit(rule))}
                     >
                         <HiOutlinePencil className="w-5 h-5" />
-                        <span className="text-[11px] font-medium">Edit</span>
+                        <span className="text-[11px] font-medium">{t("row.edit")}</span>
                     </button>
                     <button
                         className="w-16 flex flex-col items-center justify-center gap-1 bg-red-600 text-white active:bg-red-700"
                         onClick={() => handleAction(() => onDelete(rule))}
                     >
                         <Trash2 className="w-5 h-5" />
-                        <span className="text-[11px] font-medium">Delete</span>
+                        <span className="text-[11px] font-medium">{t("row.delete")}</span>
                     </button>
                 </motion.div>
             )}
@@ -123,7 +125,7 @@ export const SwipeableRoutingRow = React.memo(function SwipeableRoutingRow({
                 <div className="flex gap-2">
                     {/* Move up/down buttons */}
                     {!isUnsaved && (
-                        <div className="flex flex-col items-center justify-center gap-0.5 -ml-1">
+                        <div className="flex flex-col items-center justify-center gap-0.5 -ms-1">
                             <button
                                 className="p-0.5 rounded text-muted-foreground hover:text-foreground disabled:opacity-30 disabled:pointer-events-none"
                                 disabled={isFirst}
@@ -146,18 +148,18 @@ export const SwipeableRoutingRow = React.memo(function SwipeableRoutingRow({
                 <div className="flex items-center gap-2">
                     <span className="font-mono font-semibold text-sm flex-1 min-w-0 truncate">{rule.rule_tag}</span>
                     {isUnsaved && (
-                        <Badge className="text-[11px] px-1.5 py-0 h-5 shrink-0 bg-blue-500/15 text-blue-400 border-blue-500/30">Unsaved</Badge>
+                        <Badge className="text-[11px] px-1.5 py-0 h-5 shrink-0 bg-blue-500/15 text-blue-400 border-blue-500/30">{t("routingRow.unsaved")}</Badge>
                     )}
                     <Badge variant="outline" className="text-[11px] px-1.5 py-0 h-5 shrink-0">{rule.priority}</Badge>
                     {isUnsaved ? (
-                        <Badge variant="outline" className="text-[11px] px-1.5 py-0 h-5 shrink-0 text-blue-400 border-blue-500/30">Pending</Badge>
+                        <Badge variant="outline" className="text-[11px] px-1.5 py-0 h-5 shrink-0 text-blue-400 border-blue-500/30">{t("routingRow.pending")}</Badge>
                     ) : (
                         <button onClick={(e) => { e.stopPropagation(); onToggle?.(rule) }}>
                             <Badge
                                 variant={rule.enabled ? "success" : "secondary"}
                                 className="text-[11px] px-1.5 py-0 h-5 shrink-0"
                             >
-                                {rule.enabled ? "On" : "Off"}
+                                {rule.enabled ? t("routingRow.on") : t("routingRow.off")}
                             </Badge>
                         </button>
                     )}
@@ -165,19 +167,19 @@ export const SwipeableRoutingRow = React.memo(function SwipeableRoutingRow({
 
                 {/* Line 2: → outbound_tag */}
                 <p className="text-xs font-mono text-muted-foreground mt-1">
-                    <span className="text-muted-foreground/60">→</span>{" "}
+                    <span className="inline-block text-muted-foreground/60 rtl:rotate-180">→</span>{" "}
                     {rule.outbound_tag || rule.balancing_tag || "—"}
                 </p>
 
                 {/* Line 3: Matcher badges */}
                 <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                    {rule.domain_rules?.length > 0 && <Badge variant="secondary" className="text-[11px] px-1.5 py-0 h-5">domains</Badge>}
+                    {rule.domain_rules?.length > 0 && <Badge variant="secondary" className="text-[11px] px-1.5 py-0 h-5">{t("routingRow.domains")}</Badge>}
                     {rule.geoip_rules?.length > 0 && <Badge variant="secondary" className="text-[11px] px-1.5 py-0 h-5">geoip</Badge>}
-                    {rule.port_rules?.length > 0 && <Badge variant="secondary" className="text-[11px] px-1.5 py-0 h-5">ports</Badge>}
-                    {rule.protocol_rules?.length > 0 && <Badge variant="secondary" className="text-[11px] px-1.5 py-0 h-5">protocol</Badge>}
-                    {rule.inbound_tags?.length > 0 && <Badge variant="secondary" className="text-[11px] px-1.5 py-0 h-5">inbounds</Badge>}
+                    {rule.port_rules?.length > 0 && <Badge variant="secondary" className="text-[11px] px-1.5 py-0 h-5">{t("routingRow.ports")}</Badge>}
+                    {rule.protocol_rules?.length > 0 && <Badge variant="secondary" className="text-[11px] px-1.5 py-0 h-5">{t("routingRow.protocol")}</Badge>}
+                    {rule.inbound_tags?.length > 0 && <Badge variant="secondary" className="text-[11px] px-1.5 py-0 h-5">{t("routingRow.inbounds")}</Badge>}
                     {!rule.domain_rules?.length && !rule.geoip_rules?.length && !rule.port_rules?.length && !rule.protocol_rules?.length && !rule.inbound_tags?.length && (
-                        <span className="text-muted-foreground text-[11px]">no matchers</span>
+                        <span className="text-muted-foreground text-[11px]">{t("routingRow.noMatchers")}</span>
                     )}
                 </div>
                     </div>

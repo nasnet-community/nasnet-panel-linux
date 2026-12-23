@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { HiOutlinePlus, HiOutlineTrash } from "react-icons/hi"
 import { Fallback } from "@/lib/types"
+import { useTranslation } from "react-i18next"
 
 interface FallbacksFormProps {
     fallbacks?: Fallback[]
@@ -11,6 +12,7 @@ interface FallbacksFormProps {
 }
 
 export function FallbacksForm({ fallbacks = [], onChange }: FallbacksFormProps) {
+    const { t } = useTranslation("common")
     const addFallback = () => {
         onChange([...fallbacks, { name: "", dest: "", xver: 0 }])
     }
@@ -30,13 +32,13 @@ export function FallbacksForm({ fallbacks = [], onChange }: FallbacksFormProps) 
     return (
         <div className="space-y-3 border rounded-md p-4 bg-muted/20">
             <div className="flex items-center justify-between">
-                <h4 className="text-sm font-medium">Fallbacks</h4>
-                <Button type="button" size="sm" variant="outline" onClick={addFallback}>
-                    <HiOutlinePlus className="w-4 h-4 mr-1" /> Add Fallback
+                <h4 className="text-sm font-medium">{t("protocol.fallbacks")}</h4>
+                <Button type="button" size="sm" variant="success" onClick={addFallback}>
+                    <HiOutlinePlus className="w-4 h-4 me-1" /> {t("protocol.addFallback")}
                 </Button>
             </div>
             {fallbacks.length === 0 && (
-                <p className="text-xs text-muted-foreground">No fallbacks configured. Add one to forward unmatched connections.</p>
+                <p className="text-xs text-muted-foreground">{t("protocol.noFallbacks")}</p>
             )}
             {fallbacks.map((fb, index) => (
                 <div key={index} className="space-y-3 border rounded-md p-3 bg-background">
@@ -54,16 +56,16 @@ export function FallbacksForm({ fallbacks = [], onChange }: FallbacksFormProps) 
                     </div>
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                         <div className="space-y-1">
-                            <Label className="text-xs">Name</Label>
+                            <Label className="text-xs">{t("protocol.name")}</Label>
                             <Input
-                                placeholder="Fallback name"
+                                placeholder={t("protocol.fallbackName")}
                                 value={fb.name || ""}
                                 onChange={(e) => updateFallback(index, { name: e.target.value })}
                                 className="text-sm"
                             />
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-xs">Type</Label>
+                            <Label className="text-xs">{t("protocol.type")}</Label>
                             <Input
                                 value={fb.type || ""}
                                 onChange={(e) => updateFallback(index, { type: e.target.value })}
@@ -72,9 +74,9 @@ export function FallbacksForm({ fallbacks = [], onChange }: FallbacksFormProps) 
                             />
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-xs">Dest *</Label>
+                            <Label className="text-xs">{t("protocol.destRequired")}</Label>
                             <Input
-                                placeholder="127.0.0.1:8080 or 8080"
+                                placeholder={t("protocol.destPlaceholder")}
                                 value={String(fb.dest ?? "")}
                                 onChange={(e) => {
                                     const val = e.target.value
@@ -96,7 +98,7 @@ export function FallbacksForm({ fallbacks = [], onChange }: FallbacksFormProps) 
                             />
                         </div>
                         <div className="space-y-1">
-                            <Label className="text-xs">Path</Label>
+                            <Label className="text-xs">{t("protocol.path")}</Label>
                             <Input
                                 placeholder="/path"
                                 value={fb.path || ""}
@@ -114,7 +116,7 @@ export function FallbacksForm({ fallbacks = [], onChange }: FallbacksFormProps) 
                                     <SelectValue />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="0">0 (None)</SelectItem>
+                                    <SelectItem value="0">{t("protocol.xverNone")}</SelectItem>
                                     <SelectItem value="1">1 (v1)</SelectItem>
                                     <SelectItem value="2">2 (v2)</SelectItem>
                                 </SelectContent>

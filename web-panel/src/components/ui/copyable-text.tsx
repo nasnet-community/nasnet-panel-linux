@@ -2,6 +2,7 @@ import { useState } from "react"
 import { Copy, Check } from "lucide-react"
 import { cn, copyToClipboard } from "@/lib/utils"
 import { toast } from "@/lib/toast"
+import { useTranslation } from "react-i18next"
 
 interface CopyableTextProps {
     text: string
@@ -11,6 +12,7 @@ interface CopyableTextProps {
 }
 
 export function CopyableText({ text, className, iconSize = 12, badge = false }: CopyableTextProps) {
+    const { t } = useTranslation("common")
     const [copied, setCopied] = useState(false)
 
     const handleCopy = async (e: React.MouseEvent) => {
@@ -22,7 +24,7 @@ export function CopyableText({ text, className, iconSize = 12, badge = false }: 
         await copyToClipboard(text)
         setCopied(true)
 
-        toast.success("Copied to clipboard", {
+        toast.success(t("copy.copied"), {
             description: text,
             duration: 2000,
         })
@@ -36,10 +38,10 @@ export function CopyableText({ text, className, iconSize = 12, badge = false }: 
             className={cn(
                 "group/copy flex items-center gap-1.5 transition-all outline-none",
                 badge && "bg-muted/50 hover:bg-muted px-2 py-0.5 rounded-md",
-                "hover:text-foreground text-left",
+                "hover:text-foreground text-start",
                 className
             )}
-            title="Click to copy"
+            title={t("copy.clickToCopy")}
         >
             <span className="truncate">{text}</span>
             <div className="shrink-0 transition-all duration-300">

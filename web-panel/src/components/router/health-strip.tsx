@@ -1,6 +1,7 @@
 import { useState } from "react"
 import { SlidersHorizontal } from "lucide-react"
 import { toast } from "@/lib/toast"
+import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 import {
@@ -26,14 +27,14 @@ import type { NetworkInterfaceView, UplinkSlot } from "@/lib/types/network"
 // Closed over UplinkVerdict so a new verdict is a compile error.
 // Severities match linkTone.
 const VERDICT_LABEL: Record<UplinkVerdict, string> = {
-    "up": "online",
-    "degraded": "degraded",
-    "no-internet": "no internet",
-    "no-gateway": "no gateway",
-    "no-carrier": "no carrier",
-    "forced-up": "forced up",
-    "forced-down": "forced down",
-    "": "waiting",
+    "up": "health.verdict.up",
+    "degraded": "health.verdict.degraded",
+    "no-internet": "health.verdict.noInternet",
+    "no-gateway": "health.verdict.noGateway",
+    "no-carrier": "health.verdict.noCarrier",
+    "forced-up": "health.verdict.forcedUp",
+    "forced-down": "health.verdict.forcedDown",
+    "": "health.verdict.waiting",
 }
 
 const TONE_OK = "bg-status-success-soft text-status-success"
@@ -59,6 +60,7 @@ const LAYER_BAR: Record<string, string> = {
 }
 
 function VerdictBadge({ verdict }: { verdict: UplinkVerdict }) {
+    const { t } = useTranslation("router")
     return (
         <span
             data-verdict={verdict}
@@ -67,17 +69,18 @@ function VerdictBadge({ verdict }: { verdict: UplinkVerdict }) {
                 VERDICT_TONE[verdict] ?? TONE_DOWN,
             )}
         >
-            {VERDICT_LABEL[verdict] ?? verdict}
+            {VERDICT_LABEL[verdict] ? t(VERDICT_LABEL[verdict]) : verdict}
         </span>
     )
 }
 
 // The point of the page: not "is it up" but "which layer broke".
 function Ladder({ carrier, gateway, internet }: { carrier: string; gateway: string; internet: string }) {
+    const { t } = useTranslation("router")
     const layers = [
-        { key: "carrier", label: "carrier", status: carrier || "unknown" },
-        { key: "gateway", label: "gateway", status: gateway || "unknown" },
-        { key: "internet", label: "internet", status: internet || "unknown" },
+        { key: "carrier", label: t("health.layer.carrier"), status: carrier || "unknown" },
+        { key: "gateway", label: t("health.layer.gateway"), status: gateway || "unknown" },
+        { key: "internet", label: t("health.layer.internet"), status: internet || "unknown" },
     ]
     return (
         <div className="grid grid-cols-3 gap-1.5">
@@ -110,12 +113,13 @@ function ForceControl({
     slot: UplinkSlot
     hasSibling: boolean
 }) {
+    const { t } = useTranslation("router")
     const set = useSetUplinkForce()
     const confirm = useConfirm()
     const states = [
-        { state: "" as const, label: "auto" },
-        { state: "up" as const, label: "force up" },
-        { state: "down" as const, label: "force down" },
+        { state: "" as const, label: t("health.force.auto") },
+        { state: "up" as const, label: t("health.force.up") },
+        { state: "down" as const, label: t("health.force.down") },
     ]
 
     function apply(state: "" | "up" | "down") {
@@ -124,10 +128,14 @@ function ForceControl({
             {
                 onSuccess: () =>
                     toast.success(
-                        state === "" ? `${ifName} back on auto` : `${ifName} forced ${state}`,
+                        state === ""
+                            ? t("health.force.backAuto", { name: ifName })
+                            : state === "up"
+                              ? t("health.force.forcedUp", { name: ifName })
+                              : t("health.force.forcedDown", { name: ifName }),
                     ),
                 onError: (e) =>
-                    toast.error(e instanceof Error ? e.message : "Failed to set the override"),
+                    toast.error(e instanceof Error ? e.message : t("health.force.failed")),
             },
         )
     }
@@ -140,31 +148,27 @@ function ForceControl({
             return
         }
         const ok = await confirm({
-            title: `Force ${ifName} down`,
+            title: t("health.force.confirmTitle", { name: ifName }),
             description:
                 isDomesticSlot(slot)
                     ? hasSibling
-                        ? "Its routes are withdrawn until you set it back. Domestic traffic " +
-                          "moves to the other domestic line, and the panel still answers there."
-                        : "Its routes are withdrawn until you set it back. This is the uplink " +
-                          "the panel answers on, so you may lose access to this panel and have " +
-                          "to undo it from the console."
-                    : "Its routes are withdrawn until you set it back, and any tunnel riding " +
-                      "it stops until it is re-homed or the uplink returns.",
-            confirmLabel: "Force it down",
+                        ? t("health.force.confirmSibling")
+                        : t("health.force.confirmOnly")
+                    : t("health.force.confirmSecondary"),
+            confirmLabel: t("health.force.confirmLabel"),
             variant: "warning",
         })
         if (ok) apply(state)
     }
     return (
         <div
-            className="divide-border border-border flex w-fit divide-x overflow-hidden rounded-md border"
+            className="divide-border border-border flex w-fit divide-x overflow-hidden rounded-md border rtl:divide-x-reverse"
             role="group"
-            aria-label={`Override ${ifName}`}
+            aria-label={t("health.force.aria", { name: ifName })}
         >
             {states.map((s) => (
                 <button
-                    key={s.label}
+                    key={s.state}
                     type="button"
                     disabled={set.isPending}
                     onClick={() => void choose(s.state)}
@@ -183,10 +187,11 @@ function ForceControl({
 }
 
 function StatsRow({ loss, rtt, history }: { loss: number; rtt: number; history: HealthSample[] }) {
+    const { t } = useTranslation("router")
     return (
         <div className="flex items-end justify-between gap-3">
             <p className="text-text-secondary text-sm tabular-nums">
-                {loss}% loss · {rtt}ms
+                {t("health.stats", { loss, rtt })}
             </p>
             <RttSparkline history={history} />
         </div>
@@ -219,7 +224,8 @@ function UplinkCard({
     labelOf: (ifName: string) => string
     vpn?: VPNPoolHealth | null
 }) {
-    const kind = isDomesticSlot(up.slot) ? "domestic WAN" : "secondary WAN"
+    const { t } = useTranslation("router")
+    const kind = isDomesticSlot(up.slot) ? t("health.domesticWan") : t("health.secondaryWan")
     const { primary } = groupAddresses(iface?.addrs)
     const [checksOpen, setChecksOpen] = useState(false)
     const [detailOpen, setDetailOpen] = useState(false)
@@ -243,7 +249,7 @@ function UplinkCard({
                     {primary ? (
                         <CopyableText text={primary} className="mt-1 font-mono text-xs" />
                     ) : (
-                        <p className="text-text-tertiary mt-1 text-xs">no address</p>
+                        <p className="text-text-tertiary mt-1 text-xs">{t("health.noAddress")}</p>
                     )}
                 </div>
                 <div className="flex flex-col items-end gap-1">
@@ -256,7 +262,7 @@ function UplinkCard({
                                 TONE_WARN,
                             )}
                         >
-                            riding {viaLabel}
+                            {t("health.riding", { via: viaLabel })}
                         </span>
                     )}
                 </div>
@@ -265,9 +271,9 @@ function UplinkCard({
                 controls, and a button cannot hold another button. */}
             <button
                 type="button"
-                aria-label={`Details for ${lineLabel}`}
+                aria-label={t("health.detailsFor", { name: lineLabel })}
                 onClick={() => setDetailOpen(true)}
-                className="focus-visible:ring-ring -m-1 flex flex-col gap-3 rounded-md p-1 text-left focus-visible:ring-2 focus-visible:outline-none"
+                className="focus-visible:ring-ring -m-1 flex flex-col gap-3 rounded-md p-1 text-start focus-visible:ring-2 focus-visible:outline-none"
             >
                 <Ladder carrier={up.carrier} gateway={up.gateway} internet={up.internet} />
                 {/* A diagnosis, not an event, so it sits here rather than in a toast. */}
@@ -285,14 +291,14 @@ function UplinkCard({
                     <Button
                         variant="ghost"
                         size="xs"
-                        aria-label={`Connection checks for ${lineLabel}`}
+                        aria-label={t("health.checksFor", { name: lineLabel })}
                         onClick={() => setChecksOpen(true)}
                     >
                         <SlidersHorizontal className="h-3 w-3" />
-                        Checks
+                        {t("health.checks")}
                     </Button>
                     <Button variant="ghost" size="xs" onClick={() => setDetailOpen(true)}>
-                        Details
+                        {t("health.details")}
                     </Button>
                 </div>
             </div>
@@ -325,25 +331,30 @@ function answering(t: TunnelHealth): boolean {
 
 
 function PoolCard({ vpn }: { vpn: VPNPoolHealth }) {
+    const { t } = useTranslation("router")
     const total = vpn.tunnels.length
     // A standby is idle on purpose; only count what the strategy asked to carry.
-    const expected = vpn.strategy === "spread" ? vpn.tunnels : vpn.tunnels.filter((t) => t.in_pool)
-    const carrying = vpn.tunnels.filter((t) => t.in_pool && answering(t)).length
-    const badge = vpn.tunnels.every((t) => t.verdict === "")
-        ? { tone: TONE_MUTED, label: "waiting" }
+    const expected = vpn.strategy === "spread" ? vpn.tunnels : vpn.tunnels.filter((tn) => tn.in_pool)
+    const carrying = vpn.tunnels.filter((tn) => tn.in_pool && answering(tn)).length
+    const badge = vpn.tunnels.every((tn) => tn.verdict === "")
+        ? { tone: TONE_MUTED, state: "waiting", label: t("health.verdict.waiting") }
         : carrying === 0
-          ? { tone: TONE_DOWN, label: "down" }
+          ? { tone: TONE_DOWN, state: "down", label: t("health.pool.down") }
           : carrying < expected.length
-            ? { tone: TONE_WARN, label: `${carrying} of ${expected.length}` }
-            : { tone: TONE_OK, label: "online" }
-    const carrier = vpn.tunnels.find((t) => t.if_name === vpn.carrier)
+            ? {
+                  tone: TONE_WARN,
+                  state: `${carrying} of ${expected.length}`,
+                  label: t("health.pool.partial", { carrying, expected: expected.length }),
+              }
+            : { tone: TONE_OK, state: "online", label: t("health.verdict.up") }
+    const carrier = vpn.tunnels.find((tn) => tn.if_name === vpn.carrier)
     // One line: the tab owns per-member detail.
     const summary =
         carrying === 0
-            ? "nothing carrying"
+            ? t("health.pool.nothing")
             : carrier
-              ? `${carrier.name} carrying`
-              : `${carrying} of ${total} sharing the traffic`
+              ? t("health.pool.carrying", { name: carrier.name })
+              : t("health.pool.sharing", { carrying, total })
     return (
         <div
             data-uplink="vpn"
@@ -355,7 +366,7 @@ function PoolCard({ vpn }: { vpn: VPNPoolHealth }) {
                     <p className="text-text-tertiary truncate text-xs">{summary}</p>
                 </div>
                 <span
-                    data-pool-state={badge.label}
+                    data-pool-state={badge.state}
                     className={cn(
                         "rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap",
                         badge.tone,
@@ -373,6 +384,7 @@ function PoolCard({ vpn }: { vpn: VPNPoolHealth }) {
 
 // Reads the same loop the failover acts on: what you see is what it decided from.
 export function HealthStrip({ interfaces = [], onConfigure }: { interfaces?: NetworkInterfaceView[]; onConfigure?: (iface: NetworkInterfaceView) => void }) {
+    const { t } = useTranslation("router")
     const health = useRouterHealth()
     const byIfName = new Map(interfaces.map((i) => [i.if_name, i]))
 
@@ -382,7 +394,7 @@ export function HealthStrip({ interfaces = [], onConfigure }: { interfaces?: Net
     if (health.isError || !health.data) {
         return (
             <p className="text-text-tertiary text-sm">
-                Uplink health is unavailable — the probe loop has not reported yet.
+                {t("health.unavailable")}
             </p>
         )
     }
@@ -407,19 +419,14 @@ export function HealthStrip({ interfaces = [], onConfigure }: { interfaces?: Net
     // The operator's name for the carrier beats its kernel name.
     const viaLabel = (via: string): string | null => {
         if (!via) return null
-        if (via === "pool") return "the VPN pool"
+        if (via === "pool") return t("health.vpnPool")
         return byIfName.get(via)?.label || via
     }
     return (
-        <section aria-label="Uplink health" className="space-y-3">
-            <div className="flex items-baseline justify-between gap-4">
-                <h2 className="text-base font-medium">Uplink health</h2>
-                <p className="text-text-tertiary text-sm">Probed every 5 seconds</p>
-            </div>
+        <section aria-label={t("health.title")} className="space-y-3">
             {failover_active && (
                 <div className="bg-status-warning-soft text-status-warning rounded-md px-3 py-2 text-sm font-medium">
-                    Every domestic line is down — traffic is riding the VPN pool until one
-                    recovers.
+                    {t("health.failover")}
                 </div>
             )}
             <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

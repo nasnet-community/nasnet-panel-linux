@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
 import type { CoreUser } from "@/lib/types/cores"
 
@@ -32,14 +33,15 @@ export function CoreMemberAvatars({
     max?: number
     className?: string
 }) {
+    const { t } = useTranslation("cores")
     if (users.length === 0) {
-        return <span className="text-xs text-muted-foreground">No users</span>
+        return <span className="text-xs text-muted-foreground">{t("card.noUsers")}</span>
     }
     const shown = users.slice(0, max)
     const overflow = users.length - shown.length
     return (
         <div className={cn("flex items-center", className)}>
-            <div className="flex -space-x-1.5">
+            <div className="flex -space-x-1.5 rtl:space-x-reverse">
                 {shown.map((u) => (
                     <div
                         key={u.id}

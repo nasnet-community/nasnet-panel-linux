@@ -7,6 +7,7 @@ import { WipeConfirmBody } from "@/components/node/wipe-confirm-body"
 import { wipeNode } from "@/lib/api/nuke"
 import { Eraser, MinusCircle, Zap } from "lucide-react"
 import { DangerCard, DangerRow } from "@/components/settings-page/danger-card"
+import { useTranslation } from "react-i18next"
 
 // ─────────────────────────────────────────────────────────────────────────────
 
@@ -40,6 +41,8 @@ export interface DangerZoneProps {
   nodeName: string
   onDelete?: () => void | Promise<void>
   deleteLabel?: string
+  /** the delete row runs a force delete */
+  forceDelete?: boolean
   /** False for the built-in node: its record can't be removed. */
   canRemoveRecord?: boolean
   /** wipe and nuke run through the agent */
@@ -53,7 +56,8 @@ export interface DangerZoneProps {
 // DangerZone
 // ─────────────────────────────────────────────────────────────────────────────
 
-export function DangerZone({ nodeId, nodeName, onDelete, deleteLabel, canRemoveRecord = true, online = true, note, title }: DangerZoneProps) {
+export function DangerZone({ nodeId, nodeName, onDelete, deleteLabel, forceDelete, canRemoveRecord = true, online = true, note, title }: DangerZoneProps) {
+  const { t } = useTranslation("node")
   const navigate = useNavigate()
   const confirm = useConfirm()
 
@@ -74,10 +78,10 @@ export function DangerZone({ nodeId, nodeName, onDelete, deleteLabel, canRemoveR
 
     const confirmed = await confirm({
       variant: "warning",
-      title: "Wipe node data",
+      title: t("dangerZone.wipeTitle"),
       typeToConfirm: nodeName,
-      confirmLabel: "Wipe node",
-      cancelLabel: "Cancel",
+      confirmLabel: t("dangerZone.wipeNode"),
+      cancelLabel: t("dangerZone.cancel"),
       description: (
         <WipeConfirmBody
           nodeName={nodeName}
@@ -91,20 +95,20 @@ export function DangerZone({ nodeId, nodeName, onDelete, deleteLabel, canRemoveR
           alsoRemoveHubRecord: alsoRemove,
         })
         if (result.error) {
-          toast.error(`Wipe error: ${result.error}`, {
+          toast.error(t("dangerZone.wipeError", { error: result.error }), {
             duration: 8000,
             action: {
-              label: "Retry",
+              label: t("dangerZone.retry"),
               onClick: () => handleWipe(),
             },
           })
           throw new Error(result.error)
         }
         if (alsoRemove) {
-          toast.success(`${nodeName} wiped and removed from the panel`)
+          toast.success(t("dangerZone.wipedRemoved", { name: nodeName }))
           navigate("/nodes")
         } else {
-          toast.success(`${nodeName} wiped successfully`)
+          toast.success(t("dangerZone.wiped", { name: nodeName }))
         }
       },
     })
@@ -114,31 +118,31 @@ export function DangerZone({ nodeId, nodeName, onDelete, deleteLabel, canRemoveR
   }
 
   const local = !canRemoveRecord
-  const offline = online ? undefined : "Needs the node online"
+  const offline = online ? undefined : t("charts.needsOnline")
 
   return (
     <>
       <DangerCard note={note} title={title}>
           {onDelete && (
             <DangerRow
-              icon={MinusCircle} tone="muted" title={deleteLabel || "Delete node"}
-              text="Removes it from the panel and uninstalls the agent and Xray. Force deletion also removes linked accounts and configuration."
-              button={`${deleteLabel?.startsWith("Force") ? "Force delete" : "Delete"}…`} onClick={() => void onDelete()}
+              icon={MinusCircle} tone="muted" title={deleteLabel || t("dangerZone.deleteNode")}
+              text={t("dangerZone.deleteText")}
+              button={(forceDelete ?? deleteLabel?.startsWith("Force")) ? t("dangerZone.forceDeleteButton") : t("dangerZone.deleteButton")} onClick={() => void onDelete()}
             />
           )}
           <DangerRow
-            icon={Eraser} tone="warn" title="Wipe node" why={offline} disabled={!online}
+            icon={Eraser} tone="warn" title={t("dangerZone.wipeNode")} why={offline} disabled={!online}
             text={local
-              ? "Flushes this router's firewall and removes WireGuard, x-ui and Xray, then the panel itself."
-              : `Removes proxy configs, keys, logs and temporary files. The system and the agent stay.${canRemoveRecord ? " You can also remove it from the panel." : ""}`}
-            button="Wipe…" onClick={() => void handleWipe()}
+              ? t("dangerZone.wipeTextLocal")
+              : `${t("dangerZone.wipeText")}${canRemoveRecord ? t("dangerZone.wipeTextRemove") : ""}`}
+            button={t("dangerZone.wipeButton")} onClick={() => void handleWipe()}
           />
           <DangerRow
-            icon={Zap} tone="danger" title="Nuke node" why={offline} disabled={!online}
+            icon={Zap} tone="danger" title={t("dangerZone.nukeNode")} why={offline} disabled={!online}
             text={local
-              ? `Deep-wipes this router in ${PLANNED_PHASES.length} steps, including SSH keys, logs and swap, then removes the panel itself. It can't be undone.`
-              : `Deep-wipes the server in ${PLANNED_PHASES.length} steps: SSH keys, swap, certificates, journals and the agent. It can't be undone.`}
-            button="Nuke…" onClick={() => setNukeOpen(true)}
+              ? t("dangerZone.nukeTextLocal", { count: PLANNED_PHASES.length })
+              : t("dangerZone.nukeText", { count: PLANNED_PHASES.length })}
+            button={t("dangerZone.nukeButton")} onClick={() => setNukeOpen(true)}
           />
       </DangerCard>
 

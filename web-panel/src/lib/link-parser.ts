@@ -5,6 +5,10 @@
  */
 
 import type { Outbound } from "@/lib/types"
+import type { TOptions } from "i18next"
+import i18n from "@/i18n"
+
+const msg = (key: string, vars?: TOptions) => i18n.t(`lib:linkParser.${key}`, vars ?? {}) as string
 
 export interface ParseResult {
     success: boolean
@@ -19,14 +23,14 @@ export function parseConfigLink(link: string): ParseResult {
     const trimmed = link.trim()
 
     if (!trimmed) {
-        return { success: false, error: "Empty link" }
+        return { success: false, error: msg("empty") }
     }
 
     try {
         // Determine protocol from scheme
         const colonIndex = trimmed.indexOf("://")
         if (colonIndex === -1) {
-            return { success: false, error: "Invalid link format - missing ://" }
+            return { success: false, error: msg("missingScheme") }
         }
 
         const scheme = trimmed.substring(0, colonIndex).toLowerCase()
@@ -50,10 +54,10 @@ export function parseConfigLink(link: string): ParseResult {
             case "hysteria":
                 return parseHysteria(trimmed, scheme)
             default:
-                return { success: false, error: `Unsupported protocol: ${scheme}` }
+                return { success: false, error: msg("unsupported", { scheme }) }
         }
     } catch (e) {
-        return { success: false, error: `Parse error: ${e instanceof Error ? e.message : "Unknown error"}` }
+        return { success: false, error: msg("parseError", { detail: e instanceof Error ? e.message : msg("unknownError") }) }
     }
 }
 
@@ -69,7 +73,7 @@ function parseVlessTrojan(link: string, protocol: string): ParseResult {
         // Extract UUID/Password from userinfo
         const auth = decodeURIComponent(url.username)
         if (!auth) {
-            return { success: false, error: "Missing UUID/password in link" }
+            return { success: false, error: msg("missingCredential") }
         }
 
         const port = parseInt(url.port) || 443
@@ -121,7 +125,7 @@ function parseVlessTrojan(link: string, protocol: string): ParseResult {
 
         return { success: true, outbound }
     } catch (e) {
-        return { success: false, error: `Invalid ${protocol} link: ${e instanceof Error ? e.message : "Parse error"}` }
+        return { success: false, error: msg("invalidLink", { protocol, detail: e instanceof Error ? e.message : msg("parseErrorShort") }) }
     }
 }
 
@@ -180,7 +184,7 @@ function parseVmess(link: string): ParseResult {
 
         return { success: true, outbound }
     } catch (e) {
-        return { success: false, error: `Invalid VMess link: ${e instanceof Error ? e.message : "Base64/JSON decode error"}` }
+        return { success: false, error: msg("invalidLink", { protocol: "VMess", detail: e instanceof Error ? e.message : msg("decodeError") }) }
     }
 }
 
@@ -220,7 +224,7 @@ function parseShadowsocks(link: string): ParseResult {
                     },
                 }
             }
-            return { success: false, error: "Invalid Shadowsocks link format" }
+            return { success: false, error: msg("ssFormat") }
         }
 
         // Standard URL format
@@ -264,7 +268,7 @@ function parseShadowsocks(link: string): ParseResult {
             },
         }
     } catch (e) {
-        return { success: false, error: `Invalid Shadowsocks link: ${e instanceof Error ? e.message : "Parse error"}` }
+        return { success: false, error: msg("invalidLink", { protocol: "Shadowsocks", detail: e instanceof Error ? e.message : msg("parseErrorShort") }) }
     }
 }
 
@@ -301,7 +305,7 @@ function parseSocksHttp(link: string, protocol: string): ParseResult {
 
         return { success: true, outbound }
     } catch (e) {
-        return { success: false, error: `Invalid ${protocol} link: ${e instanceof Error ? e.message : "Parse error"}` }
+        return { success: false, error: msg("invalidLink", { protocol, detail: e instanceof Error ? e.message : msg("parseErrorShort") }) }
     }
 }
 
@@ -317,19 +321,19 @@ function parseWireGuard(link: string): ParseResult {
     try {
         const parts = splitLink(link)
         if (!parts) {
-            return { success: false, error: "Invalid WireGuard link format" }
+            return { success: false, error: msg("wgFormat") }
         }
         const param = paramLookup(parts.query)
 
         const secretKey = (parts.userinfo ? safeDecode(parts.userinfo) : "") ||
             param("privatekey", "secretkey", "private_key")
         if (!secretKey) {
-            return { success: false, error: "Missing private key in WireGuard link" }
+            return { success: false, error: msg("wgPrivateKey") }
         }
 
         const publicKey = param("publickey", "public_key", "peer_public_key", "pbk")
         if (!publicKey) {
-            return { success: false, error: "Missing peer public key in WireGuard link" }
+            return { success: false, error: msg("wgPeerKey") }
         }
 
         // Peer endpoint: from the authority, or from an explicit param when the
@@ -341,7 +345,7 @@ function parseWireGuard(link: string): ParseResult {
             peerEndpoint = param("endpoint", "peer_endpoint")
         }
         if (!peerEndpoint) {
-            return { success: false, error: "Missing peer endpoint in WireGuard link" }
+            return { success: false, error: msg("wgEndpoint") }
         }
 
         const remark = parts.hash ? safeDecode(parts.hash) : "Imported WireGuard"
@@ -380,7 +384,7 @@ function parseWireGuard(link: string): ParseResult {
             },
         }
     } catch (e) {
-        return { success: false, error: `Invalid WireGuard link: ${e instanceof Error ? e.message : "Parse error"}` }
+        return { success: false, error: msg("invalidLink", { protocol: "WireGuard", detail: e instanceof Error ? e.message : msg("parseErrorShort") }) }
     }
 }
 
@@ -395,7 +399,7 @@ function parseHysteria(link: string, scheme: string): ParseResult {
     try {
         const parts = splitLink(link)
         if (!parts || !parts.host) {
-            return { success: false, error: "Invalid Hysteria2 link - missing host" }
+            return { success: false, error: msg("hyHost") }
         }
         const param = paramLookup(parts.query)
 
@@ -404,7 +408,7 @@ function parseHysteria(link: string, scheme: string): ParseResult {
         const auth = (parts.userinfo ? safeDecode(parts.userinfo) : "") ||
             param("auth", "auth_str")
         if (!auth) {
-            return { success: false, error: "Missing auth in Hysteria2 link" }
+            return { success: false, error: msg("hyAuth") }
         }
 
         const port = parseInt(parts.port) || 443
@@ -439,7 +443,7 @@ function parseHysteria(link: string, scheme: string): ParseResult {
 
         return { success: true, outbound }
     } catch (e) {
-        return { success: false, error: `Invalid Hysteria2 link: ${e instanceof Error ? e.message : "Parse error"}` }
+        return { success: false, error: msg("invalidLink", { protocol: "Hysteria2", detail: e instanceof Error ? e.message : msg("parseErrorShort") }) }
     }
 }
 

@@ -1,14 +1,10 @@
 import * as Tabs from "@radix-ui/react-tabs"
+import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
 
 export type InboxTab = "all" | "unread" | "mine" | "pinned"
 
-const TABS: { id: InboxTab; label: string }[] = [
-    { id: "all", label: "All" },
-    { id: "unread", label: "Unread" },
-    { id: "mine", label: "Mine" },
-    { id: "pinned", label: "Pinned" },
-]
+const TABS: InboxTab[] = ["all", "unread", "mine", "pinned"]
 
 export function InboxTabs({
     value,
@@ -19,16 +15,17 @@ export function InboxTabs({
     onChange: (t: InboxTab) => void
     counts?: Partial<Record<InboxTab, number>>
 }) {
+    const { t } = useTranslation("chats")
     return (
         <Tabs.Root value={value} onValueChange={(v) => onChange(v as InboxTab)}>
             <Tabs.List
                 className="flex border-b border-border bg-background"
-                aria-label="Conversation inbox"
+                aria-label={t("tabs.label")}
             >
-                {TABS.map((t) => (
+                {TABS.map((id) => (
                     <Tabs.Trigger
-                        key={t.id}
-                        value={t.id}
+                        key={id}
+                        value={id}
                         className={cn(
                             "flex-1 px-2 py-2 text-xs font-medium border-b-2 border-transparent",
                             "data-[state=active]:border-primary data-[state=active]:text-foreground",
@@ -36,10 +33,10 @@ export function InboxTabs({
                             "focus-visible:ring-2 focus-visible:ring-ring",
                         )}
                     >
-                        {t.label}
-                        {typeof counts?.[t.id] === "number" && counts[t.id]! > 0 && (
-                            <span className="ml-1 inline-flex h-4 min-w-4 px-1 rounded-full bg-primary/15 text-[11px] items-center justify-center">
-                                {counts[t.id]}
+                        {t(`tabs.${id}`)}
+                        {typeof counts?.[id] === "number" && counts[id]! > 0 && (
+                            <span className="ms-1 inline-flex h-4 min-w-4 px-1 rounded-full bg-primary/15 text-[11px] items-center justify-center">
+                                {counts[id]}
                             </span>
                         )}
                     </Tabs.Trigger>

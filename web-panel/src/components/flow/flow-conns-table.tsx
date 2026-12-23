@@ -1,4 +1,5 @@
 import { Info } from "lucide-react"
+import { useTranslation } from "react-i18next"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
@@ -23,6 +24,7 @@ interface FlowConnsTableProps {
 
 /** The tracer says where traffic would go; this says where it actually went. */
 export function FlowConnsTable({ view, loading }: FlowConnsTableProps) {
+    const { t } = useTranslation("routing")
     if (loading) return <Skeleton className="h-64 w-full" />
     if (!view) return null
 
@@ -31,11 +33,11 @@ export function FlowConnsTable({ view, loading }: FlowConnsTableProps) {
     return (
         <Card>
             <CardHeader>
-                <CardTitle>Live connections</CardTitle>
+                <CardTitle>{t("flow.conns.title")}</CardTitle>
                 <CardDescription>
                     {view.total === 0
-                        ? "nothing is flowing right now"
-                        : `top ${rows.length} of ${view.total}, by volume`}
+                        ? t("flow.conns.nothingFlowing")
+                        : t("flow.conns.topOf", { shown: rows.length, total: view.total })}
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-3">
@@ -43,8 +45,7 @@ export function FlowConnsTable({ view, loading }: FlowConnsTableProps) {
                     <Alert variant="info">
                         <Info className="h-4 w-4" />
                         <AlertDescription>
-                            Byte counters are off (nf_conntrack_acct=0), so these rows read zero.
-                            Applying any network change turns them on.
+                            {t("flow.conns.countersOff")}
                         </AlertDescription>
                     </Alert>
                 )}
@@ -52,12 +53,12 @@ export function FlowConnsTable({ view, loading }: FlowConnsTableProps) {
                     <Table>
                         <TableHeader>
                             <TableRow>
-                                <TableHead>Proto</TableHead>
-                                <TableHead>Source</TableHead>
-                                <TableHead>Destination</TableHead>
-                                <TableHead>Mark</TableHead>
-                                <TableHead className="text-right">Up</TableHead>
-                                <TableHead className="text-right">Down</TableHead>
+                                <TableHead>{t("flow.conns.proto")}</TableHead>
+                                <TableHead>{t("flow.conns.source")}</TableHead>
+                                <TableHead>{t("flow.conns.destination")}</TableHead>
+                                <TableHead>{t("flow.conns.mark")}</TableHead>
+                                <TableHead className="text-end">{t("flow.conns.up")}</TableHead>
+                                <TableHead className="text-end">{t("flow.conns.down")}</TableHead>
                             </TableRow>
                         </TableHeader>
                         <TableBody>
@@ -67,22 +68,22 @@ export function FlowConnsTable({ view, loading }: FlowConnsTableProps) {
                                     <TableRow key={`${f.src}-${f.dst}-${i}`}>
                                         <TableCell className="font-mono text-xs">{f.proto}</TableCell>
                                         <TableCell className="font-mono text-xs">
-                                            {f.src}
+                                            <span dir="ltr">{f.src}</span>
                                             {f.device && (
                                                 <span className="text-text-tertiary block font-sans">
                                                     {f.device}
                                                 </span>
                                             )}
                                         </TableCell>
-                                        <TableCell className="font-mono text-xs">{f.dst}</TableCell>
-                                        <TableCell className="space-x-1">
+                                        <TableCell className="font-mono text-xs"><span dir="ltr">{f.dst}</span></TableCell>
+                                        <TableCell className="space-x-1 rtl:space-x-reverse">
                                             {m.group ? (
                                                 <Badge
                                                     variant={
                                                         m.group === "foreign" ? "warning" : "secondary"
                                                     }
                                                 >
-                                                    {m.group}
+                                                    {t(`flow.conns.group.${m.group}`)}
                                                 </Badge>
                                             ) : (
                                                 <span className="text-text-tertiary font-mono text-xs">
@@ -90,13 +91,13 @@ export function FlowConnsTable({ view, loading }: FlowConnsTableProps) {
                                                 </span>
                                             )}
                                             {m.pin > 0 && (
-                                                <Badge variant="outline">pin {m.pin}</Badge>
+                                                <Badge variant="outline">{t("flow.conns.pin", { pin: m.pin })}</Badge>
                                             )}
                                         </TableCell>
-                                        <TableCell className="text-right font-mono text-xs tabular-nums">
+                                        <TableCell className="text-end font-mono text-xs tabular-nums">
                                             {formatBytes(f.tx_bytes)}
                                         </TableCell>
-                                        <TableCell className="text-right font-mono text-xs tabular-nums">
+                                        <TableCell className="text-end font-mono text-xs tabular-nums">
                                             {formatBytes(f.rx_bytes)}
                                         </TableCell>
                                     </TableRow>

@@ -10,6 +10,7 @@ import {
 import type { ReverseTunnel, ReverseTunnelInput, ReverseTunnelPeerConfig } from "@/lib/types"
 import { queryKeys } from "./keys"
 import { toast } from "@/lib/toast"
+import i18n from "@/i18n"
 
 // Tunnels where the node is either end. Status changes arrive as events; the
 // poll keeps traffic current while the tab is open.
@@ -58,7 +59,7 @@ export function useCreateReverseTunnel() {
             return res.data!
         },
         onSuccess: () => {
-            toast.success("Reverse tunnel created")
+            toast.success(i18n.t("lib:toast.reverseTunnels.reverseTunnelCreated"))
             invalidate()
         },
         onError: (error: Error) => toast.error(error.message),
@@ -74,7 +75,7 @@ export function useUpdateReverseTunnel() {
             return res.data!
         },
         onSuccess: () => {
-            toast.success("Reverse tunnel updated")
+            toast.success(i18n.t("lib:toast.reverseTunnels.reverseTunnelUpdated"))
             invalidate()
         },
         onError: (error: Error) => toast.error(error.message),
@@ -89,7 +90,7 @@ export function useDeleteReverseTunnel() {
             if (!res.success) throw new Error(res.error || "Failed to delete the reverse tunnel")
         },
         onSuccess: () => {
-            toast.success("Reverse tunnel deleted")
+            toast.success(i18n.t("lib:toast.reverseTunnels.reverseTunnelDeleted"))
             invalidate()
         },
         onError: (error: Error) => toast.error(error.message),
@@ -104,7 +105,7 @@ export function useRotateReverseTunnel() {
             if (!res.success) throw new Error(res.error || "Failed to rotate the tunnel's id")
         },
         onSuccess: () => {
-            toast.success("Tunnel id rotated")
+            toast.success(i18n.t("lib:toast.reverseTunnels.tunnelIdRotated"))
             queryClient.invalidateQueries({ queryKey: queryKeys.reverseTunnels() })
         },
         onError: (error: Error) => toast.error(error.message),

@@ -40,6 +40,7 @@ import {
 import { queryKeys } from "./keys"
 import { useRefreshInterval } from "@/hooks/use-refresh-interval"
 import { toast } from "@/lib/toast"
+import i18n from "@/i18n"
 
 // ==================== Types ====================
 
@@ -108,7 +109,7 @@ export function useExtendSubscription() {
             return res.data
         },
         onSuccess: (_, { days }) => {
-            toast.success(`Extended by ${days} days`)
+            toast.success(i18n.t("lib:toast.subscriptions.extended", { days }))
             queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
         },
         onError: (error: Error) => {
@@ -127,7 +128,7 @@ export function usePauseSubscription() {
             return res.data
         },
         onSuccess: () => {
-            toast.success("Subscription paused")
+            toast.success(i18n.t("lib:toast.subscriptions.subscriptionPaused"))
             queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
         },
         onError: (error: Error) => {
@@ -146,7 +147,7 @@ export function useResumeSubscription() {
             return res.data
         },
         onSuccess: () => {
-            toast.success("Subscription resumed")
+            toast.success(i18n.t("lib:toast.subscriptions.subscriptionResumed"))
             queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
         },
         onError: (error: Error) => {
@@ -164,7 +165,7 @@ export function useRevokeSubscription() {
             if (!res.success) throw new Error(res.error || "Failed to revoke subscription")
         },
         onSuccess: () => {
-            toast.success("Subscription revoked")
+            toast.success(i18n.t("lib:toast.subscriptions.subscriptionRevoked"))
             queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
         },
         onError: (error: Error) => {
@@ -183,7 +184,7 @@ export function useSetDataLimit() {
             return res.data
         },
         onSuccess: () => {
-            toast.success("Data limit updated")
+            toast.success(i18n.t("lib:toast.subscriptions.dataLimitUpdated"))
             queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
         },
         onError: (error: Error) => {
@@ -202,7 +203,7 @@ export function useSetBandwidthLimit() {
             return res.data
         },
         onSuccess: () => {
-            toast.success("Bandwidth limit updated")
+            toast.success(i18n.t("lib:toast.subscriptions.bandwidthLimitUpdated"))
             queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
         },
         onError: (error: Error) => {
@@ -221,7 +222,7 @@ export function useSetMaxDevices() {
             return res.data
         },
         onSuccess: () => {
-            toast.success("Device limit updated")
+            toast.success(i18n.t("lib:toast.subscriptions.deviceLimitUpdated"))
             queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
         },
         onError: (error: Error) => {
@@ -240,7 +241,7 @@ export function useSetExpiry() {
             return res.data
         },
         onSuccess: (data, { unlimited }) => {
-            toast.success(unlimited ? "Expiry set to unlimited" : "Expiry date updated")
+            toast.success(unlimited ? i18n.t("lib:toast.subscriptions.expirySetToUnlimited") : i18n.t("lib:toast.subscriptions.expiryDateUpdated"))
             if (data) {
                 // Update the specific subscription in the cache immediately
                 queryClient.setQueryData(queryKeys.subscriptionDetails(data.id), data)
@@ -267,7 +268,7 @@ export function useAddData() {
             return res.data
         },
         onSuccess: (_, { amountGb }) => {
-            toast.success(`Added ${amountGb} GB`)
+            toast.success(i18n.t("lib:toast.subscriptions.addedData", { amount: amountGb }))
             queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
         },
         onError: (error: Error) => {
@@ -286,7 +287,7 @@ export function useResetData() {
             return res.data
         },
         onSuccess: () => {
-            toast.success("Data usage reset")
+            toast.success(i18n.t("lib:toast.subscriptions.dataUsageReset"))
             queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
         },
         onError: (error: Error) => {
@@ -305,7 +306,7 @@ export function useRenameSubscription() {
             return res.data
         },
         onSuccess: () => {
-            toast.success("Subscription renamed")
+            toast.success(i18n.t("lib:toast.subscriptions.subscriptionRenamed"))
             queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
         },
         onError: (error: Error) => {
@@ -324,7 +325,7 @@ export function useRegenerateSubscriptionKey() {
             return res.data
         },
         onSuccess: (data) => {
-            toast.success("Subscription key updated")
+            toast.success(i18n.t("lib:toast.subscriptions.subscriptionKeyUpdated"))
             if (data) {
                 queryClient.setQueryData(queryKeys.subscriptionDetails(data.id), data)
                 queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
@@ -346,7 +347,7 @@ export function useRegenerateUUID() {
             return res.data
         },
         onSuccess: (data) => {
-            toast.success("UUID regenerated")
+            toast.success(i18n.t("lib:toast.subscriptions.uuidRegenerated"))
             if (data) {
                 // Update the specific subscription in the cache immediately
                 queryClient.setQueryData(queryKeys.subscriptionDetails(data.id), data)
@@ -376,9 +377,9 @@ export function useCreateManualSubscription() {
             return { subscription: res.data, warnings: res.warnings ?? [] }
         },
         onSuccess: ({ warnings }, req) => {
-            toast.success("Manual subscription created")
+            toast.success(i18n.t("lib:toast.subscriptions.manualSubscriptionCreated"))
             if (warnings.length > 0) {
-                toast.warning(warnings.length === 1 ? "A tunnel was not attached" : "Some tunnels were not attached", {
+                toast.warning(warnings.length === 1 ? i18n.t("lib:toast.subscriptions.tunnelNotAttached") : i18n.t("lib:toast.subscriptions.tunnelsNotAttached"), {
                     description: warnings.join("; "),
                 })
             }
@@ -402,7 +403,7 @@ export function useAssignSubscriptionUser() {
             return res.data
         },
         onSuccess: (data) => {
-            toast.success(data?.user_id ? "User assigned" : "User unlinked")
+            toast.success(data?.user_id ? i18n.t("lib:toast.subscriptions.userAssigned") : i18n.t("lib:toast.subscriptions.userUnlinked"))
             queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
         },
         onError: (error: Error) => {
@@ -420,7 +421,7 @@ export function useDeleteSubscription() {
             if (!res.success) throw new Error(res.error || "Failed to delete subscription")
         },
         onSuccess: () => {
-            toast.success("Subscription deleted permanently")
+            toast.success(i18n.t("lib:toast.subscriptions.subscriptionDeletedPermanently"))
             queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
         },
         onError: (error: Error) => {
@@ -440,9 +441,9 @@ export function useBulkSubscriptionAction() {
         },
         onSuccess: (data, { action }) => {
             if (data.failed > 0) {
-                toast.warning(`Bulk ${action}: ${data.succeeded} succeeded, ${data.failed} failed`)
+                toast.warning(i18n.t("lib:toast.bulk.partial", { action: i18n.t(`lib:toast.bulk.action.${action}`, { defaultValue: action }), succeeded: data.succeeded, failed: data.failed }))
             } else {
-                toast.success(`Bulk ${action}: ${data.succeeded} succeeded`)
+                toast.success(i18n.t("lib:toast.bulk.done", { action: i18n.t(`lib:toast.bulk.action.${action}`, { defaultValue: action }), succeeded: data.succeeded }))
             }
             queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
         },
@@ -462,9 +463,9 @@ export function useBulkSetBandwidthLimit() {
         },
         onSuccess: (data) => {
             if (data.failed > 0) {
-                toast.warning(`Bandwidth: ${data.succeeded} updated, ${data.failed} failed`)
+                toast.warning(i18n.t("lib:toast.subscriptions.bandwidthPartial", { succeeded: data.succeeded, failed: data.failed }))
             } else {
-                toast.success(`Bandwidth updated for ${data.succeeded} subscription${data.succeeded !== 1 ? "s" : ""}`)
+                toast.success(i18n.t("lib:toast.subscriptions.bandwidthDone", { count: data.succeeded }))
             }
             queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
         },
@@ -484,10 +485,11 @@ export function useBulkManageInbounds() {
         },
         onSuccess: (data) => {
             const parts: string[] = []
-            if (data.accounts_added > 0) parts.push(`${data.accounts_added} added`)
-            if (data.accounts_marked_for_removal > 0) parts.push(`${data.accounts_marked_for_removal} marked for removal`)
-            if (data.skipped > 0) parts.push(`${data.skipped} skipped`)
-            const msg = `Inbounds updated for ${data.subscriptions_affected} subscription${data.subscriptions_affected !== 1 ? "s" : ""}${parts.length > 0 ? ": " + parts.join(", ") : ""}`
+            if (data.accounts_added > 0) parts.push(i18n.t("lib:toast.subscriptions.inboundsAdded", { n: data.accounts_added }))
+            if (data.accounts_marked_for_removal > 0) parts.push(i18n.t("lib:toast.subscriptions.inboundsMarked", { n: data.accounts_marked_for_removal }))
+            if (data.skipped > 0) parts.push(i18n.t("lib:toast.subscriptions.inboundsSkipped", { n: data.skipped }))
+            const head = i18n.t("lib:toast.subscriptions.inboundsUpdated", { count: data.subscriptions_affected })
+            const msg = parts.length > 0 ? i18n.t("lib:toast.subscriptions.inboundsUpdatedParts", { head, parts: parts.join(i18n.t("lib:toast.listSeparator")) }) : head
             if (data.errors && data.errors.length > 0) {
                 toast.warning(msg + "\n" + data.errors.join("\n"))
             } else if (data.skipped > 0) {
@@ -525,7 +527,7 @@ export function useSetPanelPassword() {
             if (!res.success) throw new Error(res.error || "Failed to update panel password")
         },
         onSuccess: () => {
-            toast.success("Panel password updated")
+            toast.success(i18n.t("lib:toast.subscriptions.panelPasswordUpdated"))
             queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
         },
         onError: (error: Error) => {
@@ -594,7 +596,7 @@ export function useSetSubscriptionUUID() {
             return res.data!
         },
         onSuccess: (data, { id }) => {
-            toast.success(`UUID updated for ${data.updated} account${data.updated === 1 ? "" : "s"}`)
+            toast.success(i18n.t("lib:toast.subscriptions.uuidUpdated", { count: data.updated }))
             queryClient.invalidateQueries({ queryKey: ["accounts", "subscription", id] })
             queryClient.invalidateQueries({ queryKey: queryKeys.subscriptionDetails(id) })
         },
@@ -612,7 +614,7 @@ export function useAssignSubscriptionToInbound() {
             if (!res.success) throw new Error(res.error || "Failed to assign inbound")
         },
         onSuccess: () => {
-            toast.success("Subscription assigned to inbound")
+            toast.success(i18n.t("lib:toast.subscriptions.subscriptionAssignedToInbound"))
             queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
             queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
         },

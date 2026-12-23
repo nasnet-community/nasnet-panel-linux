@@ -1,6 +1,7 @@
 import { type KeyboardEvent, type ReactNode } from "react"
 import { AnimatePresence, motion } from "framer-motion"
 import { ArrowLeft } from "lucide-react"
+import { useTranslation } from "react-i18next"
 import { useIsMobile } from "@/hooks/use-is-mobile"
 import { Button } from "@/components/ui/button"
 import { ScrollArea } from "@/components/ui/scroll-area"
@@ -67,6 +68,7 @@ export function ConnectionDialogShell({
     secondaryAction,
     children,
 }: ConnectionDialogShellProps) {
+    const { t } = useTranslation("cores")
     const isMobile = useIsMobile()
 
     const handleKeyDown = (e: KeyboardEvent<HTMLElement>) => {
@@ -98,14 +100,14 @@ export function ConnectionDialogShell({
                     className="flex h-[100dvh] flex-col gap-0 rounded-t-xl p-0 [&>button:last-child]:hidden"
                     onKeyDown={handleKeyDown}
                 >
-                    <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-background px-2 py-2">
+                    <div className="sticky top-0 z-10 flex items-center justify-between border-b bg-popover px-2 py-2">
                         <button
                             type="button"
                             onClick={() => onOpenChange(false)}
-                            aria-label="Back"
+                            aria-label={t("create.back")}
                             className="grid h-9 w-9 place-items-center rounded-lg hover:bg-accent"
                         >
-                            <ArrowLeft className="h-5 w-5" />
+                            <ArrowLeft className="h-5 w-5 rtl:rotate-180" />
                         </button>
                         <SheetTitle className="flex-1 truncate text-center text-base tracking-[-0.3px]">
                             {title}
@@ -116,7 +118,7 @@ export function ConnectionDialogShell({
                             disabled={loading}
                             className="rounded-lg px-2 py-2 text-sm font-semibold text-primary hover:bg-accent disabled:pointer-events-none disabled:opacity-50"
                         >
-                            {loading ? "Saving…" : primaryLabel}
+                            {loading ? t("create.saving") : primaryLabel}
                         </button>
                     </div>
                     <SheetDescription className="sr-only">{description}</SheetDescription>
@@ -175,7 +177,7 @@ export function ConnectionDialogShell({
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
                         <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-                            Cancel
+                            {t("addUser.cancel")}
                         </Button>
                         {secondaryAction && (
                             <Button
@@ -188,9 +190,9 @@ export function ConnectionDialogShell({
                             </Button>
                         )}
                         <Button type="button" onClick={onPrimary} disabled={loading}>
-                            {loading ? "Saving…" : primaryLabel}
+                            {loading ? t("create.saving") : primaryLabel}
                             {!loading && (
-                                <kbd className="rounded border border-black/10 bg-gray-300 px-1 font-mono text-[12px] font-normal leading-4 text-gray-600">
+                                <kbd dir="ltr" className="rounded border border-black/10 bg-gray-300 px-1 font-mono text-[12px] font-normal leading-4 text-gray-600">
                                     {isMac ? "⌘↵" : "Ctrl↵"}
                                 </kbd>
                             )}

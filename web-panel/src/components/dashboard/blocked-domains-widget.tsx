@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react"
+import { useTranslation } from "react-i18next"
 import {
     Bar,
     BarChart,
@@ -27,6 +28,7 @@ interface BlockedDomainsWidgetProps {
 }
 
 export function BlockedDomainsWidget({ isEditMode }: BlockedDomainsWidgetProps) {
+    const { t } = useTranslation("dashboard")
     const [period, setPeriod] = useState<Period>(7)
     const { data, isLoading } = useBlockedDomainStats({ days: period, top: 10 })
     const c = useChartPalette()
@@ -43,7 +45,7 @@ export function BlockedDomainsWidget({ isEditMode }: BlockedDomainsWidgetProps) 
 
     return (
         <WidgetWrapper
-            title="Blocked Domains"
+            title={t("widgets.blockedDomains")}
             icon={<ShieldX className="w-4 h-4 text-red-500" />}
             isEditMode={isEditMode}
             headerRight={
@@ -58,7 +60,7 @@ export function BlockedDomainsWidget({ isEditMode }: BlockedDomainsWidgetProps) 
                                     : "text-muted-foreground hover:text-foreground hover:bg-muted"
                             }`}
                         >
-                            {p}d
+                            {t("period.days", { days: p })}
                         </button>
                     ))}
                 </div>
@@ -78,15 +80,15 @@ export function BlockedDomainsWidget({ isEditMode }: BlockedDomainsWidgetProps) 
                     {/* Summary stats */}
                     <div className="grid grid-cols-3 gap-3">
                         <div className="rounded-lg border border-red-500/30 bg-red-500/5 px-3 py-2">
-                            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Rejected</p>
+                            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">{t("blockedDomains.rejected")}</p>
                             <p className="text-base font-bold mt-0.5 text-red-500">{formatNumber(data?.total_rejected ?? 0)}</p>
                         </div>
                         <div className="rounded-lg border border-border/50 bg-muted/20 px-3 py-2">
-                            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Accepted</p>
+                            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">{t("blockedDomains.accepted")}</p>
                             <p className="text-base font-bold mt-0.5">{formatNumber(data?.total_accepted ?? 0)}</p>
                         </div>
                         <div className="rounded-lg border border-border/50 bg-muted/20 px-3 py-2">
-                            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">Block Rate</p>
+                            <p className="text-[10px] font-semibold text-muted-foreground uppercase tracking-wider">{t("blockedDomains.blockRate")}</p>
                             <p className="text-base font-bold mt-0.5">{(data?.rejection_rate ?? 0).toFixed(1)}%</p>
                         </div>
                     </div>
@@ -94,7 +96,7 @@ export function BlockedDomainsWidget({ isEditMode }: BlockedDomainsWidgetProps) 
                     {/* Horizontal Bar Chart */}
                     {chartData.length === 0 ? (
                         <div className="flex items-center justify-center flex-1 min-h-[120px] text-sm text-muted-foreground">
-                            No blocked domains recorded
+                            {t("blockedDomains.empty")}
                         </div>
                     ) : (
                         <div className="flex-1 min-h-[140px] [&_.recharts-cartesian-axis-tick_text]:fill-muted-foreground">
@@ -129,7 +131,7 @@ export function BlockedDomainsWidget({ isEditMode }: BlockedDomainsWidgetProps) 
                                     />
                                     <Bar
                                         dataKey="count"
-                                        name="Rejections"
+                                        name={t("blockedDomains.rejections")}
                                         fill={c.danger}
                                         radius={[0, 4, 4, 0]}
                                         barSize={16}

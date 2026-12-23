@@ -37,6 +37,7 @@ type fakeAgent struct {
 	pid, started int64
 	uptime       int64
 	listErr      error // the next ListUsers fails with it, once
+	saysIDs      bool  // ListUsers says what id each client has, as newer agents do
 	restartErr   error // every RestartXray fails with it, until it is cleared
 	buffered     []*agent.TrafficRecord
 	online       map[string]map[string]int64 // email -> client address -> when, as the agent lists who is connected
@@ -177,8 +178,12 @@ func (c *fakeConn) ListUsers(ctx context.Context, tag string) ([]*pb.UserInfo, e
 			a.listErr = nil
 			return err
 		}
-		for e := range a.users {
-			out = append(out, &pb.UserInfo{Email: e})
+		for e, id := range a.users {
+			u := &pb.UserInfo{Email: e}
+			if a.saysIDs {
+				u.Uuid = id
+			}
+			out = append(out, u)
 		}
 		return nil
 	})

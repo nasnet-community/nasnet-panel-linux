@@ -3,12 +3,12 @@ import { useLocation, useNavigate } from "react-router"
 import * as DialogPrimitive from "@radix-ui/react-dialog"
 import { Command } from "cmdk"
 import {
-    History, Keyboard, KeyRound, LogOut, Moon, PanelLeft, Search, Server, Sun, User, X, type LucideIcon,
+    History, Keyboard, KeyRound, LogOut, Moon, Search, Server, Sun, User, X, type LucideIcon,
 } from "lucide-react"
 import { useCommandPalette } from "@/store/command-palette-store"
 import { useSubscriptionsStore } from "@/store/subscriptions-store"
 import { useTheme } from "@/components/providers/theme-provider"
-import { PALETTE_PAGES, type NavItem } from "@/components/layouts/nav-config"
+import { PALETTE_PAGES, navItemLabel, type NavItem } from "@/components/layouts/nav-config"
 import { CARDS, SECTIONS, cardHaystack } from "@/components/settings/catalog"
 import { listSubscriptions } from "@/lib/api/subscriptions"
 import { isLocalNode, nodeAddress } from "@/lib/node-kind"
@@ -18,6 +18,7 @@ import { pushRecent, readRecent, type RecentItem } from "@/lib/recent-items"
 import { cn } from "@/lib/utils"
 import type { Node, Subscription, UserListItem } from "@/lib/types"
 import { useCommandSearch } from "./use-command-search"
+import { useTranslation } from "react-i18next"
 
 type PillTone = "ok" | "warn" | "danger" | "neutral"
 
@@ -49,11 +50,11 @@ interface Entry {
 }
 
 interface CommandPaletteProps {
-    onToggleSidebar?: () => void
     onLogout: () => void
 }
 
-export function CommandPalette({ onToggleSidebar, onLogout }: CommandPaletteProps) {
+export function CommandPalette({ onLogout }: CommandPaletteProps) {
+    const { t } = useTranslation("common")
     const open = useCommandPalette((s) => s.open)
     const setOpen = useCommandPalette((s) => s.setOpen)
     const setShortcutsOpen = useCommandPalette((s) => s.setShortcutsOpen)
@@ -88,7 +89,7 @@ export function CommandPalette({ onToggleSidebar, onLogout }: CommandPaletteProp
     }
 
     const pageEntry = (p: NavItem): Entry => ({
-        value: `page:${p.href}`, label: p.label, icon: p.icon, href: p.href, run: () => navigate(p.href),
+        value: `page:${p.href}`, label: navItemLabel(p), icon: p.icon, href: p.href, run: () => navigate(p.href),
     })
 
     const settingEntries = (q: string): Entry[] => CARDS
@@ -102,10 +103,11 @@ export function CommandPalette({ onToggleSidebar, onLogout }: CommandPaletteProp
             run: () => navigate(`/settings#${c.id}`),
         }))
 
+    const recentPage = (r: RecentItem) => r.kind === "page" ? PALETTE_PAGES.find((p) => p.href === r.href) : undefined
     const recentEntry = (r: RecentItem): Entry => ({
         value: `recent:${r.key ?? r.href}`,
-        label: r.label,
-        detail: r.kind === "page" ? undefined : r.kind,
+        label: (() => { const page = recentPage(r); return page ? navItemLabel(page) : r.label })(),
+        detail: r.kind === "page" ? undefined : t(`palette.kind.${r.kind}`),
         icon: (r.kind === "page" ? PALETTE_PAGES.find((p) => p.href === r.href)?.icon : RECENT_ICON[r.kind]) ?? Search,
         href: r.key ? undefined : r.href,
         run: () => {
@@ -115,10 +117,10 @@ export function CommandPalette({ onToggleSidebar, onLogout }: CommandPaletteProp
     })
 
     const userEntry = (u: UserListItem): Entry => {
-        const name = u.username || [u.first_name, u.last_name].filter(Boolean).join(" ") || `user ${u.telegram_id}`
+        const name = u.username || [u.first_name, u.last_name].filter(Boolean).join(" ") || t("palette.userFallback", { id: String(u.telegram_id) })
         const href = `/users/${u.id}`
         return {
-            value: `user:${u.id}`, label: name, detail: `tg ${u.telegram_id} · ${u.active_subscriptions} active`,
+            value: `user:${u.id}`, label: name, detail: t("palette.userDetail", { id: String(u.telegram_id), count: u.active_subscriptions }),
             icon: User, href,
             run: () => { pushRecent({ kind: "user", label: name, href }); navigate(href) },
         }
@@ -131,7 +133,7 @@ export function CommandPalette({ onToggleSidebar, onLogout }: CommandPaletteProp
             value: `sub:${s.id}`, label,
             detail: s.user?.username || undefined,
             icon: KeyRound,
-            pill: { text: s.status.replace("_", " "), tone: SUB_TONE[s.status] },
+            pill: { text: t(`palette.subStatus.${s.status}`, { defaultValue: s.status.replace("_", " ") }), tone: SUB_TONE[s.status] },
             run: () => { pushRecent({ kind: "subscription", label, href: "/subscriptions", key }); openSubscription(s) },
         }
     }
@@ -139,8 +141,8 @@ export function CommandPalette({ onToggleSidebar, onLogout }: CommandPaletteProp
     const nodeEntry = (n: Node): Entry => {
         const href = `/nodes/${n.id}`
         return {
-            value: `node:${n.id}`, label: n.name, detail: isLocalNode(n) ? "This router" : nodeAddress(n), icon: Server, href,
-            pill: { text: n.is_online ? "online" : "offline", tone: n.is_online ? "ok" : "danger" },
+            value: `node:${n.id}`, label: n.name, detail: isLocalNode(n) ? t("palette.thisRouter") : nodeAddress(n), icon: Server, href,
+            pill: { text: n.is_online ? t("palette.online") : t("palette.offline"), tone: n.is_online ? "ok" : "danger" },
             run: () => { pushRecent({ kind: "node", label: n.name, href }); navigate(href) },
         }
     }
@@ -151,37 +153,36 @@ export function CommandPalette({ onToggleSidebar, onLogout }: CommandPaletteProp
     const actions: Entry[] = [
         ...(search.term ? [{
             value: "action:access-history",
-            label: `search access history for “${search.term}”`,
-            detail: "who reached a domain or IP",
+            label: t("palette.actions.accessHistory", { term: search.term }),
+            detail: t("palette.actions.accessHistoryDetail"),
             icon: History,
             href: accessHistoryHref,
             run: () => navigate(accessHistoryHref),
         }] : []),
         {
             value: "action:theme",
-            label: resolvedTheme === "dark" ? "switch to light mode" : "switch to dark mode",
+            label: resolvedTheme === "dark" ? t("palette.actions.lightMode") : t("palette.actions.darkMode"),
             icon: resolvedTheme === "dark" ? Sun : Moon,
             run: () => setTheme(resolvedTheme === "dark" ? "light" : "dark"),
         },
-        ...(onToggleSidebar ? [{ value: "action:sidebar", label: "toggle sidebar", icon: PanelLeft, hint: "[", run: onToggleSidebar }] : []),
-        { value: "action:shortcuts", label: "keyboard shortcuts", icon: Keyboard, hint: "?", run: () => setShortcutsOpen(true) },
-        { value: "action:logout", label: "log out", icon: LogOut, run: onLogout },
+        { value: "action:shortcuts", label: t("palette.actions.shortcuts"), icon: Keyboard, hint: "?", run: () => setShortcutsOpen(true) },
+        { value: "action:logout", label: t("palette.actions.logout"), icon: LogOut, run: onLogout },
     ]
 
     // Built only while open; the layout re-renders on every badge poll.
     const groups = !open ? [] : (q
         ? [
-            { heading: "Users", entries: search.users.map(userEntry) },
-            { heading: "Subscriptions", entries: search.subscriptions.map(subscriptionEntry) },
-            { heading: "Nodes", entries: search.nodes.map(nodeEntry) },
-            { heading: "Pages", entries: PALETTE_PAGES.filter((p) => matches(p.label)).map(pageEntry) },
-            { heading: "Settings", entries: settingEntries(q) },
-            { heading: "Actions", entries: actions.filter((a) => a.value === "action:access-history" || matches(a.label)) },
+            { id: "users", heading: t("palette.groups.users"), entries: search.users.map(userEntry) },
+            { id: "subscriptions", heading: t("palette.groups.subscriptions"), entries: search.subscriptions.map(subscriptionEntry) },
+            { id: "nodes", heading: t("palette.groups.nodes"), entries: search.nodes.map(nodeEntry) },
+            { id: "pages", heading: t("palette.groups.pages"), entries: PALETTE_PAGES.filter((p) => matches(p.label) || matches(navItemLabel(p))).map(pageEntry) },
+            { id: "settings", heading: t("palette.groups.settings"), entries: settingEntries(q) },
+            { id: "actions", heading: t("palette.groups.actions"), entries: actions.filter((a) => a.value === "action:access-history" || matches(a.label)) },
         ]
         : [
-            { heading: "Recent", entries: readRecent().map(recentEntry) },
-            { heading: "Pages", entries: PALETTE_PAGES.map(pageEntry) },
-            { heading: "Actions", entries: actions },
+            { id: "recent", heading: t("palette.groups.recent"), entries: readRecent().map(recentEntry) },
+            { id: "pages", heading: t("palette.groups.pages"), entries: PALETTE_PAGES.map(pageEntry) },
+            { id: "actions", heading: t("palette.groups.actions"), entries: actions },
         ]
     ).filter((g) => g.entries.length > 0)
 
@@ -204,7 +205,7 @@ export function CommandPalette({ onToggleSidebar, onLogout }: CommandPaletteProp
                     aria-describedby={undefined}
                     className="fixed inset-0 z-50 flex flex-col overflow-hidden bg-popover text-popover-foreground md:inset-auto md:left-1/2 md:top-[12vh] md:w-[calc(100%-2rem)] md:max-w-[640px] md:-translate-x-1/2 md:rounded-xl md:border md:shadow-2xl"
                 >
-                    <DialogPrimitive.Title className="sr-only">Search or jump to</DialogPrimitive.Title>
+                    <DialogPrimitive.Title className="sr-only">{t("palette.title")}</DialogPrimitive.Title>
                     <Command
                         shouldFilter={false}
                         loop
@@ -225,22 +226,22 @@ export function CommandPalette({ onToggleSidebar, onLogout }: CommandPaletteProp
                             <Command.Input
                                 value={query}
                                 onValueChange={setQuery}
-                                placeholder="search users, subscriptions, nodes, pages…"
+                                placeholder={t("palette.placeholder")}
                                 className="h-full min-w-0 flex-1 bg-transparent text-base outline-none placeholder:text-muted-foreground"
                             />
                             <kbd className="hidden md:inline rounded border px-1.5 font-mono text-[11px] leading-[18px] text-muted-foreground">esc</kbd>
-                            <DialogPrimitive.Close aria-label="Close" className="md:hidden -mr-2 size-10 flex items-center justify-center rounded-lg text-muted-foreground">
+                            <DialogPrimitive.Close aria-label={t("actions.close")} className="md:hidden -me-2 size-10 flex items-center justify-center rounded-lg text-muted-foreground">
                                 <X className="size-5" />
                             </DialogPrimitive.Close>
                         </div>
                         <Command.List className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-1.5 md:max-h-[min(60vh,440px)] md:flex-none">
                             {search.loading && (
-                                <Command.Loading className="px-2.5 py-2 text-xs text-muted-foreground">searching…</Command.Loading>
+                                <Command.Loading className="px-2.5 py-2 text-xs text-muted-foreground">{t("palette.searching")}</Command.Loading>
                             )}
-                            <Command.Empty className="py-10 text-center text-sm text-muted-foreground">no matches</Command.Empty>
+                            <Command.Empty className="py-10 text-center text-sm text-muted-foreground">{t("palette.noMatches")}</Command.Empty>
                             {groups.map((group) => (
                                 <Command.Group
-                                    key={group.heading}
+                                    key={group.id}
                                     heading={group.heading}
                                     className="[&_[cmdk-group-heading]]:px-2.5 [&_[cmdk-group-heading]]:pt-2.5 [&_[cmdk-group-heading]]:pb-1 [&_[cmdk-group-heading]]:font-mono [&_[cmdk-group-heading]]:text-[11px] [&_[cmdk-group-heading]]:font-semibold [&_[cmdk-group-heading]]:uppercase [&_[cmdk-group-heading]]:tracking-[0.08em] [&_[cmdk-group-heading]]:text-muted-foreground"
                                 >
@@ -275,12 +276,12 @@ export function CommandPalette({ onToggleSidebar, onLogout }: CommandPaletteProp
                         </Command.List>
                         <div className="hidden md:flex h-10 shrink-0 items-center justify-between border-t px-4 font-mono text-[11px] text-muted-foreground">
                             <span className="flex gap-4">
-                                <span>↑↓ move</span>
-                                <span>↵ open</span>
-                                <span>{MOD_KEY}↵ new tab</span>
-                                <span>esc close</span>
+                                <span>{t("palette.footer.move", { keys: "↑↓" })}</span>
+                                <span>{t("palette.footer.open", { keys: "↵" })}</span>
+                                <span>{t("palette.footer.newTab", { keys: `${MOD_KEY}↵` })}</span>
+                                <span>{t("palette.footer.close", { keys: "esc" })}</span>
                             </span>
-                            <span>users · subs · nodes · pages</span>
+                            <span>{t("palette.footer.scope")}</span>
                         </div>
                     </Command>
                 </DialogPrimitive.Content>

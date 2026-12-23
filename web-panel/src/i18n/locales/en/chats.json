@@ -1,0 +1,117 @@
+{
+    "title": "Chats",
+    "status": {
+        "active": "Active",
+        "expired": "Expired",
+        "suspended": "Suspended"
+    },
+    "statusBadge": {
+        "active": "active",
+        "expired": "expired",
+        "suspended": "suspended",
+        "cancelled": "cancelled",
+        "paused": "paused",
+        "traffic_exhausted": "traffic_exhausted",
+        "pending": "pending"
+    },
+    "sender": {
+        "admin": "Admin",
+        "user": "User"
+    },
+    "tabs": {
+        "label": "Conversation inbox",
+        "all": "All",
+        "unread": "Unread",
+        "mine": "Mine",
+        "pinned": "Pinned"
+    },
+    "list": {
+        "label": "Conversations",
+        "you": "You:",
+        "searchPlaceholder": "Search conversations...",
+        "searchLabel": "Search conversations",
+        "sortLabel": "Sort conversations",
+        "sort": {
+            "recent": "Recent",
+            "unread": "Unread first",
+            "oldest": "Oldest"
+        },
+        "statusLabel": "Filter by status",
+        "status": {
+            "all": "All status"
+        },
+        "noMatch": "No conversations match your search",
+        "empty": "No conversations yet",
+        "prev": "Prev",
+        "next": "Next"
+    },
+    "view": {
+        "subscriptionFallback": "Subscription #{{id}}",
+        "back": "Back to conversations",
+        "userOnline": "User is online",
+        "connecting": "Connecting...",
+        "reconnecting": "Reconnecting...",
+        "viewSubscription": "View subscription",
+        "pinned": "Pinned:",
+        "loading": "Loading...",
+        "loadOlder": "Load older messages",
+        "noMessages": "No messages yet. Start the conversation!",
+        "userTyping": "User is typing...",
+        "inputPlaceholder": "Type a message...",
+        "inputPlaceholderDesktop": "Type a message... (Enter to send, Shift+Enter for newline)",
+        "send": "Send message"
+    },
+    "empty": {
+        "title": "Select a conversation",
+        "description": "Choose a conversation from the list to start chatting"
+    },
+    "search": {
+        "open": "Search in conversation",
+        "placeholder": "Search in this conversation...",
+        "label": "Search messages",
+        "close": "Close search",
+        "noMatches": "No matches"
+    },
+    "date": {
+        "today": "Today",
+        "yesterday": "Yesterday"
+    },
+    "deleteDialog": {
+        "title": "Delete message?",
+        "description": "The message will be removed from the conversation. This cannot be undone.",
+        "deleting": "Deleting...",
+        "delete": "Delete",
+        "confirm": "Are you sure you want to delete this message?"
+    },
+    "editDialog": {
+        "title": "Edit message",
+        "saving": "Saving...",
+        "save": "Save"
+    },
+    "actions": {
+        "title": "Message actions"
+    },
+    "toolbar": {
+        "copy": "Copy",
+        "copied": "Copied",
+        "copyFailed": "Couldn't copy",
+        "reply": "Reply",
+        "react": "React",
+        "pin": "Pin",
+        "unpin": "Unpin",
+        "edit": "Edit",
+        "delete": "Delete"
+    },
+    "reactions": {
+        "add": "Add reaction",
+        "remove": "Remove your reaction",
+        "change": "Change reaction",
+        "changeYours": "Change your reaction"
+    },
+    "reply": {
+        "toSelf": "Replying to yourself",
+        "toAdmin": "Replying to Admin",
+        "toUser": "Replying to User",
+        "cancel": "Cancel reply"
+    }
+}

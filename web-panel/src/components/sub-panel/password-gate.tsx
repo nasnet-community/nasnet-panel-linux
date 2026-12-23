@@ -7,6 +7,7 @@ import { Input } from "@/components/ui/input"
 import { Button } from "@/components/ui/button"
 import { Checkbox } from "@/components/ui/checkbox"
 import { verifySubPassword } from "@/lib/sub-auth"
+import { useTranslation } from "react-i18next"
 
 interface PasswordGateProps {
     uuid: string
@@ -15,6 +16,7 @@ interface PasswordGateProps {
 }
 
 export function PasswordGate({ uuid, label, onAuthenticated }: PasswordGateProps) {
+    const { t } = useTranslation("customer")
     const [password, setPassword] = useState("")
     const [showPassword, setShowPassword] = useState(false)
     const [remember, setRemember] = useState(true)
@@ -41,7 +43,7 @@ export function PasswordGate({ uuid, label, onAuthenticated }: PasswordGateProps
         if (result.success) {
             onAuthenticated()
         } else {
-            setError(result.error === "invalid_password" ? "Wrong password" : (result.error || "Authentication failed"))
+            setError(result.error === "invalid_password" ? t("password.wrong") : (result.error || t("password.failed")))
             setShake(true)
             setTimeout(() => setShake(false), 500)
             setPassword("")
@@ -74,8 +76,8 @@ export function PasswordGate({ uuid, label, onAuthenticated }: PasswordGateProps
                                         <Lock className="h-6 w-6 text-muted-foreground" />
                                     </motion.div>
                                     <div>
-                                        <h2 className="text-lg font-semibold tracking-tight">Enter Password</h2>
-                                        <p className="text-sm text-muted-foreground mt-1 truncate max-w-[240px]">
+                                        <h2 className="text-lg font-semibold tracking-tight">{t("password.title")}</h2>
+                                        <p className="text-sm text-muted-foreground mt-1 truncate max-w-[240px]" dir="auto">
                                             {label}
                                         </p>
                                     </div>
@@ -90,13 +92,13 @@ export function PasswordGate({ uuid, label, onAuthenticated }: PasswordGateProps
                                         <Input
                                             ref={inputRef}
                                             type={showPassword ? "text" : "password"}
-                                            placeholder="Password"
+                                            placeholder={t("password.placeholder")}
                                             value={password}
                                             onChange={(e) => {
                                                 setPassword(e.target.value)
                                                 if (error) setError("")
                                             }}
-                                            className={`pr-10 h-11 ${error ? "border-red-500 focus-visible:ring-red-500/20" : ""}`}
+                                            className={`pe-10 h-11 ${error ? "border-red-500 focus-visible:ring-red-500/20" : ""}`}
                                             autoComplete="off"
                                             disabled={loading}
                                             aria-invalid={!!error}
@@ -104,9 +106,10 @@ export function PasswordGate({ uuid, label, onAuthenticated }: PasswordGateProps
                                         />
                                         <button
                                             type="button"
-                                            className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                                            className="absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                                             onClick={() => setShowPassword(!showPassword)}
                                             tabIndex={-1}
+                                            aria-label={showPassword ? t("password.hide") : t("password.show")}
                                         >
                                             {showPassword ? (
                                                 <EyeOff className="h-4 w-4" />
@@ -124,7 +127,7 @@ export function PasswordGate({ uuid, label, onAuthenticated }: PasswordGateProps
                                                 exit={{ opacity: 0, height: 0 }}
                                                 id="sub-pw-error"
                                             role="alert"
-                                            className="text-xs text-red-500 mt-1.5 pl-0.5"
+                                            className="text-xs text-red-500 mt-1.5 ps-0.5"
                                             >
                                                 {error}
                                             </motion.p>
@@ -144,7 +147,7 @@ export function PasswordGate({ uuid, label, onAuthenticated }: PasswordGateProps
                                         htmlFor="remember"
                                         className="text-sm text-muted-foreground cursor-pointer select-none"
                                     >
-                                        Remember me
+                                        {t("password.remember")}
                                     </label>
                                 </div>
 
@@ -158,8 +161,8 @@ export function PasswordGate({ uuid, label, onAuthenticated }: PasswordGateProps
                                         <Loader2 className="h-4 w-4 animate-spin" />
                                     ) : (
                                         <>
-                                            <ShieldCheck className="h-4 w-4 mr-2" />
-                                            Unlock Panel
+                                            <ShieldCheck className="h-4 w-4 me-2" />
+                                            {t("password.unlock")}
                                         </>
                                     )}
                                 </Button>

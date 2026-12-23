@@ -8,6 +8,8 @@ import {
     History, KeyRound, LifeBuoy, Link2, Lock, Network, Package, Radio, Route, Router, Send, Server, Shield, SlidersHorizontal, Split, Users, Wrench,
     type LucideIcon,
 } from "lucide-react"
+import i18n from "@/i18n"
+import { isFarsi, intlLocale } from "@/i18n/format"
 import type { SettingsStatus } from "@/lib/api/settings"
 import { formatBytes } from "@/lib/utils"
 import { strategyLabel } from "@/lib/vpn-labels"
@@ -125,20 +127,23 @@ export const RESTART_KEYS = new Set([
 
 export const on = (v: string | undefined) => v === "true"
 export const isSet = (v: string | undefined) => !!v
-const plural = (n: number, one: string, many = one + "s") => `${n} ${n === 1 ? one : many}`
+/** Text of the settings namespace's catalog part, read when it is shown. */
+export const L = (key: string, opts?: Record<string, unknown>): string => i18n.t(`settings:catalog.${key}`, opts ?? {}) as string
+/** The browser's locale in English, as before; Persian digits in Farsi. */
+export const displayLocale = () => (isFarsi() ? intlLocale() : undefined)
 
 /** "13 Oct, 16:43" in the browser's time zone. */
 export function when(iso?: string): string {
     if (!iso) return ""
     const d = new Date(iso)
     if (Number.isNaN(d.getTime())) return ""
-    return d.toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })
+    return d.toLocaleString(displayLocale(), { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", hour12: false })
 }
 
 export function day(iso?: string): string {
     if (!iso) return ""
     const d = new Date(iso)
-    return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(undefined, { day: "numeric", month: "short" })
+    return Number.isNaN(d.getTime()) ? "" : d.toLocaleDateString(displayLocale(), { day: "numeric", month: "short" })
 }
 
 /** "8 days", "5 hours" since a moment. */
@@ -147,13 +152,13 @@ export function since(iso?: string): string {
     const ms = Date.now() - new Date(iso).getTime()
     if (!(ms >= 0)) return ""
     const h = Math.floor(ms / 3_600_000)
-    if (h < 1) return plural(Math.max(1, Math.floor(ms / 60_000)), "minute")
-    if (h < 48) return plural(h, "hour")
-    return plural(Math.floor(h / 24), "day")
+    if (h < 1) return L("since.minutes", { count: Math.max(1, Math.floor(ms / 60_000)) })
+    if (h < 48) return L("since.hours", { count: h })
+    return L("since.days", { count: Math.floor(h / 24) })
 }
 
 const URL_RE = /^https?:\/\/[^\s/]+/i
-const urlError = (v: string) => (v && !URL_RE.test(v) ? "Starts with http:// or https://" : "")
+const urlError = (v: string) => (v && !URL_RE.test(v) ? L("errors.url") : "")
 
 export const EVENTS: { group: string; items: readonly (readonly [string, string])[] }[] = [
     { group: "Servers", items: [["node_online", "Server online"], ["node_offline", "Server offline"], ["node_created", "Server created"], ["node_deleted", "Server deleted"]] },
@@ -203,32 +208,33 @@ function backupStatus(ctx: Ctx): StatusLine | null {
     if (r) {
         const at = when(r.at)
         const size = r.size_bytes ? formatBytes(r.size_bytes) : ""
-        if (r.ok && r.sent) return { tone: "ok", text: `Last run ${at} · sent${size ? ` (${size})` : ""}` }
-        if (r.sent) return { tone: "warn", text: `Last run ${at} · sent to some admins, not all`, hint: r.reason }
-        if (r.reason === "too_big") return { tone: "warn", text: `Last run ${at} · not sent: ${size} is over Telegram's 50 MB limit`, hint: "The plain dump stays on the server. Telegram bots can't send files over 50 MB." }
-        if (r.reason === "bot_off") return { tone: "warn", text: `Last run ${at} · not sent: the bot isn't running`, hint: "The plain dump stays on the server." }
-        return { tone: "danger", text: `Last run ${at} failed`, hint: r.reason }
+        if (r.ok && r.sent) return { tone: "ok", text: size ? L("backup.sentSize", { at, size }) : L("backup.sent", { at }) }
+        if (r.sent) return { tone: "warn", text: L("backup.sentSome", { at }), hint: r.reason }
+        if (r.reason === "too_big") return { tone: "warn", text: L("backup.tooBig", { at, size }), hint: L("backup.tooBigHint") }
+        if (r.reason === "bot_off") return { tone: "warn", text: L("backup.botOff", { at }), hint: L("backup.dumpStays") }
+        return { tone: "danger", text: L("backup.failed", { at }), hint: r.reason }
     }
-    if (b?.last_run_at) return { tone: "off", text: `Last run ${when(b.last_run_at)}` }
+    if (b?.last_run_at) return { tone: "off", text: L("backup.lastRun", { at: when(b.last_run_at) }) }
     return null
 }
 
 function httpsStatus(ctx: Ctx): StatusLine | null {
     const h = ctx.status?.https
     if (!h) return null
-    if (h.mode === "plain") return { tone: h.error ? "danger" : "off", text: h.error ? "Serving plain HTTP: the certificate didn't load" : "Serving plain HTTP", hint: h.error ?? "Fine when a reverse proxy in front handles TLS." }
+    if (h.mode === "plain") return { tone: h.error ? "danger" : "off", text: h.error ? L("https.plainError") : L("https.plain"), hint: h.error ?? L("https.plainHint") }
     const c = h.cert
-    if (!c) return { tone: "off", text: h.mode === "acme" ? "Let's Encrypt" : h.mode === "self-signed" ? "Self-signed" : "Certificate files" }
+    if (!c) return { tone: "off", text: h.mode === "acme" ? L("https.acme") : h.mode === "self-signed" ? L("https.selfSigned") : L("https.files") }
     const left = c.days_left
-    const what = h.mode === "self-signed" ? "a self-signed certificate" : c.issuer || "a certificate"
-    const text = `Serving ${what} · expires ${day(c.not_after)}, ${left < 0 ? "expired" : `in ${plural(left, "day")}`}`
-    if (h.on_disk) return { tone: "warn", text, hint: `A renewed certificate (expires ${day(h.on_disk.not_after)}) is on disk. Restart the panel to serve it.` }
+    const what = h.mode === "self-signed" ? L("https.whatSelfSigned") : c.issuer || L("https.whatCert")
+    const expiry = left < 0 ? L("https.expired") : L("https.inDays", { count: left })
+    const text = L("https.serving", { what, date: day(c.not_after), expiry })
+    if (h.on_disk) return { tone: "warn", text, hint: L("https.onDisk", { date: day(h.on_disk.not_after) }) }
     return {
         tone: left < 14 ? "warn" : "ok",
         text,
-        hint: h.mode === "files" ? "The panel reads the files at startup, so it needs a restart after each renewal."
-            : h.mode === "self-signed" ? "Renews on its own a month before it expires. Browsers warn on the first visit from each device."
-            : "Renews on its own before it expires.",
+        hint: h.mode === "files" ? L("https.hintFiles")
+            : h.mode === "self-signed" ? L("https.hintSelfSigned")
+            : L("https.hintAcme"),
     }
 }
 
@@ -243,7 +249,7 @@ export const CARDS: CardDef[] = [
             { key: "maintenance_mode_message", label: "Notice", type: "textarea", dir: "auto", placeholder: "Empty uses the default translated notice", show: v => on(v.maintenance_mode_enabled) },
         ],
         status: ({ values, status }) => on(values.maintenance_mode_enabled)
-            ? { tone: "warn", text: `On${status?.maintenance.since ? ` since ${when(status.maintenance.since)}` : ""}`, hint: "Customers can't make changes from the bot or their subscription page." }
+            ? { tone: "warn", text: status?.maintenance.since ? L("cards.maintenance.onSince", { at: when(status.maintenance.since) }) : L("cards.maintenance.on"), hint: L("cards.maintenance.onHint") }
             : null,
     },
     {
@@ -253,10 +259,10 @@ export const CARDS: CardDef[] = [
             { key: "sub_panel_auth_enabled", label: "Password", type: "bool", onText: "Required", offText: "Not required" },
             { key: "sub_panel_password", label: "Default password", type: "secret", hashed: true, show: v => on(v.sub_panel_auth_enabled) },
         ],
-        validate: (d, s): Record<string, string> => on(d.sub_panel_auth_enabled) && !d.sub_panel_password && !s.sub_panel_password ? { sub_panel_password: "Set a password first" } : {},
+        validate: (d, s): Record<string, string> => on(d.sub_panel_auth_enabled) && !d.sub_panel_password && !s.sub_panel_password ? { sub_panel_password: L("cards.subscription-page.needPassword") } : {},
         effect: (d, s) => on(d.sub_panel_auth_enabled) && !on(s.sub_panel_auth_enabled)
-            ? { text: "Customers need the password to open their subscription page." }
-            : { text: "Applies the next time a subscription page is opened." },
+            ? { text: L("cards.subscription-page.effectOn") }
+            : { text: L("cards.subscription-page.effect") },
     },
     {
         id: "support-chat", section: "service", title: "Support & chat", icon: Headphones,
@@ -265,7 +271,7 @@ export const CARDS: CardDef[] = [
             { key: "support_contact", label: "Support contact", type: "text", hint: "Shown in the bot's Support message" },
             { key: "chat_enabled", label: "Chat", type: "bool", hint: "Customers can message you from their subscription page" },
         ],
-        effect: () => ({ text: "Applies right away." }),
+        effect: () => ({ text: L("effects.rightAway") }),
     },
 
     // ---------- Telegram & alerts ----------
@@ -276,18 +282,18 @@ export const CARDS: CardDef[] = [
         status: ({ status }) => {
             const b = status?.bot
             if (!b) return null
-            if (b.state === "running") return { tone: "ok", text: `Running as @${b.username}`, hint: b.since ? `Up since ${when(b.since)}` : undefined }
-            if (b.state === "rejected") return { tone: "danger", text: "Telegram refused the token", hint: "Fix TELEGRAM_BOT_TOKEN in .env and restart the panel." }
-            if (b.state === "starting") return { tone: "warn", text: "Connecting to Telegram…", hint: b.error }
-            return { tone: "off", text: "Turned off in .env", hint: "TELEGRAM_ENABLED=false" }
+            if (b.state === "running") return { tone: "ok", text: L("cards.bot.running", { username: b.username }), hint: b.since ? L("cards.bot.upSince", { at: when(b.since) }) : undefined }
+            if (b.state === "rejected") return { tone: "danger", text: L("cards.bot.rejected"), hint: L("cards.bot.rejectedHint") }
+            if (b.state === "starting") return { tone: "warn", text: L("cards.bot.starting"), hint: b.error }
+            return { tone: "off", text: L("cards.bot.off"), hint: "TELEGRAM_ENABLED=false" }
         },
         fields: [
             { key: "telegram_bot_enabled", label: "Answering", type: "bool", offText: "Off · the bot ignores every message" },
             {
                 label: "Traffic", type: "readonly", goto: "outbound-proxy",
-                text: ({ status }) => status?.bot.route === "outbound_proxy" ? "Through the outbound proxy" : status?.bot.route === "legacy_proxy" ? `Through ${status.bot.legacy}` : "Direct",
+                text: ({ status }) => status?.bot.route === "outbound_proxy" ? L("cards.bot.viaProxy") : status?.bot.route === "legacy_proxy" ? L("cards.bot.via", { proxy: status.bot.legacy }) : L("cards.bot.direct"),
             },
-            { label: "Token", type: "readonly", env: "TELEGRAM_BOT_TOKEN", text: ({ status }) => (status?.bot.token_set === false ? "Not set" : "••••••••") },
+            { label: "Token", type: "readonly", env: "TELEGRAM_BOT_TOKEN", text: ({ status }) => (status?.bot.token_set === false ? L("notSet") : "••••••••") },
             // the legacy proxy only applies while no outbound proxy is set
             { key: "telegram_proxy_enabled", label: "Legacy proxy", type: "bool", show: v => !v.outbound_proxy_url },
             { key: "telegram_proxy_host", label: "Proxy host", type: "text", mono: true, show: v => !v.outbound_proxy_url && on(v.telegram_proxy_enabled) },
@@ -296,26 +302,26 @@ export const CARDS: CardDef[] = [
             { key: "telegram_proxy_password", label: "Proxy password", type: "secret", clearable: true, show: v => !v.outbound_proxy_url && on(v.telegram_proxy_enabled) },
         ],
         effect: (d, s, changed) => {
-            if (!on(d.telegram_bot_enabled) && on(s.telegram_bot_enabled)) return { danger: true, text: "The bot stops answering everyone, admins included, within 30 seconds." }
-            if (changed.some(k => RESTART_KEYS.has(k))) return { text: "The proxy changes after a panel restart." }
-            return { text: "The bot picks it up within 30 seconds." }
+            if (!on(d.telegram_bot_enabled) && on(s.telegram_bot_enabled)) return { danger: true, text: L("cards.bot.effectStop") }
+            if (changed.some(k => RESTART_KEYS.has(k))) return { text: L("cards.bot.effectProxy") }
+            return { text: L("cards.bot.effect") }
         },
     },
     {
         id: "alert-channels", section: "telegram", title: "Alert channels", icon: Bell,
         description: "Where admin alerts go.", keywords: "notification discord webhook",
         fields: [
-            { label: "Telegram", type: "readonly", env: "ADMIN_IDS", text: ({ status }) => status ? `The admins · ${plural(status.admin.chats, "chat")}` : "The admins" },
+            { label: "Telegram", type: "readonly", env: "ADMIN_IDS", text: ({ status }) => status ? L("cards.alert-channels.adminsChats", { count: status.admin.chats }) : L("cards.alert-channels.admins") },
             { key: "notification_discord_webhook_url", label: "Discord", type: "secret", clearable: true, placeholder: "https://discord.com/api/webhooks/…" },
             { key: "notification_webhook_url", label: "Webhook", type: "secret", clearable: true, placeholder: "https://" },
             { key: "notification_webhook_secret", label: "Signing secret", type: "secret", clearable: true, placeholder: "Signs each delivery with HMAC-SHA256", show: v => isSet(v.notification_webhook_url) },
         ],
-        effect: () => ({ text: "Applies to the next alert." }),
+        effect: () => ({ text: L("cards.alert-channels.effect") }),
     },
     {
         id: "alert-events", section: "telegram", title: "Alert events", icon: BellRing, kind: "events",
         description: "Which events send an alert.", keywords: "notification events alerts " + EVENTS.flatMap(g => g.items.map(i => i[1])).join(" "),
-        effect: () => ({ text: "Applies to the next event." }),
+        effect: () => ({ text: L("cards.alert-events.effect") }),
     },
 
     // ---------- Panel ----------
@@ -333,18 +339,18 @@ export const CARDS: CardDef[] = [
             const e: Record<string, string> = {}
             if (urlError(d.app_base_url)) e.app_base_url = urlError(d.app_base_url)
             if (urlError(d.sub_panel_url)) e.sub_panel_url = urlError(d.sub_panel_url)
-            if (d.panel_base_path && !d.panel_base_path.startsWith("/")) e.panel_base_path = "Starts with /"
+            if (d.panel_base_path && !d.panel_base_path.startsWith("/")) e.panel_base_path = L("cards.urls.slash")
             return e
         },
         effect: (_d, _s, changed) => changed.includes("panel_base_path")
-            ? { text: "Takes effect after a panel restart. The panel then moves to the new path." }
-            : { text: "New links and deploy scripts use it right away. Links already sent keep the old address." },
+            ? { text: L("cards.urls.effectPath") }
+            : { text: L("cards.urls.effect") },
     },
     {
         id: "https", section: "panel", title: "HTTPS", icon: Lock, kind: "https",
         description: "How the panel serves TLS.", keywords: "tls ssl certificate lets encrypt acme self-signed fingerprint",
         status: httpsStatus,
-        effect: () => ({ text: "Takes effect after a panel restart." }),
+        effect: () => ({ text: L("effects.restart") }),
     },
     {
         id: "reverse-hub", section: "panel", title: "Reverse connections", icon: Network,
@@ -352,8 +358,8 @@ export const CARDS: CardDef[] = [
         status: ({ status, values }) => {
             const r = status?.reverse_hub
             if (!r) return null
-            if (r.listening) return { tone: "ok", text: `Listening on :${r.port} · ${plural(r.connected, "reverse node")} connected` }
-            if (on(values.hub_enabled)) return { tone: "warn", text: "Not listening", hint: "It starts on the next panel restart, or check the panel log." }
+            if (r.listening) return { tone: "ok", text: L("cards.reverse-hub.listening", { port: String(r.port), count: r.connected }) }
+            if (on(values.hub_enabled)) return { tone: "warn", text: L("cards.reverse-hub.notListening"), hint: L("cards.reverse-hub.notListeningHint") }
             return null
         },
         master: { key: "hub_enabled", label: "Reverse connections", off: "Nodes are reached directly only." },
@@ -361,7 +367,7 @@ export const CARDS: CardDef[] = [
             { key: "hub_enabled", label: "Reverse connections", type: "bool" },
             { key: "hub_port", label: "Port", type: "number", mono: true, min: 1, max: 65535, show: v => on(v.hub_enabled) },
         ],
-        effect: () => ({ text: "Takes effect after a panel restart. Reverse nodes reconnect on their own." }),
+        effect: () => ({ text: L("cards.reverse-hub.effect") }),
     },
     {
         id: "outbound-proxy", section: "panel", title: "Outbound proxy", icon: Route,
@@ -377,11 +383,11 @@ export const CARDS: CardDef[] = [
             },
         ],
         note: ({ values }) => !values.outbound_proxy_url && Object.keys(values).some(k => k.startsWith("proxy_use_") && k !== "proxy_use_wizard" && on(values[k]))
-            ? { text: "No proxy URL is set, so everything ticked here connects directly.", warn: true }
+            ? { text: L("cards.outbound-proxy.noUrl"), warn: true }
             : null,
         effect: (d, s, changed, ctx) => {
             const newRoute = changed.includes("outbound_proxy_url") && !s.outbound_proxy_url && on(d.proxy_use_telegram) && ctx.status?.bot.route !== "outbound_proxy"
-            return { text: newRoute ? "New connections use it right away. The bot moves to it after a panel restart." : "New connections use it right away." }
+            return { text: newRoute ? L("cards.outbound-proxy.effectBot") : L("cards.outbound-proxy.effect") }
         },
     },
     {
@@ -389,13 +395,13 @@ export const CARDS: CardDef[] = [
         description: "What the panel writes down and exposes.", keywords: "log level prometheus metrics",
         fields: [
             { key: "log_level", label: "Log level", type: "select", options: [["debug", "Debug"], ["info", "Info"], ["warn", "Warn"], ["error", "Error"]] },
-            { key: "metrics_enabled", label: "Prometheus", type: "bool", hint: ({ status }) => (status?.metrics.endpoint ? "Served at /metrics" : "The /metrics endpoint also needs METRICS_ENABLED in .env") },
+            { key: "metrics_enabled", label: "Prometheus", type: "bool", hint: ({ status }) => (status?.metrics.endpoint ? L("cards.logging.served") : L("cards.logging.needsEnv")) },
             { key: "metrics_username", label: "Metrics user", type: "text", placeholder: "Empty = no sign-in", show: v => on(v.metrics_enabled) },
             { key: "metrics_password", label: "Metrics password", type: "secret", clearable: true, show: v => on(v.metrics_enabled) },
         ],
         effect: (_d, _s, changed) => changed.some(k => RESTART_KEYS.has(k))
-            ? { text: "The metrics sign-in changes after a panel restart." }
-            : { text: "Applies right away." },
+            ? { text: L("cards.logging.effectRestart") }
+            : { text: L("effects.rightAway") },
     },
 
     // ---------- Router ----------
@@ -430,7 +436,7 @@ export const CARDS: CardDef[] = [
             if (bad) e.update_mirror_url = bad
             return e
         },
-        effect: () => ({ text: "Used from the next check." }),
+        effect: () => ({ text: L("cards.update-settings.effect") }),
     },
     {
         id: "update-history", section: "updates", title: "History", icon: History, kind: "update-history",
@@ -443,16 +449,16 @@ export const CARDS: CardDef[] = [
             { key: "router_failover_domestic_to_vpn", label: "Domestic over the VPN", type: "bool", onText: "While the domestic line is down", offText: "Never", hint: "Turn off if your domestic services refuse foreign addresses." },
         ],
         effect: (d, s) => !on(d.router_failover_domestic_to_vpn) && on(s.router_failover_domestic_to_vpn)
-            ? { text: "Domestic traffic waits for the domestic line instead of using the VPN." }
-            : { text: "Applies at the next health check, within seconds." },
+            ? { text: L("cards.failover.effectOff") }
+            : { text: L("cards.failover.effect") },
     },
     {
         id: "uplinks", section: "router", title: "Uplinks", icon: Router,
         description: "Set on the Router page, next to each line.", keywords: "probe checks targets degraded rtt loss pool strategy port mapping upnp",
         fields: [
-            { label: "Connection checks", type: "readonly", text: () => "Per line, under Checks", link: { label: "Open Router", to: "/router" } },
+            { label: "Connection checks", type: "readonly", text: () => L("cards.uplinks.perLine"), link: { label: "Open Router", to: "/router" } },
             { label: "VPN pool", type: "readonly", text: ({ values }) => strategyLabel((values.router_vpn_pool_strategy || "spread") as PoolStrategy), link: { label: "Open Router", to: "/router" } },
-            { label: "Port mapping", type: "readonly", text: ({ values }) => (on(values.router_portmap_enabled) ? "On" : "Off"), link: { label: "Open Router", to: "/router" } },
+            { label: "Port mapping", type: "readonly", text: ({ values }) => (on(values.router_portmap_enabled) ? L("on") : L("off")), link: { label: "Open Router", to: "/router" } },
         ],
     },
 
@@ -461,7 +467,7 @@ export const CARDS: CardDef[] = [
         id: "node-connectivity", section: "nodes", title: "Node connectivity", icon: Radio,
         description: "When a node counts as offline.", keywords: "offline debounce outage",
         fields: [{ key: "node_offline_debounce_sec", label: "Offline after", type: "number", unit: "seconds of failures", min: 0, hint: "Absorbs flapping links. The outage is recorded from when it started." }],
-        effect: () => ({ text: "Applies within 30 seconds." }),
+        effect: () => ({ text: L("cards.node-connectivity.effect") }),
     },
     {
         id: "agent-certificates", section: "nodes", title: "Agent certificates", icon: KeyRound,
@@ -470,9 +476,9 @@ export const CARDS: CardDef[] = [
         fields: [
             { key: "agent_cert_auto_rotate", label: "Auto-rotate", type: "bool" },
             { key: "agent_cert_rotate_days", label: "Rotate at", type: "number", unit: "days left", min: 7, max: 90, show: v => on(v.agent_cert_auto_rotate) },
-            { label: "Strict mode", type: "readonly", text: () => "Set on Certificates", link: { label: "Open", to: "/certificates" } },
+            { label: "Strict mode", type: "readonly", text: () => L("cards.agent-certificates.setOnCerts"), link: { label: "Open", to: "/certificates" } },
         ],
-        effect: () => ({ text: "Applies at the next rotation check." }),
+        effect: () => ({ text: L("cards.agent-certificates.effect") }),
     },
     {
         id: "utls", section: "nodes", title: "uTLS", icon: Fingerprint,
@@ -483,7 +489,7 @@ export const CARDS: CardDef[] = [
             { key: "utls_fingerprint", label: "Fingerprint", type: "select", show: v => on(v.utls_enabled), options: [["chrome", "Chrome"], ["firefox", "Firefox"], ["safari", "Safari"], ["edge", "Edge"], ["ios", "iOS"], ["android", "Android"], ["random", "Random"]] },
             { key: "utls_sni_override", label: "SNI", type: "text", mono: true, show: v => on(v.utls_enabled) },
         ],
-        effect: () => ({ text: "New agent connections use it within 5 minutes." }),
+        effect: () => ({ text: L("cards.utls.effect") }),
     },
     {
         id: "xray-monitoring", section: "nodes", title: "Xray monitoring", icon: LifeBuoy,
@@ -495,7 +501,7 @@ export const CARDS: CardDef[] = [
             { key: "xray_auto_disable_enabled", label: "Auto-disable", type: "bool" },
             { key: "xray_auto_disable_max_failures", label: "Disable after", type: "number", unit: "failures", min: 1, show: v => on(v.xray_auto_disable_enabled) },
         ],
-        effect: () => ({ text: "Applies within a minute." }),
+        effect: () => ({ text: L("cards.xray-monitoring.effect") }),
     },
 
     // ---------- Security ----------
@@ -508,9 +514,9 @@ export const CARDS: CardDef[] = [
         description: "How long a sign-in lasts.", keywords: "jwt token expiry session",
         fields: [
             { key: "jwt_access_expiry", label: "Access token", type: "number", unit: "minutes", min: 1 },
-            { key: "jwt_refresh_expiry", label: "Stay signed in", type: "number", unit: "hours", min: 1, format: v => (Number(v) >= 48 && Number(v) % 24 === 0 ? `${Number(v) / 24} days (${v} h)` : `${v} hours`) },
+            { key: "jwt_refresh_expiry", label: "Stay signed in", type: "number", unit: "hours", min: 1, format: v => (Number(v) >= 48 && Number(v) % 24 === 0 ? L("cards.sessions.daysHours", { count: Number(v) / 24, hours: Number(v) }) : L("cards.sessions.hours", { count: Number(v) })) },
         ],
-        effect: () => ({ text: "Applies at the next sign-in." }),
+        effect: () => ({ text: L("cards.sessions.effect") }),
     },
 
     // ---------- Data ----------
@@ -524,16 +530,16 @@ export const CARDS: CardDef[] = [
             { key: "backup_enabled", label: "Scheduled", type: "bool" },
             { key: "backup_interval_hours", label: "Every", type: "number", unit: "hours", min: 1, show: v => on(v.backup_enabled) },
             { key: "backup_retention_count", label: "Keep", type: "number", unit: "local copies", min: 0, hint: "0 keeps every copy", show: v => on(v.backup_enabled) },
-            { key: "backup_chat_id", label: "Send to", type: "text", mono: true, placeholder: "Empty sends to the admins", format: v => v || "The admins (ADMIN_IDS)", show: v => on(v.backup_enabled) },
+            { key: "backup_chat_id", label: "Send to", type: "text", mono: true, placeholder: "Empty sends to the admins", format: v => v || L("cards.backups.toAdmins"), show: v => on(v.backup_enabled) },
             { key: "backup_passphrase", label: "Passphrase", type: "secret", show: v => on(v.backup_enabled) },
         ],
-        validate: (d, s): Record<string, string> => on(d.backup_enabled) && !d.backup_passphrase && !s.backup_passphrase ? { backup_passphrase: "Backups need a passphrase" } : {},
-        effect: () => ({ text: "Applies from the next run." }),
+        validate: (d, s): Record<string, string> => on(d.backup_enabled) && !d.backup_passphrase && !s.backup_passphrase ? { backup_passphrase: L("cards.backups.needPassphrase") } : {},
+        effect: () => ({ text: L("cards.backups.effect") }),
     },
     {
         id: "retention", section: "data", title: "Retention", icon: History, kind: "retention",
         description: "How long each kind of history is kept.", keywords: "retention cleanup history delete " + RETENTION.flatMap(g => g.rows.map(r => r[1])).join(" "),
-        effect: () => ({ text: "The next cleanup removes what falls outside the new windows. It runs every 6 hours." }),
+        effect: () => ({ text: L("cards.retention.effect") }),
     },
     {
         id: "access-history", section: "data", title: "Access history", icon: FileClock,
@@ -544,7 +550,7 @@ export const CARDS: CardDef[] = [
             { key: "access_log_max_rejected_domains_per_hour", label: "Rejected domains", type: "number", unit: "per hour", min: 1, max: 500 },
             { key: "access_log_max_source_ips_per_hour", label: "Source IPs", type: "number", unit: "per hour", min: 1, max: 500 },
         ],
-        effect: () => ({ text: "Agents pick it up with their next report." }),
+        effect: () => ({ text: L("cards.access-history.effect") }),
     },
 ]
 
@@ -583,28 +589,28 @@ export function sectionNote(id: SectionId, ctx: Ctx): string | undefined {
     const s = ctx.status
     if (id === "panel") {
         const pending = pendingCards(s).filter(c => c.section === "panel")
-        if (pending.length) return `Restart pending · ${pending.map(c => c.title).join(", ")}`
-        if (s?.https.on_disk) return "Renewed certificate waits for a restart"
-        if (s?.https.cert && s.https.cert.days_left < 14) return `Certificate expires in ${plural(Math.max(0, s.https.cert.days_left), "day")}`
+        if (pending.length) return L("notes.restartPending", { cards: pending.map(c => c.title).join(L("listSep")) })
+        if (s?.https.on_disk) return L("notes.renewedWaits")
+        if (s?.https.cert && s.https.cert.days_left < 14) return L("notes.certExpires", { count: Math.max(0, s.https.cert.days_left) })
     }
     if (id === "data") {
         const r = s?.backup.result
-        if (r && !r.ok) return r.sent ? "Last backup reached some admins" : r.reason === "too_big" || r.reason === "bot_off" ? "Last backup not sent" : "Last backup failed"
+        if (r && !r.ok) return r.sent ? L("notes.backupSome") : r.reason === "too_big" || r.reason === "bot_off" ? L("notes.backupNotSent") : L("notes.backupFailed")
     }
-    if (id === "telegram" && s && (s.bot.state === "rejected" || s.bot.state === "starting")) return "The bot isn't running"
-    if (id === "service" && on(ctx.values.maintenance_mode_enabled)) return "Maintenance is on"
-    if (id === "updates" && s?.hub.update?.available) return `${s.hub.update.version} available`
+    if (id === "telegram" && s && (s.bot.state === "rejected" || s.bot.state === "starting")) return L("notes.botDown")
+    if (id === "service" && on(ctx.values.maintenance_mode_enabled)) return L("notes.maintenanceOn")
+    if (id === "updates" && s?.hub.update?.available) return L("notes.updateAvailable", { version: s.hub.update.version })
     const elsewhere = pendingCards(s).filter(c => c.section === id)
-    if (elsewhere.length) return `Restart pending · ${elsewhere.map(c => c.title).join(", ")}`
+    if (elsewhere.length) return L("notes.restartPending", { cards: elsewhere.map(c => c.title).join(L("listSep")) })
     return undefined
 }
 
 /** How the update check and download get out, in order. */
 export function updateRoute(v: Values): string {
     const parts = ["github.com"]
-    if (on(v.proxy_use_panel_update)) parts.push("the outbound proxy")
-    if (v.update_mirror_url) parts.push("the mirror")
-    return parts.join(", then ")
+    if (on(v.proxy_use_panel_update)) parts.push(L("route.proxy"))
+    if (v.update_mirror_url) parts.push(L("route.mirror"))
+    return parts.join(L("route.then"))
 }
 
 /** The tail a masked secret keeps, or "" when unset. */
@@ -624,19 +630,53 @@ export function cardHaystack(card: CardDef): string {
     return parts.join(" ").toLowerCase()
 }
 
-/** Which rows of a card match a search: all of them, some, or none. */
-export function matchCard(card: CardDef, q: string, values: Values): "all" | Set<string> | null {
-    const query = q.trim().toLowerCase()
-    if (!query) return "all"
-    const has = (s?: string) => !!s && s.toLowerCase().includes(query)
-    if (has(card.title) || has(card.description) || has(card.keywords)) return "all"
-    if (card.kind && card.kind !== "fields" && card.kind !== "maintenance") return cardHaystack(card).includes(query) ? "all" : null
-    const rows = new Set<string>()
-    for (const f of card.fields ?? []) {
-        const value = f.key && f.type !== "secret" ? values[f.key] : ""
-        if (has(f.label) || has(typeof f.hint === "string" ? f.hint : "") || has(value) || f.items?.some(i => has(i[1])) || f.options?.some(o => has(o[1]))) {
-            rows.add(f.key ?? f.label)
+// ---------- translation ----------
+// The tables above are written in English. Their visible words are swapped for
+// getters that read the current language, so every reader (this page and
+// the ⌘K palette) gets them translated when it shows them.
+
+const slug = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+(.)?/g, (_, c?: string) => (c ? c.toUpperCase() : ""))
+
+function lazy<T extends object>(obj: T, prop: keyof T & string, key: string) {
+    Object.defineProperty(obj, prop, { get: () => L(key), enumerable: true, configurable: true })
+}
+
+/** A [value, label] pair: its label. */
+function lazyLabel(pair: readonly [string, string], key: string) {
+    Object.defineProperty(pair, 1, { get: () => L(key), enumerable: true, configurable: true })
+}
+
+function localize() {
+    for (const s of SECTIONS) {
+        lazy(s, "title", `sections.${s.id}.title`)
+        lazy(s, "description", `sections.${s.id}.description`)
+    }
+    for (const c of CARDS) {
+        const k = `cards.${c.id}`
+        lazy(c, "title", `${k}.title`)
+        lazy(c, "description", `${k}.description`)
+        if (c.master) { lazy(c.master, "label", `${k}.master.label`); lazy(c.master, "off", `${k}.master.off`) }
+        if (c.confirm) { lazy(c.confirm, "title", `${k}.confirm.title`); lazy(c.confirm, "label", `${k}.confirm.label`) }
+        if (c.link) lazy(c.link, "label", `${k}.link`)
+        for (const f of c.fields ?? []) {
+            const fk = `${k}.fields.${f.key ?? slug(f.label)}`
+            for (const p of ["label", "placeholder", "onText", "offText", "unit"] as const) if (typeof f[p] === "string") lazy(f, p, `${fk}.${p}`)
+            if (typeof f.hint === "string") lazy(f, "hint", `${fk}.hint`)
+            if (f.link) lazy(f.link, "label", `${fk}.link`)
+            for (const o of f.options ?? []) lazyLabel(o, `${fk}.options.${o[0]}`)
+            for (const i of f.items ?? []) lazyLabel(i, `${fk}.items.${i[0]}`)
         }
     }
-    return rows.size ? rows : null
+    for (const g of EVENTS) {
+        lazy(g, "group", `events.groups.${slug(g.group)}`)
+        for (const i of g.items) lazyLabel(i, `events.items.${i[0]}`)
+    }
+    for (const g of RETENTION) {
+        lazy(g, "group", `retention.groups.${slug(g.group)}`)
+        for (const r of g.rows) lazyLabel(r, `retention.rows.${r[0]}`)
+    }
+    lazy(CHANNEL_LABEL, "telegram", "channels.telegram")
+    lazy(CHANNEL_LABEL, "webhook", "channels.webhook")
 }
+
+localize()

@@ -17,6 +17,7 @@ import { WidgetMessageToolbar } from "./widget-message-toolbar"
 import { ReactionsBar } from "@/components/chats/reactions-bar"
 import { ReplyPreview } from "@/components/chats/reply-preview"
 import { cn } from "@/lib/utils"
+import { useTranslation } from "react-i18next"
 import { toast } from "@/lib/toast"
 import type { ChatMessage } from "@/lib/api/chat"
 
@@ -46,6 +47,7 @@ interface ChatWidgetProps {
 const EXPAND_KEY = "chat:widget:expanded"
 
 export function ChatWidget({ uuid }: ChatWidgetProps) {
+    const { t } = useTranslation("customer")
     const [isOpen, setIsOpen] = useState(false)
     const [expanded, setExpanded] = useState<boolean>(() => {
         try {
@@ -103,10 +105,10 @@ export function ChatWidget({ uuid }: ChatWidgetProps) {
             queryClient.invalidateQueries({ queryKey: queryKeys.subChat(uuid) })
             if (!isOpenRef.current) {
                 if (!notif.muted) playNotificationSound()
-                notif.notify("New message", "Support replied — open chat to read.")
+                notif.notify(t("chat.notifyTitle"), t("chat.notifyBody"))
                 setUnreadCount((c) => c + 1)
             }
-        }, [queryClient, uuid, notif]),
+        }, [queryClient, uuid, notif, t]),
         onMessageAck: useCallback(
             (nonce: string) => {
                 if (nonce) offline.drop(nonce)
@@ -178,10 +180,10 @@ export function ChatWidget({ uuid }: ChatWidgetProps) {
     // Mark admin messages as read on open / after new admin message arrives while open.
     useEffect(() => {
         if (!isOpen) return
-        const t = setTimeout(() => {
+        const timer = setTimeout(() => {
             markRead.mutate()
         }, 500)
-        return () => clearTimeout(t)
+        return () => clearTimeout(timer)
     }, [isOpen, rawMessages.length, markRead])
 
     const handleSend = useCallback(() => {
@@ -196,7 +198,7 @@ export function ChatWidget({ uuid }: ChatWidgetProps) {
             setInput("")
             clearDraft()
             setReplyTo(null)
-            toast.message("Queued — will send when reconnected")
+            toast.message(t("chat.queued"))
             return
         }
         ws.sendMessage(trimmed, { nonce, replyToMessageId })
@@ -204,7 +206,7 @@ export function ChatWidget({ uuid }: ChatWidgetProps) {
         setInput("")
         clearDraft()
         setReplyTo(null)
-    }, [input, ws, offline, clearDraft, setInput, replyTo])
+    }, [input, ws, offline, clearDraft, setInput, replyTo, t])
 
     const handleKeyDown = useCallback(
         (e: React.KeyboardEvent) => {
@@ -263,18 +265,18 @@ export function ChatWidget({ uuid }: ChatWidgetProps) {
                         initial={{ scale: 0, opacity: 0 }}
                         animate={{ scale: 1, opacity: 1 }}
                         exit={{ scale: 0, opacity: 0 }}
-                        className="fixed bottom-6 right-6 z-50"
+                        className="fixed bottom-6 end-6 z-50"
                     >
                         <Button
                             size="lg"
                             variant="outline"
                             className="h-14 w-14 rounded-full shadow-lg relative bg-card text-foreground border-border hover:bg-muted dark:bg-zinc-800 dark:hover:bg-zinc-700"
                             onClick={handleOpen}
-                            aria-label={`Open support chat${unreadCount > 0 ? `, ${unreadCount} unread messages` : ""}`}
+                            aria-label={unreadCount > 0 ? t("chat.openUnread", { count: unreadCount }) : t("chat.open")}
                         >
                             <MessageCircle className="h-6 w-6" />
                             {unreadCount > 0 && (
-                                <span className="absolute -top-1 -right-1 h-5 min-w-5 px-1 rounded-full bg-destructive text-destructive-foreground text-xs font-medium flex items-center justify-center">
+                                <span className="absolute -top-1 -end-1 h-5 min-w-5 px-1 rounded-full bg-destructive text-destructive-foreground text-xs font-medium flex items-center justify-center">
                                     {unreadCount > 99 ? "99+" : unreadCount}
                                 </span>
                             )}
@@ -295,25 +297,25 @@ export function ChatWidget({ uuid }: ChatWidgetProps) {
                             expanded
                                 // Phone: edge-to-edge so the sub-panel sticky header
                                 // doesn't peek through above the widget.
-                                ? "inset-0 rounded-none sm:inset-auto sm:right-6 sm:bottom-6 sm:w-[min(900px,calc(100vw-3rem))] sm:h-[min(80dvh,calc(100dvh-3rem))] sm:rounded-2xl"
-                                : "right-6 bottom-6 w-[360px] max-w-[calc(100vw-3rem)] h-[500px] max-h-[calc(100dvh-6rem)] rounded-2xl",
+                                ? "inset-0 rounded-none sm:inset-auto sm:end-6 sm:bottom-6 sm:w-[min(900px,calc(100vw-3rem))] sm:h-[min(80dvh,calc(100dvh-3rem))] sm:rounded-2xl"
+                                : "end-6 bottom-6 w-[360px] max-w-[calc(100vw-3rem)] h-[500px] max-h-[calc(100dvh-6rem)] rounded-2xl",
                         )}
                         role="dialog"
                         aria-modal="true"
-                        aria-label="Support chat"
+                        aria-label={t("chat.label")}
                     >
                         <div className="flex items-center justify-between gap-2 px-4 py-3 border-b bg-muted/30 shrink-0 pt-[max(env(safe-area-inset-top),0.75rem)]">
                             <div className="flex items-center gap-2 min-w-0 flex-1">
-                                <h3 className="font-semibold text-sm truncate">Support Chat</h3>
+                                <h3 className="font-semibold text-sm truncate">{t("chat.title")}</h3>
                                 {adminOnline && (
                                     <span className="hidden sm:flex items-center gap-1 text-xs text-green-600 dark:text-green-400 shrink-0">
                                         <span className="h-1.5 w-1.5 rounded-full bg-green-500 animate-pulse" />
-                                        online
+                                        {t("chat.online")}
                                     </span>
                                 )}
                                 {ws.status !== "connected" && (
                                     <span className="hidden sm:inline text-xs px-1.5 py-0.5 rounded-full border border-border text-muted-foreground shrink-0">
-                                        {ws.status === "connecting" ? "Connecting..." : "Reconnecting..."}
+                                        {ws.status === "connecting" ? t("chat.connecting") : t("chat.reconnecting")}
                                     </span>
                                 )}
                             </div>
@@ -323,8 +325,8 @@ export function ChatWidget({ uuid }: ChatWidgetProps) {
                                     size="icon"
                                     className="h-8 w-8"
                                     onClick={() => notif.setMuted((m) => !m)}
-                                    aria-label={notif.muted ? "Unmute notifications" : "Mute notifications"}
-                                    title={notif.muted ? "Unmute" : "Mute"}
+                                    aria-label={notif.muted ? t("chat.unmuteLabel") : t("chat.muteLabel")}
+                                    title={notif.muted ? t("chat.unmute") : t("chat.mute")}
                                 >
                                     {notif.muted ? <BellOff className="h-4 w-4" /> : <Bell className="h-4 w-4" />}
                                 </Button>
@@ -333,8 +335,8 @@ export function ChatWidget({ uuid }: ChatWidgetProps) {
                                     size="icon"
                                     className="h-8 w-8"
                                     onClick={() => setExpanded((v) => !v)}
-                                    aria-label={expanded ? "Shrink chat" : "Expand chat"}
-                                    title={expanded ? "Shrink" : "Expand"}
+                                    aria-label={expanded ? t("chat.shrinkLabel") : t("chat.expandLabel")}
+                                    title={expanded ? t("chat.shrink") : t("chat.expand")}
                                 >
                                     {expanded ? <Minimize2 className="h-4 w-4" /> : <Maximize2 className="h-4 w-4" />}
                                 </Button>
@@ -343,7 +345,7 @@ export function ChatWidget({ uuid }: ChatWidgetProps) {
                                     size="icon"
                                     className="h-8 w-8"
                                     onClick={() => setIsOpen(false)}
-                                    aria-label="Close chat"
+                                    aria-label={t("chat.close")}
                                 >
                                     <X className="h-4 w-4" />
                                 </Button>
@@ -355,7 +357,7 @@ export function ChatWidget({ uuid }: ChatWidgetProps) {
                             role="log"
                             aria-live="polite"
                             aria-relevant="additions"
-                            aria-label="Chat messages"
+                            aria-label={t("chat.messages")}
                         >
                             {hasNextPage && !isLoading && (
                                 <div className="flex justify-center pb-1">
@@ -364,7 +366,7 @@ export function ChatWidget({ uuid }: ChatWidgetProps) {
                                         disabled={isFetchingNextPage}
                                         className="text-xs text-muted-foreground hover:text-foreground transition-colors"
                                     >
-                                        {isFetchingNextPage ? "Loading..." : "Load older messages"}
+                                        {isFetchingNextPage ? t("chat.loading") : t("chat.loadOlder")}
                                     </button>
                                 </div>
                             )}
@@ -381,7 +383,7 @@ export function ChatWidget({ uuid }: ChatWidgetProps) {
                                 </div>
                             ) : messages.length === 0 ? (
                                 <div className="flex items-center justify-center h-full text-muted-foreground text-sm text-center px-4">
-                                    Send a message and we'll get back to you.
+                                    {t("chat.empty")}
                                 </div>
                             ) : (
                                 messages.map((msg) => {
@@ -392,7 +394,7 @@ export function ChatWidget({ uuid }: ChatWidgetProps) {
                                         if (orig) {
                                             replyToBlock = {
                                                 senderLabel:
-                                                    orig.sender_type === "user" ? "you" : "Admin",
+                                                    orig.sender_type === "user" ? t("chat.you") : t("chat.sender.admin"),
                                                 content: orig.content,
                                                 onJump: () => jumpToMessage(orig.id),
                                             }
@@ -419,7 +421,7 @@ export function ChatWidget({ uuid }: ChatWidgetProps) {
                                                 />
                                             </WidgetMessageToolbar>
                                             {msg.subscription_id ? (
-                                                <div className={cn("flex w-full", mine ? "justify-end pr-2" : "justify-start pl-2")}>
+                                                <div className={cn("flex w-full", mine ? "justify-end pe-2" : "justify-start ps-2")}>
                                                     <ReactionsBar
                                                         messageId={msg.id}
                                                         scope={{ uuid }}
@@ -436,7 +438,7 @@ export function ChatWidget({ uuid }: ChatWidgetProps) {
 
                         {adminTyping && (
                             <div className="px-4 py-1 text-xs text-muted-foreground animate-pulse shrink-0">
-                                Admin is typing...
+                                {t("chat.adminTyping")}
                             </div>
                         )}
 
@@ -450,7 +452,8 @@ export function ChatWidget({ uuid }: ChatWidgetProps) {
                                 value={input}
                                 onChange={handleInputChange}
                                 onKeyDown={handleKeyDown}
-                                placeholder="Type a message..."
+                                placeholder={t("chat.placeholder")}
+                                dir="auto"
                                 rows={1}
                                 className="flex-1 resize-none bg-transparent text-sm outline-none placeholder:text-muted-foreground max-h-24 overflow-y-auto py-2"
                             />
@@ -459,13 +462,13 @@ export function ChatWidget({ uuid }: ChatWidgetProps) {
                                 className="h-10 w-10 sm:h-9 sm:w-9 shrink-0"
                                 disabled={trimmedLength === 0}
                                 onClick={handleSend}
-                                aria-label="Send message"
+                                aria-label={t("chat.send")}
                             >
-                                <Send className="h-4 w-4" />
+                                <Send className="h-4 w-4 rtl:-scale-x-100" />
                             </Button>
                         </div>
                         {input.length > 1800 && (
-                            <div className="px-3 pb-1 text-xs text-muted-foreground text-right">
+                            <div className="px-3 pb-1 text-xs text-muted-foreground text-end">
                                 {input.length}/2000
                             </div>
                         )}

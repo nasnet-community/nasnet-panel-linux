@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { Loader2 } from "lucide-react"
+import { Trans, useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
@@ -7,23 +8,24 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { useChangePassword } from "@/lib/queries/use-settings"
 import { SettingRow, SettingsGroup, Value } from "@/components/settings-page/settings-group"
 import type { CardDef } from "./catalog"
-import { Hl, usePage } from "./settings-card"
+import { usePage } from "./settings-card"
 
 /** The admin login: the username is set in .env, the password changes here. */
 export function PasswordCard({ card }: { card: CardDef }) {
     const { ctx } = usePage()
+    const { t } = useTranslation("settings")
     const [open, setOpen] = useState(false)
     return (
         <SettingsGroup id={card.id} icon={card.icon} title={card.title} description={card.description}>
             <SettingRow
-                label={<Hl text="Username" />}
-                action={<span title="Set in .env as ADMIN_USERNAME" className="rounded border border-border px-1.5 py-px font-mono text-[11px] text-muted-foreground">.env</span>}
+                label={t("password.username")}
+                action={<span title={t("card.envTitle", { name: "ADMIN_USERNAME" })} className="rounded border border-border px-1.5 py-px font-mono text-[11px] text-muted-foreground">.env</span>}
             >
                 <Value mono>{ctx.status?.admin.username}</Value>
             </SettingRow>
             <SettingRow
-                label={<Hl text="Password" />}
-                action={<Button type="button" variant="outline" size="sm" className="h-8" onClick={() => setOpen(true)}>Change…</Button>}
+                label={t("password.password")}
+                action={<Button type="button" variant="outline" size="sm" className="h-8" onClick={() => setOpen(true)}>{t("password.change")}</Button>}
             >
                 <span className="font-mono text-[13px] text-muted-foreground">••••••••••</span>
             </SettingRow>
@@ -33,15 +35,16 @@ export function PasswordCard({ card }: { card: CardDef }) {
 }
 
 function ChangePasswordDialog({ open, onOpenChange, username }: { open: boolean; onOpenChange: (o: boolean) => void; username?: string }) {
+    const { t } = useTranslation("settings")
     const change = useChangePassword()
     const [current, setCurrent] = useState("")
     const [next, setNext] = useState("")
     const [again, setAgain] = useState("")
     const [tried, setTried] = useState(false)
     const errors = {
-        current: !current ? "Required" : "",
-        next: next.length < 8 ? "At least 8 characters" : "",
-        again: again !== next ? "Doesn't match" : "",
+        current: !current ? t("card.required") : "",
+        next: next.length < 8 ? t("password.min", { count: 8 }) : "",
+        again: again !== next ? t("password.mismatch") : "",
     }
     const close = (o: boolean) => {
         onOpenChange(o)
@@ -68,15 +71,19 @@ function ChangePasswordDialog({ open, onOpenChange, username }: { open: boolean;
             <DialogContent className="sm:max-w-md">
                 <form onSubmit={submit} className="space-y-4">
                     <DialogHeader>
-                        <DialogTitle>Change the panel password</DialogTitle>
-                        <DialogDescription>For the {username ? <span className="font-mono text-foreground">{username}</span> : "admin"} login.</DialogDescription>
+                        <DialogTitle>{t("password.dialogTitle")}</DialogTitle>
+                        <DialogDescription>
+                            {username
+                                ? <Trans t={t} i18nKey="password.forUser" values={{ username }} components={{ name: <span dir="ltr" className="font-mono text-foreground" /> }} />
+                                : t("password.forAdmin")}
+                        </DialogDescription>
                     </DialogHeader>
-                    {field("pw-current", "Current password", current, setCurrent, errors.current, "current-password")}
-                    {field("pw-new", "New password", next, setNext, errors.next, "new-password")}
-                    {field("pw-again", "Repeat the new password", again, setAgain, errors.again, "new-password")}
+                    {field("pw-current", t("password.current"), current, setCurrent, errors.current, "current-password")}
+                    {field("pw-new", t("password.new"), next, setNext, errors.next, "new-password")}
+                    {field("pw-again", t("password.again"), again, setAgain, errors.again, "new-password")}
                     <DialogFooter>
-                        <Button type="button" variant="ghost" onClick={() => close(false)}>Cancel</Button>
-                        <Button type="submit" disabled={change.isPending}>{change.isPending && <Loader2 className="mr-1.5 size-4 animate-spin" />}Change password</Button>
+                        <Button type="button" variant="ghost" onClick={() => close(false)}>{t("password.cancel")}</Button>
+                        <Button type="submit" disabled={change.isPending}>{change.isPending && <Loader2 className="me-1.5 size-4 animate-spin" />}{t("password.submit")}</Button>
                     </DialogFooter>
                 </form>
             </DialogContent>

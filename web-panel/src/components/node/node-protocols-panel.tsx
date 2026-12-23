@@ -4,6 +4,7 @@ import { useNodeProtocols, useToggleNodeProtocol } from "@/lib/queries"
 import { coreProtocolMeta, type NodeProtocolState } from "@/lib/types/cores"
 import { CoreProtocolIcon } from "@/components/cores/core-protocol-badge"
 import { cn } from "@/lib/utils"
+import { useTranslation } from "react-i18next"
 
 /** Number of protocols currently turned off, for the trigger badge. */
 export function countDisabledProtocols(protocols: NodeProtocolState[]): number {
@@ -22,17 +23,17 @@ export function NodeProtocolsPanel({ nodeId }: { nodeId: number }) {
     const { data: protocols = [], isLoading } = useNodeProtocols(nodeId)
     const toggle = useToggleNodeProtocol(nodeId)
     const confirm = useConfirm()
+    const { t } = useTranslation("node")
 
     const onToggle = async (p: NodeProtocolState) => {
         // Disabling a protocol that still has live tunnels tears their listeners
         // down — confirm first. Enabling never needs a prompt.
         if (p.enabled && p.inbound_count > 0) {
-            const plural = p.inbound_count === 1 ? "" : "s"
             const ok = await confirm({
-                title: `Disable ${coreProtocolMeta(p.protocol).label} on this node?`,
-                description: `${p.inbound_count} tunnel${plural} on this node will stop accepting connections and subscriptions using ${p.inbound_count === 1 ? "it" : "them"} lose access until you re-enable. Nothing is deleted.`,
+                title: t("protocols.disableTitle", { protocol: coreProtocolMeta(p.protocol).label }),
+                description: t("protocols.disableDescription", { count: p.inbound_count }),
                 variant: "warning",
-                confirmLabel: "Disable protocol",
+                confirmLabel: t("protocols.disableConfirm"),
             })
             if (!ok) return
         }
@@ -40,7 +41,7 @@ export function NodeProtocolsPanel({ nodeId }: { nodeId: number }) {
     }
 
     if (isLoading) {
-        return <div className="py-2 text-sm text-muted-foreground">Loading protocols…</div>
+        return <div className="py-2 text-sm text-muted-foreground">{t("protocols.loading")}</div>
     }
 
     return (
@@ -62,6 +63,7 @@ function ProtocolRow({
     onToggle: (p: NodeProtocolState) => void
 }) {
     const meta = coreProtocolMeta(p.protocol)
+    const { t } = useTranslation("node")
     return (
         <div
             className={cn(
@@ -79,7 +81,7 @@ function ProtocolRow({
                     <span className="text-sm font-medium">{meta.label}</span>
                     {p.inbound_count > 0 && (
                         <span className="rounded bg-muted px-1.5 py-0.5 text-[11px] font-medium text-muted-foreground">
-                            {p.inbound_count} tunnel{p.inbound_count === 1 ? "" : "s"}
+                            {t("protocols.tunnels", { count: p.inbound_count })}
                         </span>
                     )}
                 </div>
@@ -93,13 +95,13 @@ function ProtocolRow({
                         : "text-muted-foreground",
                 )}
             >
-                {p.enabled ? "Enabled" : "Disabled"}
+                {p.enabled ? t("protocols.enabled") : t("protocols.disabled")}
             </span>
             <Switch
                 checked={p.enabled}
                 disabled={pending}
                 onCheckedChange={() => onToggle(p)}
-                aria-label={`Toggle ${meta.label}`}
+                aria-label={t("protocols.toggle", { protocol: meta.label })}
             />
         </div>
     )

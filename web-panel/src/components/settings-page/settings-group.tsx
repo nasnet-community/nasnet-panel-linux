@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react"
 import { ChevronRight, CircleAlert, Info, Loader2, Pencil, type LucideIcon } from "lucide-react"
+import { useTranslation } from "react-i18next"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
 
@@ -46,6 +47,7 @@ export interface SettingsGroupProps {
 
 /** One card per group: its rows sit straight inside, and Edit turns them into a form. */
 export function SettingsGroup({ id, icon: Icon, title, description, tone, badge, action, edit, notice, unavailable, advanced, footer, children }: SettingsGroupProps) {
+    const { t } = useTranslation("settings")
     const [advOpen, setAdvOpen] = useState(false)
     const editing = !!edit?.editing
     const advShown = !!advanced && (advOpen || !!advanced.held || (editing && !!advanced.openWhenEditing))
@@ -60,15 +62,15 @@ export function SettingsGroup({ id, icon: Icon, title, description, tone, badge,
                 editing ? "border-border shadow-md ring-1 ring-border" : "border-border/60",
             )}
         >
-            <header className="flex items-center gap-x-3 border-b border-border/40 px-4 py-2.5">
-                <span className={cn("flex size-7 shrink-0 items-center justify-center rounded-md", TILE[tone ?? "none"], unavailable && "opacity-60")}>
-                    <Icon className="size-3.5" aria-hidden />
+            <header className="flex items-center gap-x-3.5 border-b border-border/40 px-5 py-4">
+                <span className={cn("flex size-9 shrink-0 items-center justify-center rounded-lg", TILE[tone ?? "none"], unavailable && "opacity-60")}>
+                    <Icon className="size-4" aria-hidden />
                 </span>
-                <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5">
+                <div className="min-w-0 flex-1 space-y-0.5">
                     <h3 id={titleId} className="text-sm font-semibold">{title}</h3>
-                    {description && <p className="min-w-0 text-xs text-muted-foreground @max-[559px]:basis-full">{description}</p>}
+                    {description && <p className="min-w-0 text-[13px] text-muted-foreground">{description}</p>}
                 </div>
-                <div className="ml-auto flex shrink-0 items-center gap-2">
+                <div className="ms-auto flex shrink-0 items-center gap-2">
                     {badge}
                     {action}
                     {edit && !editing && (
@@ -79,10 +81,10 @@ export function SettingsGroup({ id, icon: Icon, title, description, tone, badge,
                                 size="sm"
                                 onClick={edit.onEdit}
                                 disabled={!!edit.disabledReason}
-                                aria-label={`Edit ${title}`}
+                                aria-label={t("group.editLabel", { title })}
                                 className="h-8 gap-1.5 px-2.5 text-muted-foreground hover:text-foreground"
                             >
-                                <Pencil className="size-3.5" aria-hidden />Edit
+                                <Pencil className="size-3.5" aria-hidden />{t("group.edit")}
                             </Button>
                         </span>
                     )}
@@ -98,11 +100,11 @@ export function SettingsGroup({ id, icon: Icon, title, description, tone, badge,
                             type="button"
                             aria-expanded={advShown}
                             onClick={() => { if (!advanced.held) setAdvOpen(o => !o) }}
-                            title={advanced.held ? "Stays open while it has unsaved changes" : undefined}
-                            className="flex w-full items-center gap-1.5 px-4 py-2.5 text-left text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                            title={advanced.held ? t("group.advancedHeld") : undefined}
+                            className="flex w-full items-center gap-1.5 px-5 py-3 text-start text-xs font-medium text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
                         >
-                            <ChevronRight className={cn("size-3.5 transition-transform", advShown && "rotate-90")} aria-hidden />
-                            Advanced · {advanced.count}
+                            <ChevronRight className={cn("size-3.5 transition-transform", advShown ? "rotate-90" : "rtl:rotate-180")} aria-hidden />
+                            {t("group.advanced", { count: advanced.count })}
                         </button>
                         {advShown && <div className="divide-y divide-border/40 border-t border-border/40">{advanced.children}</div>}
                     </div>
@@ -115,7 +117,7 @@ export function SettingsGroup({ id, icon: Icon, title, description, tone, badge,
 
 function Note({ children }: { children: ReactNode }) {
     return (
-        <div className="mx-4 mt-3 flex items-start gap-2 rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
+        <div className="mx-5 mt-4 flex items-start gap-2 rounded-md bg-muted/60 px-3 py-2 text-xs text-muted-foreground">
             <Info className="mt-0.5 size-3.5 shrink-0" aria-hidden />
             <div className="min-w-0 flex-1">{children}</div>
         </div>
@@ -123,24 +125,25 @@ function Note({ children }: { children: ReactNode }) {
 }
 
 export function GroupFooter({ dirty, effect, error, invalid, saving, onCancel, onSave }: GroupFooterProps) {
+    const { t } = useTranslation("settings")
     let message: ReactNode
-    if (saving) message = <span className="flex items-center gap-2"><Loader2 className="size-3.5 animate-spin" aria-hidden />Saving…</span>
-    else if (error) message = <span className="flex items-start gap-1.5 text-red-500"><CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />{error} Your edits are kept.</span>
-    else if (invalid) message = <span className="text-red-500">Fix the highlighted fields to save.</span>
+    if (saving) message = <span className="flex items-center gap-2"><Loader2 className="size-3.5 animate-spin" aria-hidden />{t("group.saving")}</span>
+    else if (error) message = <span className="flex items-start gap-1.5 text-red-500"><CircleAlert className="mt-0.5 size-3.5 shrink-0" aria-hidden />{error} {t("group.editsKept")}</span>
+    else if (invalid) message = <span className="text-red-500">{t("group.fixFields")}</span>
     else if (dirty) message = (
         <span className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-            <span className="flex items-center gap-1.5 font-medium text-foreground"><span className="size-1.5 rounded-full bg-amber-500" />{dirty} unsaved {dirty === 1 ? "change" : "changes"}</span>
+            <span className="flex items-center gap-1.5 font-medium text-foreground"><span className="size-1.5 rounded-full bg-amber-500" />{t("group.unsavedCount", { count: dirty })}</span>
             {effect && <span className={cn(effect.danger ? "font-medium text-red-500" : "text-muted-foreground")}>{effect.text}</span>}
         </span>
     )
-    else message = <span className="text-muted-foreground">Nothing changed yet</span>
+    else message = <span className="text-muted-foreground">{t("group.nothingChanged")}</span>
 
     return (
-        <footer role="region" aria-label="Unsaved changes" className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border/60 bg-muted/30 px-4 py-2.5 text-xs">
-            <div className="mr-auto min-w-0">{message}</div>
+        <footer role="region" aria-label={t("group.unsavedChanges")} className="flex flex-wrap items-center gap-x-3 gap-y-2 border-t border-border/60 bg-muted/30 px-5 py-3 text-xs">
+            <div className="me-auto min-w-0">{message}</div>
             <div className="flex gap-1.5">
-                <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={saving} className="h-8">Cancel</Button>
-                <Button type="button" size="sm" onClick={onSave} disabled={saving || !dirty || invalid} className="h-8">Save</Button>
+                <Button type="button" variant="ghost" size="sm" onClick={onCancel} disabled={saving} className="h-8">{t("group.cancel")}</Button>
+                <Button type="button" size="sm" onClick={onSave} disabled={saving || !dirty || invalid} className="h-8">{t("group.save")}</Button>
             </div>
         </footer>
     )
@@ -161,7 +164,7 @@ export interface SettingRowProps {
 export function SettingRow({ label, htmlFor, hint, error, action, children }: SettingRowProps) {
     const Label = htmlFor ? "label" : "div"
     return (
-        <div className="grid grid-cols-[150px_minmax(0,1fr)_auto] items-start gap-x-4 px-4 py-2.5 transition-colors hover:bg-muted/20 @max-[559px]:grid-cols-[minmax(0,1fr)_auto] @max-[559px]:gap-y-1">
+        <div className="grid grid-cols-[200px_minmax(0,1fr)_auto] items-start gap-x-6 px-5 py-3.5 transition-colors hover:bg-muted/20 @max-[559px]:grid-cols-[minmax(0,1fr)_auto] @max-[559px]:gap-y-1">
             <Label htmlFor={htmlFor} className="pt-1.5 text-sm text-muted-foreground @max-[559px]:col-span-1 @max-[559px]:pt-0">{label}</Label>
             <div className="min-w-0 space-y-1 text-sm @max-[559px]:col-start-1 @max-[559px]:row-start-2">
                 <div className="flex min-h-8 min-w-0 items-center">{children}</div>
@@ -175,20 +178,22 @@ export function SettingRow({ label, htmlFor, hint, error, action, children }: Se
 }
 
 /** A switch's saved value, read out. */
-export function OnOff({ on, onText = "On", offText = "Off" }: { on: boolean; onText?: string; offText?: string }) {
+export function OnOff({ on, onText, offText }: { on: boolean; onText?: string; offText?: string }) {
+    const { t } = useTranslation("settings")
     return (
         <span className="inline-flex items-center gap-1.5">
             <span className={cn("size-1.5 rounded-full", on ? "bg-emerald-500" : "bg-muted-foreground/60")} aria-hidden />
-            {on ? onText : offText}
+            {on ? (onText ?? t("group.on")) : (offText ?? t("group.off"))}
         </span>
     )
 }
 
 /** A value that may be empty. wrap lets long ones (URLs, addresses) break instead of truncating. */
-export function Value({ children, mono, wrap, empty = "Not set" }: { children?: ReactNode; mono?: boolean; wrap?: boolean; empty?: string }) {
+export function Value({ children, mono, wrap, empty }: { children?: ReactNode; mono?: boolean; wrap?: boolean; empty?: string }) {
+    const { t } = useTranslation("settings")
     const blank = children === undefined || children === null || children === ""
     return blank
-        ? <span className="text-muted-foreground">{empty}</span>
+        ? <span className="text-muted-foreground">{empty ?? t("group.notSet")}</span>
         : <span className={cn("min-w-0", wrap ? "[overflow-wrap:anywhere]" : "truncate", mono && "font-mono text-[13px]")}>{children}</span>
 }
 

@@ -158,6 +158,59 @@ func TestASubscriptionIsSwitchedAndItsLinkReplacedThroughARealAgent(t *testing.T
 	}
 }
 
+// A replaced link lives in the node's Xray, while the config file Xray starts
+// from still holds the id of the last push, so after a reboot the old id is
+// back. The agent says what id each client has, the hub sees the old one, and
+// the new one is put back.
+func TestAReplacedLinkSurvivesARealXrayStartingAgainFromItsFile(t *testing.T) {
+	h := newHub(t)
+	n := startNode(t, h.mgr.CA(), 1, time.Now())
+	node := h.addNode(n)
+	h.run()
+	ctx := context.Background()
+	eventually(t, "the manager never reached the node", func() bool { return h.connected(node.ID) })
+	_, err := h.mgr.CreateSubscription(ctx, "Sara", []uint{node.ID}, api.SubscriptionLimits{})
+	must(t, err)
+	email := nodecfg.SubscriptionEmail(1)
+	old, _ := clientOf(t, h, 1, node.ID)
+	eventually(t, "Sara never got her client", func() bool { return n.clients(t, 1)[email] == old })
+	link, err := h.mgr.ReplaceLink(ctx, 1, node.ID)
+	must(t, err)
+	fresh, _, _, _, _ := parseLink(t, link.Vless)
+
+	// the file was written before the link was replaced
+	n.restartXray(t, nodecfg.Client{UUID: old, Email: email})
+	if got := n.clients(t, 1)[email]; got != old {
+		t.Fatalf("Xray started with %q, want the old id from its file", got)
+	}
+	// the agent says which id Xray holds
+	c, err := h.dial(ctx, node)
+	must(t, err)
+	defer c.Close()
+	eventually(t, "the agent never said Sara's client has the old id", func() bool {
+		users, err := c.ListUsers(ctx, nodecfg.EntryTag)
+		if err != nil {
+			return false
+		}
+		for _, u := range users {
+			if u.GetEmail() == email {
+				return u.GetUuid() == old
+			}
+		}
+		return false
+	})
+
+	h.mgr.Reconnect(node.ID)
+	eventually(t, "the node kept the old id", func() bool { return n.clients(t, 1)[email] == fresh })
+	// the pass logs once it's done, which can be after the node holds the new id
+	eventually(t, "the reconcile didn't see the old id", func() bool {
+		return strings.Contains(h.log.String(), "replaced=["+email+"]")
+	})
+	if got := n.clients(t)[nodecfg.BridgeEmail(1)]; got != uuidBridge {
+		t.Errorf("the bridge's client is %q", got)
+	}
+}
+
 // The node's agent goes away and comes back. What is switched while it is gone is
 // the state's wish, and the reconcile on the way back makes the real Xray match
 // it. A link can't be replaced meanwhile, since nothing could cut the old one.

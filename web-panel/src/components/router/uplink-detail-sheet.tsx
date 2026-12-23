@@ -1,4 +1,6 @@
 import { useState } from "react"
+import { useTranslation } from "react-i18next"
+import { intlLocale } from "@/i18n/format"
 import { ChevronDown, RefreshCw, SlidersHorizontal, TriangleAlert } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -69,7 +71,7 @@ function Row({ k, v }: { k: React.ReactNode; v: React.ReactNode }) {
     return (
         <div className="border-border-subtle flex items-baseline justify-between gap-3 border-b py-1.5 text-[14px] last:border-b-0">
             <span className="text-text-tertiary shrink-0">{k}</span>
-            <span className="min-w-0 text-right">{v}</span>
+            <span className="min-w-0 text-end">{v}</span>
         </div>
     )
 }
@@ -78,23 +80,24 @@ function Row({ k, v }: { k: React.ReactNode; v: React.ReactNode }) {
  *  failing internet cuts the segment past the upstream router, so the picture
  *  carries the same diagnosis the ladder just gave. */
 function AddressPath({ up, address }: { up: UplinkHealth; address: string | null }) {
+    const { t } = useTranslation("router")
     const gatewayUp = up.gateway === "up"
     const inetUp = up.internet !== "down"
     return (
         <div className="flex items-center gap-3.5 overflow-x-auto pb-4 font-mono text-xs whitespace-nowrap">
-            <span className="text-text-tertiary shrink-0">internet</span>
+            <span className="text-text-tertiary shrink-0">{t("uplink.internet")}</span>
             <Wire state={gatewayUp && inetUp ? "live" : gatewayUp ? "cut" : "off"} />
             <span className="relative shrink-0 tabular-nums">
-                {up.gateway_ip || "unknown"}
+                {up.gateway_ip || t("uplink.unknown")}
                 <span className="text-text-tertiary absolute top-[17px] left-1/2 -translate-x-1/2 font-sans text-[12px]">
-                    upstream router
+                    {t("uplink.upstreamRouter")}
                 </span>
             </span>
             <Wire state={gatewayUp ? "live" : "off"} />
             <span className="relative shrink-0 tabular-nums">
-                {address ?? "no address"}
+                {address ?? t("health.noAddress")}
                 <span className="text-text-tertiary absolute top-[17px] left-1/2 -translate-x-1/2 font-sans text-[12px]">
-                    this box
+                    {t("uplink.thisBox")}
                 </span>
             </span>
         </div>
@@ -122,6 +125,7 @@ export function UplinkDetailSheet({
     labelOf: (ifName: string) => string
     vpn?: VPNPoolHealth | null
 }) {
+    const { t } = useTranslation("router")
     const [checksOpen, setChecksOpen] = useState(false)
     const [techOpen, setTechOpen] = useState(false)
     const forwards = usePortForwards(open)
@@ -131,7 +135,7 @@ export function UplinkDetailSheet({
     const domestic = isDomesticSlot(up.slot)
     const lineLabel = iface?.label || up.if_name
     const { primary, extra } = groupAddresses(iface?.addrs)
-    const okTargets = up.targets.filter((t) => t.ok).length
+    const okTargets = up.targets.filter((x) => x.ok).length
     const carrier = up.via && up.via !== "pool" ? labelOf(up.via) : null
     const siblings = group.filter((g) => g.if_name !== up.if_name)
     const since = sinceLabel(up)
@@ -165,7 +169,7 @@ export function UplinkDetailSheet({
                     className="w-full overflow-y-auto sm:max-w-lg"
                 >
                     <SheetHeader className="pb-3">
-                        <div className="flex items-start justify-between gap-3 pr-6">
+                        <div className="flex items-start justify-between gap-3 pe-6">
                             <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5">
                                 {iface ? (
                                     <PortName iface={iface} variant="title" />
@@ -182,19 +186,19 @@ export function UplinkDetailSheet({
                                 <VerdictPill verdict={up.verdict} />
                                 {carrier && (
                                     <span className="bg-status-warning-soft text-status-warning rounded-full px-2.5 py-0.5 text-xs font-medium">
-                                        using {carrier}
+                                        {t("uplink.using", { name: carrier })}
                                     </span>
                                 )}
                                 {up.via === "pool" && (
                                     <span className="bg-status-warning-soft text-status-warning rounded-full px-2.5 py-0.5 text-xs font-medium">
-                                        using the VPN
+                                        {t("uplink.usingVpn")}
                                     </span>
                                 )}
                             </div>
                         </div>
-                        {iface && <SheetTitle className="sr-only">{lineLabel} details</SheetTitle>}
+                        {iface && <SheetTitle className="sr-only">{t("uplink.srTitle", { name: lineLabel })}</SheetTitle>}
                         <SheetDescription>{lineSubtitle(up.slot, siblings.length)}</SheetDescription>
-                        {onConfigure && <Button className="mt-3 self-start" variant="outline" size="sm" onClick={onConfigure}>Configure WAN</Button>}
+                        {onConfigure && <Button className="mt-3 self-start" variant="outline" size="sm" onClick={onConfigure}>{t("uplink.configureWan")}</Button>}
                     </SheetHeader>
 
                     <div className="space-y-3.5 px-4 pb-6">
@@ -203,13 +207,13 @@ export function UplinkDetailSheet({
                                 <TriangleAlert className="h-4 w-4" />
                                 <AlertDescription>
                                     <span className="block">
-                                        {lineLabel} can&apos;t reach the internet right now. Its
-                                        traffic goes through{" "}
-                                        {up.via === "pool" ? "the VPN" : carrier} until it recovers.
+                                        {t("uplink.viaAlert", {
+                                            name: lineLabel,
+                                            via: up.via === "pool" ? t("uplink.theVpn") : carrier,
+                                        })}
                                     </span>
                                     <span className="text-text-secondary mt-1 block text-xs">
-                                        Nothing to do. The router keeps testing {lineLabel} and
-                                        switches back on its own.
+                                        {t("uplink.viaAlertHint", { name: lineLabel })}
                                     </span>
                                 </AlertDescription>
                             </Alert>
@@ -230,7 +234,7 @@ export function UplinkDetailSheet({
                                         )}
                                     />
                                     <span className="text-text-tertiary font-mono text-[12px] tracking-wide">
-                                        {r.key}
+                                        {t(`health.layer.${r.key}`)}
                                     </span>
                                     <span
                                         className={cn(
@@ -253,13 +257,13 @@ export function UplinkDetailSheet({
 
                         {up.recovery && (
                             <Block
-                                title="Recovery"
+                                title={t("uplink.recovery")}
                                 action={
                                     <span className="text-text-tertiary text-xs tabular-nums">
-                                        {up.recovery.passes} of {up.recovery.needed} checks passed
+                                        {t("uplink.recoveryPassed", { passes: up.recovery.passes, needed: up.recovery.needed })}
                                     </span>
                                 }
-                                note={`After ${up.recovery.needed} passes in a row and a short settling time, traffic moves back to ${lineLabel}.`}
+                                note={t("uplink.recoveryNote", { count: up.recovery.needed, name: lineLabel })}
                             >
                                 <div className="bg-surface-3 h-1.5 overflow-hidden rounded-full">
                                     <div
@@ -274,59 +278,59 @@ export function UplinkDetailSheet({
                         )}
 
                         <Block
-                            title="Connection checks"
+                            title={t("uplink.checksTitle")}
                             action={
                                 <Button variant="ghost" size="xs" onClick={() => setChecksOpen(true)}>
                                     <SlidersHorizontal className="h-3 w-3" />
-                                    Change
+                                    {t("uplink.change")}
                                 </Button>
                             }
-                            note="Checked every 5 seconds."
+                            note={t("uplink.checkedEvery", { seconds: 5 })}
                         >
                             {up.targets.length === 0 ? (
                                 <p className="text-text-tertiary text-xs">
-                                    No checks configured, so this line is never called down.
+                                    {t("uplink.noChecks")}
                                 </p>
                             ) : (
                                 <div className="divide-border-subtle divide-y">
-                                    {up.targets.map((t) => (
+                                    {up.targets.map((tg) => (
                                         <div
-                                            key={t.address}
-                                            data-check={t.address}
+                                            key={tg.address}
+                                            data-check={tg.address}
                                             className="flex items-center gap-2.5 py-1.5 text-[14px]"
                                         >
                                             <span
                                                 aria-hidden
                                                 className={cn(
                                                     "h-2 w-2 shrink-0 rounded-full",
-                                                    t.ok ? "bg-status-success" : "bg-status-danger",
+                                                    tg.ok ? "bg-status-success" : "bg-status-danger",
                                                 )}
                                             />
                                             <span
                                                 className={cn(
                                                     "min-w-0 truncate",
-                                                    !t.label && "font-mono text-xs",
+                                                    !tg.label && "font-mono text-xs",
                                                 )}
                                             >
-                                                {t.label || t.address}
+                                                {tg.label || tg.address}
                                             </span>
-                                            {t.label && (
-                                                <span className="text-text-tertiary shrink-0 font-mono text-xs">
-                                                    {t.address}
+                                            {tg.label && (
+                                                <span className="text-text-tertiary shrink-0 font-mono text-xs" dir="ltr">
+                                                    {tg.address}
                                                 </span>
                                             )}
                                             <span className="bg-surface-3 text-text-tertiary shrink-0 rounded px-1.5 font-mono text-[12px]">
-                                                {protoLabel(t.proto)}
+                                                {protoLabel(tg.proto)}
                                             </span>
                                             <span
                                                 className={cn(
-                                                    "ml-auto shrink-0 tabular-nums",
-                                                    t.ok
+                                                    "ms-auto shrink-0 tabular-nums",
+                                                    tg.ok
                                                         ? "text-text-secondary"
                                                         : "text-status-danger",
                                                 )}
                                             >
-                                                {t.ok ? `${t.rtt_ms} ms` : "no answer"}
+                                                {tg.ok ? `${tg.rtt_ms} ms` : t("uplink.noAnswer")}
                                             </span>
                                         </div>
                                     ))}
@@ -335,23 +339,23 @@ export function UplinkDetailSheet({
                         </Block>
 
                         <Block
-                            title="Last 15 minutes"
+                            title={t("uplink.last15")}
                             action={
                                 <span className="text-text-tertiary text-xs tabular-nums">
-                                    {up.loss_pct}% failed
+                                    {t("uplink.failedPct", { pct: up.loss_pct })}
                                     {up.median_rtt_ms > 0 && ` · ${up.median_rtt_ms} ms`}
                                 </span>
                             }
                         >
                             {up.history.length < 2 ? (
-                                <p className="text-text-tertiary text-xs">Not enough samples yet.</p>
+                                <p className="text-text-tertiary text-xs">{t("uplink.notEnough")}</p>
                             ) : (
                                 <RttSparkline history={up.history} className="h-16 w-full" />
                             )}
                         </Block>
 
                         {domestic ? (
-                            <Block title="Backup order">
+                            <Block title={t("uplink.backupOrder")}>
                                 <div className="space-y-1.5">
                                     {group.map((m) => (
                                         <div
@@ -372,7 +376,7 @@ export function UplinkDetailSheet({
                                                     {m.if_name === up.if_name && (
                                                         <span className="text-text-tertiary font-normal">
                                                             {" "}
-                                                            · this line
+                                                            · {t("uplink.thisLine")}
                                                         </span>
                                                     )}
                                                 </p>
@@ -380,7 +384,7 @@ export function UplinkDetailSheet({
                                                     {memberRole(up, m, labelOf(m.via))}
                                                 </p>
                                             </div>
-                                            <div className="ml-auto shrink-0">
+                                            <div className="ms-auto shrink-0">
                                                 <VerdictPill verdict={m.verdict} />
                                             </div>
                                         </div>
@@ -389,36 +393,36 @@ export function UplinkDetailSheet({
                             </Block>
                         ) : (
                             <Block
-                                title="VPN tunnels on this line"
-                                note="Tunnels move to another foreign line if this one fails."
+                                title={t("uplink.tunnelsTitle")}
+                                note={t("uplink.tunnelsNote")}
                             >
                                 {(vpn?.tunnels ?? []).length === 0 ? (
                                     <p className="text-text-tertiary text-xs">
-                                        No tunnels configured.
+                                        {t("uplink.noTunnels")}
                                     </p>
                                 ) : (
                                     <div className="space-y-1.5">
-                                        {vpn!.tunnels.map((t) => (
+                                        {vpn!.tunnels.map((tg) => (
                                             <div
-                                                key={t.if_name}
-                                                data-tunnel={t.if_name}
+                                                key={tg.if_name}
+                                                data-tunnel={tg.if_name}
                                                 className="border-border flex items-center gap-2.5 rounded-md border p-2.5"
                                             >
                                                 <span
                                                     aria-hidden
                                                     className={cn(
                                                         "h-2 w-2 shrink-0 rounded-full",
-                                                        t.verdict === "up" || t.verdict === "degraded"
+                                                        tg.verdict === "up" || tg.verdict === "degraded"
                                                             ? "bg-status-success"
                                                             : "bg-status-danger",
                                                     )}
                                                 />
                                                 <div className="min-w-0">
                                                     <p className="truncate text-[14px] font-medium">
-                                                        {t.name}
+                                                        {tg.name}
                                                     </p>
                                                     <p className="text-text-tertiary text-xs">
-                                                        {t.in_pool ? "Carrying traffic" : "Standby"}
+                                                        {tg.in_pool ? t("uplink.carrying") : t("uplink.standby")}
                                                     </p>
                                                 </div>
                                             </div>
@@ -428,7 +432,7 @@ export function UplinkDetailSheet({
                             </Block>
                         )}
 
-                        <Block title="Address" note="Both addresses are assigned automatically.">
+                        <Block title={t("uplink.address")} note={t("uplink.addressNote")}>
                             <AddressPath up={up} address={primary} />
                             {extra.length > 0 && (
                                 <div className="space-y-1">
@@ -443,35 +447,35 @@ export function UplinkDetailSheet({
                             )}
                         </Block>
 
-                        <Block title="Connection">
+                        <Block title={t("uplink.connection")}>
                             <Row
-                                k="Plugged into"
-                                v={iface ? attachmentLabel(iface.source) : "unknown"}
+                                k={t("uplink.pluggedInto")}
+                                v={iface ? attachmentLabel(iface.source) : t("uplink.unknown")}
                             />
                             <Row
-                                k="Speed"
+                                k={t("uplink.speed")}
                                 v={
                                     hasSpeed(iface?.speed_mbit) ? (
                                         <span className="tabular-nums">
                                             {speedLabel(iface!.speed_mbit)}
                                         </span>
                                     ) : (
-                                        "not reported"
+                                        t("uplink.notReported")
                                     )
                                 }
                             />
                         </Block>
 
-                        <Block title="Data used" note="Since the last restart.">
+                        <Block title={t("uplink.dataUsed")} note={t("uplink.sinceRestart")}>
                             <div className="flex gap-6">
                                 <div>
-                                    <p className="text-text-tertiary text-[12px]">downloaded</p>
+                                    <p className="text-text-tertiary text-[12px]">{t("uplink.downloaded")}</p>
                                     <p className="text-lg font-medium tabular-nums">
                                         {bytesLabel(up.rx_bytes)}
                                     </p>
                                 </div>
                                 <div>
-                                    <p className="text-text-tertiary text-[12px]">uploaded</p>
+                                    <p className="text-text-tertiary text-[12px]">{t("uplink.uploaded")}</p>
                                     <p className="text-lg font-medium tabular-nums">
                                         {bytesLabel(up.tx_bytes)}
                                     </p>
@@ -480,31 +484,30 @@ export function UplinkDetailSheet({
                         </Block>
 
                         <Block
-                            title="Reachable from outside"
+                            title={t("uplink.reachable")}
                             action={
                                 portmap.data?.enabled ? (
                                     <span className="text-text-tertiary text-xs">
-                                        <RefreshCw className="mr-1 inline h-3 w-3" />
-                                        checked every 30 s
+                                        <RefreshCw className="me-1 inline h-3 w-3" />
+                                        {t("uplink.checked30", { seconds: 30 })}
                                     </span>
                                 ) : undefined
                             }
                         >
                             {!portmap.data?.enabled ? (
                                 <p className="text-text-tertiary text-xs">
-                                    Port mapping is turned off, so nothing is asked of the upstream
-                                    router.
+                                    {t("uplink.portmapOff")}
                                 </p>
                             ) : !pm ? (
-                                <p className="text-text-tertiary text-xs">Not checked yet.</p>
+                                <p className="text-text-tertiary text-xs">{t("uplink.notChecked")}</p>
                             ) : (
                                 <>
                                     <div className="flex flex-wrap items-center gap-2 text-[14px]">
                                         <ReachPill verdict={pm.verdict} suspended={pm.suspended} />
                                         {pm.external_ip && (
                                             <span className="text-text-secondary">
-                                                public address{" "}
-                                                <span className="font-mono">{pm.external_ip}</span>
+                                                {t("uplink.publicAddress")}{" "}
+                                                <span className="font-mono" dir="ltr">{pm.external_ip}</span>
                                             </span>
                                         )}
                                     </div>
@@ -513,11 +516,10 @@ export function UplinkDetailSheet({
                                             {pm.leases.map((l) => (
                                                 <Row
                                                     key={`${l.proto}-${l.internal_port}`}
-                                                    k={`Port ${l.internal_port}`}
+                                                    k={t("uplink.port", { port: String(l.internal_port) })}
                                                     v={
                                                         <span className="text-text-secondary text-xs">
-                                                            opened on the upstream router · renews
-                                                            itself
+                                                            {t("uplink.leaseOpened")}
                                                         </span>
                                                     }
                                                 />
@@ -528,21 +530,21 @@ export function UplinkDetailSheet({
                             )}
                         </Block>
 
-                        <Block title="Port forwards">
+                        <Block title={t("forwards.title")}>
                             {mine.length === 0 ? (
                                 <p className="text-text-tertiary text-xs">
-                                    None set up for {lineLabel}.
+                                    {t("uplink.noForwards", { name: lineLabel })}
                                 </p>
                             ) : (
                                 <div className="divide-border-subtle divide-y">
                                     {mine.map((f) => (
                                         <Row
                                             key={f.id}
-                                            k={`Port ${f.dport}`}
+                                            k={t("uplink.port", { port: String(f.dport) })}
                                             v={
                                                 <span className="text-xs">
-                                                    {f.comment || "forwarded"}{" "}
-                                                    <span className="text-text-tertiary font-mono">
+                                                    {f.comment || t("uplink.forwarded")}{" "}
+                                                    <span className="text-text-tertiary font-mono" dir="ltr">
                                                         {f.to_addr}
                                                     </span>
                                                 </span>
@@ -553,10 +555,10 @@ export function UplinkDetailSheet({
                             )}
                         </Block>
 
-                        <Block title="Recent events">
+                        <Block title={t("uplink.recentEvents")}>
                             {mineEvents.length === 0 ? (
                                 <p className="text-text-tertiary text-xs">
-                                    Nothing recorded for this line yet.
+                                    {t("uplink.noEvents")}
                                 </p>
                             ) : (
                                 <div className="divide-border-subtle divide-y">
@@ -569,7 +571,7 @@ export function UplinkDetailSheet({
                                                 {shortTime(e.timestamp)}
                                             </span>
                                             <span className="text-text-secondary">
-                                                {eventSentence(e.type)}
+                                                {EVENT_WORD[e.type] ? t(EVENT_WORD[e.type]) : e.type}
                                             </span>
                                         </div>
                                     ))}
@@ -584,7 +586,7 @@ export function UplinkDetailSheet({
                                 onClick={() => setTechOpen((v) => !v)}
                                 className="border-border flex w-full items-center justify-between gap-2 rounded-md border px-3 py-2.5 text-[14px]"
                             >
-                                <span>Technical details</span>
+                                <span>{t("uplink.technical")}</span>
                                 <ChevronDown
                                     className={cn(
                                         "text-text-tertiary h-3.5 w-3.5 transition-transform duration-150",
@@ -595,10 +597,10 @@ export function UplinkDetailSheet({
                             {techOpen && (
                                 <div className="border-border space-y-0 rounded-b-md border border-t-0 px-3 pt-1 pb-2">
                                     <Row
-                                        k="Interface"
+                                        k={t("uplink.interface")}
                                         v={<span className="font-mono text-xs">{up.if_name}</span>}
                                     />
-                                    <Row k="Slot" v={<span className="font-mono text-xs">{up.slot}</span>} />
+                                    <Row k={t("uplink.slot")} v={<span className="font-mono text-xs">{up.slot}</span>} />
                                     {iface?.perm_mac && (
                                         <Row
                                             k="MAC"
@@ -611,7 +613,7 @@ export function UplinkDetailSheet({
                                     )}
                                     {iface?.driver && (
                                         <Row
-                                            k="Driver"
+                                            k={t("uplink.driver")}
                                             v={
                                                 <span className="font-mono text-xs">
                                                     {iface.driver}
@@ -627,8 +629,8 @@ export function UplinkDetailSheet({
                                     ) : null}
                                     {up.routes && up.routes.length > 0 && (
                                         <div className="pt-2">
-                                            <p className="text-text-tertiary mb-1 text-xs">Routes</p>
-                                            <pre className="bg-surface-2 overflow-x-auto rounded-md p-2 font-mono text-xs break-all whitespace-pre-wrap select-all">
+                                            <p className="text-text-tertiary mb-1 text-xs">{t("uplink.routes")}</p>
+                                            <pre dir="ltr" className="bg-surface-2 overflow-x-auto rounded-md p-2 font-mono text-xs break-all whitespace-pre-wrap select-all">
                                                 {up.routes.join("\n")}
                                             </pre>
                                         </div>
@@ -652,17 +654,18 @@ export function UplinkDetailSheet({
 }
 
 const VERDICT_WORD: Record<string, string> = {
-    "up": "online",
-    "degraded": "slow",
-    "no-internet": "no internet",
-    "no-gateway": "no gateway",
-    "no-carrier": "no carrier",
-    "forced-up": "forced up",
-    "forced-down": "forced down",
-    "": "waiting",
+    "up": "health.verdict.up",
+    "degraded": "uplink.slow",
+    "no-internet": "health.verdict.noInternet",
+    "no-gateway": "health.verdict.noGateway",
+    "no-carrier": "health.verdict.noCarrier",
+    "forced-up": "health.verdict.forcedUp",
+    "forced-down": "health.verdict.forcedDown",
+    "": "health.verdict.waiting",
 }
 
 function VerdictPill({ verdict }: { verdict: string }) {
+    const { t } = useTranslation("router")
     const tone =
         verdict === "up"
             ? "bg-status-success-soft text-status-success"
@@ -676,21 +679,22 @@ function VerdictPill({ verdict }: { verdict: string }) {
             data-verdict={verdict}
             className={cn("rounded-full px-2.5 py-0.5 text-xs font-medium whitespace-nowrap", tone)}
         >
-            {VERDICT_WORD[verdict] ?? verdict}
+            {VERDICT_WORD[verdict] !== undefined ? t(VERDICT_WORD[verdict]) : verdict}
         </span>
     )
 }
 
 function ReachPill({ verdict, suspended }: { verdict: string; suspended: boolean }) {
+    const { t } = useTranslation("router")
     if (suspended) {
         return (
             <span className="bg-surface-3 text-text-tertiary rounded-full px-2.5 py-0.5 text-xs font-medium">
-                paused
+                {t("uplink.paused")}
             </span>
         )
     }
     const yes = verdict === "ok" || verdict === "public_direct"
-    const word = yes ? "yes" : verdict === "nested_nat" ? "no" : verdict.replace(/_/g, " ")
+    const word = yes ? t("uplink.yes") : verdict === "nested_nat" ? t("uplink.no") : verdict.replace(/_/g, " ")
     return (
         <span
             className={cn(
@@ -707,25 +711,21 @@ function ReachPill({ verdict, suspended }: { verdict: string; suspended: boolean
 
 /** Event types as outcomes, because a type name is not a sentence. */
 const EVENT_WORD: Record<string, string> = {
-    "wan.up": "Back to normal",
-    "wan.down": "Lost internet",
-    "wan.failover": "Switched to another line",
-    "wan.failover_restored": "Back on its own line",
-    "wan.failover_lost": "Nothing left to carry it",
-    "wan.degraded": "Connection quality changed",
-    "wan.force_state": "Override changed",
-    "wan.gateway_changed": "Upstream router changed",
-    "portmap.acquired": "A port was opened upstream",
-    "portmap.lost": "A port closed upstream",
-    "portmap.denied": "The upstream router refused",
-}
-
-function eventSentence(type: string): string {
-    return EVENT_WORD[type] ?? type
+    "wan.up": "uplink.events.up",
+    "wan.down": "uplink.events.down",
+    "wan.failover": "uplink.events.failover",
+    "wan.failover_restored": "uplink.events.failoverRestored",
+    "wan.failover_lost": "uplink.events.failoverLost",
+    "wan.degraded": "uplink.events.degraded",
+    "wan.force_state": "uplink.events.forceState",
+    "wan.gateway_changed": "uplink.events.gatewayChanged",
+    "portmap.acquired": "uplink.events.portmapAcquired",
+    "portmap.lost": "uplink.events.portmapLost",
+    "portmap.denied": "uplink.events.portmapDenied",
 }
 
 function shortTime(ts: string): string {
     const d = new Date(ts)
     if (Number.isNaN(d.getTime())) return ""
-    return d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })
+    return d.toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit" })
 }

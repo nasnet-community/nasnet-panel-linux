@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { useStarlinkStatus } from "@/lib/queries/use-starlink"
 import { T } from "./node-ui"
 import { OverviewCard, RowDivider, StatRow } from "./overview/overview-card"
@@ -12,12 +13,13 @@ interface StarlinkQuickStatsProps {
 }
 
 export function StarlinkQuickStats({ nodeId, isOnline, variant, onNavigate, compact }: StarlinkQuickStatsProps) {
+    const { t } = useTranslation("starlink")
     const { data: status } = useStarlinkStatus(nodeId, isOnline)
     const title = variant === "signal"
-        ? (compact ? "Starlink" : "Starlink signal")
-        : (compact ? "Dish speed" : "Starlink throughput")
+        ? (compact ? "Starlink" : t("quickStats.signal"))
+        : (compact ? t("quickStats.dishSpeed") : t("quickStats.throughput"))
     const card = (children: React.ReactNode) => (
-        <OverviewCard title={title} glow={variant === "signal" ? "sky" : "teal"} onOpen={onNavigate} openLabel={`${title}. Open the Starlink tab.`}>
+        <OverviewCard title={title} glow={variant === "signal" ? "sky" : "teal"} onOpen={onNavigate} openLabel={t("quickStats.openLabel", { title })}>
             {children}
         </OverviewCard>
     )
@@ -25,12 +27,12 @@ export function StarlinkQuickStats({ nodeId, isOnline, variant, onNavigate, comp
     if (!isOnline) {
         return card(
             <p className={T.meta}>
-                {variant === "signal" ? "The dish is read through the agent, so its status is unavailable while the node is offline." : "Unavailable while the node is offline."}
+                {variant === "signal" ? t("quickStats.offlineSignal") : t("quickStats.offline")}
             </p>,
         )
     }
-    if (!status) return card(<p className={T.meta}>Reading the dish…</p>)
-    if (!status.available) return card(<p className="text-sm font-medium text-red-400">Dish unreachable</p>)
+    if (!status) return card(<p className={T.meta}>{t("quickStats.reading")}</p>)
+    if (!status.available) return card(<p className="text-sm font-medium text-red-400">{t("dishUnreachable")}</p>)
 
     if (variant === "signal") {
         const alertCount = [
@@ -48,13 +50,13 @@ export function StarlinkQuickStats({ nodeId, isOnline, variant, onNavigate, comp
         ].filter(Boolean).length
         return card(
             <div>
-                <StatRow label="Latency">{status.pop_ping_latency_ms.toFixed(0)} ms</StatRow>
-                <StatRow label={compact ? "Drops" : "Drop rate"}>{(status.pop_ping_drop_rate * 100).toFixed(1)}%</StatRow>
+                <StatRow label={t("metric.latency")}>{status.pop_ping_latency_ms.toFixed(0)} ms</StatRow>
+                <StatRow label={compact ? t("quickStats.drops") : t("metric.dropRate")}>{(status.pop_ping_drop_rate * 100).toFixed(1)}%</StatRow>
                 {!compact && <RowDivider />}
-                <StatRow label={compact ? "Obstructed" : "Obstruction"}>{(status.obstruction_fraction * 100).toFixed(1)}%</StatRow>
+                <StatRow label={compact ? t("quickStats.obstructed") : t("metric.obstruction")}>{(status.obstruction_fraction * 100).toFixed(1)}%</StatRow>
                 {!compact && (
-                    <StatRow label="Dish alerts">
-                        {alertCount > 0 ? <span className="text-red-400">{alertCount}</span> : <span className="font-medium text-muted-foreground">None</span>}
+                    <StatRow label={t("quickStats.dishAlerts")}>
+                        {alertCount > 0 ? <span className="text-red-400">{alertCount}</span> : <span className="font-medium text-muted-foreground">{t("quickStats.none")}</span>}
                     </StatRow>
                 )}
             </div>,
@@ -63,10 +65,10 @@ export function StarlinkQuickStats({ nodeId, isOnline, variant, onNavigate, comp
 
     return card(
         <div>
-            <StatRow label={compact ? "Down" : "Download"}>{(status.downlink_throughput_bps / 1_000_000).toFixed(0)} Mbps</StatRow>
-            <StatRow label={compact ? "Up" : "Upload"}>{(status.uplink_throughput_bps / 1_000_000).toFixed(0)} Mbps</StatRow>
+            <StatRow label={compact ? t("quickStats.down") : t("metric.download")}>{(status.downlink_throughput_bps / 1_000_000).toFixed(0)} Mbps</StatRow>
+            <StatRow label={compact ? t("quickStats.up") : t("metric.upload")}>{(status.uplink_throughput_bps / 1_000_000).toFixed(0)} Mbps</StatRow>
             {!compact && <RowDivider />}
-            <StatRow label="Ethernet">
+            <StatRow label={t("device.ethernet")}>
                 {status.eth_speed_mbps >= 1000 ? `${(status.eth_speed_mbps / 1000).toFixed(0)} Gbps` : `${status.eth_speed_mbps} Mbps`}
             </StatRow>
         </div>,

@@ -1,4 +1,5 @@
 import { useMemo } from "react"
+import { useTranslation } from "react-i18next"
 import { useChartPalette } from "@/lib/design/palette"
 import { formatRate } from "@/lib/flow-labels"
 import type { FlowEdge, FlowNode, FlowView, TraceView } from "@/lib/types/flow"
@@ -28,6 +29,8 @@ const NODE_W = 152
 const NODE_H = 52
 const VIEW_W = 1330
 const VIEW_H = 480
+// The DNS box sits alone in the top band; without it the band is empty.
+const DNS_BAND = 72
 
 interface FlowGraphProps {
     flow: FlowView
@@ -39,6 +42,7 @@ interface FlowGraphProps {
 }
 
 export function FlowGraph({ flow, rates, selected, onSelect, trace, showDNS }: FlowGraphProps) {
+    const { t } = useTranslation("routing")
     const c = useChartPalette()
 
     const nodes = useMemo(
@@ -81,12 +85,12 @@ export function FlowGraph({ flow, rates, selected, onSelect, trace, showDNS }: F
         window.matchMedia?.("(prefers-reduced-motion: reduce)").matches
 
     return (
-        <div className="overflow-x-auto rounded-lg border bg-card p-2">
+        <div dir="ltr" className="overflow-x-auto rounded-md border p-2">
             <svg
-                viewBox={`0 0 ${VIEW_W} ${VIEW_H}`}
+                viewBox={showDNS ? `0 0 ${VIEW_W} ${VIEW_H}` : `0 ${DNS_BAND} ${VIEW_W} ${VIEW_H - DNS_BAND}`}
                 className="w-full min-w-[900px]"
                 role="group"
-                aria-label="Traffic flow graph"
+                aria-label={t("flow.graph.ariaLabel")}
             >
                 <defs>
                     <marker
@@ -159,6 +163,7 @@ function EdgeShape({
     animate,
     labelColor,
 }: EdgeShapeProps) {
+    const { t } = useTranslation("routing")
     const from = POS[edge.from]
     const to = POS[edge.to]
     const x1 = from.x + NODE_W
@@ -205,7 +210,7 @@ function EdgeShape({
                     fill={labelColor}
                     className="tabular-nums"
                 >
-                    {formatRate(bps)}
+                    {bps > 0 ? formatRate(bps) : t("flow.graph.idle")}
                 </text>
             )}
             {animate &&

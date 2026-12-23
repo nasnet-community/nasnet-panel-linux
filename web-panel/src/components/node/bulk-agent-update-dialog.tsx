@@ -8,6 +8,7 @@ import {
 import { useNodes } from "@/lib/queries"
 import { useBulkUpdateAgent } from "@/lib/queries/use-bulk-agent-update"
 import type { NodeBulkActionResponse } from "@/lib/api/nodes"
+import { useTranslation } from "react-i18next"
 
 interface BulkAgentUpdateDialogProps {
     selectedIds: number[]
@@ -16,6 +17,7 @@ interface BulkAgentUpdateDialogProps {
 
 // Mounted for one selection snapshot; closing and reopening starts a new run.
 export function BulkAgentUpdateDialog({ selectedIds, onClose }: BulkAgentUpdateDialogProps) {
+    const { t } = useTranslation("node")
     const [targetIds] = useState(() => [...new Set(selectedIds)])
     const [result, setResult] = useState<NodeBulkActionResponse | null>(null)
     const [error, setError] = useState<string | null>(null)
@@ -46,7 +48,7 @@ export function BulkAgentUpdateDialog({ selectedIds, onClose }: BulkAgentUpdateD
                 for (const id of ids) {
                     results[String(id)] = response.results[String(id)] ?? {
                         success: false,
-                        error: "No result returned for this node. Check its status before retrying.",
+                        error: t("bulkAgent.noResult"),
                     }
                 }
                 return {
@@ -56,7 +58,7 @@ export function BulkAgentUpdateDialog({ selectedIds, onClose }: BulkAgentUpdateD
                 }
             })
         } catch (cause) {
-            setError(cause instanceof Error ? cause.message : "Agent update failed")
+            setError(cause instanceof Error ? cause.message : t("bulkAgent.failed"))
         } finally {
             runningRef.current = false
             setRunningIds([])
@@ -69,17 +71,16 @@ export function BulkAgentUpdateDialog({ selectedIds, onClose }: BulkAgentUpdateD
                 <DialogHeader>
                     <DialogTitle className="flex items-center gap-2">
                         <Download className="h-4 w-4 text-blue-500" />
-                        Bulk Agent Update
+                        {t("bulkAgent.title")}
                     </DialogTitle>
                     <DialogDescription>
-                        Update the agent on {targetIds.length} selected node{targetIds.length === 1 ? "" : "s"} to
-                        the build this panel ships. Agents already on it are skipped; the built-in node updates with the panel.
+                        {t("bulkAgent.description", { count: targetIds.length })}
                     </DialogDescription>
                 </DialogHeader>
 
                 {!result && !running && (
                     <p className="text-sm text-muted-foreground">
-                        Agents will restart and may briefly disconnect. A failure on one node will not stop the others.
+                        {t("bulkAgent.restartNote")}
                     </p>
                 )}
 
@@ -87,8 +88,8 @@ export function BulkAgentUpdateDialog({ selectedIds, onClose }: BulkAgentUpdateD
                     <div role="status" className="flex items-center gap-3 rounded-lg bg-blue-500/10 p-3 text-sm">
                         <Loader2 className="h-5 w-5 shrink-0 animate-spin text-blue-500" />
                         <div>
-                            <p className="font-medium">Updating agents on {runningIds.length} node{runningIds.length === 1 ? "" : "s"}…</p>
-                            <p className="text-muted-foreground">This may take several minutes. Keep this page open until results appear.</p>
+                            <p className="font-medium">{t("bulkAgent.updating", { count: runningIds.length })}</p>
+                            <p className="text-muted-foreground">{t("bulkAgent.keepOpen")}</p>
                         </div>
                     </div>
                 )}
@@ -96,26 +97,26 @@ export function BulkAgentUpdateDialog({ selectedIds, onClose }: BulkAgentUpdateD
                 {error && (
                     <div role="alert" className="rounded-lg bg-destructive/10 p-3 text-sm text-destructive">
                         <p className="font-medium">{error}</p>
-                        <p className="mt-1">Some agents may have accepted the update. Check node status before retrying.</p>
+                        <p className="mt-1">{t("bulkAgent.someAccepted")}</p>
                     </div>
                 )}
 
                 {targetIds.length > 500 && (
-                    <p role="alert" className="text-sm text-destructive">Select at most 500 nodes per update.</p>
+                    <p role="alert" className="text-sm text-destructive">{t("bulkAgent.max500")}</p>
                 )}
 
                 {result && !running && (
                     <div role="status" className="space-y-1">
                         <p className="text-sm font-medium">
-                            {result.succeeded} / {result.total} succeeded{failedIds.length > 0 && ` · ${failedIds.length} failed`}
+                            {t("bulkAgent.succeeded", { succeeded: result.succeeded, total: result.total })}{failedIds.length > 0 && t("bulkAgent.failedCount", { count: failedIds.length })}
                         </p>
                         <p className="text-xs text-muted-foreground">
-                            Successful nodes accepted the update or already have the server&apos;s agent version.
+                            {t("bulkAgent.successNote")}
                         </p>
                     </div>
                 )}
 
-                <ul aria-label="Selected nodes" className="max-h-[min(35vh,320px)] overflow-y-auto rounded-lg border divide-y">
+                <ul aria-label={t("bulkAgent.selectedNodes")} className="max-h-[min(35vh,320px)] overflow-y-auto rounded-lg border divide-y">
                     {displayedIds.map((id) => {
                         const node = nodesById.get(id)
                         const outcome = result?.results[String(id)]
@@ -127,14 +128,14 @@ export function BulkAgentUpdateDialog({ selectedIds, onClose }: BulkAgentUpdateD
                                     : outcome ? <XCircle className="mt-0.5 h-4 w-4 shrink-0 text-destructive" />
                                     : <Server className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />}
                                 <div className="min-w-0 flex-1">
-                                    <p className="break-words font-medium">{node?.name || `Node #${id}`}</p>
-                                    {node?.ip && <p className="text-xs font-mono text-muted-foreground">{node.ip}</p>}
+                                    <p className="break-words font-medium">{node?.name || t("bulkAgent.nodeFallback", { id })}</p>
+                                    {node?.ip && <p className="text-xs font-mono text-muted-foreground" dir="ltr">{node.ip}</p>}
                                     {outcome && !outcome.success && !isRunning && (
-                                        <p className="mt-1 break-words text-xs text-destructive">{outcome.error || "Agent update failed"}</p>
+                                        <p className="mt-1 break-words text-xs text-destructive">{outcome.error || t("bulkAgent.failed")}</p>
                                     )}
                                 </div>
                                 <Badge variant="outline" className="shrink-0">
-                                    {isRunning ? "In progress" : outcome ? (outcome.success ? "Success" : "Failed") : "Selected"}
+                                    {isRunning ? t("bulkAgent.inProgress") : outcome ? (outcome.success ? t("bulkAgent.success") : t("bulkAgent.failedBadge")) : t("bulkAgent.selected")}
                                 </Badge>
                             </li>
                         )
@@ -143,15 +144,15 @@ export function BulkAgentUpdateDialog({ selectedIds, onClose }: BulkAgentUpdateD
 
                 <DialogFooter className="gap-2 sm:gap-0">
                     <Button variant="ghost" onClick={onClose} disabled={running}>
-                        {result || error ? "Done" : "Cancel"}
+                        {result || error ? t("agentMoves.done") : t("dangerZone.cancel")}
                     </Button>
                     {running ? (
-                        <Button disabled><Loader2 className="mr-2 h-4 w-4 animate-spin" />Updating…</Button>
+                        <Button disabled><Loader2 className="me-2 h-4 w-4 animate-spin" />{t("bulkAgent.updatingShort")}</Button>
                     ) : result ? (
-                        failedIds.length > 0 && <Button onClick={() => void run(failedIds)}>Retry {failedIds.length} failed</Button>
+                        failedIds.length > 0 && <Button onClick={() => void run(failedIds)}>{t("bulkAgent.retryFailed", { count: failedIds.length })}</Button>
                     ) : (
                         <Button onClick={() => void run(targetIds)} disabled={targetIds.length === 0 || targetIds.length > 500}>
-                            {error ? "Retry update" : `Update ${targetIds.length} agent${targetIds.length === 1 ? "" : "s"}`}
+                            {error ? t("bulkAgent.retryUpdate") : t("bulkAgent.updateN", { count: targetIds.length })}
                         </Button>
                     )}
                 </DialogFooter>

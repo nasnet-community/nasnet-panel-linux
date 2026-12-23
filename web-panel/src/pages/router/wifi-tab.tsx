@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { toast } from "@/lib/toast"
+import { useTranslation } from "react-i18next"
 import { Radio, RefreshCw, ShieldAlert, TriangleAlert, Wifi, WifiOff } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
@@ -73,9 +74,10 @@ function availableBands(radio: RadioView): WifiBand[] {
 }
 
 function SignalBars({ dbm }: { dbm: number }) {
+    const { t } = useTranslation("router")
     const bars = signalBars(dbm)
     return (
-        <span className="flex items-end gap-0.5" aria-label={`signal ${bars} of 4`}>
+        <span className="flex items-end gap-0.5" aria-label={t("wifi.signalAria", { bars, total: 4 })}>
             {[1, 2, 3, 4].map((n) => (
                 <span
                     key={n}
@@ -90,6 +92,7 @@ function SignalBars({ dbm }: { dbm: number }) {
 }
 
 export function WifiTab({ armed, onApplied }: Props) {
+    const { t } = useTranslation("router")
     const radios = useRadios()
     const lan = useLAN()
     const interfaces = useNetworkInterfaces()
@@ -116,7 +119,7 @@ export function WifiTab({ armed, onApplied }: Props) {
             const vs = verdictsFromError(err)
             setVerdicts(vs)
             if (vs.length === 0) {
-                toast.error(err instanceof Error ? err.message : "The change did not apply")
+                toast.error(err instanceof Error ? err.message : t("wifi.applyFailed"))
             }
         }
     }
@@ -134,10 +137,10 @@ export function WifiTab({ armed, onApplied }: Props) {
             const nets = await scan.mutateAsync(radio.key)
             setScans((prev) => ({ ...prev, [radio.phy]: nets }))
             if (nets.length === 0) {
-                toast.success("Scan finished, nothing in range")
+                toast.success(t("wifi.scanEmpty"))
             }
         } catch (err) {
-            toast.error(err instanceof Error ? err.message : "The scan failed")
+            toast.error(err instanceof Error ? err.message : t("wifi.scanFailed"))
         }
     }
 
@@ -156,7 +159,7 @@ export function WifiTab({ armed, onApplied }: Props) {
                 <Alert variant="warning">
                     <TriangleAlert className="h-4 w-4" />
                     <AlertDescription>
-                        The radios could not be read. {radios.error?.message}
+                        {t("wifi.readError")} {radios.error?.message}
                     </AlertDescription>
                 </Alert>
             )}
@@ -176,10 +179,10 @@ export function WifiTab({ armed, onApplied }: Props) {
                     <CardHeader>
                         <CardTitle className="flex items-center gap-2">
                             <WifiOff className="h-4 w-4" />
-                            No radios on this box
+                            {t("wifi.noRadios")}
                         </CardTitle>
                         <CardDescription>
-                            A USB Wi-Fi adapter adds one. It shows up here once plugged in.
+                            {t("wifi.noRadiosHint")}
                         </CardDescription>
                     </CardHeader>
                 </Card>
@@ -209,20 +212,20 @@ export function WifiTab({ armed, onApplied }: Props) {
                                 </span>
                                 {on && (
                                     <Badge variant="secondary">
-                                        {isAP ? "Access point" : "Uplink"}
+                                        {isAP ? t("wifi.accessPoint") : t("wifi.uplink")}
                                     </Badge>
                                 )}
                             </CardTitle>
                             <CardDescription>
                                 {radio.supports_ap && radio.supports_sta
-                                    ? "Can serve an access point or join a network — one at a time."
+                                    ? t("wifi.capBoth")
                                     : radio.supports_ap
-                                      ? "Can serve an access point."
-                                      : "Can join a network, but cannot serve an access point."}
+                                      ? t("wifi.capAP")
+                                      : t("wifi.capSta")}
                                 {radio.sae_supported && radio.supports_ap
-                                    ? " Security is WPA3 transition mode, so WPA2 clients still join."
+                                    ? " " + t("wifi.secWpa3")
                                     : radio.supports_ap
-                                      ? " Security is WPA2 — this hostapd build has no WPA3."
+                                      ? " " + t("wifi.secWpa2")
                                       : ""}
                             </CardDescription>
                         </CardHeader>
@@ -237,9 +240,7 @@ export function WifiTab({ armed, onApplied }: Props) {
 
                             {!isAP && !isStation && (
                                 <p className="text-text-secondary text-sm">
-                                    This radio holds no role yet. Give it the local-network role on
-                                    the Ports tab to serve an access point, or an uplink slot to
-                                    join an existing network.
+                                    {t("wifi.noRole")}
                                 </p>
                             )}
 
@@ -247,9 +248,7 @@ export function WifiTab({ armed, onApplied }: Props) {
                                 <Alert variant="warning">
                                     <TriangleAlert className="h-4 w-4" />
                                     <AlertDescription>
-                                        An access point needs a local network to bridge into. Turn
-                                        the local network on first — the AP then shares its
-                                        addresses, DNS and routing.
+                                        {t("wifi.needsLan")}
                                     </AlertDescription>
                                 </Alert>
                             )}
@@ -261,7 +260,7 @@ export function WifiTab({ armed, onApplied }: Props) {
                                 >
                                     <div className="grid gap-4 sm:grid-cols-2">
                                         <div className="space-y-1.5">
-                                            <Label htmlFor={`ssid-${radio.phy}`}>Network name</Label>
+                                            <Label htmlFor={`ssid-${radio.phy}`}>{t("wifi.networkName")}</Label>
                                             <Input
                                                 id={`ssid-${radio.phy}`}
                                                 value={draft.ssid}
@@ -270,23 +269,22 @@ export function WifiTab({ armed, onApplied }: Props) {
                                             />
                                         </div>
                                         <div className="space-y-1.5">
-                                            <Label htmlFor={`psk-${radio.phy}`}>Passphrase</Label>
+                                            <Label htmlFor={`psk-${radio.phy}`}>{t("wifi.passphrase")}</Label>
                                             <Input
                                                 id={`psk-${radio.phy}`}
                                                 type="password"
                                                 value={draft.psk}
                                                 onChange={(e) => setDraft(radio, { psk: e.target.value })}
-                                                placeholder={on ? "unchanged" : "at least 8 characters"}
+                                                placeholder={on ? t("wifi.pskUnchanged") : t("wifi.pskMin", { count: 8 })}
                                             />
                                             <p className="text-text-tertiary text-xs">
-                                                Eight characters minimum — Wi-Fi itself refuses
-                                                anything shorter.
+                                                {t("wifi.pskHint")}
                                             </p>
                                         </div>
                                     </div>
 
                                     <div className="space-y-1.5">
-                                        <Label htmlFor={`country-${radio.phy}`}>Country</Label>
+                                        <Label htmlFor={`country-${radio.phy}`}>{t("wifi.country")}</Label>
                                         <Input
                                             id={`country-${radio.phy}`}
                                             className="w-24 font-mono uppercase"
@@ -301,16 +299,14 @@ export function WifiTab({ armed, onApplied }: Props) {
                                         />
                                         {!radio.country_code_set && (
                                             <p className="text-status-warning text-xs">
-                                                Without a country code the regulatory domain forbids
-                                                transmitting on almost every channel, and the access
-                                                point will not start.
+                                                {t("wifi.noCountry")}
                                             </p>
                                         )}
                                     </div>
 
                                     <div className="grid gap-4 sm:grid-cols-2">
                                         <div className="space-y-1.5">
-                                            <Label>Band</Label>
+                                            <Label>{t("wifi.band")}</Label>
                                             <Select
                                                 value={draft.band}
                                                 onValueChange={(v) =>
@@ -330,7 +326,7 @@ export function WifiTab({ armed, onApplied }: Props) {
                                             </Select>
                                         </div>
                                         <div className="space-y-1.5">
-                                            <Label>Channel</Label>
+                                            <Label>{t("wifi.channel")}</Label>
                                             <Select
                                                 value={String(draft.channel)}
                                                 onValueChange={(v) =>
@@ -341,7 +337,7 @@ export function WifiTab({ armed, onApplied }: Props) {
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
-                                                    <SelectItem value="0">Automatic</SelectItem>
+                                                    <SelectItem value="0">{t("wifi.automatic")}</SelectItem>
                                                     {channels.map((c) => (
                                                         <SelectItem
                                                             key={c.number}
@@ -354,24 +350,25 @@ export function WifiTab({ armed, onApplied }: Props) {
                                             </Select>
                                             {hidden > 0 && (
                                                 <p className="text-text-tertiary text-xs">
-                                                    {hidden} channel{hidden === 1 ? "" : "s"} hidden:
-                                                    radar-only or not permitted to transmit in{" "}
-                                                    {draft.country_code || "this country"}.
+                                                    {t("wifi.hiddenChannels", {
+                                                        count: hidden,
+                                                        country: draft.country_code || t("wifi.thisCountry"),
+                                                    })}
                                                 </p>
                                             )}
                                         </div>
                                     </div>
 
                                     <div className="border-border-subtle flex items-center justify-between rounded-lg border p-3">
-                                        <div className="pr-4">
+                                        <div className="pe-4">
                                             <Label
                                                 htmlFor={`hidden-${radio.phy}`}
                                                 className="text-sm font-medium"
                                             >
-                                                Hide the network name
+                                                {t("wifi.hideName")}
                                             </Label>
                                             <p className="text-text-secondary mt-0.5 text-xs">
-                                                Clients have to type it in. Not a security measure.
+                                                {t("wifi.hideNameHint")}
                                             </p>
                                         </div>
                                         <Switch
@@ -383,6 +380,7 @@ export function WifiTab({ armed, onApplied }: Props) {
 
                                     <div className="flex gap-2">
                                         <Button
+                                            variant={on ? "default" : "success"}
                                             onClick={() =>
                                                 void run(
                                                     () =>
@@ -391,25 +389,26 @@ export function WifiTab({ armed, onApplied }: Props) {
                                                             ...draft,
                                                         }),
                                                     on
-                                                        ? "Access point settings applied"
-                                                        : "Access point turned on",
+                                                        ? t("wifi.apApplied")
+                                                        : t("wifi.apOn"),
                                                 )
                                             }
                                         >
                                             <Wifi className="h-4 w-4" />
-                                            {on ? "Apply changes" : "Turn on"}
+                                            {on ? t("wifi.applyChanges") : t("wifi.turnOn")}
                                         </Button>
                                         {on && (
                                             <Button
                                                 variant="outline"
+                                                className="border-destructive/40 text-destructive-text hover:border-destructive hover:bg-destructive-soft hover:text-destructive-text"
                                                 onClick={() =>
                                                     void run(
                                                         () => disableWifi.mutateAsync(radio.key),
-                                                        "Access point turned off",
+                                                        t("wifi.apOff"),
                                                     )
                                                 }
                                             >
-                                                Turn off
+                                                {t("wifi.turnOff")}
                                             </Button>
                                         )}
                                     </div>
@@ -419,14 +418,12 @@ export function WifiTab({ armed, onApplied }: Props) {
                             {isStation && (
                                 <div className="space-y-4">
                                     <p className="text-text-secondary text-sm">
-                                        The box joins this network as an uplink; addressing comes
-                                        from that network's DHCP. Its health shows in the strip
-                                        above, like any other uplink.
+                                        {t("wifi.stationHint")}
                                     </p>
 
                                     {radio.config?.ssid && (
                                         <p className="text-sm">
-                                            Joined <span className="font-mono">{radio.config.ssid}</span>
+                                            {t("wifi.joined")} <span className="font-mono">{radio.config.ssid}</span>
                                         </p>
                                     )}
 
@@ -437,7 +434,7 @@ export function WifiTab({ armed, onApplied }: Props) {
                                             onClick={() => void doScan(radio)}
                                         >
                                             <RefreshCw className="h-4 w-4" />
-                                            {scan.isPending ? "Scanning…" : "Scan"}
+                                            {scan.isPending ? t("wifi.scanning") : t("wifi.scan")}
                                         </Button>
                                         {on && (
                                             <Button
@@ -446,11 +443,11 @@ export function WifiTab({ armed, onApplied }: Props) {
                                                 onClick={() =>
                                                     void run(
                                                         () => disableWifi.mutateAsync(radio.key),
-                                                        "Uplink left the network",
+                                                        t("wifi.left"),
                                                     )
                                                 }
                                             >
-                                                Leave
+                                                {t("wifi.leave")}
                                             </Button>
                                         )}
                                     </div>
@@ -461,7 +458,7 @@ export function WifiTab({ armed, onApplied }: Props) {
                                                 <button
                                                     key={n.ssid}
                                                     type="button"
-                                                    className="hover:bg-surface-hover flex w-full items-center justify-between p-3 text-left"
+                                                    className="hover:bg-surface-hover flex w-full items-center justify-between p-3 text-start"
                                                     onClick={() =>
                                                         setJoins((prev) => ({
                                                             ...prev,
@@ -473,7 +470,7 @@ export function WifiTab({ armed, onApplied }: Props) {
                                                         <SignalBars dbm={n.signal_dbm} />
                                                         <span className="text-sm">{n.ssid}</span>
                                                         {n.connected && (
-                                                            <Badge variant="secondary">joined</Badge>
+                                                            <Badge variant="secondary">{t("wifi.joinedBadge")}</Badge>
                                                         )}
                                                     </span>
                                                     <span className="text-text-tertiary text-xs">
@@ -490,7 +487,7 @@ export function WifiTab({ armed, onApplied }: Props) {
                                     >
                                         <div className="space-y-1.5">
                                             <Label htmlFor={`join-ssid-${radio.phy}`}>
-                                                Network name
+                                                {t("wifi.networkName")}
                                             </Label>
                                             <Input
                                                 id={`join-ssid-${radio.phy}`}
@@ -501,11 +498,11 @@ export function WifiTab({ armed, onApplied }: Props) {
                                                         [radio.phy]: { ...join, ssid: e.target.value },
                                                     }))
                                                 }
-                                                placeholder="pick one above, or type it"
+                                                placeholder={t("wifi.joinSsidPlaceholder")}
                                             />
                                         </div>
                                         <div className="space-y-1.5">
-                                            <Label htmlFor={`join-psk-${radio.phy}`}>Passphrase</Label>
+                                            <Label htmlFor={`join-psk-${radio.phy}`}>{t("wifi.passphrase")}</Label>
                                             <Input
                                                 id={`join-psk-${radio.phy}`}
                                                 type="password"
@@ -516,7 +513,7 @@ export function WifiTab({ armed, onApplied }: Props) {
                                                         [radio.phy]: { ...join, psk: e.target.value },
                                                     }))
                                                 }
-                                                placeholder="leave empty for an open network"
+                                                placeholder={t("wifi.joinPskPlaceholder")}
                                             />
                                         </div>
                                         <div>
@@ -530,12 +527,12 @@ export function WifiTab({ armed, onApplied }: Props) {
                                                                 ssid: join.ssid,
                                                                 psk: join.psk,
                                                             }),
-                                                        `Joining ${join.ssid}`,
+                                                        t("wifi.joining", { ssid: join.ssid }),
                                                     )
                                                 }
                                             >
                                                 <Wifi className="h-4 w-4" />
-                                                Join
+                                                {t("wifi.join")}
                                             </Button>
                                         </div>
                                     </fieldset>

@@ -115,9 +115,9 @@ describe("FlowGraph", () => {
 })
 
 describe("MismatchStrip", () => {
-    it("says so plainly when the kernel agrees", () => {
-        render(<MismatchStrip mismatches={[]} onPick={vi.fn()} />)
-        expect(screen.getByText(/kernel matches the configuration/i)).toBeInTheDocument()
+    it("shows nothing when the kernel agrees", () => {
+        const { container } = render(<MismatchStrip mismatches={[]} onPick={vi.fn()} />)
+        expect(container).toBeEmptyDOMElement()
     })
 
     it("jumps to the offending node when a chip is clicked", async () => {

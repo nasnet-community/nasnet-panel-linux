@@ -23,6 +23,7 @@ import { XrayConfigDiffDialog } from "@/components/node/xray-config-diff-dialog"
 import { toast } from "@/lib/toast"
 import { getXrayConfig, updateXrayConfig, validateXrayConfig } from "@/lib/api/nodes"
 import { useTheme } from "@/components/providers/theme-provider"
+import { useTranslation } from "react-i18next"
 
 interface NodeXrayConfigEditorProps {
     nodeId: number
@@ -30,6 +31,7 @@ interface NodeXrayConfigEditorProps {
 }
 
 export function NodeXrayConfigEditor({ nodeId, isOnline }: NodeXrayConfigEditorProps) {
+    const { t } = useTranslation("node")
     const { resolvedTheme } = useTheme()
     const [content, setContent] = useState("")
     const [originalContent, setOriginalContent] = useState("") // For modification check
@@ -62,14 +64,14 @@ export function NodeXrayConfigEditor({ nodeId, isOnline }: NodeXrayConfigEditorP
                 }
                 setValidationResult(null)
             } else {
-                toast.error(res.error || "Failed to load config")
+                toast.error(res.error || t("configEditor.loadFailed"))
             }
         } catch {
-            toast.error("Failed to load config")
+            toast.error(t("configEditor.loadFailed"))
         } finally {
             setIsLoading(false)
         }
-    }, [nodeId, isOnline])
+    }, [nodeId, isOnline, t])
 
     useEffect(() => {
         fetchConfig()
@@ -77,7 +79,7 @@ export function NodeXrayConfigEditor({ nodeId, isOnline }: NodeXrayConfigEditorP
 
     const handleCopy = async () => {
         await copyToClipboard(content)
-        toast.success("Config copied to clipboard")
+        toast.success(t("configEditor.copied"))
     }
 
     const handleValidate = async () => {
@@ -87,15 +89,15 @@ export function NodeXrayConfigEditor({ nodeId, isOnline }: NodeXrayConfigEditorP
             if (res.success && res.data) {
                 setValidationResult(res.data)
                 if (res.data.valid) {
-                    toast.success("Configuration is valid")
+                    toast.success(t("configEditor.valid"))
                 } else {
-                    toast.error("Configuration has errors")
+                    toast.error(t("configEditor.hasErrors"))
                 }
             } else {
-                toast.error(res.error || "Validation failed")
+                toast.error(res.error || t("configEditor.validationFailed"))
             }
         } catch {
-            toast.error("Validation failed")
+            toast.error(t("configEditor.validationFailed"))
         } finally {
             setIsValidating(false)
         }
@@ -108,14 +110,14 @@ export function NodeXrayConfigEditor({ nodeId, isOnline }: NodeXrayConfigEditorP
             const valRes = await validateXrayConfig(nodeId, content)
 
             if (!valRes.success) {
-                toast.error("Validation check failed")
+                toast.error(t("configEditor.validationCheckFailed"))
                 setIsValidating(false)
                 return
             }
 
             if (!valRes.data?.valid) {
                 setValidationResult(valRes.data || null)
-                toast.error("Cannot save: Configuration is invalid")
+                toast.error(t("configEditor.cannotSave"))
                 setIsValidating(false)
                 return
             }
@@ -125,14 +127,14 @@ export function NodeXrayConfigEditor({ nodeId, isOnline }: NodeXrayConfigEditorP
             setIsSaving(true)
             const saveRes = await updateXrayConfig(nodeId, content)
             if (saveRes.success) {
-                toast.success("Configuration saved and pushed to node")
+                toast.success(t("configEditor.saved"))
                 setOriginalContent(content)
                 setValidationResult(null)
             } else {
-                toast.error(saveRes.error || "Failed to save config")
+                toast.error(saveRes.error || t("configEditor.saveFailed"))
             }
         } catch {
-            toast.error("Failed to save config")
+            toast.error(t("configEditor.saveFailed"))
         } finally {
             setIsSaving(false)
             setIsValidating(false)
@@ -143,8 +145,8 @@ export function NodeXrayConfigEditor({ nodeId, isOnline }: NodeXrayConfigEditorP
         return (
             <div className="flex flex-col items-center justify-center py-12 text-muted-foreground border rounded-xl bg-muted/10 border-dashed">
                 <HiOutlineExclamationCircle className="w-12 h-12 mb-4 opacity-50" />
-                <h3 className="text-lg font-medium text-foreground">Node is Offline</h3>
-                <p>Start the node agent to edit configuration.</p>
+                <h3 className="text-lg font-medium text-foreground">{t("accessLogs.offlineTitle")}</h3>
+                <p>{t("configEditor.offlineHint")}</p>
             </div>
         )
     }
@@ -157,24 +159,24 @@ export function NodeXrayConfigEditor({ nodeId, isOnline }: NodeXrayConfigEditorP
                 <div className="flex items-center gap-4">
                     <div>
                         <h3 className="text-lg font-semibold flex items-center gap-2">
-                            Xray Configuration
-                            {isModified && <Badge variant="warning" className="text-[11px] px-1 py-0 h-5">Modified</Badge>}
+                            {t("configEditor.title")}
+                            {isModified && <Badge variant="warning" className="text-[11px] px-1 py-0 h-5">{t("configEditor.modified")}</Badge>}
                         </h3>
-                        <p className="text-sm text-muted-foreground">Directly edit the running Xray configuration JSON</p>
+                        <p className="text-sm text-muted-foreground">{t("configEditor.description")}</p>
                     </div>
                 </div>
                 <div className="flex items-center gap-2">
                     <Button variant="outline" size="sm" onClick={fetchConfig} disabled={isLoading || isSaving}>
-                        <HiOutlineRefresh className={`w-4 h-4 mr-2 ${isLoading ? 'animate-spin' : ''}`} />
-                        Reload
+                        <HiOutlineRefresh className={`w-4 h-4 me-2 ${isLoading ? 'animate-spin' : ''}`} />
+                        {t("configDiff.reload")}
                     </Button>
                     <Button variant="outline" size="sm" onClick={handleCopy}>
-                        <HiOutlineClipboard className="w-4 h-4 mr-2" />
-                        Copy
+                        <HiOutlineClipboard className="w-4 h-4 me-2" />
+                        {t("configEditor.copy")}
                     </Button>
                     <Button variant="outline" size="sm" onClick={() => setDiffOpen(true)} disabled={isLoading}>
-                        <GitCompare className="w-4 h-4 mr-2" />
-                        Diff
+                        <GitCompare className="w-4 h-4 me-2" />
+                        {t("configEditor.diff")}
                     </Button>
                     <Button
                         variant="secondary"
@@ -183,11 +185,11 @@ export function NodeXrayConfigEditor({ nodeId, isOnline }: NodeXrayConfigEditorP
                         disabled={isLoading || isSaving || isValidating}
                     >
                         {isValidating ? (
-                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                            <Loader2 className="w-4 h-4 me-2 animate-spin" />
                         ) : (
-                            <HiOutlineCheckCircle className="w-4 h-4 mr-2" />
+                            <HiOutlineCheckCircle className="w-4 h-4 me-2" />
                         )}
-                        Validate
+                        {t("configEditor.validate")}
                     </Button>
                     <Button
                         size="sm"
@@ -195,11 +197,11 @@ export function NodeXrayConfigEditor({ nodeId, isOnline }: NodeXrayConfigEditorP
                         disabled={isLoading || isSaving || isValidating || !isModified}
                     >
                         {isSaving ? (
-                            <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                            <Loader2 className="w-4 h-4 me-2 animate-spin" />
                         ) : (
-                            <HiOutlineSave className="w-4 h-4 mr-2" />
+                            <HiOutlineSave className="w-4 h-4 me-2" />
                         )}
-                        Save & Apply
+                        {t("configEditor.saveApply")}
                     </Button>
                 </div>
             </div>
@@ -208,9 +210,9 @@ export function NodeXrayConfigEditor({ nodeId, isOnline }: NodeXrayConfigEditorP
             {validationResult && !validationResult.valid && (
                 <Alert variant="destructive" className="animate-in fade-in slide-in-from-top-2">
                     <HiOutlineExclamationCircle className="h-4 w-4" />
-                    <AlertTitle>Configuration Error</AlertTitle>
+                    <AlertTitle>{t("configEditor.errorTitle")}</AlertTitle>
                     <AlertDescription>
-                        <ul className="list-disc pl-5 mt-2 space-y-1">
+                        <ul className="list-disc ps-5 mt-2 space-y-1" dir="ltr">
                             {validationResult.errors.map((err, i) => (
                                 <li key={i} className="text-xs font-mono">{err}</li>
                             ))}
@@ -222,9 +224,9 @@ export function NodeXrayConfigEditor({ nodeId, isOnline }: NodeXrayConfigEditorP
             {validationResult && validationResult.valid && (
                 <Alert className="border-green-500/20 bg-green-500/10 text-green-600 animate-in fade-in slide-in-from-top-2">
                     <HiOutlineCheckCircle className="h-4 w-4" />
-                    <AlertTitle>Valid Configuration</AlertTitle>
+                    <AlertTitle>{t("configEditor.validTitle")}</AlertTitle>
                     <AlertDescription className="text-xs">
-                        The configuration syntax is correct.
+                        {t("configEditor.syntaxCorrect")}
                     </AlertDescription>
                 </Alert>
             )}
@@ -235,13 +237,13 @@ export function NodeXrayConfigEditor({ nodeId, isOnline }: NodeXrayConfigEditorP
                 onOpenChange={setDiffOpen}
             />
 
-            <Card className="flex-1 overflow-hidden border-0 shadow-none bg-card/50 backdrop-blur-sm border-white/5">
+            <Card className="flex-1 overflow-hidden border-0 shadow-none bg-card border-white/5" dir="ltr">
                 {isLoading ? (
                     <div className="h-full flex items-center justify-center">
                         <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
                     </div>
                 ) : (
-                    <Suspense fallback={<div className="h-full flex items-center justify-center text-muted-foreground">Loading editor...</div>}>
+                    <Suspense fallback={<div className="h-full flex items-center justify-center text-muted-foreground">{t("configEditor.loadingEditor")}</div>}>
                         <Editor
                             height="100%"
                             defaultLanguage="json"

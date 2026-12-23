@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from "react"
+import { useTranslation } from "react-i18next"
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
@@ -70,6 +71,7 @@ function toPayload(form: FormState): OutboundTestSettings {
 }
 
 export function OutboundTestSettingsCard({ nodeId }: OutboundTestSettingsCardProps) {
+    const { t } = useTranslation("nodeNet")
     const { data: settings, isLoading } = useOutboundTestSettings(nodeId)
     const saveSettings = useUpdateOutboundTestSettings(nodeId)
 
@@ -115,10 +117,10 @@ export function OutboundTestSettingsCard({ nodeId }: OutboundTestSettingsCardPro
             <CardHeader>
                 <CardTitle className="flex items-center gap-2">
                     <HiOutlineStatusOnline className="w-5 h-5 text-emerald-500" />
-                    Outbound Testing
+                    {t("testSettings.title")}
                 </CardTitle>
                 <CardDescription>
-                    How this node probes its outbounds. Leave a field empty to use the default.
+                    {t("testSettings.description")}
                 </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -131,20 +133,21 @@ export function OutboundTestSettingsCard({ nodeId }: OutboundTestSettingsCardPro
                 ) : (
                     <>
                         <div className="space-y-1.5">
-                            <Label className="text-xs text-muted-foreground">Test URL</Label>
+                            <Label className="text-xs text-muted-foreground">{t("testSettings.testUrl")}</Label>
                             <Input
+                                dir="ltr"
                                 value={form.test_url}
                                 placeholder={PLACEHOLDERS.test_url}
                                 onChange={(e) => setField("test_url", e.target.value)}
                             />
                             <p className="text-xs text-muted-foreground/70">
-                                Fetched through the outbound. A Cloudflare trace URL also reveals the exit IP and country.
+                                {t("testSettings.testUrlHint")}
                             </p>
                         </div>
 
                         <div className="grid grid-cols-2 gap-3">
                             <div className="space-y-1.5">
-                                <Label className="text-xs text-muted-foreground">Max delay (ms)</Label>
+                                <Label className="text-xs text-muted-foreground">{t("testSettings.maxDelay")}</Label>
                                 <Input
                                     type="number"
                                     min={1}
@@ -155,7 +158,7 @@ export function OutboundTestSettingsCard({ nodeId }: OutboundTestSettingsCardPro
                                 />
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-xs text-muted-foreground">Retries</Label>
+                                <Label className="text-xs text-muted-foreground">{t("testSettings.retries")}</Label>
                                 <Input
                                     type="number"
                                     min={1}
@@ -166,7 +169,7 @@ export function OutboundTestSettingsCard({ nodeId }: OutboundTestSettingsCardPro
                                 />
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-xs text-muted-foreground">Test All concurrency</Label>
+                                <Label className="text-xs text-muted-foreground">{t("testSettings.concurrency")}</Label>
                                 <Input
                                     type="number"
                                     min={1}
@@ -177,7 +180,7 @@ export function OutboundTestSettingsCard({ nodeId }: OutboundTestSettingsCardPro
                                 />
                             </div>
                             <div className="space-y-1.5">
-                                <Label className="text-xs text-muted-foreground">Speedtest size (KB)</Label>
+                                <Label className="text-xs text-muted-foreground">{t("testSettings.speedtestSize")}</Label>
                                 <Input
                                     type="number"
                                     min={100}
@@ -190,9 +193,9 @@ export function OutboundTestSettingsCard({ nodeId }: OutboundTestSettingsCardPro
 
                         <div className="flex items-center justify-between rounded-lg border p-3">
                             <div className="space-y-0.5">
-                                <Label className="text-sm">Skip TLS verification</Label>
+                                <Label className="text-sm">{t("testSettings.skipTls")}</Label>
                                 <p className="text-xs text-muted-foreground">
-                                    Tests self-signed upstreams instead of failing on the certificate.
+                                    {t("testSettings.skipTlsHint")}
                                 </p>
                             </div>
                             <Switch
@@ -208,11 +211,11 @@ export function OutboundTestSettingsCard({ nodeId }: OutboundTestSettingsCardPro
                                 disabled={!isDirty || saveSettings.isPending}
                             >
                                 {saveSettings.isPending ? (
-                                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                                    <Loader2 className="w-4 h-4 me-2 animate-spin" />
                                 ) : (
-                                    <HiOutlineSave className="w-4 h-4 mr-2" />
+                                    <HiOutlineSave className="w-4 h-4 me-2" />
                                 )}
-                                Save
+                                {t("testSettings.save")}
                             </Button>
                         </div>
                     </>

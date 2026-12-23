@@ -13,6 +13,7 @@ import {
     SelectTrigger,
     SelectValue,
 } from "@/components/ui/select"
+import { Trans, useTranslation } from "react-i18next"
 import { toast } from "@/lib/toast"
 import {
     HiOutlineSave,
@@ -50,46 +51,43 @@ function getTagLabel(tag: string): string {
 }
 
 // ─── Preset Constants ────────────────────────────────────────
+// Labels are keys under routing:settingsCard.presets, translated at render.
 const BLOCK_IP_PRESETS = [
-    { value: "geoip:private", label: "🏠 Private" },
-    { value: "geoip:ir", label: "🇮🇷 Iran" },
-    { value: "geoip:cn", label: "🇨🇳 China" },
-    { value: "geoip:ru", label: "🇷🇺 Russia" },
-    { value: "geoip:cu", label: "🇨🇺 Cuba" },
-    { value: "geoip:sy", label: "🇸🇾 Syria" },
+    { value: "geoip:private", label: "private" },
+    { value: "geoip:ir", label: "iran" },
+    { value: "geoip:cn", label: "china" },
+    { value: "geoip:ru", label: "russia" },
+    { value: "geoip:cu", label: "cuba" },
+    { value: "geoip:sy", label: "syria" },
 ] as const
 
 const BLOCK_DOMAIN_PRESETS = [
-    { value: "geosite:category-ads-all", label: "🚫 Ads" },
-    { value: "geosite:malware", label: "🦠 Malware" },
-    { value: "geosite:ir", label: "🇮🇷 Iran" },
-    { value: "geosite:cn", label: "🇨🇳 China" },
-    { value: "ext:iran.dat:ads", label: "🇮🇷 Iran Ads" },
-    { value: "ext:iran.dat:ir", label: "🇮🇷 Iran Sites" },
-    { value: "regexp:.*\\.ir$", label: "*.ir" },
+    { value: "geosite:category-ads-all", label: "ads" },
+    { value: "geosite:malware", label: "malware" },
+    { value: "geosite:ir", label: "iran" },
+    { value: "geosite:cn", label: "china" },
+    { value: "ext:iran.dat:ads", label: "iranAds" },
+    { value: "ext:iran.dat:ir", label: "iranSites" },
+    { value: "regexp:.*\\.ir$", label: "dotIr" },
 ] as const
 
 const DIRECT_IP_PRESETS = [
-    { value: "geoip:private", label: "🏠 Private" },
-    { value: "geoip:ir", label: "🇮🇷 Iran" },
-    { value: "geoip:cn", label: "🇨🇳 China" },
+    { value: "geoip:private", label: "private" },
+    { value: "geoip:ir", label: "iran" },
+    { value: "geoip:cn", label: "china" },
 ] as const
 
 const DIRECT_DOMAIN_PRESETS = [
-    { value: "geosite:telegram", label: "✈️ Telegram" },
-    { value: "geosite:reddit", label: "📱 Reddit" },
-    { value: "geosite:openai", label: "🤖 OpenAI" },
-    { value: "geosite:google-play", label: "▶️ Google Play" },
-    { value: "geosite:microsoft", label: "🪟 Microsoft" },
-    { value: "geosite:apple", label: "🍎 Apple" },
+    { value: "geosite:telegram", label: "telegram" },
+    { value: "geosite:reddit", label: "reddit" },
+    { value: "geosite:openai", label: "openai" },
+    { value: "geosite:google-play", label: "googlePlay" },
+    { value: "geosite:microsoft", label: "microsoft" },
+    { value: "geosite:apple", label: "apple" },
 ] as const
 
 // ─── Strategy Options ────────────────────────────────────────
-const DOMAIN_STRATEGIES = [
-    { value: "AsIs", label: "AsIs", description: "Use domain as-is without resolving" },
-    { value: "IPIfNonMatch", label: "IPIfNonMatch", description: "Resolve to IP if no domain rule matches" },
-    { value: "IPOnDemand", label: "IPOnDemand", description: "Resolve to IP when needed by any rule" },
-] as const
+const DOMAIN_STRATEGIES = ["AsIs", "IPIfNonMatch", "IPOnDemand"] as const
 
 // ─── Preset Rule Tags ───────────────────────────────────────
 export const PRESET_RULE_TAGS = new Set([
@@ -261,6 +259,7 @@ const DEFAULT_SETTINGS: RoutingSettings = {
 
 // ─── Tag Chip ────────────────────────────────────────────────
 function TagChip({ label, onRemove }: { label: string; onRemove: () => void }) {
+    const { t } = useTranslation("routing")
     return (
         <Badge
             variant="secondary"
@@ -269,8 +268,8 @@ function TagChip({ label, onRemove }: { label: string; onRemove: () => void }) {
             {getTagLabel(label)}
             <button
                 onClick={onRemove}
-                className="ml-0.5 p-0.5 -mr-1 rounded opacity-40 group-hover/tag:opacity-100 hover:bg-destructive/20 hover:text-red-400 transition-all"
-                aria-label={`Remove ${label}`}
+                className="ms-0.5 p-0.5 -me-1 rounded opacity-40 group-hover/tag:opacity-100 hover:bg-destructive/20 hover:text-red-400 transition-all"
+                aria-label={t("settingsCard.remove", { label })}
             >
                 <svg className="w-2.5 h-2.5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
@@ -290,6 +289,7 @@ function PresetRow({
     items: string[]
     onAdd: (value: string) => void
 }) {
+    const { t } = useTranslation("routing")
     const available = presets.filter((p) => !items.includes(p.value))
     if (available.length === 0) return null
 
@@ -302,7 +302,7 @@ function PresetRow({
                     className="text-[12px] px-2 py-0.5 rounded-md border border-white/10 text-muted-foreground hover:text-foreground hover:border-white/20 hover:bg-white/5 transition-all"
                     onClick={() => onAdd(preset.value)}
                 >
-                    + {preset.label}
+                    + {t(`settingsCard.presets.${preset.label}`)}
                 </button>
             ))}
         </div>
@@ -350,10 +350,10 @@ function SettingsSection({
 type CategoryColor = "red" | "emerald" | "blue" | "orange"
 
 const COLOR_MAP: Record<CategoryColor, { border: string; bg: string; icon: string }> = {
-    red: { border: "border-l-red-500/50", bg: "bg-red-500/[0.03]", icon: "text-red-400" },
-    emerald: { border: "border-l-emerald-500/50", bg: "bg-emerald-500/[0.03]", icon: "text-emerald-400" },
-    blue: { border: "border-l-blue-500/50", bg: "bg-blue-500/[0.03]", icon: "text-blue-400" },
-    orange: { border: "border-l-orange-500/50", bg: "bg-orange-500/[0.03]", icon: "text-orange-400" },
+    red: { border: "border-s-red-500/50", bg: "bg-red-500/[0.03]", icon: "text-red-400" },
+    emerald: { border: "border-s-emerald-500/50", bg: "bg-emerald-500/[0.03]", icon: "text-emerald-400" },
+    blue: { border: "border-s-blue-500/50", bg: "bg-blue-500/[0.03]", icon: "text-blue-400" },
+    orange: { border: "border-s-orange-500/50", bg: "bg-orange-500/[0.03]", icon: "text-orange-400" },
 }
 
 function CategoryCard({
@@ -372,7 +372,7 @@ function CategoryCard({
     const colors = COLOR_MAP[color]
 
     return (
-        <div className={`rounded-lg border border-white/[0.06] ${colors.bg} ${colors.border} border-l-[3px] p-4 space-y-4`}>
+        <div className={`rounded-lg border border-white/[0.06] ${colors.bg} ${colors.border} border-s-[3px] p-4 space-y-4`}>
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                     <span className={colors.icon}>{icon}</span>
@@ -399,6 +399,7 @@ interface RoutingSettingsCardProps {
 }
 
 export function RoutingSettingsCard({ nodeId, existingRules, outbounds, onSettingsSaved, onPresetRulesChanged }: RoutingSettingsCardProps) {
+    const { t } = useTranslation("routing")
     const [settings, setSettings] = useState<RoutingSettings>(DEFAULT_SETTINGS)
     const [originalSettings, setOriginalSettings] = useState<RoutingSettings>(DEFAULT_SETTINGS)
     const [isLoading, setIsLoading] = useState(true)
@@ -428,11 +429,11 @@ export function RoutingSettingsCard({ nodeId, existingRules, outbounds, onSettin
                 setOriginalSettings(normalized)
             }
         } catch {
-            toast.error("Failed to load routing settings")
+            toast.error(t("settingsCard.loadFailed"))
         } finally {
             setIsLoading(false)
         }
-    }, [nodeId])
+    }, [nodeId, t])
 
     useEffect(() => {
         if (!hasLoadedRef.current) {
@@ -463,7 +464,7 @@ export function RoutingSettingsCard({ nodeId, existingRules, outbounds, onSettin
             // 1. Save general settings to JSONB
             const res = await updateNodeRoutingSettings(nodeId, settings)
             if (!res.success) {
-                toast.error("Failed to save routing settings")
+                toast.error(t("settingsCard.saveFailed"))
                 return
             }
 
@@ -509,12 +510,12 @@ export function RoutingSettingsCard({ nodeId, existingRules, outbounds, onSettin
             setSettings(normalized)
             setOriginalSettings(normalized)
 
-            toast.success("Routing settings saved", {
-                description: "Config will be synced to the node automatically",
+            toast.success(t("settingsCard.saved"), {
+                description: t("settingsCard.savedDescription"),
             })
             onSettingsSaved?.()
         } catch {
-            toast.error("Failed to save routing settings")
+            toast.error(t("settingsCard.saveFailed"))
         } finally {
             setIsSaving(false)
         }
@@ -550,7 +551,7 @@ export function RoutingSettingsCard({ nodeId, existingRules, outbounds, onSettin
 
     if (isLoading) {
         return (
-            <Card className="border border-white/5 bg-card/50 backdrop-blur-sm mb-6">
+            <Card className="border border-white/5 bg-card mb-6">
                 <CardHeader className="pb-4">
                     <div className="flex items-center justify-between">
                         <Skeleton className="h-6 w-48" />
@@ -573,13 +574,13 @@ export function RoutingSettingsCard({ nodeId, existingRules, outbounds, onSettin
     }
 
     return (
-        <Card className="border border-white/5 bg-card/50 backdrop-blur-sm mb-6">
+        <Card className="border border-white/5 bg-card mb-6">
             {/* ═══ Header ═══ */}
             <CardHeader className="pb-2">
                 <div className="flex items-center justify-between">
                     <div className="flex items-center gap-2">
                         <HiOutlineShieldCheck className="w-5 h-5 text-primary" />
-                        <CardTitle className="text-base font-semibold">Routing Configuration</CardTitle>
+                        <CardTitle className="text-base font-semibold">{t("settingsCard.title")}</CardTitle>
                     </div>
                     {isDirty && (
                         <div className="flex items-center gap-2 animate-in fade-in slide-in-from-right-2 duration-200">
@@ -590,8 +591,8 @@ export function RoutingSettingsCard({ nodeId, existingRules, outbounds, onSettin
                                 disabled={isSaving}
                                 className="h-8 text-xs"
                             >
-                                <HiOutlineRefresh className="w-3.5 h-3.5 mr-1.5" />
-                                Reset
+                                <HiOutlineRefresh className="w-3.5 h-3.5 me-1.5" />
+                                {t("settingsCard.reset")}
                             </Button>
                             <Button
                                 size="sm"
@@ -600,11 +601,11 @@ export function RoutingSettingsCard({ nodeId, existingRules, outbounds, onSettin
                                 className="h-8 text-xs"
                             >
                                 {isSaving ? (
-                                    <Loader2 className="w-3.5 h-3.5 mr-1.5 animate-spin" />
+                                    <Loader2 className="w-3.5 h-3.5 me-1.5 animate-spin" />
                                 ) : (
-                                    <HiOutlineSave className="w-3.5 h-3.5 mr-1.5" />
+                                    <HiOutlineSave className="w-3.5 h-3.5 me-1.5" />
                                 )}
-                                {isSaving ? "Saving..." : "Save Changes"}
+                                {isSaving ? t("common.saving") : t("settingsCard.saveChanges")}
                             </Button>
                         </div>
                     )}
@@ -615,7 +616,7 @@ export function RoutingSettingsCard({ nodeId, existingRules, outbounds, onSettin
                 {/* ═══ General Settings ═══ */}
                 <div className="flex flex-col sm:flex-row gap-4">
                     <div className="space-y-1.5 max-w-xs">
-                        <Label className="text-xs text-muted-foreground">Domain Strategy</Label>
+                        <Label className="text-xs text-muted-foreground">{t("settingsCard.domainStrategy")}</Label>
                         <Select
                             value={settings.domain_strategy || "IPIfNonMatch"}
                             onValueChange={(v) => updateField("domain_strategy", v)}
@@ -625,10 +626,10 @@ export function RoutingSettingsCard({ nodeId, existingRules, outbounds, onSettin
                             </SelectTrigger>
                             <SelectContent>
                                 {DOMAIN_STRATEGIES.map((s) => (
-                                    <SelectItem key={s.value} value={s.value}>
+                                    <SelectItem key={s} value={s}>
                                         <div className="flex flex-col">
-                                            <span className="font-medium">{s.label}</span>
-                                            <span className="text-xs text-muted-foreground">{s.description}</span>
+                                            <span className="font-medium">{s}</span>
+                                            <span className="text-xs text-muted-foreground">{t(`settingsCard.domainStrategies.${s}`)}</span>
                                         </div>
                                     </SelectItem>
                                 ))}
@@ -636,14 +637,15 @@ export function RoutingSettingsCard({ nodeId, existingRules, outbounds, onSettin
                         </Select>
                     </div>
                     <div className="space-y-1.5 flex-1 max-w-sm">
-                        <Label className="text-xs text-muted-foreground">Outbound Test URL</Label>
+                        <Label className="text-xs text-muted-foreground">{t("settingsCard.testUrl")}</Label>
                         <Input
                             className="h-9 text-sm"
                             placeholder="https://www.google.com/generate_204"
+                            dir="ltr"
                             value={settings.outbound_test_url || ""}
                             onChange={(e) => updateField("outbound_test_url", e.target.value)}
                         />
-                        <p className="text-[11px] text-muted-foreground">Default URL for outbound connectivity tests</p>
+                        <p className="text-[11px] text-muted-foreground">{t("settingsCard.testUrlHint")}</p>
                     </div>
                 </div>
 
@@ -654,7 +656,7 @@ export function RoutingSettingsCard({ nodeId, existingRules, outbounds, onSettin
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     {/* ── Blocking Rules (Red) ── */}
                     <CategoryCard
-                        title="Blocking Rules"
+                        title={t("settingsCard.blocking")}
                         icon={<HiOutlineBan className="w-4 h-4" />}
                         color="red"
                         count={blockCount}
@@ -664,8 +666,8 @@ export function RoutingSettingsCard({ nodeId, existingRules, outbounds, onSettin
                             <div className="flex items-center gap-2">
                                 <HiOutlineBan className="w-3.5 h-3.5 text-red-400/70" />
                                 <div>
-                                    <Label className="text-xs font-medium cursor-pointer">Block BitTorrent</Label>
-                                    <p className="text-[11px] text-muted-foreground leading-tight">Block P2P protocol</p>
+                                    <Label className="text-xs font-medium cursor-pointer">{t("settingsCard.blockBittorrent")}</Label>
+                                    <p className="text-[11px] text-muted-foreground leading-tight">{t("settingsCard.blockBittorrentHint")}</p>
                                 </div>
                             </div>
                             <Switch
@@ -675,72 +677,72 @@ export function RoutingSettingsCard({ nodeId, existingRules, outbounds, onSettin
                         </div>
 
                         <SettingsSection
-                            label="Block IPs"
+                            label={t("settingsCard.blockIps")}
                             items={settings.block_ips}
                             presets={BLOCK_IP_PRESETS}
                             onAdd={(v) => addToArray("block_ips", v)}
                             onRemove={(i) => removeFromArray("block_ips", i)}
-                            placeholder="geoip:private or 192.168.0.0/16"
+                            placeholder={t("settingsCard.blockIpsPlaceholder")}
                         />
 
                         <SettingsSection
-                            label="Block Domains"
+                            label={t("settingsCard.blockDomains")}
                             items={settings.block_domains}
                             presets={BLOCK_DOMAIN_PRESETS}
                             onAdd={(v) => addToArray("block_domains", v)}
                             onRemove={(i) => removeFromArray("block_domains", i)}
-                            placeholder="geosite:category-ads-all or domain.com"
+                            placeholder={t("settingsCard.blockDomainsPlaceholder")}
                         />
                     </CategoryCard>
 
                     {/* ── Direct Rules (Green) ── */}
                     <CategoryCard
-                        title="Direct Rules"
-                        icon={<HiOutlineArrowRight className="w-4 h-4" />}
+                        title={t("settingsCard.direct")}
+                        icon={<HiOutlineArrowRight className="w-4 h-4 rtl:-scale-x-100" />}
                         color="emerald"
                         count={directCount}
                     >
                         <SettingsSection
-                            label="Direct IPs"
+                            label={t("settingsCard.directIps")}
                             items={settings.direct_ips}
                             presets={DIRECT_IP_PRESETS}
                             onAdd={(v) => addToArray("direct_ips", v)}
                             onRemove={(i) => removeFromArray("direct_ips", i)}
-                            placeholder="geoip:private or 10.0.0.0/8"
+                            placeholder={t("settingsCard.directIpsPlaceholder")}
                         />
 
                         <SettingsSection
-                            label="Direct Domains"
+                            label={t("settingsCard.directDomains")}
                             items={settings.direct_domains}
                             presets={DIRECT_DOMAIN_PRESETS}
                             onAdd={(v) => addToArray("direct_domains", v)}
                             onRemove={(i) => removeFromArray("direct_domains", i)}
-                            placeholder="geosite:telegram or direct-domain.com"
+                            placeholder={t("settingsCard.directDomainsPlaceholder")}
                         />
                     </CategoryCard>
 
                     {/* ── IPv4 Routing (Blue) ── */}
                     <CategoryCard
-                        title="IPv4 Routing"
+                        title={t("settingsCard.ipv4")}
                         icon={<HiOutlineGlobeAlt className="w-4 h-4" />}
                         color="blue"
                         count={ipv4Count}
                     >
                         <p className="text-[12px] text-muted-foreground -mt-2">
-                            Force traffic to specific domains via IPv4
+                            {t("settingsCard.ipv4Hint")}
                         </p>
                         <SettingsSection
-                            label="Domains"
+                            label={t("settingsCard.domains")}
                             items={settings.ipv4_routing}
                             onAdd={(v) => addToArray("ipv4_routing", v)}
                             onRemove={(i) => removeFromArray("ipv4_routing", i)}
-                            placeholder="geosite:google or domain.com"
+                            placeholder={t("settingsCard.ipv4Placeholder")}
                         />
                     </CategoryCard>
 
                     {/* ── WARP Routing (Orange) ── */}
                     <CategoryCard
-                        title="WARP Routing"
+                        title={t("settingsCard.warp")}
                         icon={
                             <svg className="w-4 h-4" viewBox="0 0 24 24" fill="currentColor">
                                 <path d="M16.5 7.5h-6l-1.5 3h4.5l-1.5 6 6-7.5h-4.5l3-1.5z" />
@@ -752,8 +754,8 @@ export function RoutingSettingsCard({ nodeId, existingRules, outbounds, onSettin
                         {/* WARP Enable Toggle */}
                         <div className="flex items-center justify-between py-2 px-3 rounded-md bg-white/[0.02] border border-white/[0.04] -mt-1">
                             <div>
-                                <Label className="text-xs font-medium cursor-pointer">Enable WARP</Label>
-                                <p className="text-[11px] text-muted-foreground leading-tight">Route via Cloudflare WARP</p>
+                                <Label className="text-xs font-medium cursor-pointer">{t("settingsCard.enableWarp")}</Label>
+                                <p className="text-[11px] text-muted-foreground leading-tight">{t("settingsCard.enableWarpHint")}</p>
                             </div>
                             <Switch
                                 checked={settings.warp_enabled}
@@ -765,23 +767,23 @@ export function RoutingSettingsCard({ nodeId, existingRules, outbounds, onSettin
                             <div className="space-y-4 animate-in slide-in-from-top-2 duration-200">
                                 {outbounds && !outbounds.some(o => o.tag === "warp") && (
                                     <div className="text-[12px] rounded-md border border-amber-500/30 bg-amber-500/[0.06] text-amber-300 px-3 py-2 leading-snug">
-                                        WARP rules target an outbound tagged <span className="font-mono">warp</span>, which is not configured on this node. Add a WireGuard outbound with tag <span className="font-mono">warp</span> in the Outbounds tab — xray will refuse to load otherwise.
+                                        <Trans t={t} i18nKey="settingsCard.warpMissing" components={{ mono: <span className="font-mono" /> }} />
                                     </div>
                                 )}
                                 <SettingsSection
-                                    label="WARP Domains"
+                                    label={t("settingsCard.warpDomains")}
                                     items={settings.warp_domains}
                                     onAdd={(v) => addToArray("warp_domains", v)}
                                     onRemove={(i) => removeFromArray("warp_domains", i)}
-                                    placeholder="geosite:openai or domain.com"
+                                    placeholder={t("settingsCard.warpDomainsPlaceholder")}
                                 />
 
                                 <SettingsSection
-                                    label="WARP IPs"
+                                    label={t("settingsCard.warpIps")}
                                     items={settings.warp_ips}
                                     onAdd={(v) => addToArray("warp_ips", v)}
                                     onRemove={(i) => removeFromArray("warp_ips", i)}
-                                    placeholder="geoip:ir or 1.1.1.1/32"
+                                    placeholder={t("settingsCard.warpIpsPlaceholder")}
                                 />
                             </div>
                         )}

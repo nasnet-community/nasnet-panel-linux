@@ -10,6 +10,8 @@ import { cn, formatBytes } from "@/lib/utils"
 import { isLocalNode } from "@/lib/node-kind"
 import { T } from "./node-ui"
 import { OverviewCard } from "./overview/overview-card"
+import { useTranslation } from "react-i18next"
+import i18n from "@/i18n"
 
 interface NodeSystemInfoProps {
     node: Node
@@ -38,9 +40,9 @@ function uptimeFromBoot(bootTime: number): string {
     const d = Math.floor(s / 86400)
     const h = Math.floor((s % 86400) / 3600)
     const m = Math.floor((s % 3600) / 60)
-    if (d > 0) return `${d}d ${h}h`
-    if (h > 0) return `${h}h ${m}m`
-    return `${m}m`
+    if (d > 0) return i18n.t("node:systemInfo.uptimeDH", { d, h })
+    if (h > 0) return i18n.t("node:systemInfo.uptimeHM", { h, m })
+    return i18n.t("node:systemInfo.uptimeM", { m })
 }
 
 function Spec({ label, icon, value, sub, align = "center", compact }: {
@@ -66,10 +68,10 @@ function Spec({ label, icon, value, sub, align = "center", compact }: {
 }
 
 const MODE_LABEL: Record<NodeOverview["connection"]["mode"], string> = {
-    local: "Built in",
-    direct: "Direct",
-    reverse: "Reverse tunnel",
-    stealth: "Stealth tunnel",
+    local: "systemInfo.mode.local",
+    direct: "systemInfo.mode.direct",
+    reverse: "systemInfo.mode.reverse",
+    stealth: "systemInfo.mode.stealth",
 }
 
 // dev builds share a version, so a new build of the same one says so
@@ -78,12 +80,13 @@ function agentSub(overview: NodeOverview | undefined, running: string | undefine
     if (!a) return undefined
     if (a.update_available) {
         const same = !!running && !!a.bundled_version && running.replace(/^v/, "") === a.bundled_version.replace(/^v/, "")
-        return <span className="text-amber-500">{same || !a.bundled_version ? "New build available" : `${a.bundled_version} available`}</span>
+        return <span className="text-amber-500">{same || !a.bundled_version ? i18n.t("node:systemInfo.newBuild") : i18n.t("node:systemInfo.versionAvailable", { version: a.bundled_version })}</span>
     }
-    return a.build ? <span className="font-mono">build {a.build.slice(0, 8)}</span> : undefined
+    return a.build ? <span className="font-mono">{i18n.t("node:systemInfo.build", { build: a.build.slice(0, 8) })}</span> : undefined
 }
 
 export function NodeSystemInfo({ node, overview, compact }: NodeSystemInfoProps) {
+    const { t } = useTranslation("node")
     const { data: info, isLoading } = useNodeHostInfo(node.id)
     const stale = !node.is_online || info?.stale
     const iconCls = "h-5 w-5"
@@ -94,7 +97,7 @@ export function NodeSystemInfo({ node, overview, compact }: NodeSystemInfoProps)
     const rtt = local ? null : overview?.connection.rtt_ms
 
     return (
-        <OverviewCard glow="emerald" title="System specifications" aside={stale && info ? <span className={T.meta}>last known</span> : undefined} className="gap-3.5">
+        <OverviewCard glow="emerald" title={t("systemInfo.title")} aside={stale && info ? <span className={T.meta}>{t("systemInfo.lastKnown")}</span> : undefined} className="gap-3.5">
             {isLoading && !info ? (
                 <div className="flex min-h-[140px] items-center justify-center">
                     <Loader2 className="h-5 w-5 animate-spin text-muted-foreground/50" />
@@ -103,43 +106,43 @@ export function NodeSystemInfo({ node, overview, compact }: NodeSystemInfoProps)
                 <>
                     {info && (
                         <div className="grid grid-cols-2 gap-x-3 gap-y-4">
-                            <Spec compact={compact} label="Operating system" icon={osIcon(info.os, info.platform)}
+                            <Spec compact={compact} label={t("systemInfo.os")} icon={osIcon(info.os, info.platform)}
                                 value={<span className="capitalize">{info.platform || info.os} <span className="font-normal text-muted-foreground">{info.platform_version}</span></span>}
-                                sub={<span className="block truncate font-mono" title={info.kernel_version}>{info.kernel_version}</span>} />
-                            <Spec compact={compact} label="Processor" icon={<Cpu className={cn(iconCls, "text-blue-400")} />}
-                                value={<span className="block truncate" title={info.cpu_model_name}>{info.cpu_model_name || "Unknown CPU"}</span>}
-                                sub={`${info.cpu_cores} cores, ${info.arch}`} />
-                            <Spec compact={compact} label="Hardware" icon={<Monitor className={cn(iconCls, "text-indigo-400")} />}
-                                value={`${formatBytes(info.total_memory)}${compact ? "" : " RAM"}`}
-                                sub={info.total_swap > 0 ? `${formatBytes(info.total_swap)} swap` : "No swap"} />
-                            <Spec compact={compact} label="System uptime" icon={<Clock className={cn(iconCls, stale ? "text-muted-foreground" : "text-emerald-400")} />}
-                                value={stale ? <span className="text-muted-foreground">Unknown</span> : uptimeFromBoot(info.boot_time)}
-                                sub={stale ? undefined : "since boot"} />
+                                sub={<span className="block truncate font-mono" dir="ltr" title={info.kernel_version}>{info.kernel_version}</span>} />
+                            <Spec compact={compact} label={t("systemInfo.processor")} icon={<Cpu className={cn(iconCls, "text-blue-400")} />}
+                                value={<span className="block truncate" title={info.cpu_model_name}>{info.cpu_model_name || t("systemInfo.unknownCpu")}</span>}
+                                sub={t("systemInfo.coresArch", { count: info.cpu_cores, arch: info.arch })} />
+                            <Spec compact={compact} label={t("systemInfo.hardware")} icon={<Monitor className={cn(iconCls, "text-indigo-400")} />}
+                                value={compact ? formatBytes(info.total_memory) : t("systemInfo.ram", { size: formatBytes(info.total_memory) })}
+                                sub={info.total_swap > 0 ? t("systemInfo.swap", { size: formatBytes(info.total_swap) }) : t("systemInfo.noSwap")} />
+                            <Spec compact={compact} label={t("systemInfo.uptime")} icon={<Clock className={cn(iconCls, stale ? "text-muted-foreground" : "text-emerald-400")} />}
+                                value={stale ? <span className="text-muted-foreground">{t("systemInfo.unknown")}</span> : uptimeFromBoot(info.boot_time)}
+                                sub={stale ? undefined : t("systemInfo.sinceBoot")} />
                         </div>
                     )}
                     {info && <div className="h-px bg-border/60" />}
                     <div className="flex flex-col gap-3.5">
-                        <Spec compact={compact} label="Identity"
+                        <Spec compact={compact} label={t("systemInfo.identity")}
                             icon={<CountryFlag code={node.country_code} />}
-                            value={node.country_code ? countryName(node.country_code) : "Unknown"}
-                            sub={node.ip ? <CopyableText text={node.ip} className="font-mono text-[12px] text-muted-foreground" /> : undefined} />
-                        <Spec compact={compact} label="Infrastructure" align="start" icon={<Server className={cn(iconCls, "text-indigo-400")} />}
+                            value={node.country_code ? countryName(node.country_code) : t("systemInfo.unknown")}
+                            sub={node.ip ? <span dir="ltr"><CopyableText text={node.ip} className="font-mono text-[12px] text-muted-foreground" /></span> : undefined} />
+                        <Spec compact={compact} label={t("systemInfo.infrastructure")} align="start" icon={<Server className={cn(iconCls, "text-indigo-400")} />}
                             value={<span className="font-medium">{node.datacenter || "—"}</span>}
-                            sub={info?.hostname ? <>Hostname <span className="font-mono">{info.hostname}</span></> : undefined} />
+                            sub={info?.hostname ? <>{t("systemInfo.hostname")} <span className="font-mono" dir="ltr">{info.hostname}</span></> : undefined} />
                         {local ? (
-                            <Spec compact={compact} label="Panel" icon={<Package className={cn(iconCls, "text-sky-400")} />}
-                                value={<span className="font-mono font-medium">{agentVersion ? `Panel v${agentVersion.replace(/^v/, "")}` : "—"}</span>}
-                                sub="Updates with the panel" />
+                            <Spec compact={compact} label={t("systemInfo.panel")} icon={<Package className={cn(iconCls, "text-sky-400")} />}
+                                value={<span className="font-mono font-medium">{agentVersion ? t("systemInfo.panelVersion", { version: agentVersion.replace(/^v/, "") }) : "—"}</span>}
+                                sub={t("systemInfo.updatesWithPanel")} />
                         ) : (
-                            <Spec compact={compact} label="Agent" icon={<Package className={cn(iconCls, "text-sky-400")} />}
-                                value={<span className="font-mono font-medium" title={overview?.agent.build ? `Build ${overview.agent.build}` : undefined}>{agentVersion || "—"}</span>}
+                            <Spec compact={compact} label={t("systemInfo.agent")} icon={<Package className={cn(iconCls, "text-sky-400")} />}
+                                value={<span className="font-mono font-medium" title={overview?.agent.build ? t("systemInfo.buildTitle", { build: overview.agent.build }) : undefined}>{agentVersion || "—"}</span>}
                                 sub={agentSub(overview, agentVersion)} />
                         )}
-                        <Spec compact={compact} label="Connection" icon={<ArrowLeftRight className={cn(iconCls, node.is_online ? "text-teal-400" : "text-red-400")} />}
-                            value={MODE_LABEL[mode as NodeOverview["connection"]["mode"]] ?? mode}
+                        <Spec compact={compact} label={t("systemInfo.connection")} icon={<ArrowLeftRight className={cn(iconCls, node.is_online ? "text-teal-400" : "text-red-400")} />}
+                            value={MODE_LABEL[mode as NodeOverview["connection"]["mode"]] ? t(MODE_LABEL[mode as NodeOverview["connection"]["mode"]]) : mode}
                             sub={!node.is_online
-                                ? <span className="text-red-400">{local ? "Not responding" : mode === "direct" ? "Unreachable" : "Tunnel closed"}</span>
-                                : rtt != null ? (rtt < 1 ? "Under 1 ms latency" : `${rtt} ms latency`) : undefined} />
+                                ? <span className="text-red-400">{local ? t("systemInfo.notResponding") : mode === "direct" ? t("systemInfo.unreachable") : t("systemInfo.tunnelClosed")}</span>
+                                : rtt != null ? (rtt < 1 ? t("systemInfo.under1ms") : t("systemInfo.latency", { rtt })) : undefined} />
                     </div>
                 </>
             )}

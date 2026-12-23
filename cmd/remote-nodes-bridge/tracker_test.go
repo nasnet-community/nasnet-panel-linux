@@ -426,6 +426,63 @@ func TestADeadConnectionIsClosedSoTheCoreDialsAgain(t *testing.T) {
 	}
 }
 
+// The portal moves its keepalives to a new connection once one has carried 256
+// flows, and the flows left on the old one may say nothing for minutes. So a
+// quiet connection stays open while another one still hears the portal, and
+// both are closed only when the whole tunnel has gone silent.
+func TestAQuietConnectionStaysOpenWhileAnotherHearsThePortal(t *testing.T) {
+	clk := newClock()
+	s := testSpec()
+	tr := newTracker(s, clk.Now)
+	src, dest := portalOf(s, 0)
+
+	oldEnd, oldPeer := tcpPair(t)
+	drained := tr.wrap(context.Background(), src, dest, oldEnd).(*linkConn)
+	newEnd, newPeer := tcpPair(t)
+	fresh := tr.wrap(context.Background(), src, dest, newEnd).(*linkConn)
+	hear := func(l *linkConn, peer *net.TCPConn) {
+		t.Helper()
+		if _, err := peer.Write([]byte("x")); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := l.Read(make([]byte, 8)); err != nil {
+			t.Fatalf("read: %v", err)
+		}
+	}
+	hear(drained, oldPeer)
+	hear(fresh, newPeer)
+
+	// the old one hears nothing more, the new one a keepalive every ten seconds
+	for elapsed := time.Duration(0); elapsed < 3*deadAfter; elapsed += 10 * time.Second {
+		clk.Advance(10 * time.Second)
+		hear(fresh, newPeer)
+		if up, _ := tunnelState(t, tr, 0); !up {
+			t.Fatalf("down %s in, while the portal speaks", elapsed)
+		}
+	}
+	// and still carries what goes down it
+	if _, err := drained.Write([]byte("down")); err != nil {
+		t.Fatalf("the quiet connection was closed: %v", err)
+	}
+	got := make([]byte, 8)
+	_ = oldPeer.SetReadDeadline(time.Now().Add(2 * time.Second))
+	if n, err := oldPeer.Read(got); err != nil || string(got[:n]) != "down" {
+		t.Fatalf("the far end read %q, %v", got[:n], err)
+	}
+
+	// the portal goes silent everywhere: both are closed
+	clk.Advance(deadAfter + time.Second)
+	if up, _ := tunnelState(t, tr, 0); up {
+		t.Error("up with only dead connections")
+	}
+	for name, l := range map[string]*linkConn{"the old one": drained, "the new one": fresh} {
+		_ = l.SetReadDeadline(time.Now().Add(2 * time.Second))
+		if _, err := l.Read(make([]byte, 8)); !errors.Is(err, net.ErrClosed) {
+			t.Errorf("%s: read after the tunnel went silent = %v, want it closed", name, err)
+		}
+	}
+}
+
 // Through an outbound, the socket a node's flow opens goes to the outbound's
 // server, from the outbound address, and counts for the node as one to the
 // internet would. The check's own sockets carry no flow and count for nobody,

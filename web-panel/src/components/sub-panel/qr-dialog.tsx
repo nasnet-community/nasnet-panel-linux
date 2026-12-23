@@ -6,6 +6,7 @@ import {
     DialogTitle,
     DialogDescription,
 } from "@/components/ui/dialog"
+import { useTranslation } from "react-i18next"
 
 interface QRDialogProps {
     open: boolean
@@ -20,15 +21,16 @@ export function QRDialog({
     open,
     onOpenChange,
     value,
-    title = "Subscription QR Code",
-    description = "Scan this code with your proxy client (v2rayNG, Streisand, Shadowrocket, etc.) to import the subscription.",
+    title,
+    description,
 }: QRDialogProps) {
+    const { t } = useTranslation("customer")
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
             <DialogContent className="sm:max-w-sm">
                 <DialogHeader>
-                    <DialogTitle>{title}</DialogTitle>
-                    <DialogDescription>{description}</DialogDescription>
+                    <DialogTitle>{title ?? t("qr.title")}</DialogTitle>
+                    <DialogDescription>{description ?? t("qr.description")}</DialogDescription>
                 </DialogHeader>
                 <div className="flex justify-center py-4">
                     <div className="bg-white p-4 rounded-xl">

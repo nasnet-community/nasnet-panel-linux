@@ -17,6 +17,7 @@ import {
 } from "@/components/ui/sheet"
 import { Button } from "@/components/ui/button"
 import { cn } from "@/lib/utils"
+import { useTranslation } from "react-i18next"
 
 interface ResponsiveDialogProps {
     open: boolean
@@ -41,7 +42,7 @@ export function ResponsiveDialog({
     title,
     description,
     onSave,
-    saveLabel = "Save",
+    saveLabel,
     saveDisabled = false,
     saveVariant = "default",
     headerExtra,
@@ -49,7 +50,9 @@ export function ResponsiveDialog({
     children,
     className,
 }: ResponsiveDialogProps) {
+    const { t } = useTranslation("common")
     const isMobile = useIsMobile()
+    saveLabel ??= t("actions.save")
 
     if (isMobile) {
         return (
@@ -59,13 +62,13 @@ export function ResponsiveDialog({
                     className="h-[100dvh] rounded-t-xl flex flex-col p-0 [&>button:last-child]:hidden"
                 >
                     {/* Sticky header */}
-                    <div className="flex items-center justify-between px-4 py-3 border-b bg-background sticky top-0 z-10">
+                    <div className="flex items-center justify-between px-4 py-3 border-b bg-popover sticky top-0 z-10">
                         <button
                             type="button"
                             onClick={() => onOpenChange(false)}
-                            className="p-2 -ml-2 rounded-lg hover:bg-accent"
+                            className="p-2 -ms-2 rounded-lg hover:bg-accent"
                         >
-                            <HiArrowLeft className="w-5 h-5" />
+                            <HiArrowLeft className="w-5 h-5 rtl:rotate-180" />
                         </button>
                         <SheetTitle className="flex-1 text-center text-base">
                             {title}
@@ -109,17 +112,17 @@ export function ResponsiveDialog({
                                 <DialogDescription>{description}</DialogDescription>
                             )}
                         </div>
-                        {headerExtra && <div className="shrink-0 pr-8">{headerExtra}</div>}
+                        {headerExtra && <div className="shrink-0 pe-8">{headerExtra}</div>}
                     </div>
                 </DialogHeader>
                 <div className="min-h-0 min-w-0 flex-1 overflow-y-auto space-y-6 py-4">
                     {children}
                 </div>
                 <DialogFooter className="shrink-0 border-t pt-4 sm:justify-between gap-3">
-                    <div className="min-w-0 text-xs text-muted-foreground text-left leading-snug break-words">{footerNote}</div>
+                    <div className="min-w-0 text-xs text-muted-foreground text-start leading-snug break-words">{footerNote}</div>
                     <div className="flex shrink-0 gap-2 justify-end">
                         <Button variant="outline" onClick={() => onOpenChange(false)}>
-                            Cancel
+                            {t("actions.cancel")}
                         </Button>
                         <Button onClick={onSave} disabled={saveDisabled} variant={saveVariant === "destructive" ? "destructive" : "default"}>
                             {saveLabel}

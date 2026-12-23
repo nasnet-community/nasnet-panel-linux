@@ -2,6 +2,7 @@ import { useId } from "react"
 import { Area, AreaChart, CartesianGrid, Line, ComposedChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from "recharts"
 import { useChartPalette } from "@/lib/design/palette"
 import { dayTicks, fmtCompact, fmtDayTick, fmtDayTime, fmtInt, fmtUTC } from "./format"
+import { useTranslation } from "react-i18next"
 
 export interface HourPoint {
     t: number
@@ -35,6 +36,7 @@ const tooltipBox = "rounded-lg border border-border bg-popover px-3 py-2 text-xs
 export function HitsSparkline({ points, onPickDay }: { points: HourPoint[]; onPickDay?: (t: number) => void }) {
     const c = useChartPalette()
     const g = useGradient(c.success)
+    const { t: tr } = useTranslation("logs")
     if (points.length === 0) return null
     const from = points[0].t
     const to = points[points.length - 1].t
@@ -73,7 +75,7 @@ export function HitsSparkline({ points, onPickDay }: { points: HourPoint[]; onPi
                             return (
                                 <div className={tooltipBox}>
                                     <div className="mb-0.5 text-muted-foreground">{fmtDayTime(p.t)}</div>
-                                    <div className="font-mono tabular-nums">{fmtInt(total(p))} hits</div>
+                                    <div className="font-mono tabular-nums">{tr("accessHistory.charts.hits", { n: fmtInt(total(p)) })}</div>
                                 </div>
                             )
                         }}
@@ -110,6 +112,7 @@ export function HitsChart({
 }) {
     const c = useChartPalette()
     const g = useGradient(c.success)
+    const { t: tr } = useTranslation("logs")
     if (points.length === 0) return null
     const from = points[0].t
     const to = points[points.length - 1].t
@@ -150,14 +153,14 @@ export function HitsChart({
                                     <div className="font-medium text-foreground">{bucketLabel(p.t)}</div>
                                     <div className="mb-1.5 font-mono text-[12px] text-muted-foreground">{fmtUTC(p.t)}</div>
                                     <div className="grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 tabular-nums">
-                                        <span className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: c.success }} />Accepted</span>
-                                        <span className="text-right font-mono font-semibold">{fmtInt(p.accepted)}</span>
-                                        <span className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: c.danger }} />Rejected</span>
-                                        <span className="text-right font-mono font-semibold">{fmtInt(p.rejected)}</span>
+                                        <span className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: c.success }} />{tr("accessHistory.charts.accepted")}</span>
+                                        <span className="text-end font-mono font-semibold">{fmtInt(p.accepted)}</span>
+                                        <span className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: c.danger }} />{tr("accessHistory.charts.rejected")}</span>
+                                        <span className="text-end font-mono font-semibold">{fmtInt(p.rejected)}</span>
                                         {withIPs && (
                                             <>
-                                                <span className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: c.info }} />Source IP</span>
-                                                <span className="text-right font-mono font-semibold">{fmtInt(p.sourceIp ?? 0)}</span>
+                                                <span className="flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ background: c.info }} />{tr("accessHistory.charts.sourceIp")}</span>
+                                                <span className="text-end font-mono font-semibold">{fmtInt(p.sourceIp ?? 0)}</span>
                                             </>
                                         )}
                                     </div>
@@ -165,8 +168,8 @@ export function HitsChart({
                                         <div className="mt-1.5 grid grid-cols-[1fr_auto] gap-x-4 gap-y-0.5 border-t border-border pt-1.5 text-muted-foreground tabular-nums">
                                             {nodes.map(([id, v]) => (
                                                 <span key={id} className="contents">
-                                                    <span>{nodeNames?.get(Number(id)) ?? `Node ${id}`}</span>
-                                                    <span className="text-right font-mono">{fmtInt(v)}</span>
+                                                    <span>{nodeNames?.get(Number(id)) ?? tr("accessHistory.results.nodeId", { id })}</span>
+                                                    <span className="text-end font-mono">{fmtInt(v)}</span>
                                                 </span>
                                             ))}
                                         </div>
@@ -194,6 +197,7 @@ export function HitsChart({
 
 /** Thin strip marking the buckets that had rejections; taller marks mean more. */
 export function RejectionStrip({ points, total }: { points: HourPoint[]; total: number }) {
+    const { t: tr } = useTranslation("logs")
     if (points.length < 2) return null
     const from = points[0].t
     const span = points[points.length - 1].t - from || 1
@@ -201,15 +205,15 @@ export function RejectionStrip({ points, total }: { points: HourPoint[]; total: 
     return (
         <div className="space-y-1">
             <div className="flex justify-between text-[12px] text-muted-foreground">
-                <span>Hours with rejections</span>
-                <span className="font-mono">{fmtInt(total)} rejected</span>
+                <span>{tr("accessHistory.charts.hoursWithRejections")}</span>
+                <span className="font-mono">{tr("accessHistory.charts.rejectedCount", { n: fmtInt(total) })}</span>
             </div>
-            <div className="relative h-3 rounded-[3px] bg-muted/60" style={{ marginRight: 44 }}>
+            <div className="relative h-3 rounded-[3px] bg-muted/60" dir="ltr" style={{ marginRight: 44 }}>
                 {points.filter(p => p.rejected > 0).map(p => (
                     <span
                         key={p.t}
-                        title={`${fmtDayTime(p.t)}: ${fmtInt(p.rejected)} rejected`}
-                        className="absolute bottom-0 w-[3px] -translate-x-1/2 rounded-[1px] bg-red-500"
+                        title={tr("accessHistory.charts.rejectedTip", { time: fmtDayTime(p.t), n: fmtInt(p.rejected) })}
+                        className="absolute bottom-0 w-[3px] -translate-x-1/2 rounded-[1px] bg-destructive"
                         style={{ left: `${((p.t - from) / span) * 100}%`, height: `${4 + Math.round((8 * p.rejected) / max)}px` }}
                     />
                 ))}

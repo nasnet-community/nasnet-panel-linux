@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react"
 import { toast } from "@/lib/toast"
+import { useTranslation } from "react-i18next"
+import i18n from "@/i18n"
 import { Pencil, Plus, ShieldAlert, Trash2, TriangleAlert } from "lucide-react"
 import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
@@ -73,11 +75,13 @@ const blank: Draft = {
     enabled: true,
 }
 
-const CONFIRM_EXPOSURE = {
-    title: "This forward exposes a way in",
-    confirmLabel: "Open it",
-    variant: "warning" as const,
-    typeToConfirm: "CONFIRM",
+function confirmExposure() {
+    return {
+        title: i18n.t("router:forwards.exposeTitle"),
+        confirmLabel: i18n.t("router:forwards.exposeConfirm"),
+        variant: "warning" as const,
+        typeToConfirm: "CONFIRM",
+    }
 }
 
 function forwardName(pf: Pick<PortForward, "proto" | "dport">): string {
@@ -102,10 +106,11 @@ function ForwardPath({
     comment?: string
     enabled: boolean
 }) {
+    const { t } = useTranslation("router")
     const state = enabled ? ("live" as const) : ("off" as const)
     return (
         <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2.5 gap-y-1.5">
-            <span className="text-text-tertiary shrink-0 font-mono text-xs">internet</span>
+            <span className="text-text-tertiary shrink-0 font-mono text-xs">{t("forwards.internet")}</span>
             <Wire state={state} />
             <span className="text-text-secondary shrink-0 text-xs">{uplink}</span>
             <Wire state={state} />
@@ -113,8 +118,8 @@ function ForwardPath({
                 {proto}/{dport}
             </PortSocket>
             <Wire state={state} arrow />
-            <span className={cn("min-w-0 shrink-0 text-right", !enabled && "opacity-60")}>
-                <span className="block truncate font-mono text-sm tabular-nums">
+            <span className={cn("min-w-0 shrink-0 text-end", !enabled && "opacity-60")}>
+                <span className="block truncate font-mono text-sm tabular-nums" dir="ltr">
                     {toAddr}:{toPort}
                 </span>
                 {comment && (
@@ -126,6 +131,7 @@ function ForwardPath({
 }
 
 export function PortForwardsTab({ state, interfaces }: Props) {
+    const { t } = useTranslation("router")
     const rows = usePortForwards()
     const save = useSavePortForward()
     const remove = useDeletePortForward()
@@ -159,7 +165,7 @@ export function PortForwardsTab({ state, interfaces }: Props) {
             <Alert variant="warning">
                 <TriangleAlert className="h-4 w-4" />
                 <AlertDescription>
-                    The port forwards could not be read. {rows.error?.message}
+                    {t("forwards.readError")} {rows.error?.message}
                 </AlertDescription>
             </Alert>
         )
@@ -207,7 +213,7 @@ export function PortForwardsTab({ state, interfaces }: Props) {
                 {
                     rule: "V27",
                     level: "reject",
-                    message: `${payload.proto.toUpperCase()}/${payload.dport} is already forwarded on that uplink.`,
+                    message: t("forwards.collides", { name: `${payload.proto.toUpperCase()}/${payload.dport}` }),
                 },
             ])
             return
@@ -216,15 +222,15 @@ export function PortForwardsTab({ state, interfaces }: Props) {
         try {
             await save.mutateAsync(payload)
             setDraft(null)
-            toast.success(draft.id ? "Forward updated" : "Forward added — live now")
+            toast.success(draft.id ? t("forwards.updated") : t("forwards.added"))
         } catch (err) {
             const vs = verdictsFromError(err)
             if (needsConfirm(err)) {
                 const ok = await confirm({
-                    ...CONFIRM_EXPOSURE,
+                    ...confirmExposure(),
                     description:
                         vs.map((v) => v.message).join(" ") ||
-                        "Anyone who reaches your uplink can attempt to use it.",
+                        t("forwards.exposeFallback"),
                     icon: <ShieldAlert className="h-5 w-5" />,
                 })
                 if (ok) await submit(true)
@@ -239,15 +245,15 @@ export function PortForwardsTab({ state, interfaces }: Props) {
         const payload = { ...pf, enabled: on, confirmed }
         try {
             await save.mutateAsync(payload)
-            toast.success(on ? `${forwardName(pf)} turned on` : `${forwardName(pf)} turned off`)
+            toast.success(on ? t("forwards.turnedOn", { name: forwardName(pf) }) : t("forwards.turnedOff", { name: forwardName(pf) }))
         } catch (err) {
             const vs = verdictsFromError(err)
             if (needsConfirm(err)) {
                 const ok = await confirm({
-                    ...CONFIRM_EXPOSURE,
+                    ...confirmExposure(),
                     description:
                         vs.map((v) => v.message).join(" ") ||
-                        "Anyone who reaches your uplink can attempt to use it.",
+                        t("forwards.exposeFallback"),
                     icon: <ShieldAlert className="h-5 w-5" />,
                 })
                 if (ok) await toggle(pf, on, true)
@@ -255,50 +261,49 @@ export function PortForwardsTab({ state, interfaces }: Props) {
             }
             toast.error(
                 vs.map((v) => v.message).join(" ") ||
-                    (err instanceof Error ? err.message : "Failed to change the forward"),
+                    (err instanceof Error ? err.message : t("forwards.toggleFailed")),
             )
         }
     }
 
     async function del(pf: PortForward) {
         const ok = await confirm({
-            title: "Remove this forward?",
-            description: `${forwardName(pf)} stops reaching ${pf.to_addr}:${pf.to_port}. Connections using it now will drop.`,
-            confirmLabel: "Remove",
+            title: t("forwards.removeTitle"),
+            description: t("forwards.removeDescription", { name: forwardName(pf), target: `${pf.to_addr}:${pf.to_port}` }),
+            confirmLabel: t("forwards.remove"),
             variant: "destructive",
         })
         if (!ok) return
         try {
             await remove.mutateAsync(pf.id)
-            toast.success("Forward removed")
+            toast.success(t("forwards.removed"))
         } catch (e) {
-            toast.error(e instanceof Error ? e.message : "Failed to remove the forward")
+            toast.error(e instanceof Error ? e.message : t("forwards.removeFailed"))
         }
     }
 
     return (
-        <>
+        <div className="space-y-6">
             <Card>
                 <CardHeader>
-                    <CardTitle>Port forwards</CardTitle>
+                    <CardTitle>{t("forwards.title")}</CardTitle>
                     <CardDescription>
-                        Let traffic from the internet reach one device on your network. Replies
-                        leave by whichever uplink the request arrived on.
+                        {t("forwards.description")}
                     </CardDescription>
                     <CardAction>
-                        <Button size="sm" onClick={openNew}>
-                            <Plus className="mr-1.5 h-3.5 w-3.5" />
-                            Add forward
+                        <Button variant="success" size="sm" onClick={openNew}>
+                            <Plus className="me-1.5 h-3.5 w-3.5" />
+                            {t("forwards.add")}
                         </Button>
                     </CardAction>
                 </CardHeader>
                 <CardContent>
                     {forwards.length === 0 ? (
                         <WireEmpty
-                            from="internet"
-                            to="your network"
-                            title="No ways in are open"
-                            description="Forward a port to reach a device on your network — a NAS, a camera, a game server — from outside."
+                            from={t("forwards.internet")}
+                            to={t("forwards.yourNetwork")}
+                            title={t("forwards.emptyTitle")}
+                            description={t("forwards.emptyDescription")}
                         />
                     ) : (
                         <ul className="divide-border-subtle divide-y">
@@ -315,18 +320,18 @@ export function PortForwardsTab({ state, interfaces }: Props) {
                                         uplink={
                                             pf.uplink_key
                                                 ? (labels[pf.uplink_key] ?? pf.uplink_key)
-                                                : "any uplink"
+                                                : t("forwards.anyUplink")
                                         }
                                         comment={pf.comment}
                                         enabled={pf.enabled}
                                     />
-                                    <div className="ml-auto flex shrink-0 items-center gap-1.5">
+                                    <div className="ms-auto flex shrink-0 items-center gap-1.5">
                                         <Switch
                                             checked={pf.enabled}
                                             aria-label={
                                                 pf.enabled
-                                                    ? `Turn ${forwardName(pf)} off`
-                                                    : `Turn ${forwardName(pf)} on`
+                                                    ? t("forwards.turnOff", { name: forwardName(pf) })
+                                                    : t("forwards.turnOn", { name: forwardName(pf) })
                                             }
                                             disabled={save.isPending}
                                             onCheckedChange={(v) => void toggle(pf, v)}
@@ -335,7 +340,7 @@ export function PortForwardsTab({ state, interfaces }: Props) {
                                             size="icon"
                                             variant="ghost"
                                             className="text-text-tertiary hover:text-text-primary h-8 w-8"
-                                            aria-label={`Edit ${forwardName(pf)}`}
+                                            aria-label={t("forwards.editAria", { name: forwardName(pf) })}
                                             onClick={() => openEdit(pf)}
                                         >
                                             <Pencil className="h-3.5 w-3.5" />
@@ -346,7 +351,7 @@ export function PortForwardsTab({ state, interfaces }: Props) {
                                             className="text-text-tertiary hover:text-status-danger h-8 w-8"
                                             onClick={() => void del(pf)}
                                             disabled={remove.isPending}
-                                            aria-label={`Remove the forward on port ${pf.dport}`}
+                                            aria-label={t("forwards.removeAria", { port: String(pf.dport) })}
                                         >
                                             <Trash2 className="h-3.5 w-3.5" />
                                         </Button>
@@ -374,11 +379,10 @@ export function PortForwardsTab({ state, interfaces }: Props) {
                         <>
                             <SheetHeader className="pb-0">
                                 <SheetTitle>
-                                    {draft.id ? "Edit forward" : "New forward"}
+                                    {draft.id ? t("forwards.editTitle") : t("forwards.newTitle")}
                                 </SheetTitle>
                                 <SheetDescription>
-                                    Takes effect as soon as you save — this changes the firewall,
-                                    not the addressing, so there is nothing to confirm afterwards.
+                                    {t("forwards.sheetDescription")}
                                 </SheetDescription>
                             </SheetHeader>
 
@@ -387,12 +391,12 @@ export function PortForwardsTab({ state, interfaces }: Props) {
                                     <ForwardPath
                                         proto={draft.proto}
                                         dport={draft.dport || "…"}
-                                        toAddr={draft.to_addr || "device"}
+                                        toAddr={draft.to_addr || t("forwards.device")}
                                         toPort={draft.to_port || "…"}
                                         uplink={
                                             draft.uplink_key
                                                 ? (labels[draft.uplink_key] ?? draft.uplink_key)
-                                                : "any uplink"
+                                                : t("forwards.anyUplink")
                                         }
                                         enabled={draft.enabled}
                                     />
@@ -400,11 +404,11 @@ export function PortForwardsTab({ state, interfaces }: Props) {
 
                                 <div className="space-y-4">
                                     <p className="text-text-tertiary font-mono text-xs">
-                                        from the internet
+                                        {t("forwards.fromInternet")}
                                     </p>
                                     <div className="grid gap-4 sm:grid-cols-2">
                                         <div className="space-y-1.5">
-                                            <Label>Accept on</Label>
+                                            <Label>{t("forwards.acceptOn")}</Label>
                                             <Select
                                                 value={draft.uplink_key || "any"}
                                                 onValueChange={(v) =>
@@ -418,7 +422,7 @@ export function PortForwardsTab({ state, interfaces }: Props) {
                                                     <SelectValue />
                                                 </SelectTrigger>
                                                 <SelectContent>
-                                                    <SelectItem value="any">Any uplink</SelectItem>
+                                                    <SelectItem value="any">{t("forwards.anyUplinkOption")}</SelectItem>
                                                     {uplinks.map((u) => (
                                                         <SelectItem key={u.key} value={u.key}>
                                                             {u.label}
@@ -428,7 +432,7 @@ export function PortForwardsTab({ state, interfaces }: Props) {
                                             </Select>
                                         </div>
                                         <div className="space-y-1.5">
-                                            <Label>Protocol</Label>
+                                            <Label>{t("forwards.protocol")}</Label>
                                             <Select
                                                 value={draft.proto}
                                                 onValueChange={(v) =>
@@ -449,7 +453,7 @@ export function PortForwardsTab({ state, interfaces }: Props) {
                                         </div>
                                     </div>
                                     <div className="space-y-1.5">
-                                        <Label htmlFor="pf-dport">Outside port</Label>
+                                        <Label htmlFor="pf-dport">{t("forwards.outsidePort")}</Label>
                                         <Input
                                             id="pf-dport"
                                             className="font-mono tabular-nums"
@@ -465,13 +469,14 @@ export function PortForwardsTab({ state, interfaces }: Props) {
 
                                 <div className="space-y-4">
                                     <p className="text-text-tertiary font-mono text-xs">
-                                        to the device
+                                        {t("forwards.toDevice")}
                                     </p>
                                     <div className="grid gap-4 sm:grid-cols-2">
                                         <div className="space-y-1.5">
-                                            <Label htmlFor="pf-addr">Device address</Label>
+                                            <Label htmlFor="pf-addr">{t("forwards.deviceAddress")}</Label>
                                             <Input
                                                 id="pf-addr"
+                                                dir="ltr"
                                                 className="font-mono"
                                                 value={draft.to_addr}
                                                 onChange={(e) =>
@@ -481,7 +486,7 @@ export function PortForwardsTab({ state, interfaces }: Props) {
                                             />
                                         </div>
                                         <div className="space-y-1.5">
-                                            <Label htmlFor="pf-toport">Port on the device</Label>
+                                            <Label htmlFor="pf-toport">{t("forwards.devicePort")}</Label>
                                             <Input
                                                 id="pf-toport"
                                                 className="font-mono tabular-nums"
@@ -497,14 +502,14 @@ export function PortForwardsTab({ state, interfaces }: Props) {
                                 </div>
 
                                 <div className="space-y-1.5">
-                                    <Label htmlFor="pf-comment">Note (optional)</Label>
+                                    <Label htmlFor="pf-comment">{t("forwards.note")}</Label>
                                     <Input
                                         id="pf-comment"
                                         value={draft.comment}
                                         onChange={(e) =>
                                             setDraft({ ...draft, comment: e.target.value })
                                         }
-                                        placeholder="NAS web interface"
+                                        placeholder={t("forwards.notePlaceholder")}
                                     />
                                 </div>
 
@@ -517,7 +522,7 @@ export function PortForwardsTab({ state, interfaces }: Props) {
                                         }
                                     />
                                     <Label htmlFor="pf-enabled" className="text-sm font-normal">
-                                        Active
+                                        {t("forwards.active")}
                                     </Label>
                                 </div>
 
@@ -539,10 +544,10 @@ export function PortForwardsTab({ state, interfaces }: Props) {
                             <SheetFooter className="flex-row items-center gap-2">
                                 <Button onClick={() => void submit()} disabled={save.isPending}>
                                     {save.isPending
-                                        ? "Saving…"
+                                        ? t("forwards.saving")
                                         : draft.id
-                                          ? "Save forward"
-                                          : "Add forward"}
+                                          ? t("forwards.save")
+                                          : t("forwards.add")}
                                 </Button>
                                 <Button
                                     variant="ghost"
@@ -551,13 +556,13 @@ export function PortForwardsTab({ state, interfaces }: Props) {
                                         setVerdicts([])
                                     }}
                                 >
-                                    Cancel
+                                    {t("forwards.cancel")}
                                 </Button>
                             </SheetFooter>
                         </>
                     )}
                 </SheetContent>
             </Sheet>
-        </>
+        </div>
     )
 }

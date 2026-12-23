@@ -7,6 +7,9 @@ import { QueryError } from "@/components/ui/query-error"
 import { getXrayCatalog, getXrayRoutes, streamXrayUpdate, type XrayRoutes, type XrayUpdateProgress } from "@/lib/api/xray-update"
 import type { XrayRelease } from "@/lib/api/nodes"
 import { Check, ChevronDown, ExternalLink, Loader2, Settings } from "lucide-react"
+import { Trans, useTranslation } from "react-i18next"
+import i18n from "@/i18n"
+import { intlLocale, isFarsi } from "@/i18n/format"
 
 interface XrayVersionDialogProps {
     nodeId: number
@@ -16,26 +19,27 @@ interface XrayVersionDialogProps {
     isLocal?: boolean
     onRefresh?: () => void
 }
-const errorMessage = (error: unknown) => error instanceof Error ? error.message : "An unexpected error occurred."
+const errorMessage = (error: unknown) => error instanceof Error ? error.message : i18n.t("node:xrayVersion.unexpected")
 export function releaseDate(value: string) {
     const date = new Date(value)
-    if (Number.isNaN(date.getTime())) return "Release date unavailable"
+    if (Number.isNaN(date.getTime())) return i18n.t("node:xrayVersion.dateUnavailable")
     const days = Math.max(0, Math.floor((Date.now() - date.getTime()) / 86_400_000))
-    return `${date.toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} · ${days === 0 ? "Today" : `${days} day${days === 1 ? "" : "s"} ago`}`
+    return `${date.toLocaleDateString(isFarsi() ? intlLocale() : "en-GB", { day: "numeric", month: "short", year: "numeric" })} · ${days === 0 ? i18n.t("node:xrayVersion.today") : i18n.t("node:xrayVersion.daysAgo", { count: days })}`
 }
 function cleanVersion(value = "") { return value.replace(/^Xray\s+/i, "").split(/\s/)[0].replace(/^v/, "") }
 function olderThan(version: string, current: string) {
     return version.localeCompare(current, undefined, { numeric: true }) < 0
 }
-const routeName = (route?: string) => route === "direct" ? "Direct" : route === "proxy" ? "Via proxy" : route === "environment_proxy" ? "Via server environment proxy" : "Unknown"
+const routeName = (route?: string) => i18n.t(route === "direct" ? "node:xrayVersion.route.direct" : route === "proxy" ? "node:xrayVersion.route.proxy" : route === "environment_proxy" ? "node:xrayVersion.route.envProxy" : "node:xrayVersion.route.unknown")
 /** "Direct · foreign uplinks" in router mode, plain "Direct" otherwise. */
 const routeLine = (route?: string, egress?: string) => egress ? `${routeName(route)} · ${egress}` : routeName(route)
 const stages = [
-    ["preparing", "Check the node"], ["downloading", "Prepare the panel's copy"],
-    ["installing", "Download, verify, install & restart"], ["verifying", "Check running version & health"],
+    ["preparing", "preparing"], ["downloading", "downloading"],
+    ["installing", "installing"], ["verifying", "verifying"],
 ] as const
 
 export function XrayVersionDialog({ nodeId, currentVersion, isOnline, isLocal, onRefresh }: XrayVersionDialogProps) {
+    const { t } = useTranslation("node")
     const [open, setOpen] = useState(false)
     const [releases, setReleases] = useState<XrayRelease[]>([])
     const [loading, setLoading] = useState(false)
@@ -67,13 +71,13 @@ export function XrayVersionDialog({ nodeId, currentVersion, isOnline, isLocal, o
         await Promise.all([
             getXrayCatalog(refresh).then(res => {
                 if (id !== request.current) return
-                if (!res.success || !res.data) throw new Error(res.error || "Could not fetch releases.")
+                if (!res.success || !res.data) throw new Error(res.error || t("xrayVersion.fetchFailed"))
                 setReleases([...res.data].sort((a, b) => Date.parse(b.published_at) - Date.parse(a.published_at)))
                 setSelectedVersion(previous => res.data?.some(release => release.version === previous) ? previous : null)
             }).catch(e => { if (id === request.current) setError(errorMessage(e)) }),
             getXrayRoutes().then(res => {
                 if (id !== request.current) return
-                if (!res.success || !res.data) throw new Error("Connection route unavailable.")
+                if (!res.success || !res.data) throw new Error(t("xrayVersion.routeUnavailable"))
                 setRoutes(res.data)
             }).catch(e => { if (id === request.current) { setRoutes(undefined); setRouteError(errorMessage(e)) } }),
         ])
@@ -93,7 +97,7 @@ export function XrayVersionDialog({ nodeId, currentVersion, isOnline, isLocal, o
         if (!confirming) { setConfirming(true); return }
         updateLock.current = true
         setUpdating(true); setConfirming(false); setVisited([])
-        setProgress({ stage: "preparing", detail: "Requesting update…" })
+        setProgress({ stage: "preparing", detail: t("xrayVersion.requesting") })
         controller.current = new AbortController()
         try {
             await streamXrayUpdate(nodeId, selectedVersion, next => {
@@ -102,7 +106,7 @@ export function XrayVersionDialog({ nodeId, currentVersion, isOnline, isLocal, o
                 if (next.stage === "succeeded") onRefresh?.()
             }, controller.current.signal)
         } catch (e) {
-            setProgress({ stage: "failed", detail: `${errorMessage(e)} Check node status before attempting another update.` })
+            setProgress({ stage: "failed", detail: `${errorMessage(e)} ${t("xrayVersion.checkStatus")}` })
         } finally { updateLock.current = false; setUpdating(false) }
     }
     const finished = progress?.stage === "succeeded" || progress?.stage === "failed"
@@ -113,54 +117,54 @@ export function XrayVersionDialog({ nodeId, currentVersion, isOnline, isLocal, o
     return (
         <Dialog open={open} onOpenChange={next => { if (!updateLock.current) setOpen(next) }}>
             <DialogTrigger asChild>
-                <button disabled={!isOnline} className="text-muted-foreground/50 group-hover:text-indigo-500 transition-colors disabled:opacity-30 disabled:cursor-not-allowed" title={isOnline ? "Manage Xray version" : "Node is offline"}>
+                <button disabled={!isOnline} className="text-muted-foreground/50 group-hover:text-indigo-500 transition-colors disabled:opacity-30 disabled:cursor-not-allowed" title={isOnline ? t("xrayVersion.manage") : t("xrayVersion.nodeOffline")}>
                     <Settings className="w-4 h-4" />
                 </button>
             </DialogTrigger>
             <DialogContent className="sm:max-w-xl max-h-[90dvh] overflow-y-auto">
                 <DialogHeader>
-                    <DialogTitle>Update Xray Version</DialogTitle>
+                    <DialogTitle>{t("xrayVersion.title")}</DialogTitle>
                     <DialogDescription>
-                        {cleanCurrentVersion ? `Currently running v${cleanCurrentVersion}` : "Select a version to install"}
-                        {isLocal && routes && (following ? " · follows the panel" : " · picked by hand")}
+                        {cleanCurrentVersion ? t("xrayVersion.currentlyRunning", { version: cleanCurrentVersion }) : t("xrayVersion.selectToInstall")}
+                        {isLocal && routes && (following ? t("xrayVersion.followsPanel") : t("xrayVersion.pickedByHand"))}
                     </DialogDescription>
                     <div className="flex flex-wrap justify-center gap-x-4 gap-y-1 pt-1 text-[12px] text-muted-foreground sm:justify-start" title={routeError}>
-                        <span>Release checks: <span className="text-foreground/80">{routeLine(routes?.release_checks, routes?.release_checks_egress)}</span></span>
-                        <span>Panel binary download: <span className="text-foreground/80">{routeLine(routes?.binary_download, routes?.binary_download_egress)}</span></span>
+                        <span>{t("xrayVersion.releaseChecks")} <span className="text-foreground/80">{routeLine(routes?.release_checks, routes?.release_checks_egress)}</span></span>
+                        <span>{t("xrayVersion.binaryDownload")} <span className="text-foreground/80">{routeLine(routes?.binary_download, routes?.binary_download_egress)}</span></span>
                     </div>
                 </DialogHeader>
                 {!progress && <>
-                    {error && <QueryError title="Couldn’t fetch releases" description={`${error}${releases.length ? " Previously loaded releases are shown below." : ""}`} onRetry={() => void load(true)} isRetrying={loading} />}
-                    {loading && <div role="status" className="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />Loading releases…</div>}
+                    {error && <QueryError title={t("xrayVersion.fetchFailedTitle")} description={`${error}${releases.length ? t("xrayVersion.previouslyLoaded") : ""}`} onRetry={() => void load(true)} isRetrying={loading} />}
+                    {loading && <div role="status" className="flex items-center justify-center gap-2 py-4 text-sm text-muted-foreground"><Loader2 className="h-4 w-4 animate-spin" />{t("xrayVersion.loading")}</div>}
                     {isLocal && tested && !following && (
                         <button
                             type="button" aria-pressed={selectedVersion === tested} disabled={loading}
                             onClick={() => { setSelectedVersion(tested); setConfirming(false) }}
-                            className={`w-full rounded-lg border px-3 py-2.5 text-left text-sm transition-colors ${selectedVersion === tested ? "border-indigo-500/50 bg-indigo-500/10" : "border-border/50 hover:bg-muted/40"}`}
+                            className={`w-full rounded-lg border px-3 py-2.5 text-start text-sm transition-colors ${selectedVersion === tested ? "border-indigo-500/50 bg-indigo-500/10" : "border-border/50 hover:bg-muted/40"}`}
                         >
-                            <span className="font-medium">Follow the panel</span>
-                            <span className="mt-0.5 block text-[12px] text-muted-foreground">Run the tested v{tested}, and move with each panel update.</span>
+                            <span className="font-medium">{t("xrayVersion.followPanel")}</span>
+                            <span className="mt-0.5 block text-[12px] text-muted-foreground">{t("xrayVersion.followPanelHint", { version: tested })}</span>
                         </button>
                     )}
                     <ScrollArea className="h-[min(420px,48dvh)] rounded-lg border border-border/50">
-                        <div className="space-y-1 p-1 pr-3">
+                        <div className="space-y-1 p-1 pe-3">
                             {releases.map((release, index) => {
                                 const installed = release.version === cleanCurrentVersion
                                 const selected = release.version === selectedVersion
                                 return <div key={release.tag} className={`overflow-hidden rounded-md transition-colors ${selected ? "bg-indigo-500/10 ring-1 ring-inset ring-indigo-500/50 hover:bg-indigo-500/15" : !installed && !loading ? "hover:bg-muted/40" : ""}`}>
                                     <div className="flex items-center">
-                                        <button aria-pressed={selected} disabled={installed || loading} onClick={() => { setSelectedVersion(release.version); setConfirming(false) }} className="min-w-0 flex-1 px-3 py-2.5 text-left disabled:cursor-default">
+                                        <button aria-pressed={selected} disabled={installed || loading} onClick={() => { setSelectedVersion(release.version); setConfirming(false) }} className="min-w-0 flex-1 px-3 py-2.5 text-start disabled:cursor-default">
                                             <div className="flex flex-wrap items-center gap-2">
                                                 <span className="font-mono text-sm font-semibold">v{release.version}</span>
-                                                {installed ? <Badge variant="outline" className="text-emerald-500 border-emerald-500/30">Installed</Badge> : index === 0 ? <Badge variant="secondary">Latest</Badge> : null}
-                                                {release.version === tested && <Badge variant="outline" title="This panel was tested with it">Tested</Badge>}
+                                                {installed ? <Badge variant="outline" className="text-emerald-500 border-emerald-500/30">{t("xrayVersion.installed")}</Badge> : index === 0 ? <Badge variant="secondary">{t("xrayVersion.latest")}</Badge> : null}
+                                                {release.version === tested && <Badge variant="outline" title={t("xrayVersion.testedTitle")}>{t("xrayVersion.tested")}</Badge>}
                                             </div>
-                                            <p className="mt-1 text-[12px] text-muted-foreground">{releaseDate(release.published_at)}{release.prerelease && " · Pre-release"}</p>
+                                            <p className="mt-1 text-[12px] text-muted-foreground">{releaseDate(release.published_at)}{release.prerelease && t("xrayVersion.prerelease")}</p>
                                         </button>
-                                        {selected && <Check aria-label="Selected" className="h-4 w-4 shrink-0 text-indigo-500" />}
+                                        {selected && <Check aria-label={t("xrayVersion.selected")} className="h-4 w-4 shrink-0 text-indigo-500" />}
                                         <button
                                             type="button"
-                                            aria-label={`Release notes for v${release.version}`}
+                                            aria-label={t("xrayVersion.releaseNotesFor", { version: release.version })}
                                             aria-expanded={expandedRelease === release.tag}
                                             aria-controls={`xray-notes-${nodeId}-${release.tag}`}
                                             onClick={() => setExpandedRelease(previous => previous === release.tag ? null : release.tag)}
@@ -170,37 +174,37 @@ export function XrayVersionDialog({ nodeId, currentVersion, isOnline, isLocal, o
                                         </button>
                                     </div>
                                     {expandedRelease === release.tag && <div id={`xray-notes-${nodeId}-${release.tag}`} className="border-t border-border/30 px-3 py-2.5 text-xs">
-                                        <p className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words">{release.notes || "No release notes provided."}</p>
-                                        <a className="mt-2 inline-flex items-center gap-1 text-indigo-500 underline" href={`https://github.com/XTLS/Xray-core/releases/tag/${encodeURIComponent(release.tag)}`} target="_blank" rel="noreferrer">Full changelog <ExternalLink className="h-3 w-3" /></a>
+                                        <p className="max-h-40 overflow-y-auto whitespace-pre-wrap break-words" dir={release.notes ? "ltr" : undefined}>{release.notes || t("xrayVersion.noNotes")}</p>
+                                        <a className="mt-2 inline-flex items-center gap-1 text-indigo-500 underline" href={`https://github.com/XTLS/Xray-core/releases/tag/${encodeURIComponent(release.tag)}`} target="_blank" rel="noreferrer">{t("xrayVersion.fullChangelog")} <ExternalLink className="h-3 w-3" /></a>
                                     </div>}
                                 </div>
                             })}
-                            {!loading && !error && releases.length === 0 && <p className="p-8 text-center text-sm text-muted-foreground">No releases published.</p>}
+                            {!loading && !error && releases.length === 0 && <p className="p-8 text-center text-sm text-muted-foreground">{t("xrayVersion.noReleases")}</p>}
                         </div>
                     </ScrollArea>
                     <Button onClick={handleUpdate} disabled={!selectedVersion || loading || !isOnline} className="w-full h-auto min-h-11 py-3 whitespace-normal" variant={confirming ? "destructive" : "default"}>
-                        {confirming ? <span>Confirm {downgrade ? "downgrade" : "update"}: {cleanCurrentVersion ? `v${cleanCurrentVersion}` : "current version"} → v{selectedVersion}<span className="block mt-1 text-xs font-normal">Xray will restart. Active connections may briefly disconnect.<br />Click again to confirm.</span></span> : selectedVersion ? `${downgrade ? "Downgrade" : "Update"} to v${selectedVersion}` : "Select a version"}
+                        {confirming ? <span>{downgrade ? t("xrayVersion.confirmDowngrade") : t("xrayVersion.confirmUpdate")} <span dir="ltr">{cleanCurrentVersion ? `v${cleanCurrentVersion}` : t("xrayVersion.currentVersion")} → v{selectedVersion}</span><span className="block mt-1 text-xs font-normal"><Trans t={t} i18nKey="xrayVersion.restartWarning" components={{ br: <br /> }} /></span></span> : selectedVersion ? (downgrade ? t("xrayVersion.downgradeTo", { version: selectedVersion }) : t("xrayVersion.updateTo", { version: selectedVersion })) : t("xrayVersion.selectVersion")}
                     </Button>
                     {untested && (
                         <p className="rounded-md bg-amber-500/10 px-3 py-2 text-xs text-amber-700 dark:text-amber-400">
-                            v{selectedVersion} isn't tested with this panel, which is tested with v{tested}.
-                            {isLocal && " The built-in node stays on it through panel updates, until you pick Follow the panel."}
+                            {t("xrayVersion.untested", { version: selectedVersion, tested })}
+                            {isLocal && t("xrayVersion.untestedLocal")}
                         </p>
                     )}
-                    {confirming && <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>Cancel confirmation</Button>}
+                    {confirming && <Button variant="ghost" size="sm" onClick={() => setConfirming(false)}>{t("xrayVersion.cancelConfirmation")}</Button>}
                 </>}
                 {progress && <div className="space-y-4">
                     <ol className="space-y-3 text-sm">
-                        {stages.map(([stage, title], index) => <li key={stage} className="flex items-center gap-2">
+                        {stages.map(([stage, titleKey], index) => <li key={stage} className="flex items-center gap-2">
                             {updating && progress.stage === stage ? <Loader2 className="h-4 w-4 animate-spin" /> : visited.includes(stage) && (progress.stage === "succeeded" || index < lastStageIndex) ? <Check className="h-4 w-4 text-emerald-500" /> : <span className="h-4 w-4 rounded-full border" />}
-                            {title}{stage === "downloading" && visited.includes("installing") && !visited.includes(stage) ? " (skipped)" : ""}
+                            {t(`xrayVersion.stages.${titleKey}`)}{stage === "downloading" && visited.includes("installing") && !visited.includes(stage) ? t("xrayVersion.skipped") : ""}
                         </li>)}
                     </ol>
                     <div role={progress.stage === "failed" ? "alert" : "status"} className={`rounded-lg border p-3 text-sm ${progress.stage === "failed" ? "border-destructive text-destructive" : ""}`}>
-                        {progress.stage === "succeeded" && <p className="font-semibold mb-1">Verified: v{selectedVersion} is running</p>}
+                        {progress.stage === "succeeded" && <p className="font-semibold mb-1">{t("xrayVersion.verified", { version: selectedVersion })}</p>}
                         {progress.detail}
                     </div>
-                    {finished && <Button className="w-full" onClick={() => setOpen(false)}>Close</Button>}
+                    {finished && <Button className="w-full" onClick={() => setOpen(false)}>{t("xrayVersion.close")}</Button>}
                 </div>}
             </DialogContent>
         </Dialog>

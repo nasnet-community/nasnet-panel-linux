@@ -11,19 +11,21 @@ import { RealitySettings, REALITY_FINGERPRINTS, REALITY_OK_FINGERPRINTS } from "
 import { generateX25519Keys } from "@/lib/api/nodes"
 import { copyToClipboard } from "@/lib/utils"
 import { toast } from "@/lib/toast"
+import { useTranslation } from "react-i18next"
 
 function CopyButton({ value, label }: { value?: string; label: string }) {
+    const { t } = useTranslation("common")
     return (
         <Button
             type="button"
             variant="ghost"
             size="icon-sm"
-            aria-label={`Copy ${label}`}
+            aria-label={t("reality.copyLabel", { label })}
             disabled={!value}
             onClick={async () => {
                 if (!value) return
                 await copyToClipboard(value)
-                toast.success(`${label} copied`)
+                toast.success(t("reality.labelCopied", { label }))
             }}
         >
             <Copy className="h-3.5 w-3.5" />
@@ -46,6 +48,7 @@ export function RealityForm({
     afterServerNames,
 }: RealityFormProps) {
     const data = settings || {}
+    const { t } = useTranslation("common")
     const [generating, setGenerating] = useState(false)
     const storedFingerprint = data.fingerprint || "chrome"
     const fingerprintOK = REALITY_OK_FINGERPRINTS.has(storedFingerprint.toLowerCase())
@@ -82,12 +85,12 @@ export function RealityForm({
                     privateKey: res.data.privateKey,
                     publicKey: res.data.publicKey,
                 })
-                toast.success("Key pair generated")
+                toast.success(t("reality.keysGenerated"))
             } else {
-                toast.error("Failed to generate keys")
+                toast.error(t("reality.keysFailed"))
             }
         } catch {
-            toast.error("Failed to generate keys")
+            toast.error(t("reality.keysFailed"))
         } finally {
             setGenerating(false)
         }
@@ -97,7 +100,7 @@ export function RealityForm({
         <div className="space-y-4">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                 <div className="space-y-2">
-                    <Label>Destination (Dest)</Label>
+                    <Label>{t("reality.dest")}</Label>
                     <Input
                         placeholder="www.google.com:443"
                         value={data.dest || ""}
@@ -105,12 +108,12 @@ export function RealityForm({
                     />
                     <p className="text-xs text-muted-foreground">
                         {isInbound
-                            ? "Site whose TLS handshake this listener mirrors. It must speak TLS 1.3 with X25519."
-                            : "Fallback destination"}
+                            ? t("reality.destHelpInbound")
+                            : t("reality.destHelpOutbound")}
                     </p>
                 </div>
                 <div className="space-y-2">
-                    <Label>Fingerprint</Label>
+                    <Label>{t("reality.fingerprint")}</Label>
                     <Select
                         value={fingerprint}
                         onValueChange={(v) => onChange({ ...data, fingerprint: v })}
@@ -122,7 +125,7 @@ export function RealityForm({
                             ))}
                             {!listed && (
                                 <SelectItem value={fingerprint} disabled={!fingerprintOK}>
-                                    {fingerprintOK ? fingerprint : `${fingerprint} (turned away)`}
+                                    {fingerprintOK ? fingerprint : t("reality.turnedAway", { fingerprint })}
                                 </SelectItem>
                             )}
                         </SelectContent>
@@ -130,17 +133,17 @@ export function RealityForm({
                     <p className={fingerprintOK ? "text-xs text-muted-foreground" : "text-xs text-destructive"}>
                         {fingerprintOK
                             ? isInbound
-                                ? "Goes into generated links. Xray 26.9.8+ REALITY servers only let these three in."
-                                : "The Client Hello this outbound sends. Current REALITY servers only let these three in."
+                                ? t("reality.fpHelpInbound")
+                                : t("reality.fpHelpOutbound")
                             : isInbound
-                                ? `REALITY servers on Xray 26.9.8+ turn "${fingerprint}" away; links use chrome instead. Pick one of the others.`
-                                : `REALITY servers on Xray 26.9.8+ turn "${fingerprint}" away; the node sends chrome instead. Pick one of the others.`}
+                                ? t("reality.fpBadInbound", { fingerprint })
+                                : t("reality.fpBadOutbound", { fingerprint })}
                     </p>
                 </div>
             </div>
 
             <div className="space-y-2">
-                <Label>Server Names</Label>
+                <Label>{t("reality.serverNames")}</Label>
                 <Textarea
                     placeholder="www.google.com&#10;www.microsoft.com"
                     value={(data.serverNames || []).join("\n")}
@@ -152,14 +155,14 @@ export function RealityForm({
                     }
                     rows={2}
                 />
-                <p className="text-xs text-muted-foreground">One per line</p>
+                <p className="text-xs text-muted-foreground">{t("reality.onePerLine")}</p>
             </div>
 
             {afterServerNames}
 
             <div className="space-y-2">
                 <div className="flex items-center justify-between">
-                    <Label>Key pair</Label>
+                    <Label>{t("reality.keyPair")}</Label>
                     <Button
                         type="button"
                         variant="outline"
@@ -167,39 +170,39 @@ export function RealityForm({
                         onClick={handleGenerateKeys}
                         disabled={generating}
                     >
-                        {generating ? "Generating…" : "Generate key pair"}
+                        {generating ? t("reality.generating") : t("reality.generate")}
                     </Button>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                     <div className="space-y-2">
                         <div className="flex h-8 items-center justify-between">
                             <Label htmlFor="reality-private-key" className="text-xs text-muted-foreground">
-                                {isInbound ? "Private key" : "Private key (not used by clients)"}
+                                {isInbound ? t("reality.privateKey") : t("reality.privateKeyOutbound")}
                             </Label>
-                            <CopyButton value={data.privateKey} label="Private key" />
+                            <CopyButton value={data.privateKey} label={t("reality.privateKey")} />
                         </div>
                         <Input
                             id="reality-private-key"
-                            placeholder="x25519 private key"
+                            placeholder={t("reality.privatePlaceholder")}
                             className="font-mono text-xs"
                             value={data.privateKey || ""}
                             onChange={(e) => onChange({ ...data, privateKey: e.target.value })}
                         />
-                        <p className="text-xs text-muted-foreground">Stays on the server.</p>
+                        <p className="text-xs text-muted-foreground">{t("reality.privateHelp")}</p>
                     </div>
                     <div className="space-y-2">
                         <div className="flex h-8 items-center justify-between">
-                            <Label htmlFor="reality-public-key" className="text-xs text-muted-foreground">Public key</Label>
-                            <CopyButton value={data.publicKey} label="Public key" />
+                            <Label htmlFor="reality-public-key" className="text-xs text-muted-foreground">{t("reality.publicKey")}</Label>
+                            <CopyButton value={data.publicKey} label={t("reality.publicKey")} />
                         </div>
                         <Input
                             id="reality-public-key"
-                            placeholder="x25519 public key"
+                            placeholder={t("reality.publicPlaceholder")}
                             className="font-mono text-xs"
                             value={data.publicKey || ""}
                             onChange={(e) => onChange({ ...data, publicKey: e.target.value })}
                         />
-                        <p className="text-xs text-muted-foreground">Goes into client links.</p>
+                        <p className="text-xs text-muted-foreground">{t("reality.publicHelp")}</p>
                     </div>
                 </div>
             </div>
@@ -208,7 +211,7 @@ export function RealityForm({
                 <div className="space-y-2">
                     <Label>Short ID</Label>
                     <Input
-                        placeholder="8 hex chars"
+                        placeholder={t("reality.shortIdPlaceholder")}
                         value={data.shortId || ""}
                         onChange={(e) => onChange({ ...data, shortId: e.target.value })}
                     />
@@ -224,9 +227,9 @@ export function RealityForm({
             </div>
 
             <div className="space-y-2">
-                <Label>Additional Short IDs (optional)</Label>
+                <Label>{t("reality.extraShortIds")}</Label>
                 <Input
-                    placeholder="8 hex chars, comma-separated"
+                    placeholder={t("reality.extraShortIdsPlaceholder")}
                     value={shortIdsText}
                     onFocus={() => { shortIdsFocused.current = true }}
                     onChange={(e) => {
@@ -242,13 +245,13 @@ export function RealityForm({
                         setShortIdsText(parsed.join(", "))
                     }}
                 />
-                <p className="text-xs text-muted-foreground">Extra short IDs accepted alongside Short ID above</p>
+                <p className="text-xs text-muted-foreground">{t("reality.extraShortIdsHelp")}</p>
             </div>
 
             <div className="space-y-2">
-                <Label>ML-DSA-65 Seed (server post-quantum)</Label>
+                <Label>{t("reality.mldsa")}</Label>
                 <Input
-                    placeholder="base64url-encoded seed"
+                    placeholder={t("reality.mldsaPlaceholder")}
                     value={data.mldsa65Seed || ""}
                     onChange={(e) => onChange({ ...data, mldsa65Seed: e.target.value })}
                 />
@@ -273,13 +276,13 @@ export function RealityForm({
                         setAlpnText(parsed.join(", "))
                     }}
                 />
-                <p className="text-xs text-muted-foreground">Comma-separated ALPN protocols</p>
+                <p className="text-xs text-muted-foreground">{t("reality.alpnHelp")}</p>
             </div>
 
             <div className="flex items-center justify-between">
                 <div>
-                    <Label>Show</Label>
-                    <p className="text-xs text-muted-foreground">Show debug info</p>
+                    <Label>{t("reality.show")}</Label>
+                    <p className="text-xs text-muted-foreground">{t("reality.showHelp")}</p>
                 </div>
                 <Switch
                     checked={data.show ?? false}
@@ -293,25 +296,23 @@ export function RealityForm({
 }
 
 function AdvancedRealitySection({ data, onChange }: { data: RealitySettings; onChange: (s: RealitySettings) => void }) {
+    const { t } = useTranslation("common")
     return (
-        <Disclosure title="Advanced Reality" summary="Client version limits, time diff, key log">
+        <Disclosure title={t("reality.advanced")} summary={t("reality.advancedSummary")}>
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
                         <div className="space-y-2">
-                            <Label>Min Client Version</Label>
+                            <Label>{t("reality.minClient")}</Label>
                             <Input
                                 placeholder="x.y.z"
                                 value={data.minClientVer || ""}
                                 onChange={(e) => onChange({ ...data, minClientVer: e.target.value })}
                             />
                             <p className="text-xs text-muted-foreground">
-                                Left empty, any client version gets in: Xray 26.9.8 dropped the old
-                                default floor of 26.3.27 and checks the Client Hello for X25519MLKEM768
-                                instead. Upstream warns that a floor raises the odds of the server IP
-                                being blocked.
+                                {t("reality.minClientHelp")}
                             </p>
                         </div>
                         <div className="space-y-2">
-                            <Label>Max Client Version</Label>
+                            <Label>{t("reality.maxClient")}</Label>
                             <Input
                                 placeholder="x.y.z"
                                 value={data.maxClientVer || ""}
@@ -320,23 +321,23 @@ function AdvancedRealitySection({ data, onChange }: { data: RealitySettings; onC
                         </div>
                     </div>
                     <div className="space-y-2">
-                        <Label>Max Time Diff</Label>
+                        <Label>{t("reality.maxTimeDiff")}</Label>
                         <Input
                             type="number"
                             placeholder="0"
                             value={data.maxTimeDiff ?? ""}
                             onChange={(e) => onChange({ ...data, maxTimeDiff: parseInt(e.target.value) || 0 })}
                         />
-                        <p className="text-xs text-muted-foreground">Maximum allowed time difference (milliseconds)</p>
+                        <p className="text-xs text-muted-foreground">{t("reality.maxTimeDiffHelp")}</p>
                     </div>
                     <div className="space-y-2">
-                        <Label>Master Key Log</Label>
+                        <Label>{t("reality.masterKeyLog")}</Label>
                         <Input
                             placeholder="/path/to/keylog.txt"
                             value={data.masterKeyLog || ""}
                             onChange={(e) => onChange({ ...data, masterKeyLog: e.target.value })}
                         />
-                        <p className="text-xs text-muted-foreground">TLS key log file for debugging</p>
+                        <p className="text-xs text-muted-foreground">{t("reality.masterKeyLogHelp")}</p>
                     </div>
         </Disclosure>
     )

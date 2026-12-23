@@ -1,4 +1,5 @@
 import { useEffect } from "react"
+import { useTranslation } from "react-i18next"
 import { useForm, Controller } from "react-hook-form"
 import { zodResolver } from "@hookform/resolvers/zod"
 import { ResponsiveDialog } from "@/components/ui/responsive-dialog"
@@ -46,6 +47,7 @@ export function ReverseProxyDialog({
     existingCount,
     onSave,
 }: ReverseProxyDialogProps) {
+    const { t } = useTranslation("certificates")
     const {
         register,
         handleSubmit,
@@ -126,16 +128,16 @@ export function ReverseProxyDialog({
         <ResponsiveDialog
             open={open}
             onOpenChange={onOpenChange}
-            title={mode === "create" ? "Add Reverse Proxy" : "Edit Reverse Proxy"}
-            description="Configure VLESS Reverse through a bridge or portal"
+            title={mode === "create" ? t("reverseProxy.addTitle") : t("reverseProxy.editTitle")}
+            description={t("reverseProxy.description")}
             onSave={handleSubmit(onSubmit)}
-            saveLabel={isSubmitting ? "Saving..." : mode === "create" ? "Add Reverse" : "Save Changes"}
+            saveLabel={isSubmitting ? t("shared.saving") : mode === "create" ? t("reverseProxy.addReverse") : t("shared.saveChanges")}
             saveDisabled={isSubmitting}
         >
             <div className="space-y-5">
                 {/* Type */}
                 <div className="space-y-2">
-                    <Label>Type</Label>
+                    <Label>{t("reverseProxy.type")}</Label>
                     <Controller
                         control={control}
                         name="type"
@@ -145,11 +147,11 @@ export function ReverseProxyDialog({
                                 onValueChange={(v) => handleTypeChange(v as "bridge" | "portal")}
                             >
                                 <SelectTrigger className="w-full">
-                                    <SelectValue placeholder="Select type..." />
+                                    <SelectValue placeholder={t("reverseProxy.selectType")} />
                                 </SelectTrigger>
                                 <SelectContent>
-                                    <SelectItem value="bridge">Bridge</SelectItem>
-                                    <SelectItem value="portal">Portal</SelectItem>
+                                    <SelectItem value="bridge">{t("shared.bridge")}</SelectItem>
+                                    <SelectItem value="portal">{t("shared.portal")}</SelectItem>
                                 </SelectContent>
                             </Select>
                         )}
@@ -161,7 +163,7 @@ export function ReverseProxyDialog({
 
                 {/* Tag */}
                 <div className="space-y-2">
-                    <Label>Tag</Label>
+                    <Label>{t("reverseProxy.tag")}</Label>
                     <Input
                         {...register("tag")}
                         placeholder={`reverse-${existingCount}`}
@@ -169,7 +171,7 @@ export function ReverseProxyDialog({
                     {errors.tag && (
                         <p className="text-xs text-destructive">{errors.tag.message}</p>
                     )}
-                    <p className="text-xs text-muted-foreground">Unique identifier for this reverse proxy</p>
+                    <p className="text-xs text-muted-foreground">{t("reverseProxy.tagHint")}</p>
                 </div>
 
                 {/* Bridge-specific fields */}
@@ -177,10 +179,10 @@ export function ReverseProxyDialog({
                     <>
                         {/* Interconnection (outbound) */}
                         <div className="space-y-2">
-                            <Label>Interconnection</Label>
+                            <Label>{t("reverseProxy.interconnection")}</Label>
                             {vlessOutboundTags.length === 0 ? (
                                 <p className="text-sm text-muted-foreground border rounded-md px-3 py-2">
-                                    No enabled VLESS outbounds configured
+                                    {t("reverseProxy.noVlessOutbounds")}
                                 </p>
                             ) : (
                                 <Controller
@@ -192,7 +194,7 @@ export function ReverseProxyDialog({
                                             onValueChange={field.onChange}
                                         >
                                             <SelectTrigger className="w-full">
-                                                <SelectValue placeholder="Select VLESS outbound..." />
+                                                <SelectValue placeholder={t("reverseProxy.selectVlessOutbound")} />
                                             </SelectTrigger>
                                             <SelectContent>
                                                 {vlessOutboundTags.map((tag) => (
@@ -208,12 +210,12 @@ export function ReverseProxyDialog({
                             {errors.interconnection_tag && (
                                 <p className="text-xs text-destructive">{errors.interconnection_tag.message}</p>
                             )}
-                            <p className="text-xs text-muted-foreground">VLESS outbound authenticated as a user on the remote portal interconnection inbound</p>
+                            <p className="text-xs text-muted-foreground">{t("reverseProxy.interconnectionBridgeHint")}</p>
                         </div>
 
                         {/* Outbound */}
                         <div className="space-y-2">
-                            <Label>Outbound</Label>
+                            <Label>{t("reverseProxy.outbound")}</Label>
                             <Controller
                                     control={control}
                                     name="outbound_tag"
@@ -223,10 +225,10 @@ export function ReverseProxyDialog({
                                             onValueChange={field.onChange}
                                         >
                                             <SelectTrigger className="w-full">
-                                                <SelectValue placeholder="Select outbound..." />
+                                                <SelectValue placeholder={t("reverseProxy.selectOutbound")} />
                                             </SelectTrigger>
                                             <SelectContent>
-                                                <SelectItem value={MANAGED_EXIT_TAG}>Direct, LAN blocked</SelectItem>
+                                                <SelectItem value={MANAGED_EXIT_TAG}>{t("shared.directLanBlocked")}</SelectItem>
                                                 {outboundTags.map((tag) => (
                                                     <SelectItem key={tag} value={tag}>
                                                         {tag}
@@ -239,7 +241,7 @@ export function ReverseProxyDialog({
                             {errors.outbound_tag && (
                                 <p className="text-xs text-destructive">{errors.outbound_tag.message}</p>
                             )}
-                            <p className="text-xs text-muted-foreground">Where tunnel traffic leaves this node. Xray blocks it at a Freedom outbound without an Allow final rule; "Direct, LAN blocked" has one and keeps private addresses out.</p>
+                            <p className="text-xs text-muted-foreground">{t("reverseProxy.outboundHint")}</p>
                         </div>
                     </>
                 )}
@@ -249,10 +251,10 @@ export function ReverseProxyDialog({
                     <>
                         {/* Interconnection (inbound multi-select) */}
                         <div className="space-y-2">
-                            <Label>Interconnection</Label>
+                            <Label>{t("reverseProxy.interconnection")}</Label>
                             {vlessInboundTags.length === 0 ? (
                                 <p className="text-sm text-muted-foreground border rounded-md px-3 py-2">
-                                    No enabled VLESS inbounds configured
+                                    {t("reverseProxy.noVlessInbounds")}
                                 </p>
                             ) : (
                                 <Controller
@@ -288,22 +290,22 @@ export function ReverseProxyDialog({
                             {errors.interconnection_tags && (
                                 <p className="text-xs text-destructive">{errors.interconnection_tags.message}</p>
                             )}
-                            <p className="text-xs text-muted-foreground">The entry gets one hidden client on each of these inbounds, and only that credential can open the tunnel. Customers on them keep working.</p>
+                            <p className="text-xs text-muted-foreground">{t("reverseProxy.interconnectionPortalHint")}</p>
                             {mode === "edit" && reverseProxy?.uuid && (
                                 <div className="flex items-center justify-between gap-2 rounded-md border px-3 py-2">
                                     <div className="min-w-0">
-                                        <p className="text-xs text-muted-foreground">Bridge credential (VLESS id)</p>
-                                        <p className="font-mono text-xs truncate">{reverseProxy.uuid}</p>
+                                        <p className="text-xs text-muted-foreground">{t("reverseProxy.bridgeCredential")}</p>
+                                        <p className="font-mono text-xs truncate" dir="ltr">{reverseProxy.uuid}</p>
                                     </div>
                                     <Button
                                         type="button"
                                         variant="ghost"
                                         size="sm"
                                         onClick={async () => {
-                                            if (await copyToClipboard(reverseProxy.uuid!)) toast.success("Copied")
+                                            if (await copyToClipboard(reverseProxy.uuid!)) toast.success(t("shared.copied"))
                                         }}
                                     >
-                                        Copy
+                                        {t("shared.copy")}
                                     </Button>
                                 </div>
                             )}
@@ -311,10 +313,10 @@ export function ReverseProxyDialog({
 
                         {/* Inbound (multi-select) */}
                         <div className="space-y-2">
-                            <Label>Inbound</Label>
+                            <Label>{t("reverseProxy.inbound")}</Label>
                             {inboundTags.length === 0 ? (
                                 <p className="text-sm text-muted-foreground border rounded-md px-3 py-2">
-                                    No inbounds configured
+                                    {t("reverseProxy.noInbounds")}
                                 </p>
                             ) : (
                                 <Controller
@@ -350,7 +352,7 @@ export function ReverseProxyDialog({
                             {errors.inbound_tags && (
                                 <p className="text-xs text-destructive">{errors.inbound_tags.message}</p>
                             )}
-                            <p className="text-xs text-muted-foreground">Inbounds to accept traffic on</p>
+                            <p className="text-xs text-muted-foreground">{t("reverseProxy.inboundHint")}</p>
                         </div>
                     </>
                 )}

@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { useEffect } from "react"
 import { useNavigate } from "react-router"
 import { GO_KEYS } from "@/components/layouts/nav-config"
 import { useCommandPalette } from "@/store/command-palette-store"
@@ -10,13 +10,8 @@ export function isTypingTarget(target: EventTarget | null): boolean {
     return !!target.closest(".xterm, .monaco-editor")
 }
 
-export function useGlobalShortcuts(onToggleSidebar: () => void) {
+export function useGlobalShortcuts() {
     const navigate = useNavigate()
-    // Keep the listener stable so a render between `g` and its letter does not drop the sequence.
-    const toggleRef = useRef(onToggleSidebar)
-    useEffect(() => {
-        toggleRef.current = onToggleSidebar
-    })
 
     useEffect(() => {
         let gPressedAt = 0
@@ -30,10 +25,7 @@ export function useGlobalShortcuts(onToggleSidebar: () => void) {
                 return
             }
             if (e.metaKey || e.ctrlKey || e.altKey || isTypingTarget(e.target)) return
-            if (e.key === "[") {
-                e.preventDefault()
-                toggleRef.current()
-            } else if (e.key === "?") {
+            if (e.key === "?") {
                 e.preventDefault()
                 useCommandPalette.getState().setShortcutsOpen(true)
             } else if (e.key === "g") {

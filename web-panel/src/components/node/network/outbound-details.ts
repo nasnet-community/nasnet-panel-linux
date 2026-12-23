@@ -1,3 +1,4 @@
+import i18n from "@/i18n"
 import type { Outbound, OutboundTestEntry, RoutingRule, BalancingRule } from "@/lib/types"
 
 export interface OutboundDetail {
@@ -18,17 +19,17 @@ export function describeOutboundRoute(o: Outbound): string {
         case "freedom": {
             const parts: string[] = []
             const so = o.sockopt_settings
-            if (so?.interface) parts.push(`via ${so.interface}`)
+            if (so?.interface) parts.push(i18n.t("nodeNet:route.via", { iface: so.interface }))
             if (so?.mark) parts.push(`fwmark ${so.mark}`)
-            if (o.send_through) parts.push(`from ${o.send_through}`)
+            if (o.send_through) parts.push(i18n.t("nodeNet:route.from", { address: o.send_through }))
             if (o.freedom_settings?.redirect) parts.push(`→ ${o.freedom_settings.redirect}`)
-            return parts.length > 0 ? parts.join(" · ") : "Direct"
+            return parts.length > 0 ? parts.join(" · ") : i18n.t("nodeNet:route.direct")
         }
         case "blackhole":
-            return "Drops traffic"
+            return i18n.t("nodeNet:route.dropsTraffic")
         case "dns": {
             const d = o.dns_settings
-            if (!d?.address) return "DNS · system resolver"
+            if (!d?.address) return i18n.t("nodeNet:route.systemResolver")
             return `DNS · ${d.address}${d.port ? `:${d.port}` : ""}`
         }
         case "loopback":
@@ -37,10 +38,10 @@ export function describeOutboundRoute(o: Outbound): string {
                 : "Loopback"
         case "wireguard": {
             const endpoint = o.wireguard_settings?.peers?.find(p => p.endpoint)?.endpoint
-            return endpoint || "No peer endpoint"
+            return endpoint || i18n.t("nodeNet:route.noPeerEndpoint")
         }
         default:
-            return o.address ? `${o.address}${o.port ? `:${o.port}` : ""}` : "No server address"
+            return o.address ? `${o.address}${o.port ? `:${o.port}` : ""}` : i18n.t("nodeNet:route.noServerAddress")
     }
 }
 
@@ -54,10 +55,10 @@ export function buildOutboundDetails(o: Outbound): OutboundDetail[] {
     if (o.security === "reality" && o.reality_settings?.serverNames?.[0]) {
         details.push({ label: "SNI", value: o.reality_settings.serverNames[0] })
     }
-    if (o.transport_settings?.host) details.push({ label: "Host", value: o.transport_settings.host })
-    if (o.transport_settings?.path) details.push({ label: "Path", value: o.transport_settings.path })
-    if (o.transport_settings?.serviceName) details.push({ label: "Service", value: o.transport_settings.serviceName })
-    if (o.vless_settings?.flow) details.push({ label: "Flow", value: o.vless_settings.flow })
+    if (o.transport_settings?.host) details.push({ label: i18n.t("nodeNet:details.host"), value: o.transport_settings.host })
+    if (o.transport_settings?.path) details.push({ label: i18n.t("nodeNet:details.path"), value: o.transport_settings.path })
+    if (o.transport_settings?.serviceName) details.push({ label: i18n.t("nodeNet:details.service"), value: o.transport_settings.serviceName })
+    if (o.vless_settings?.flow) details.push({ label: i18n.t("nodeNet:details.flow"), value: o.vless_settings.flow })
     return details
 }
 

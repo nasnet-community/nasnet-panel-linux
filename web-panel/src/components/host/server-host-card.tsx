@@ -1,4 +1,5 @@
 import React from "react"
+import { useTranslation } from "react-i18next"
 import { Badge } from "@/components/ui/badge"
 import { Switch } from "@/components/ui/switch"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -12,6 +13,7 @@ import { Button } from "@/components/ui/button"
 import { HiOutlinePencil, HiOutlineTrash, HiOutlineDuplicate, HiOutlineDotsVertical } from "react-icons/hi"
 import { cn } from "@/lib/utils"
 import type { HostWithRelations } from "@/lib/types"
+import i18n from "@/i18n"
 
 interface ServerHostCardProps {
     host: HostWithRelations
@@ -33,9 +35,9 @@ function getSecurityBadge(security: string): { label: string; variant: "default"
         case "reality":
             return { label: "Reality", variant: "default" }
         case "none":
-            return { label: "None", variant: "outline" }
+            return { label: i18n.t("nodes:cards.securityNone"), variant: "outline" }
         default:
-            return { label: security || "Inherit", variant: "outline" }
+            return { label: security || i18n.t("nodes:hostFields.inherit"), variant: "outline" }
     }
 }
 
@@ -51,6 +53,7 @@ export const ServerHostCard = React.memo(function ServerHostCard({
     onTagClick,
     onCtrlClick,
 }: ServerHostCardProps) {
+    const { t } = useTranslation("nodes")
     const securityBadge = getSecurityBadge(host.security)
     const protocol = host.inbound?.protocol?.toUpperCase() ?? ""
 
@@ -76,14 +79,14 @@ export const ServerHostCard = React.memo(function ServerHostCard({
         <div
             onClick={handleClick}
             className={cn(
-                "group relative border rounded-lg p-4 border-l-4 border-l-blue-500 transition-all cursor-pointer",
+                "group relative border rounded-lg p-4 border-s-4 border-s-blue-500 transition-all cursor-pointer",
                 host.is_disabled ? "opacity-50 bg-muted/30" : "bg-card hover:shadow-sm",
                 isSelected && "ring-2 ring-primary"
             )}
         >
             {/* Multi-select checkbox overlay */}
             {isMultiSelectMode && (
-                <div className="absolute top-2 left-6 z-10">
+                <div className="absolute top-2 start-6 z-10">
                     <Checkbox checked={isSelected} onCheckedChange={onToggleSelect} />
                 </div>
             )}
@@ -92,7 +95,7 @@ export const ServerHostCard = React.memo(function ServerHostCard({
             <div className="flex items-start justify-between gap-2">
                 <div className="flex items-center gap-2 min-w-0 flex-1">
                     <span className="font-medium text-sm truncate">
-                        {host.remark || "(no remark)"}
+                        {host.remark || t("cards.noRemark")}
                     </span>
                 </div>
                 <div className="flex items-center gap-1 shrink-0">
@@ -105,22 +108,22 @@ export const ServerHostCard = React.memo(function ServerHostCard({
                     <div className="hidden md:block opacity-0 group-hover:opacity-100 transition-opacity">
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
-                                <Button variant="ghost" size="icon" className="h-7 w-7">
+                                <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={t("table.actions")}>
                                     <HiOutlineDotsVertical className="h-4 w-4" />
                                 </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end">
                                 <DropdownMenuItem onClick={onEdit}>
-                                    <HiOutlinePencil className="h-4 w-4 mr-2" />
-                                    Edit
+                                    <HiOutlinePencil className="h-4 w-4 me-2" />
+                                    {t("hosts.edit")}
                                 </DropdownMenuItem>
                                 <DropdownMenuItem onClick={onDuplicate}>
-                                    <HiOutlineDuplicate className="h-4 w-4 mr-2" />
-                                    Duplicate
+                                    <HiOutlineDuplicate className="h-4 w-4 me-2" />
+                                    {t("cards.duplicate")}
                                 </DropdownMenuItem>
                                 <DropdownMenuItem onClick={onDelete} className="text-destructive focus:text-destructive">
-                                    <HiOutlineTrash className="h-4 w-4 mr-2" />
-                                    Delete
+                                    <HiOutlineTrash className="h-4 w-4 me-2" />
+                                    {t("page.delete.confirm")}
                                 </DropdownMenuItem>
                             </DropdownMenuContent>
                         </DropdownMenu>
@@ -139,19 +142,19 @@ export const ServerHostCard = React.memo(function ServerHostCard({
                     {securityBadge.label}
                 </Badge>
                 <Badge variant="outline" className="text-[11px] h-5 px-1.5">
-                    P:{host.priority}
+                    {t("hostList.priority", { priority: host.priority })}
                 </Badge>
             </div>
 
             {/* Address:port */}
             <div className="text-xs text-muted-foreground mt-1.5 font-mono">
-                {host.address || "Inherit"}{host.port != null && `:${host.port}`}
+                <span dir="ltr">{host.address || t("hostFields.inherit")}{host.port != null && `:${host.port}`}</span>
             </div>
 
             {/* Node + Inbound */}
             {host.inbound && (
                 <div className="text-xs text-muted-foreground mt-1.5">
-                    {host.inbound.node?.name || `Node ${host.inbound.node_id}`}
+                    {host.inbound.node?.name || t("filters.nodeChip", { id: host.inbound.node_id })}
                     <span className="mx-1 text-muted-foreground/40">&bull;</span>
                     {host.inbound.tag}
                 </div>

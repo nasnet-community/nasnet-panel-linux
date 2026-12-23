@@ -1,15 +1,16 @@
 import { motion } from "framer-motion"
+import { useTranslation } from "react-i18next"
 import { cn } from "@/lib/utils"
 
-const statusConfig: Record<string, { label: string; textClass: string; bgClass: string }> = {
-    active: { label: "Active", textClass: "text-emerald-700 dark:text-emerald-400", bgClass: "bg-emerald-500/10 border-emerald-500/20" },
-    ending: { label: "Ending", textClass: "text-amber-700 dark:text-amber-400", bgClass: "bg-amber-500/10 border-amber-500/20" },
-    paused: { label: "Paused", textClass: "text-amber-700 dark:text-amber-400", bgClass: "bg-amber-500/10 border-amber-500/20" },
-    expired: { label: "Expired", textClass: "text-red-600 dark:text-red-400", bgClass: "bg-red-500/10 border-red-500/20" },
-    cancelled: { label: "Cancelled", textClass: "text-red-600 dark:text-red-400", bgClass: "bg-red-500/10 border-red-500/20" },
-    traffic_exhausted: { label: "Out of data", textClass: "text-red-600 dark:text-red-400", bgClass: "bg-red-500/10 border-red-500/20" },
-    unknown: { label: "Unknown", textClass: "text-muted-foreground", bgClass: "bg-zinc-500/10 border-zinc-500/20" },
-    pending: { label: "Pending", textClass: "text-muted-foreground", bgClass: "bg-zinc-500/10 border-zinc-500/20" },
+const statusConfig: Record<string, { textClass: string; bgClass: string }> = {
+    active: { textClass: "text-emerald-700 dark:text-emerald-400", bgClass: "bg-emerald-500/10 border-emerald-500/20" },
+    ending: { textClass: "text-amber-700 dark:text-amber-400", bgClass: "bg-amber-500/10 border-amber-500/20" },
+    paused: { textClass: "text-amber-700 dark:text-amber-400", bgClass: "bg-amber-500/10 border-amber-500/20" },
+    expired: { textClass: "text-red-600 dark:text-red-400", bgClass: "bg-red-500/10 border-red-500/20" },
+    cancelled: { textClass: "text-red-600 dark:text-red-400", bgClass: "bg-red-500/10 border-red-500/20" },
+    traffic_exhausted: { textClass: "text-red-600 dark:text-red-400", bgClass: "bg-red-500/10 border-red-500/20" },
+    unknown: { textClass: "text-muted-foreground", bgClass: "bg-zinc-500/10 border-zinc-500/20" },
+    pending: { textClass: "text-muted-foreground", bgClass: "bg-zinc-500/10 border-zinc-500/20" },
 }
 
 interface StatusBadgesProps {
@@ -19,9 +20,10 @@ interface StatusBadgesProps {
 }
 
 export function StatusBadges({ status, endsIn }: StatusBadgesProps) {
-    const config = endsIn !== undefined
-        ? { ...statusConfig.ending, label: `Ends in ${endsIn}` }
-        : statusConfig[status] || statusConfig.unknown
+    const { t } = useTranslation("customer")
+    const key = endsIn !== undefined ? "ending" : statusConfig[status] ? status : "unknown"
+    const config = statusConfig[key]
+    const label = endsIn !== undefined ? t("status.endsIn", { time: endsIn }) : t(`status.${key}`)
 
     return (
         <motion.span
@@ -33,7 +35,7 @@ export function StatusBadges({ status, endsIn }: StatusBadgesProps) {
                 config.bgClass, config.textClass
             )}
         >
-            {config.label}
+            {label}
         </motion.span>
     )
 }

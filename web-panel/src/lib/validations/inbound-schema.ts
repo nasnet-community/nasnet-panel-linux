@@ -1,4 +1,9 @@
 import { z } from "zod"
+import type { TOptions } from "i18next"
+import i18n from "@/i18n"
+
+const msg = (key: string, vars?: TOptions) => i18n.t(`lib:validation.${key}`, vars ?? {}) as string
+const err = (key: string) => ({ error: () => msg(key) })
 
 // Decoded byte length of a base64 / base64url string, or null if invalid.
 function base64ByteLength(s: string): number | null {
@@ -13,14 +18,14 @@ function base64ByteLength(s: string): number | null {
 export const inboundSchema = z
     .object({
         // allow any non-empty tag; import tags can have dots/colons/spaces
-        tag: z.string().trim().min(1, "Tag is required"),
+        tag: z.string().trim().min(1, err("tagRequired")),
         remark: z.string().optional().or(z.literal("")),
         listen: z.string().optional().or(z.literal("")),
         port: z
             .number()
-            .int("Port must be an integer")
-            .min(1, "Port must be between 1 and 65535")
-            .max(65535, "Port must be between 1 and 65535"),
+            .int(err("portInteger"))
+            .min(1, err("portBetween"))
+            .max(65535, err("portBetween")),
         // free-form; backend reads it independently of `port`
         port_range: z.string().optional().or(z.literal("")),
         protocol: z.enum(["vless", "vmess", "trojan", "shadowsocks", "wireguard", "http", "socks", "mixed", "dokodemo-door", "hysteria2"]),
@@ -53,7 +58,7 @@ export const inboundSchema = z
             if (!Array.isArray(certs) || certs.length === 0) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: "TLS requires at least one certificate",
+                    message: msg("tlsCert"),
                     path: ["tls_settings", "certificates"],
                 })
             }
@@ -67,27 +72,27 @@ export const inboundSchema = z
             if (!Array.isArray(serverNames) || serverNames.filter((s: string) => s?.trim()).length === 0) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: "At least one Server Name is required for Reality",
+                    message: msg("realityServerNames"),
                     path: ["reality_settings", "serverNames"],
                 })
             }
             if (!reality?.dest) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: "Destination is required for Reality",
+                    message: msg("realityDest"),
                     path: ["reality_settings", "dest"],
                 })
             }
             if (!reality?.privateKey) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: "Private Key is required for Reality",
+                    message: msg("realityPrivateKey"),
                     path: ["reality_settings", "privateKey"],
                 })
             } else if (!/^[A-Za-z0-9_-]{43}$/.test(reality.privateKey)) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: "Private Key must be a base64url-encoded 32-byte x25519 key",
+                    message: msg("realityPrivateKeyFormat"),
                     path: ["reality_settings", "privateKey"],
                 })
             }
@@ -95,7 +100,7 @@ export const inboundSchema = z
             if (shortId !== "" && !(/^([0-9a-fA-F]{2})*$/.test(shortId) && shortId.length <= 16)) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: "Short ID must be hex, even length, and ≤16 characters",
+                    message: msg("realityShortId"),
                     path: ["reality_settings", "shortId"],
                 })
             }
@@ -109,8 +114,8 @@ export const inboundSchema = z
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
                     message: flow === "xtls-rprx-vision-udp443"
-                        ? "xtls-rprx-vision-udp443 is outbound-only; use xtls-rprx-vision on the inbound"
-                        : `unsupported vless flow: ${flow}`,
+                        ? msg("visionUdp443")
+                        : msg("unsupportedFlow", { flow }),
                     path: ["vless_settings", "flow"],
                 })
             }
@@ -120,7 +125,7 @@ export const inboundSchema = z
                 if (!isTCPVision && !isXHTTPVision) {
                     ctx.addIssue({
                         code: z.ZodIssueCode.custom,
-                        message: "XTLS Vision requires TCP (with TLS/Reality) or XHTTP",
+                        message: msg("visionTransport"),
                         path: ["vless_settings", "flow"],
                     })
                 }
@@ -140,7 +145,7 @@ export const inboundSchema = z
             if (!method) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: "Encryption method is required",
+                    message: msg("ssMethod"),
                     path: ["shadowsocks_settings", "method"],
                 })
             }
@@ -150,13 +155,13 @@ export const inboundSchema = z
                 if (!pw) {
                     ctx.addIssue({
                         code: z.ZodIssueCode.custom,
-                        message: "2022 methods require a base64 server key (password)",
+                        message: msg("ss2022Key"),
                         path: ["shadowsocks_settings", "password"],
                     })
                 } else if (base64ByteLength(pw) !== want) {
                     ctx.addIssue({
                         code: z.ZodIssueCode.custom,
-                        message: `Key must be base64 of exactly ${want} bytes for ${method}`,
+                        message: msg("ss2022KeyLength", { bytes: want, method }),
                         path: ["shadowsocks_settings", "password"],
                     })
                 }
@@ -168,7 +173,7 @@ export const inboundSchema = z
             if (!data.wireguard_settings?.secretKey) {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: "Secret key is required",
+                    message: msg("wgSecretKey"),
                     path: ["wireguard_settings", "secretKey"],
                 })
             }
@@ -177,7 +182,7 @@ export const inboundSchema = z
                 if (!addr) {
                     ctx.addIssue({
                         code: z.ZodIssueCode.custom,
-                        message: "Address is empty",
+                        message: msg("wgAddressEmpty"),
                         path: ["wireguard_settings", "endpoint", i],
                     })
                     return
@@ -186,7 +191,7 @@ export const inboundSchema = z
                 if (!m) {
                     ctx.addIssue({
                         code: z.ZodIssueCode.custom,
-                        message: `Invalid IP or CIDR: ${addr}`,
+                        message: msg("wgAddressInvalid", { addr }),
                         path: ["wireguard_settings", "endpoint", i],
                     })
                     return
@@ -199,7 +204,7 @@ export const inboundSchema = z
                     if (Number(prefix) !== want) {
                         ctx.addIssue({
                             code: z.ZodIssueCode.custom,
-                            message: `Address must be /${want} (single host), got ${addr}`,
+                            message: msg("wgAddressHost", { bits: String(want), addr }),
                             path: ["wireguard_settings", "endpoint", i],
                         })
                     }
@@ -212,14 +217,14 @@ export const inboundSchema = z
             if (data.network && data.network !== "" && data.network !== "tcp" && data.network !== "raw") {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: `${data.protocol} only supports TCP transport`,
+                    message: msg("tcpOnly", { protocol: data.protocol }),
                     path: ["network"],
                 })
             }
             if (data.security === "reality") {
                 ctx.addIssue({
                     code: z.ZodIssueCode.custom,
-                    message: `${data.protocol} does not support Reality`,
+                    message: msg("noReality", { protocol: data.protocol }),
                     path: ["security"],
                 })
             }
@@ -239,21 +244,21 @@ function validateFallbacks(
         if (destEmpty) {
             ctx.addIssue({
                 code: z.ZodIssueCode.custom,
-                message: "Fallback destination is required",
+                message: msg("fallbackDest"),
                 path: [settingsKey, "fallbacks", i, "dest"],
             })
         }
         if (typeof fb?.path === "string" && fb.path !== "" && !fb.path.startsWith("/")) {
             ctx.addIssue({
                 code: z.ZodIssueCode.custom,
-                message: 'Fallback path must start with "/"',
+                message: msg("fallbackPath"),
                 path: [settingsKey, "fallbacks", i, "path"],
             })
         }
         if (typeof fb?.xver === "number" && fb.xver > 2) {
             ctx.addIssue({
                 code: z.ZodIssueCode.custom,
-                message: "xver only accepts 0, 1, 2",
+                message: msg("fallbackXver"),
                 path: [settingsKey, "fallbacks", i, "xver"],
             })
         }

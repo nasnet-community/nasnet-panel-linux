@@ -1,12 +1,13 @@
 import type { Outbound } from "@/lib/types"
 import { Shield, Globe, Zap, Lock, Eye, Wifi, Ban, Key, Server, Repeat, Network } from "lucide-react"
 import type { LucideIcon } from "lucide-react"
+import i18n from "@/i18n"
 
 export type OutboundPresetGroup = "builtin" | "proxy"
 
 export const OUTBOUND_PRESET_GROUPS: { id: OutboundPresetGroup; label: string }[] = [
-    { id: "builtin", label: "Built-in" },
-    { id: "proxy", label: "Proxy to a server" },
+    { id: "builtin", get label() { return i18n.t("lib:presets.groups.builtin") } },
+    { id: "proxy", get label() { return i18n.t("lib:presets.groups.proxy") } },
 ]
 
 export interface OutboundPreset {
@@ -26,8 +27,8 @@ export interface OutboundPreset {
 export const OUTBOUND_PRESETS: OutboundPreset[] = [
     {
         id: "freedom-direct",
-        name: "Freedom · Direct",
-        description: "Send traffic directly to its destination",
+        get name() { return i18n.t("lib:presets.outbound.freedom-direct.name") },
+        get description() { return i18n.t("lib:presets.outbound.freedom-direct.description") },
         tokens: ["direct"],
         group: "builtin",
         icon: Globe,
@@ -40,8 +41,8 @@ export const OUTBOUND_PRESETS: OutboundPreset[] = [
     },
     {
         id: "blackhole-block",
-        name: "Blackhole · Block",
-        description: "Drop all traffic silently",
+        get name() { return i18n.t("lib:presets.outbound.blackhole-block.name") },
+        get description() { return i18n.t("lib:presets.outbound.blackhole-block.description") },
         tokens: ["drop"],
         group: "builtin",
         icon: Ban,
@@ -55,7 +56,7 @@ export const OUTBOUND_PRESETS: OutboundPreset[] = [
     {
         id: "vless-xhttp-tls",
         name: "VLESS + XHTTP + TLS",
-        description: "Multiplexed transport with TLS",
+        get description() { return i18n.t("lib:presets.outbound.vless-xhttp-tls.description") },
         tokens: ["xhttp", "tls"],
         group: "proxy",
         icon: Zap,
@@ -70,7 +71,7 @@ export const OUTBOUND_PRESETS: OutboundPreset[] = [
     {
         id: "vless-reality",
         name: "VLESS + Reality",
-        description: "Raw TCP, Reality and XTLS Vision flow",
+        get description() { return i18n.t("lib:presets.outbound.vless-reality.description") },
         tokens: ["tcp", "reality", "vision"],
         group: "proxy",
         icon: Shield,
@@ -86,7 +87,7 @@ export const OUTBOUND_PRESETS: OutboundPreset[] = [
     {
         id: "vmess-ws-tls",
         name: "VMess + WS + TLS",
-        description: "Classic VMess over WebSocket with TLS",
+        get description() { return i18n.t("lib:presets.outbound.vmess-ws-tls.description") },
         tokens: ["ws", "tls"],
         group: "proxy",
         icon: Lock,
@@ -101,7 +102,7 @@ export const OUTBOUND_PRESETS: OutboundPreset[] = [
     {
         id: "trojan-ws-tls",
         name: "Trojan + WS + TLS",
-        description: "Trojan over WebSocket with TLS",
+        get description() { return i18n.t("lib:presets.outbound.trojan-ws-tls.description") },
         tokens: ["ws", "tls"],
         group: "proxy",
         icon: Eye,
@@ -116,7 +117,7 @@ export const OUTBOUND_PRESETS: OutboundPreset[] = [
     {
         id: "shadowsocks",
         name: "Shadowsocks",
-        description: "Shadowsocks 2022 with BLAKE3 AES-128-GCM",
+        get description() { return i18n.t("lib:presets.outbound.shadowsocks.description") },
         tokens: ["tcp", "2022-aes-128"],
         group: "proxy",
         icon: Wifi,
@@ -131,7 +132,7 @@ export const OUTBOUND_PRESETS: OutboundPreset[] = [
     {
         id: "wireguard-warp",
         name: "WireGuard · WARP",
-        description: "Cloudflare WARP tunnel over WireGuard",
+        get description() { return i18n.t("lib:presets.outbound.wireguard-warp.description") },
         tokens: ["udp", "cloudflare"],
         group: "proxy",
         icon: Key,
@@ -156,7 +157,7 @@ export const OUTBOUND_PRESETS: OutboundPreset[] = [
     {
         id: "hysteria2",
         name: "Hysteria2",
-        description: "QUIC-based protocol with built-in TLS",
+        get description() { return i18n.t("lib:presets.outbound.hysteria2.description") },
         tokens: ["quic", "tls"],
         group: "proxy",
         icon: Zap,
@@ -174,7 +175,7 @@ export const OUTBOUND_PRESETS: OutboundPreset[] = [
     {
         id: "dns",
         name: "DNS",
-        description: "Answer or forward DNS queries routed to this outbound",
+        get description() { return i18n.t("lib:presets.outbound.dns.description") },
         tokens: ["dns"],
         group: "builtin",
         icon: Server,
@@ -188,7 +189,7 @@ export const OUTBOUND_PRESETS: OutboundPreset[] = [
     {
         id: "loopback",
         name: "Loopback",
-        description: "Re-enter routing through another inbound tag",
+        get description() { return i18n.t("lib:presets.outbound.loopback.description") },
         tokens: ["loop"],
         group: "builtin",
         icon: Repeat,
@@ -201,8 +202,8 @@ export const OUTBOUND_PRESETS: OutboundPreset[] = [
     },
     {
         id: "socks-http",
-        name: "SOCKS5 / HTTP proxy",
-        description: "Dial an upstream SOCKS5 proxy, optionally with username and password",
+        get name() { return i18n.t("lib:presets.outbound.socks-http.name") },
+        get description() { return i18n.t("lib:presets.outbound.socks-http.description") },
         tokens: ["tcp", "auth"],
         group: "proxy",
         icon: Network,

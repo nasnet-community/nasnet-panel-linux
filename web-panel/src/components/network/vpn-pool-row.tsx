@@ -1,5 +1,6 @@
 import { ArrowDown, ArrowUp, ChevronDown, ChevronUp, GripVertical } from "lucide-react"
 import { useSortable } from "@dnd-kit/sortable"
+import { useTranslation } from "react-i18next"
 import { CSS } from "@dnd-kit/utilities"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
@@ -72,6 +73,7 @@ function Position({
     handle?: React.HTMLAttributes<HTMLElement>
     onMove: (direction: "up" | "down") => void
 }) {
+    const { t } = useTranslation("router")
     return (
         <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
             <span
@@ -84,7 +86,7 @@ function Position({
             >
                 <GripVertical className="h-4 w-4" />
             </span>
-            <span className="text-text-tertiary w-3 text-right text-sm tabular-nums">
+            <span className="text-text-tertiary w-3 text-end text-sm tabular-nums">
                 {position + 1}
             </span>
             <div className="flex flex-col">
@@ -92,7 +94,7 @@ function Position({
                     size="icon"
                     variant="ghost"
                     className="h-4 w-5"
-                    aria-label={`Move ${owner} up`}
+                    aria-label={t("pool.moveUp", { name: owner })}
                     disabled={disabled || first}
                     onClick={() => onMove("up")}
                 >
@@ -102,7 +104,7 @@ function Position({
                     size="icon"
                     variant="ghost"
                     className="h-4 w-5"
-                    aria-label={`Move ${owner} down`}
+                    aria-label={t("pool.moveDown", { name: owner })}
                     disabled={disabled || last}
                     onClick={() => onMove("down")}
                 >
@@ -127,9 +129,10 @@ function ViaPicker({
     disabled: boolean
     onPin: (uplinkKey: string) => void
 }) {
+    const { t } = useTranslation("router")
     const text = via ? (
         <span className={cn("truncate", !via.pinned && "text-text-tertiary")}>
-            {via.pinned ? via.label : `auto · ${via.label}`}
+            {via.pinned ? via.label : t("pool.autoVia", { label: via.label })}
         </span>
     ) : (
         <span className="text-text-tertiary">—</span>
@@ -146,7 +149,7 @@ function ViaPicker({
                 disabled={disabled}
             >
                 <SelectTrigger
-                    aria-label={`Change ${owner} uplink`}
+                    aria-label={t("pool.changeUplink", { name: owner })}
                     className={cn(
                         "h-7 w-full justify-start gap-1 rounded border-0 px-1.5 text-sm shadow-none",
                         // shadcn paints the trigger in dark mode; the row is bare.
@@ -157,7 +160,7 @@ function ViaPicker({
                     {text}
                 </SelectTrigger>
                 <SelectContent>
-                    <SelectItem value="auto">Automatic</SelectItem>
+                    <SelectItem value="auto">{t("pool.automatic")}</SelectItem>
                     {uplinks.map((u) => (
                         <SelectItem key={u.key} value={u.key}>
                             {u.label}
@@ -176,6 +179,7 @@ export function PoolRow(props: PoolRowProps & { handle?: React.HTMLAttributes<HT
         onEdit, onDelete, handle,
     } = props
 
+    const { t } = useTranslation("router")
     const { state, degraded } = poolRowCondition(p, st, h, nextUp)
     const on = p.enabled
     const chipTone = state === "carrying" && degraded
@@ -197,13 +201,13 @@ export function PoolRow(props: PoolRowProps & { handle?: React.HTMLAttributes<HT
                 <span
                     aria-hidden
                     className={cn(
-                        "absolute inset-y-0 left-0 w-0.5",
+                        "absolute inset-y-0 start-0 w-0.5",
                         degraded ? "bg-status-warning" : "bg-status-success",
                     )}
                 />
             )}
             <div
-                className="hover:bg-surface-3/40 flex cursor-pointer items-center gap-3 py-3 pr-3 pl-4 transition-colors"
+                className="hover:bg-surface-3/40 flex cursor-pointer items-center gap-3 py-3 pe-3 ps-4 transition-colors"
                 onClick={() => onOpenChange(!open)}
             >
                 {chain && on && (
@@ -221,7 +225,7 @@ export function PoolRow(props: PoolRowProps & { handle?: React.HTMLAttributes<HT
                 <div onClick={(e) => e.stopPropagation()}>
                     <Switch
                         checked={on}
-                        aria-label={on ? `Turn ${p.name} off` : `Turn ${p.name} on`}
+                        aria-label={on ? t("forwards.turnOff", { name: p.name }) : t("forwards.turnOn", { name: p.name })}
                         disabled={armed || busy || !!p.unreadable}
                         onCheckedChange={onToggle}
                     />
@@ -234,10 +238,10 @@ export function PoolRow(props: PoolRowProps & { handle?: React.HTMLAttributes<HT
                     {p.unreadable ? (
                         // Listed only so it can be deleted.
                         <p className="text-status-warning truncate text-xs">
-                            Stored config cannot be read — {p.unreadable}
+                            {t("pool.unreadable", { error: p.unreadable })}
                         </p>
                     ) : (
-                        <p className="text-text-disabled truncate font-mono text-xs">
+                        <p className="text-text-disabled truncate font-mono text-xs" dir="ltr">
                             {p.config.peer.endpoint}
                         </p>
                     )}
@@ -268,9 +272,9 @@ export function PoolRow(props: PoolRowProps & { handle?: React.HTMLAttributes<HT
                 )}
 
                 {on && (
-                    <div className="w-20 shrink-0 text-right tabular-nums">
+                    <div className="w-20 shrink-0 text-end tabular-nums">
                         <p className="text-sm">{h ? `${h.median_rtt_ms} ms` : "—"}</p>
-                        <p className="text-text-tertiary text-xs">{h ? `${h.loss_pct}% loss` : ""}</p>
+                        <p className="text-text-tertiary text-xs">{h ? t("pool.loss", { pct: h.loss_pct }) : ""}</p>
                     </div>
                 )}
 
@@ -278,7 +282,7 @@ export function PoolRow(props: PoolRowProps & { handle?: React.HTMLAttributes<HT
                     <RttSparkline
                         history={h?.history}
                         className="hidden h-6 w-20 lg:block"
-                        label={`${p.name} round-trip time`}
+                        label={t("pool.rttLabel", { name: p.name })}
                     />
                 )}
 
@@ -286,7 +290,7 @@ export function PoolRow(props: PoolRowProps & { handle?: React.HTMLAttributes<HT
                     size="icon"
                     variant="ghost"
                     className="h-7 w-7 shrink-0"
-                    aria-label={`Details for ${p.name}`}
+                    aria-label={t("health.detailsFor", { name: p.name })}
                     aria-expanded={open}
                     onClick={(e) => {
                         e.stopPropagation()
@@ -300,24 +304,24 @@ export function PoolRow(props: PoolRowProps & { handle?: React.HTMLAttributes<HT
             </div>
 
             {open && (
-                <div className="space-y-4 px-4 pb-4 pl-14">
+                <div className="space-y-4 px-4 pb-4 ps-14">
                     <dl className="grid grid-cols-[9rem_1fr] gap-x-4 gap-y-2 text-sm">
                         {on && (
                             <>
-                                <dt className="text-text-tertiary">Last handshake</dt>
+                                <dt className="text-text-tertiary">{t("pool.lastHandshake")}</dt>
                                 <dd>{st ? handshakeShort(st.handshake_age_seconds) : "—"}</dd>
-                                <dt className="text-text-tertiary">Traffic</dt>
+                                <dt className="text-text-tertiary">{t("pool.traffic")}</dt>
                                 <dd className="tabular-nums">
                                     <span className="inline-flex items-center gap-1">
                                         <ArrowDown className="h-3 w-3" aria-hidden />
                                         {formatBytes(st?.rx_bytes ?? 0)}
                                     </span>
-                                    <span className="ml-3 inline-flex items-center gap-1">
+                                    <span className="ms-3 inline-flex items-center gap-1">
                                         <ArrowUp className="h-3 w-3" aria-hidden />
                                         {formatBytes(st?.tx_bytes ?? 0)}
                                     </span>
                                 </dd>
-                                <dt className="text-text-tertiary">Uplink it rides</dt>
+                                <dt className="text-text-tertiary">{t("pool.ridesOn")}</dt>
                                 <dd className="md:hidden">
                                     <ViaPicker
                                         owner={p.name}
@@ -329,16 +333,16 @@ export function PoolRow(props: PoolRowProps & { handle?: React.HTMLAttributes<HT
                                 </dd>
                                 <dd className="hidden md:block">
                                     {st?.via
-                                        ? `${st.via.label} — ${st.via.pinned ? "you chose this" : "chosen for you"}`
+                                        ? `${st.via.label} — ${st.via.pinned ? t("pool.youChose") : t("pool.chosenForYou")}`
                                         : "—"}
                                 </dd>
                             </>
                         )}
-                        <dt className="text-text-tertiary">Endpoint</dt>
-                        <dd className="font-mono text-xs break-all">{p.config.peer.endpoint}</dd>
+                        <dt className="text-text-tertiary">{t("pool.endpoint")}</dt>
+                        <dd className="font-mono text-xs break-all" dir="ltr">{p.config.peer.endpoint}</dd>
                         {st?.last_error && (
                             <>
-                                <dt className="text-text-tertiary">Problem</dt>
+                                <dt className="text-text-tertiary">{t("pool.problem")}</dt>
                                 <dd className="text-status-warning">{st.last_error}</dd>
                             </>
                         )}
@@ -351,14 +355,14 @@ export function PoolRow(props: PoolRowProps & { handle?: React.HTMLAttributes<HT
                             // Editing a live member is a routing change.
                             disabled={on || !!p.unreadable}
                         >
-                            Edit
+                            {t("pool.edit")}
                         </Button>
                         <Button size="sm" variant="outline" onClick={onDelete} disabled={on}>
-                            Delete
+                            {t("pool.delete")}
                         </Button>
                         {on && (
                             <span className="text-text-tertiary text-xs">
-                                Turn it off first to edit or delete it.
+                                {t("pool.turnOffFirst")}
                             </span>
                         )}
                     </div>

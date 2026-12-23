@@ -16,6 +16,7 @@ import type {
 import { queryKeys } from '@/lib/queries/keys'
 import type { NodeStats } from '@/lib/types'
 import type { NodeStatsBulkMap } from '@/lib/api/nodes'
+import i18n from '@/i18n'
 
 // Connection status type
 export type ConnectionStatus = 'connecting' | 'connected' | 'disconnected' | 'error'
@@ -25,17 +26,26 @@ type RawEventListener = (eventType: EventType, event: ServerEvent) => void
 
 interface EventsContextValue {
     status: ConnectionStatus
+    /** When the status last changed, in ms since the epoch. */
+    since: number
     /** Subscribe to raw SSE events. Returns an unsubscribe function. */
     subscribe: (listener: RawEventListener) => () => void
 }
 
 const EventsContext = createContext<EventsContextValue>({
     status: 'disconnected',
+    since: 0,
     subscribe: () => () => {},
 })
 
 export function useEventsStatus() {
     return useContext(EventsContext).status
+}
+
+/** The status and when it last changed, for the header's live indicator. */
+export function useEventsConnection() {
+    const { status, since } = useContext(EventsContext)
+    return { status, since }
 }
 
 /** Subscribe to raw SSE events; auto-cleanup on unmount. */
@@ -93,7 +103,12 @@ function createCoalescedInvalidator(): CoalescedInvalidator {
  */
 export function EventsProvider({ children }: EventsProviderProps) {
     const queryClient = useQueryClient()
-    const [status, setStatus] = useState<ConnectionStatus>('disconnected')
+    const [{ status, since }, setState] = useState<{ status: ConnectionStatus; since: number }>(
+        () => ({ status: 'disconnected', since: Date.now() }),
+    )
+    const setStatus = useCallback((next: ConnectionStatus) => {
+        setState((cur) => (cur.status === next ? cur : { status: next, since: Date.now() }))
+    }, [])
     const eventSourceRef = useRef<EventSource | null>(null)
     const reconnectTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null)
     const isConnectingRef = useRef(false)
@@ -197,7 +212,7 @@ export function EventsProvider({ children }: EventsProviderProps) {
         }
 
         eventSourceRef.current = es
-    }, []) // No dependencies - uses refs
+    }, [setStatus]) // setStatus is stable; everything else is a ref
 
     // Connect on mount only
     useEffect(() => {
@@ -210,12 +225,16 @@ export function EventsProvider({ children }: EventsProviderProps) {
             }
             if (eventSourceRef.current) {
                 eventSourceRef.current.close()
+                eventSourceRef.current = null
             }
+            // Without this a remount (React's dev double-mount included) found
+            // the flag still set, skipped connecting, and sat on "connecting".
+            isConnectingRef.current = false
         }
     }, [connect])
 
     return (
-        <EventsContext.Provider value={{ status, subscribe }}>
+        <EventsContext.Provider value={{ status, since, subscribe }}>
             {children}
         </EventsContext.Provider>
     )
@@ -295,10 +314,10 @@ function handleEvent(
     switch (eventType) {
         case 'node.online': {
             const payload = event.payload as NodeStatusPayload
-            toast.success(`Node "${payload.node_name}" is back online`, {
+            toast.success(i18n.t('common:events.nodeOnline', { name: payload.node_name }), {
                 id: `node-${payload.node_id}`,
-                description: `IP: ${payload.ip}`,
-                action: { label: 'View node', onClick: () => navigate(`/nodes/${payload.node_id}`) },
+                description: i18n.t('common:events.ip', { ip: payload.ip }),
+                action: { label: i18n.t('common:events.viewNode'), onClick: () => navigate(`/nodes/${payload.node_id}`) },
             })
             // Node status changed → refresh node lists, detail, and stats
             queryClient.invalidateQueries({ queryKey: queryKeys.nodes })
@@ -310,10 +329,10 @@ function handleEvent(
         }
         case 'node.offline': {
             const payload = event.payload as NodeStatusPayload
-            toast.error(`Node "${payload.node_name}" went offline`, {
+            toast.error(i18n.t('common:events.nodeOffline', { name: payload.node_name }), {
                 id: `node-${payload.node_id}`,
-                description: payload.message || `IP: ${payload.ip}`,
-                action: { label: 'View node', onClick: () => navigate(`/nodes/${payload.node_id}`) },
+                description: payload.message || i18n.t('common:events.ip', { ip: payload.ip }),
+                action: { label: i18n.t('common:events.viewNode'), onClick: () => navigate(`/nodes/${payload.node_id}`) },
             })
             queryClient.invalidateQueries({ queryKey: queryKeys.nodes })
             invalidateLiveDashboard(queryClient)
@@ -371,7 +390,7 @@ function handleEvent(
         case 'subscription.created': {
             const payload = event.payload as SubscriptionEventPayload
             // A subscription this panel just created already got its own toast.
-            if (!subscriptionCreatedHereRecently()) toast.success('New subscription created!', {
+            if (!subscriptionCreatedHereRecently()) toast.success(i18n.t('common:events.subscriptionCreated'), {
                 description: `${payload.plan_name}`,
             })
             // New sub → sub lists, counts, dashboard active-subs count,
@@ -387,8 +406,8 @@ function handleEvent(
         }
         case 'subscription.expiring': {
             const payload = event.payload as SubscriptionEventPayload
-            toast.warning('Subscription expiring soon', {
-                description: `${payload.plan_name} expires at ${payload.expires_at}`,
+            toast.warning(i18n.t('common:events.subscriptionExpiring'), {
+                description: i18n.t('common:events.subscriptionExpiresAt', { plan: payload.plan_name, at: payload.expires_at }),
                 duration: 8000,
             })
             break
@@ -408,9 +427,9 @@ function handleEvent(
         }
         case 'portmap.acquired': {
             const p = event.payload as PortMapPayload
-            toast.success(`${p.proto}/${p.port} open from outside`, {
+            toast.success(i18n.t('common:events.portOpen', { port: `${p.proto}/${p.port}` }), {
                 id: `portmap-${p.proto}-${p.port}`,
-                description: p.external ? `Reachable at ${p.external}` : undefined,
+                description: p.external ? i18n.t('common:events.reachableAt', { address: p.external }) : undefined,
             })
             queryClient.invalidateQueries({ queryKey: queryKeys.networkPortMapStatus() })
             break
@@ -419,17 +438,17 @@ function handleEvent(
         case 'portmap.lost': {
             const p = event.payload as PortMapPayload
             toast.warning(
-                p.count ? `${p.count} upstream mappings dropped` : `${p.proto}/${p.port} closed upstream`,
-                { id: p.count ? 'portmap-lost' : `portmap-${p.proto}-${p.port}`, description: p.reason || 'Retrying on the next pass.' },
+                p.count ? i18n.t('common:events.mappingsDropped', { count: p.count }) : i18n.t('common:events.portClosed', { port: `${p.proto}/${p.port}` }),
+                { id: p.count ? 'portmap-lost' : `portmap-${p.proto}-${p.port}`, description: p.reason || i18n.t('common:events.retrying') },
             )
             queryClient.invalidateQueries({ queryKey: queryKeys.networkPortMapStatus() })
             break
         }
 
         case 'portmap.denied': {
-            toast.error('The upstream router refuses port mapping', {
+            toast.error(i18n.t('common:events.portmapDenied'), {
                 id: 'portmap-denied',
-                description: 'Turn UPnP on there, or forward the ports by hand.',
+                description: i18n.t('common:events.portmapDeniedHint'),
             })
             queryClient.invalidateQueries({ queryKey: queryKeys.networkPortMapStatus() })
             break

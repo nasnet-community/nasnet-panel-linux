@@ -1,5 +1,8 @@
 import { useState } from "react"
-import { ChevronDown, TriangleAlert } from "lucide-react"
+import { useTranslation } from "react-i18next"
+import i18n from "@/i18n"
+import { isFarsi } from "@/i18n/format"
+import { ChevronDown, Settings2, TriangleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { CopyableText } from "@/components/ui/copyable-text"
@@ -40,34 +43,40 @@ export interface RoleChoice {
     note?: string
 }
 
-const BACKUP_DOMESTIC_NOTE =
-    "Backup line, used when the ones before it fail. Its router must sit on a different subnet."
+/** Label and note read the current language each time they are shown. */
+function roleChoice(
+    value: string,
+    labelKey: string,
+    role: InterfaceRole,
+    slot: UplinkSlot,
+    noteKey?: string,
+): RoleChoice {
+    return {
+        value,
+        role,
+        slot,
+        get label() {
+            return i18n.t(`router:roles.${labelKey}`)
+        },
+        get note() {
+            return noteKey ? i18n.t(`router:roles.${noteKey}`) : undefined
+        },
+    }
+}
 
 export const ROLE_CHOICES: RoleChoice[] = [
-    { value: "unassigned", label: "Unassigned", role: "unassigned", slot: "" },
-    { value: "wan:domestic", label: "Domestic 1", role: "wan", slot: "domestic" },
-    { value: "wan:domestic2", label: "Domestic 2", role: "wan", slot: "domestic2", note: BACKUP_DOMESTIC_NOTE },
-    { value: "wan:domestic3", label: "Domestic 3", role: "wan", slot: "domestic3", note: BACKUP_DOMESTIC_NOTE },
-    { value: "wan:domestic4", label: "Domestic 4", role: "wan", slot: "domestic4", note: BACKUP_DOMESTIC_NOTE },
-    { value: "wan:secondary", label: "Secondary 1", role: "wan", slot: "secondary" },
-    { value: "wan:secondary2", label: "Secondary 2", role: "wan", slot: "secondary2" },
-    { value: "wan:secondary3", label: "Secondary 3", role: "wan", slot: "secondary3" },
-    { value: "wan:secondary4", label: "Secondary 4", role: "wan", slot: "secondary4" },
-    {
-        value: "lan",
-        label: "LAN",
-        role: "lan",
-        slot: "",
-        note: "The port your switch or access point plugs into. Only one.",
-    },
-    {
-        value: "lan_member",
-        label: "LAN member",
-        role: "lan_member",
-        slot: "",
-        note: "Another socket on that same network, instead of a switch.",
-    },
-    { value: "mgmt", label: "Management", role: "mgmt", slot: "" },
+    roleChoice("unassigned", "unassigned", "unassigned", ""),
+    roleChoice("wan:domestic", "domestic1", "wan", "domestic"),
+    roleChoice("wan:domestic2", "domestic2", "wan", "domestic2", "backupDomesticNote"),
+    roleChoice("wan:domestic3", "domestic3", "wan", "domestic3", "backupDomesticNote"),
+    roleChoice("wan:domestic4", "domestic4", "wan", "domestic4", "backupDomesticNote"),
+    roleChoice("wan:secondary", "secondary1", "wan", "secondary"),
+    roleChoice("wan:secondary2", "secondary2", "wan", "secondary2"),
+    roleChoice("wan:secondary3", "secondary3", "wan", "secondary3"),
+    roleChoice("wan:secondary4", "secondary4", "wan", "secondary4"),
+    roleChoice("lan", "lan", "lan", "", "lanNote"),
+    roleChoice("lan_member", "lanMember", "lan_member", "", "lanMemberNote"),
+    roleChoice("mgmt", "mgmt", "mgmt", ""),
 ]
 
 function choiceValue(iface: NetworkInterfaceView): string {
@@ -120,18 +129,16 @@ export function caveats(iface: NetworkInterfaceView, all: NetworkInterfaceView[]
         ? all.find((o) => o.phy === iface.phy && o.key !== iface.key && o.role !== "unassigned")
         : undefined
     if (sibling) {
-        out.push(
-            `Shares radio ${iface.phy} with ${sibling.if_name} — a radio is a station or an access point, never both.`,
-        )
+        out.push(i18n.t("router:ports.caveat.sharesRadio", { phy: iface.phy, sibling: sibling.if_name }))
     }
     if (iface.key_kind !== "permaddr") {
-        out.push("No permanent MAC — the role follows this port, not the device in it.")
+        out.push(i18n.t("router:ports.caveat.noPermMac"))
     }
     if (iface.confidence > 0 && iface.confidence < 100) {
-        out.push(`${iface.confidence}% confident this is a real port — check before assigning.`)
+        out.push(i18n.t("router:ports.caveat.confidence", { pct: iface.confidence }))
     }
     if (iface.usb_speed_mbit === 480) {
-        out.push("USB 2.0 bus — expect a ceiling near 280 Mbit/s.")
+        out.push(i18n.t("router:ports.caveat.usb2"))
     }
     return out
 }
@@ -146,6 +153,7 @@ const DOT: Record<string, string> = {
 /** Caveats inline made a three-note row three times taller than its neighbours,
  *  so they live behind one marker instead. */
 function Caveats({ notes }: { notes: string[] }) {
+    const { t } = useTranslation("router")
     return (
         <Popover>
             <PopoverTrigger asChild>
@@ -154,10 +162,10 @@ function Caveats({ notes }: { notes: string[] }) {
                     className="text-status-warning hover:bg-status-warning/10 focus-visible:ring-ring -mx-1 flex items-center gap-1 rounded px-1 text-xs transition-colors focus-visible:ring-2 focus-visible:outline-none"
                 >
                     <TriangleAlert className="h-3.5 w-3.5" />
-                    {notes.length === 1 ? "1 caveat" : `${notes.length} caveats`}
+                    {t("ports.caveats", { count: notes.length })}
                 </button>
             </PopoverTrigger>
-            <PopoverContent side="right" align="start" className="max-w-xs">
+            <PopoverContent side={isFarsi() ? "left" : "right"} align="start" className="max-w-xs">
                 <ul className="space-y-2 text-xs leading-relaxed">
                     {notes.map((n) => (
                         <li key={n} className="flex gap-2">
@@ -172,6 +180,7 @@ function Caveats({ notes }: { notes: string[] }) {
 }
 
 function Identity({ iface, all }: { iface: NetworkInterfaceView; all: NetworkInterfaceView[] }) {
+    const { t } = useTranslation("router")
     const notes = caveats(iface, all)
     return (
         <div className="space-y-1">
@@ -179,14 +188,14 @@ function Identity({ iface, all }: { iface: NetworkInterfaceView; all: NetworkInt
                 <span className="font-mono text-sm font-medium">{iface.if_name}</span>
                 {!iface.present && (
                     <Badge variant="warning" className="px-1.5 py-0 text-[11px]">
-                        absent
+                        {t("ports.absent")}
                     </Badge>
                 )}
                 {notes.length > 0 && <Caveats notes={notes} />}
             </div>
             <PortName iface={iface} />
             {!iface.present && (
-                <p className="text-text-tertiary text-xs">Role is kept for when it returns.</p>
+                <p className="text-text-tertiary text-xs">{t("ports.roleKept")}</p>
             )}
         </div>
     )
@@ -213,11 +222,12 @@ function Attachment({ iface }: { iface: NetworkInterfaceView }) {
 }
 
 function Addresses({ iface }: { iface: NetworkInterfaceView }) {
+    const { t } = useTranslation("router")
     const [open, setOpen] = useState(false)
     const { primary, extra } = groupAddresses(iface.addrs)
 
     if (!primary) {
-        return <span className="text-text-tertiary text-xs">no address</span>
+        return <span className="text-text-tertiary text-xs">{t("health.noAddress")}</span>
     }
 
     return (
@@ -244,7 +254,7 @@ function Addresses({ iface }: { iface: NetworkInterfaceView }) {
                             open && "rotate-180",
                         )}
                     />
-                    {open ? "hide" : `+${extra.length} more`}
+                    {open ? t("ports.hide") : t("ports.more", { count: extra.length })}
                 </button>
             )}
         </div>
@@ -279,6 +289,7 @@ interface RoleSelectProps {
 }
 
 function RoleSelect({ iface, interfaces, onAssign, disabled }: RoleSelectProps) {
+    const { t } = useTranslation("router")
     const assigned = iface.role !== "unassigned"
     const value = choiceValue(iface)
     const current = ROLE_CHOICES.find((c) => c.value === value)
@@ -292,7 +303,7 @@ function RoleSelect({ iface, interfaces, onAssign, disabled }: RoleSelectProps) 
             }}
         >
             <SelectTrigger
-                aria-label={`Role for ${iface.if_name}`}
+                aria-label={t("ports.roleFor", { name: iface.if_name })}
                 className={cn(
                     "w-full sm:w-[230px]",
                     assigned ? "font-medium" : "text-text-tertiary",
@@ -307,7 +318,7 @@ function RoleSelect({ iface, interfaces, onAssign, disabled }: RoleSelectProps) 
                     return (
                         <SelectItem key={c.value} value={c.value} disabled={!!holder}>
                             <span className="flex flex-col items-start">
-                                <span>{holder ? `${c.label} — held by ${holder}` : c.label}</span>
+                                <span>{holder ? t("ports.heldBy", { label: c.label, holder }) : c.label}</span>
                                 {c.note && (
                                     <span className="text-text-tertiary text-xs">{c.note}</span>
                                 )}
@@ -330,16 +341,43 @@ interface Props {
 }
 
 export function InterfaceTable({ interfaces, onAssign, onConfigure, disabled, uplinks }: Props) {
+    const { t } = useTranslation("router")
     const uplinkFor = (iface: NetworkInterfaceView) =>
         uplinks?.find((u) => u.if_name === iface.if_name)
-    const configure = (iface: NetworkInterfaceView) => onConfigure && iface.role === "wan" && !iface.source.startsWith("wwan_") && iface.wan?.method !== "rawip"
-        ? <Button variant="ghost" size="sm" disabled={disabled || !iface.present} aria-label={`Configure WAN ${iface.label || iface.if_name}`} onClick={() => onConfigure(iface)}>Configure</Button> : null
+    const canConfigure = (iface: NetworkInterfaceView) =>
+        !!onConfigure && iface.role === "wan" && !iface.source.startsWith("wwan_") && iface.wan?.method !== "rawip"
+    const configure = (iface: NetworkInterfaceView) => {
+        if (!canConfigure(iface)) return null
+        const label = t("ports.configureAria", { name: iface.label || iface.if_name })
+        return (
+            <Tooltip>
+                <TooltipTrigger asChild>
+                    {/* The span keeps the tooltip working while the button is disabled. */}
+                    <span className="inline-flex shrink-0">
+                        <Button
+                            variant="outline"
+                            size="icon"
+                            className="h-9 w-9"
+                            disabled={disabled || !iface.present}
+                            aria-label={label}
+                            onClick={() => onConfigure?.(iface)}
+                        >
+                            <Settings2 className="h-4 w-4" />
+                        </Button>
+                    </span>
+                </TooltipTrigger>
+                <TooltipContent side="top">{label}</TooltipContent>
+            </Tooltip>
+        )
+    }
     const rows = interfaces.filter((i) => i.assignable)
+    // Rows without the button keep its space, so the dropdowns stay in one column.
+    const anyConfigure = rows.some(canConfigure)
 
     if (rows.length === 0) {
         return (
             <p className="text-text-secondary py-8 text-center text-sm">
-                No assignable ports detected. Plug in an adapter and refresh.
+                {t("ports.empty")}
             </p>
         )
     }
@@ -351,11 +389,11 @@ export function InterfaceTable({ interfaces, onAssign, onConfigure, disabled, up
                 <Table>
                     <TableHeader>
                         <TableRow className="hover:bg-transparent">
-                            <TableHead className="w-[26%]">Interface</TableHead>
-                            <TableHead className="w-[16%]">Attachment</TableHead>
-                            <TableHead className="w-[22%]">Addresses</TableHead>
-                            <TableHead className="w-[12%]">Link</TableHead>
-                            <TableHead className="text-right">Role</TableHead>
+                            <TableHead className="w-[26%]">{t("ports.colInterface")}</TableHead>
+                            <TableHead className="w-[16%]">{t("ports.colAttachment")}</TableHead>
+                            <TableHead className="w-[22%]">{t("ports.colAddresses")}</TableHead>
+                            <TableHead className="w-[12%]">{t("ports.colLink")}</TableHead>
+                            <TableHead className="text-end">{t("ports.colRole")}</TableHead>
                         </TableRow>
                     </TableHeader>
                     <TableBody>
@@ -376,16 +414,16 @@ export function InterfaceTable({ interfaces, onAssign, onConfigure, disabled, up
                                 <TableCell>
                                     <LinkState iface={iface} uplink={uplinkFor(iface)} />
                                 </TableCell>
-                                <TableCell className="text-right">
-                                    <div className="flex justify-end">
+                                <TableCell className="text-end">
+                                    <div className="flex items-center justify-end gap-2">
                                         <RoleSelect
                                             iface={iface}
                                             interfaces={interfaces}
                                             onAssign={onAssign}
                                             disabled={disabled}
                                         />
+                                        {configure(iface) ?? (anyConfigure && <span aria-hidden className="w-9 shrink-0" />)}
                                     </div>
-                                    {configure(iface)}
                                 </TableCell>
                             </TableRow>
                         ))}
@@ -410,13 +448,15 @@ export function InterfaceTable({ interfaces, onAssign, onConfigure, disabled, up
                             <Addresses iface={iface} />
                             <Attachment iface={iface} />
                         </div>
-                        <RoleSelect
-                            iface={iface}
-                            interfaces={interfaces}
-                            onAssign={onAssign}
-                            disabled={disabled}
-                        />
-                        {configure(iface)}
+                        <div className="flex items-center gap-2 [&>*:first-child]:flex-1">
+                            <RoleSelect
+                                iface={iface}
+                                interfaces={interfaces}
+                                onAssign={onAssign}
+                                disabled={disabled}
+                            />
+                            {configure(iface)}
+                        </div>
                     </div>
                 ))}
             </div>

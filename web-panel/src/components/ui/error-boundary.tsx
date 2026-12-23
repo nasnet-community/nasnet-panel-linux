@@ -2,6 +2,7 @@ import React from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
 import { errorLogger } from "@/lib/error-logger"
+import i18n from "@/i18n"
 
 interface ErrorBoundaryProps {
     children: React.ReactNode
@@ -45,16 +46,16 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
                             </svg>
                         </div>
                         <div className="text-center space-y-2">
-                            <h3 className="text-lg font-semibold">Something went wrong</h3>
+                            <h3 className="text-lg font-semibold">{i18n.t("common:error.title")}</h3>
                             <p className="text-sm text-muted-foreground max-w-md">
-                                {this.state.error?.message || "An unexpected error occurred"}
+                                {this.state.error?.message || i18n.t("common:error.unexpected")}
                             </p>
                         </div>
                         <Button
                             variant="outline"
                             onClick={() => this.setState({ hasError: false, error: null })}
                         >
-                            Try Again
+                            {i18n.t("common:error.tryAgainTitle")}
                         </Button>
                     </CardContent>
                 </Card>

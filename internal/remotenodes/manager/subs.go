@@ -421,10 +421,10 @@ func buildLink(n model.Node, sub model.Subscription, clientID string) (api.Link,
 // handed out before stops working, and the answer is the one that takes its
 // place.
 //
-// A switch can be left for a node to catch up on, but this can't. The
-// reconcile tells a client that is missing from one that is there and nothing
-// more, since the agent doesn't say what id a client has, so a new id saved for
-// later would leave the old link working and the new one dead. So the node goes
+// A switch can be left for a node to catch up on, but this can't. An older
+// agent doesn't say what id a client has, and with it a reconcile tells only a
+// client that is missing from one that is there, so a new id saved for later
+// would leave the old link working and the new one dead. So the node goes
 // first, and with no connection to it the call is refused. The id is saved once
 // the node holds it, and if that fails the node gets its old one back.
 func (m *Manager) ReplaceLink(ctx context.Context, subID, nodeID uint) (api.Link, error) {

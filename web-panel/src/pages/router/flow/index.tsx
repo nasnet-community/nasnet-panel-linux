@@ -1,7 +1,8 @@
 import { useMemo, useState } from "react"
-import { Link } from "react-router"
-import { ArrowLeft, Download, Network, TriangleAlert } from "lucide-react"
+import { useTranslation } from "react-i18next"
+import { Download, Network, TriangleAlert } from "lucide-react"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent } from "@/components/ui/card"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -21,7 +22,8 @@ import type { TraceView } from "@/lib/types/flow"
 const DNS_OVERLAY_KEY = "flow-dns-overlay"
 
 export default function TrafficFlowPage() {
-    usePageTitle("Traffic flow")
+    const { t } = useTranslation("router")
+    usePageTitle(t("flow.title"))
     const flow = useFlowGraph()
     const conns = useFlowConns()
     const events = useFlowEvents()
@@ -54,21 +56,21 @@ export default function TrafficFlowPage() {
         return status === 404 ? (
             <EmptyState
                 icon={Network}
-                title="Router mode is not enabled"
-                description="The traffic flow view only exists when this box is doing the routing."
+                title={t("page.modeOffTitle")}
+                description={t("flow.modeOffDescription")}
             />
         ) : (
             <EmptyState
                 icon={TriangleAlert}
-                title="The flow view could not be loaded"
-                description={flow.error?.message ?? "The panel could not read this box's routing state."}
+                title={t("flow.loadError")}
+                description={flow.error?.message ?? t("flow.loadErrorFallback")}
             />
         )
     }
 
     if (flow.isLoading) {
         return (
-            <div className="space-y-4">
+            <div className="w-full space-y-4">
                 <Skeleton className="h-10 w-full max-w-md" />
                 <Skeleton className="h-[420px] w-full" />
                 <Skeleton className="h-40 w-full" />
@@ -77,60 +79,53 @@ export default function TrafficFlowPage() {
     }
 
     return (
-        <div className="mx-auto max-w-7xl space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="w-full space-y-4">
+            <h1 className="sr-only">{t("flow.title")}</h1>
+
+            <div className="flex items-center justify-end gap-4">
                 <div className="flex items-center gap-2">
-                    <Button variant="ghost" size="sm" asChild>
-                        <Link to="/router">
-                            <ArrowLeft className="mr-1 h-3.5 w-3.5" />
-                            Router
-                        </Link>
-                    </Button>
-                    <h1 className="text-xl font-semibold">Traffic flow</h1>
+                    <Switch id="dns-overlay" checked={showDNS} onCheckedChange={toggleDNS} />
+                    <Label htmlFor="dns-overlay" className="text-xs text-muted-foreground">
+                        {t("flow.dnsOverlay")}
+                    </Label>
                 </div>
-                <div className="flex items-center gap-3">
-                    <div className="flex items-center gap-2">
-                        <Switch id="dns-overlay" checked={showDNS} onCheckedChange={toggleDNS} />
-                        <Label htmlFor="dns-overlay" className="text-text-secondary text-xs">
-                            DNS overlay
-                        </Label>
-                    </div>
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        onClick={() =>
-                            exportDebugBundle({
-                                flow: flow.data ?? null,
-                                conns: conns.data ?? null,
-                                events: events.data ?? null,
-                                trace,
-                            })
-                        }
-                    >
-                        <Download className="mr-1.5 h-3.5 w-3.5" />
-                        Export
-                    </Button>
-                </div>
+                <Button
+                    variant="outline"
+                    onClick={() =>
+                        exportDebugBundle({
+                            flow: flow.data ?? null,
+                            conns: conns.data ?? null,
+                            events: events.data ?? null,
+                            trace,
+                        })
+                    }
+                >
+                    <Download className="me-1.5 h-4 w-4" />
+                    {t("flow.export")}
+                </Button>
             </div>
 
-            {flow.data && (
-                <MismatchStrip mismatches={flow.data.mismatches} onPick={setSelected} />
-            )}
+            <Card>
+                <CardContent className="space-y-4">
+                    {flow.data && (
+                        <MismatchStrip mismatches={flow.data.mismatches} onPick={setSelected} />
+                    )}
+                    <TraceBar onResult={setTrace} onClear={() => setTrace(null)} />
 
-            <TraceBar onResult={setTrace} onClear={() => setTrace(null)} />
+                    {flow.data && (
+                        <FlowGraph
+                            flow={flow.data}
+                            rates={rates}
+                            selected={selected}
+                            onSelect={setSelected}
+                            trace={trace}
+                            showDNS={showDNS}
+                        />
+                    )}
 
-            {flow.data && (
-                <FlowGraph
-                    flow={flow.data}
-                    rates={rates}
-                    selected={selected}
-                    onSelect={setSelected}
-                    trace={trace}
-                    showDNS={showDNS}
-                />
-            )}
-
-            <FlowTimeline events={events.data ?? []} />
+                    <FlowTimeline events={events.data ?? []} />
+                </CardContent>
+            </Card>
 
             <FlowConnsTable view={conns.data ?? null} loading={conns.isLoading} />
 

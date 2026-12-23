@@ -1,0 +1,439 @@
+{
+  "common": {
+    "saving": "Saving...",
+    "saveChanges": "Save changes",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "outboundCount_one": "{{count}} outbound",
+    "outboundCount_other": "{{count}} outbounds"
+  },
+  "strategies": {
+    "leastping": {
+      "label": "Least ping",
+      "description": "Fastest responder wins."
+    },
+    "random": {
+      "label": "Random",
+      "description": "Even spread, no measurement."
+    },
+    "roundrobin": {
+      "label": "Round robin",
+      "description": "Each connection takes the next one."
+    },
+    "leastload": {
+      "label": "Least load",
+      "description": "Lowest measured load wins."
+    }
+  },
+  "rulesTable": {
+    "title": "Routing Rules",
+    "description": "Control how traffic flows through the node",
+    "addRule": "Add Rule",
+    "orderChanged": "Rule order has been changed",
+    "discard": "Discard",
+    "saving": "Saving...",
+    "saveOrder": "Save Order",
+    "orderSaved": "Rule order saved",
+    "saveOrderFailed": "Failed to save order",
+    "empty": "No routing rules configured",
+    "colTag": "Tag",
+    "colNetwork": "Network",
+    "colDomain": "Domain",
+    "colPort": "Port",
+    "colInbound": "Inbound",
+    "colOutbound": "Outbound",
+    "colStatus": "Status",
+    "reverse": "Reverse",
+    "pending": "Pending",
+    "active": "Active",
+    "disabled": "Disabled",
+    "clickToDisable": "Click to disable",
+    "clickToEnable": "Click to enable",
+    "managed": "Managed",
+    "managedHint": "Managed by reverse proxy — edit or delete from the Reverse tab"
+  },
+  "balancersCard": {
+    "title": "Balancing Rules",
+    "description": "Spread matched traffic across several outbounds",
+    "add": "Add Balancer",
+    "empty": "No balancing rules configured",
+    "byPrefix": "+{{count}} by prefix",
+    "fallback": "fallback:",
+    "unused": "No routing rule targets it yet",
+    "usedBy": "Used by",
+    "stillTargeted_one": "{{count}} routing rule still target \"{{tag}}\" ({{rules}}). Repoint them first.",
+    "stillTargeted_other": "{{count}} routing rules still target \"{{tag}}\" ({{rules}}). Repoint them first.",
+    "confirmDelete": "Delete balancing rule \"{{tag}}\"?",
+    "deleteFailed": "Failed to delete",
+    "deleted": "Balancing rule deleted",
+    "deleteFailedShort": "Delete failed"
+  },
+  "balancerDialog": {
+    "invalidNoTag": "Give the balancer a tag",
+    "invalidTagChars": "Tag: letters, numbers, - _ : . only",
+    "invalidNoOutbound": "Select at least one outbound",
+    "tagExists": "A balancer with tag \"{{tag}}\" already exists on this node",
+    "fallbackMissing": "Fallback tag \"{{tag}}\" must match an existing outbound",
+    "addFailed": "Failed to add balancing rule",
+    "created": "Balancer created",
+    "updateFailed": "Failed to update balancing rule",
+    "updated": "Balancer updated",
+    "operationFailed": "Operation failed",
+    "titleNew": "New balancer",
+    "titleAdd": "Add balancer",
+    "titleEdit": "Edit balancer",
+    "descCompact": "It will be selected for this rule when you save.",
+    "desc": "Spread matched traffic across several outbounds.",
+    "createAndUse": "Create and use",
+    "returnsToRule": "Returns you to the rule",
+    "afterPrefixExpansion": " after prefix expansion",
+    "fallbackShort": "fallback",
+    "tag": "Tag",
+    "renameDetaches_one": "Rules point at this name. Renaming it detaches the {{count}} rule below.",
+    "renameDetaches_other": "Rules point at this name. Renaming it detaches the {{count}} rules below.",
+    "tagHint": "Routing rules target a balancer by this name.",
+    "isActive": "Balancer is active",
+    "strategy": "Strategy",
+    "probes": "probes",
+    "probesNotice": "Probes every selected outbound about every 10s using the routing settings <mono>Outbound Test URL</mono>, or <url>https://www.google.com/generate_204</url> by default.",
+    "randomFallbackNotice": "Random + a fallback tag also requires the observatory; it is emitted automatically.",
+    "matchedOf": "{{count}} of {{total}} matched",
+    "outbounds": "Outbounds",
+    "filterPlaceholder": "Filter by tag or protocol",
+    "all": "All",
+    "none": "None",
+    "noOutbounds": "No outbounds on this node",
+    "noFilterMatch": "Nothing matches that filter",
+    "matchedByPrefix": "matched by prefix",
+    "fallback": "Fallback",
+    "fallbackHint": "Used when nothing in the pool answers, or the strategy comes back empty. Leave as None to drop the connection.",
+    "routingRuleCount_one": "{{count}} routing rule",
+    "routingRuleCount_other": "{{count}} routing rules",
+    "usedBy": "Used by",
+    "unused": "No routing rule targets this balancer yet — it has no effect until one does.",
+    "deleteWarning": "Deleting this balancer while rules point at it makes xray reject the whole config on the next push, and the node stops routing. Repoint those rules first.",
+    "reverseTunnel": "reverse tunnel"
+  },
+  "ruleDialog": {
+    "domainTypes": {
+      "domain": "Domain (include subdomains)",
+      "full": "Full (exact match)",
+      "plain": "Plain (contains)",
+      "regex": "Regex"
+    },
+    "geoip": {
+      "private": "Private IPs",
+      "cn": "China",
+      "ir": "Iran",
+      "ru": "Russia"
+    },
+    "geosite": {
+      "google": "Google",
+      "youtube": "YouTube",
+      "facebook": "Facebook",
+      "twitter": "Twitter",
+      "telegram": "Telegram",
+      "ads": "Ads (Block)",
+      "cn": "China Sites",
+      "ir": "Iran Sites"
+    },
+    "conditions": {
+      "domain": {
+        "label": "Domain / geosite",
+        "example": "example.com"
+      },
+      "ip": {
+        "label": "IP / GeoIP",
+        "example": "geoip:ir"
+      },
+      "port": {
+        "label": "Port",
+        "example": "443"
+      },
+      "network": {
+        "label": "Network",
+        "example": "tcp / udp"
+      },
+      "protocol": {
+        "label": "Protocol",
+        "example": "tls, quic"
+      },
+      "attr": {
+        "label": "HTTP header",
+        "example": "regex"
+      },
+      "inbound": {
+        "label": "Inbound",
+        "example": "vless-in"
+      },
+      "user": {
+        "label": "User email",
+        "example": "account"
+      },
+      "srcip": {
+        "label": "Source IP",
+        "example": "10.0.0.0/8"
+      },
+      "srcport": {
+        "label": "Source port",
+        "example": "1024-65535"
+      },
+      "proc": {
+        "label": "Process name",
+        "example": "local process"
+      },
+      "localip": {
+        "label": "Local IP",
+        "example": "bind address"
+      },
+      "localport": {
+        "label": "Local port",
+        "example": "80, 443"
+      },
+      "vlessroute": {
+        "label": "VLESS route",
+        "example": "443"
+      }
+    },
+    "scope": {
+      "destination": "destination",
+      "source": "source"
+    },
+    "presetOwner": {
+      "block": "Blocking",
+      "direct": "Direct",
+      "ipv4": "IPv4 routing",
+      "preset": "Preset"
+    },
+    "invalidPort": "Invalid port: \"{{value}}\" (use 1-65535 or range like 1000-2000)",
+    "invalidIP": "Invalid IP/GeoIP: \"{{value}}\" (use geoip:XX or CIDR like 10.0.0.0/8)",
+    "invalidEmail": "Invalid user email: \"{{value}}\"",
+    "invalidNoTag": "Give the rule a tag",
+    "invalidNoBalancer": "Pick a balancer to send to",
+    "invalidNoOutbound": "Pick an outbound to send to",
+    "invalidNoCondition": "Add a condition to save",
+    "saveFailed": "Failed to save routing rule",
+    "titleAdd": "Add routing rule",
+    "titleEdit": "Edit routing rule",
+    "description": "Match traffic, then send it somewhere.",
+    "addRule": "Add rule",
+    "presetBadge": "{{owner}} preset",
+    "presetOwned": "Owned by the <b>{{owner}}</b> preset. Saving here detaches the rule — the next preset save stops managing it.",
+    "openPreset": "Open the preset instead",
+    "positionOf": "Rule {{index}} of {{total}}",
+    "evaluatedAfter": "evaluated after",
+    "newRuleNote": "New rule · appended last, evaluated after every rule above it",
+    "identity": "Identity",
+    "ruleTag": "Rule tag",
+    "tagHint": "Letters, numbers, <mono>- _ : .</mono> — unique on this node.",
+    "dragToReorder": "Drag in the table to reorder.",
+    "isActive": "Rule is active",
+    "remark": "Remark",
+    "remarkPlaceholder": "Block advertisement domains",
+    "required": "required",
+    "sendTo": "Send to",
+    "targetOutbound": "An outbound",
+    "targetOutboundHint": "One fixed exit.",
+    "selectOutbound": "Select outbound",
+    "reverseTunnels": "Reverse tunnels",
+    "targetBalancer": "A balancer",
+    "targetBalancerHint": "Several outbounds, picked per connection.",
+    "noBalancers": "No balancers on this node yet.",
+    "createBalancer": "Create balancer",
+    "selectBalancer": "Select balancer",
+    "createAnotherBalancer": "Create another balancer",
+    "tunnelNotice": "Traffic leaves through reverse tunnel <name>{{name}}</name>. Customers sent there aren't limited by their bandwidth tier, and the connection fails while the bridge is down.",
+    "danglingOutbound": "<mono>{{tag}}</mono> no longer exists on this node. xray rejects a rule pointing at a missing outbound, so pick another target before saving.",
+    "danglingBalancer": "<mono>{{tag}}</mono> no longer exists on this node. xray rejects a rule pointing at a missing balancer, so pick another target before saving.",
+    "conditionCount_one": "{{count}} condition",
+    "conditionCount_other": "{{count}} conditions",
+    "atLeastOneCondition": "at least one condition",
+    "when": "When",
+    "noConditions": "No conditions yet",
+    "noConditionsHint": "A rule with no condition is rejected by xray, so this one can't be saved.",
+    "startWith": "Start with what you're matching on:",
+    "ipPlaceholder": "192.168.0.0/16 or geoip:cn",
+    "inboundHint": "Pick a configured inbound, or type a synthetic tag (e.g. <code>dns-in</code> for DNS queries).",
+    "processPlaceholder": "Process name or path",
+    "localIpPlaceholder": "geoip:cn or 10.0.0.0/8",
+    "vlessRouteHint": "Matches the route port a VLESS Reverse Proxy request carries. Hysteria inbounds honor it too.",
+    "notify": "Notify",
+    "notifyHint": "Optional. The node POSTs to this URL every time the rule matches — useful for abuse alerts. Leave empty to disable.",
+    "dedupWindow": "Deduplication window (seconds)",
+    "dedupHint": "0 posts on every match. A busy rule can be very chatty.",
+    "headers": "Headers",
+    "headersHint": "Sent with every notification, e.g. an auth token.",
+    "result": "Result",
+    "hideJson": "Hide xray JSON",
+    "showJson": "Show xray JSON",
+    "removeCondition": "Remove {{label}} condition",
+    "addCondition": "Add condition",
+    "menuDestination": "Destination — what is being reached",
+    "menuSource": "Source — who is asking",
+    "attrHint": "Match HTTP headers — key is the header name, value a regex.",
+    "attrKeyPlaceholder": "Header name",
+    "attrValuePlaceholder": "Regex pattern",
+    "single": "Single",
+    "bulk": "Bulk",
+    "bulkPlaceholder": "One domain per line...",
+    "addAll": "Add All ({{count}})",
+    "domainPlaceholder": "example.com or geosite:google",
+    "describe": {
+      "and": " and ",
+      "inbound": "inbound {{list}}",
+      "sourceIp": "source IP {{list}}",
+      "sourcePort": "source port {{list}}",
+      "user": "user {{list}}",
+      "process": "process {{list}}",
+      "domainMatchers_one": "{{count}} domain matcher",
+      "domainMatchers_other": "{{count}} domain matchers",
+      "ipMatchers_one": "{{count}} IP matcher",
+      "ipMatchers_other": "{{count}} IP matchers",
+      "port": "port {{list}}",
+      "protocol": "protocol {{list}}",
+      "headerMatchers_one": "{{count}} header matcher(s)",
+      "headerMatchers_other": "{{count}} header matcher(s)",
+      "traffic": "Traffic",
+      "from": "from {{list}}",
+      "over": "over {{list}}",
+      "goingTo": "going to {{list}}",
+      "anyKind": "of any kind",
+      "balancer": "balancer {{tag}}",
+      "balancerDetail_one": " — {{strategy}} across {{count}} outbound",
+      "balancerDetail_other": " — {{strategy}} across {{count}} outbounds",
+      "fallingBack": ", falling back to {{tag}}",
+      "outbound": "outbound {{tag}}",
+      "sentence": "{{subject}} is sent to {{target}}."
+    }
+  },
+  "settingsCard": {
+    "remove": "Remove {{label}}",
+    "presets": {
+      "private": "🏠 Private",
+      "iran": "🇮🇷 Iran",
+      "china": "🇨🇳 China",
+      "russia": "🇷🇺 Russia",
+      "cuba": "🇨🇺 Cuba",
+      "syria": "🇸🇾 Syria",
+      "ads": "🚫 Ads",
+      "malware": "🦠 Malware",
+      "iranAds": "🇮🇷 Iran Ads",
+      "iranSites": "🇮🇷 Iran Sites",
+      "dotIr": "*.ir",
+      "telegram": "✈️ Telegram",
+      "reddit": "📱 Reddit",
+      "openai": "🤖 OpenAI",
+      "googlePlay": "▶️ Google Play",
+      "microsoft": "🪟 Microsoft",
+      "apple": "🍎 Apple"
+    },
+    "domainStrategies": {
+      "AsIs": "Use domain as-is without resolving",
+      "IPIfNonMatch": "Resolve to IP if no domain rule matches",
+      "IPOnDemand": "Resolve to IP when needed by any rule"
+    },
+    "loadFailed": "Failed to load routing settings",
+    "saveFailed": "Failed to save routing settings",
+    "saved": "Routing settings saved",
+    "savedDescription": "Config will be synced to the node automatically",
+    "title": "Routing Configuration",
+    "reset": "Reset",
+    "saveChanges": "Save Changes",
+    "domainStrategy": "Domain Strategy",
+    "testUrl": "Outbound Test URL",
+    "testUrlHint": "Default URL for outbound connectivity tests",
+    "blocking": "Blocking Rules",
+    "blockBittorrent": "Block BitTorrent",
+    "blockBittorrentHint": "Block P2P protocol",
+    "blockIps": "Block IPs",
+    "blockIpsPlaceholder": "geoip:private or 192.168.0.0/16",
+    "blockDomains": "Block Domains",
+    "blockDomainsPlaceholder": "geosite:category-ads-all or domain.com",
+    "direct": "Direct Rules",
+    "directIps": "Direct IPs",
+    "directIpsPlaceholder": "geoip:private or 10.0.0.0/8",
+    "directDomains": "Direct Domains",
+    "directDomainsPlaceholder": "geosite:telegram or direct-domain.com",
+    "ipv4": "IPv4 Routing",
+    "ipv4Hint": "Force traffic to specific domains via IPv4",
+    "domains": "Domains",
+    "ipv4Placeholder": "geosite:google or domain.com",
+    "warp": "WARP Routing",
+    "enableWarp": "Enable WARP",
+    "enableWarpHint": "Route via Cloudflare WARP",
+    "warpMissing": "WARP rules target an outbound tagged <mono>warp</mono>, which is not configured on this node. Add a WireGuard outbound with tag <mono>warp</mono> in the Outbounds tab — xray will refuse to load otherwise.",
+    "warpDomains": "WARP Domains",
+    "warpDomainsPlaceholder": "geosite:openai or domain.com",
+    "warpIps": "WARP IPs",
+    "warpIpsPlaceholder": "geoip:ir or 1.1.1.1/32"
+  },
+  "flow": {
+    "status": {
+      "ok": "ok",
+      "warn": "warn",
+      "down": "down",
+      "ghost": "ghost"
+    },
+    "conns": {
+      "title": "Live connections",
+      "nothingFlowing": "nothing is flowing right now",
+      "topOf": "top {{shown}} of {{total}}, by volume",
+      "countersOff": "Byte counters are off (nf_conntrack_acct=0), so these rows read zero. Applying any network change turns them on.",
+      "proto": "Proto",
+      "source": "Source",
+      "destination": "Destination",
+      "mark": "Mark",
+      "up": "Up",
+      "down": "Down",
+      "group": {
+        "domestic": "domestic",
+        "foreign": "foreign"
+      },
+      "pin": "pin {{pin}}"
+    },
+    "detail": {
+      "expected": "expected:",
+      "actual": "actual:",
+      "copy": "Copy {{title}}"
+    },
+    "graph": {
+      "ariaLabel": "Traffic flow graph",
+      "idle": "idle"
+    },
+    "timeline": {
+      "empty": "no recent network events",
+      "secondsAgo_one": "{{count}}s ago",
+      "secondsAgo_other": "{{count}}s ago",
+      "minutesAgo_one": "{{count}}m ago",
+      "minutesAgo_other": "{{count}}m ago",
+      "hoursAgo_one": "{{count}}h ago",
+      "hoursAgo_other": "{{count}}h ago",
+      "daysAgo_one": "{{count}}d ago",
+      "daysAgo_other": "{{count}}d ago",
+      "title": "Recent changes"
+    },
+    "mismatch": {
+      "expectedFound": "expected {{expected}}, found {{actual}}",
+      "more": "+{{count}} more"
+    },
+    "trace": {
+      "sources": {
+        "lan": "a LAN client",
+        "xray-foreign": "xray — foreign outbound",
+        "xray-domestic": "xray — domestic outbound",
+        "router": "the router itself"
+      },
+      "placeholder": "IP or domain — where would it go?",
+      "destinationLabel": "Trace destination",
+      "sourceLabel": "Trace source",
+      "trace": "Trace",
+      "clear": "Clear",
+      "verdict": {
+        "delivered-vpn": "Delivered through the VPN",
+        "delivered-domestic": "Delivered over the domestic uplink",
+        "dropped": "Dropped — never leaves the box",
+        "unprotected": "Would leave unprotected"
+      }
+    }
+  }
+}

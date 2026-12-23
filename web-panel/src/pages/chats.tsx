@@ -16,6 +16,8 @@ import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Send, ArrowLeft, Search, MessageSquare, Pin, ExternalLink } from "lucide-react"
 import { formatDistanceToNow } from "date-fns"
+import { useTranslation } from "react-i18next"
+import { dateLocale } from "@/i18n/format"
 import { toast } from "@/lib/toast"
 import { queryKeys } from "@/lib/queries/keys"
 import type { ConversationSummary, ChatMessage } from "@/lib/api/chat"
@@ -38,10 +40,11 @@ interface ConversationItemProps {
 }
 
 function ConversationItem({ conv, isSelected, isOnline, onClick }: ConversationItemProps) {
+    const { t } = useTranslation("chats")
     const hasUnread = conv.unread_count > 0
     const displayName = conv.subscription_label || conv.username || `#${conv.subscription_id}`
     const relativeTime = conv.last_message_at
-        ? formatDistanceToNow(new Date(conv.last_message_at), { addSuffix: true })
+        ? formatDistanceToNow(new Date(conv.last_message_at), { addSuffix: true, locale: dateLocale() })
         : ""
 
     return (
@@ -51,7 +54,7 @@ function ConversationItem({ conv, isSelected, isOnline, onClick }: ConversationI
             aria-selected={isSelected}
             tabIndex={isSelected ? 0 : -1}
             className={cn(
-                "w-full text-left px-4 py-3 border-b border-border transition-colors hover:bg-muted/50",
+                "w-full text-start px-4 py-3 border-b border-border transition-colors hover:bg-muted/50",
                 isSelected && "bg-muted",
                 hasUnread && !isSelected && "bg-primary/5"
             )}
@@ -64,7 +67,7 @@ function ConversationItem({ conv, isSelected, isOnline, onClick }: ConversationI
                     )}
                 >
                     {isOnline && (
-                        <span className="inline-block h-1.5 w-1.5 rounded-full bg-green-500 mr-1.5 align-middle" />
+                        <span className="inline-block h-1.5 w-1.5 rounded-full bg-green-500 me-1.5 align-middle" />
                     )}
                     {displayName}
                 </span>
@@ -89,9 +92,9 @@ function ConversationItem({ conv, isSelected, isOnline, onClick }: ConversationI
                     )}
                 >
                     {conv.last_sender_type === "admin" && (
-                        <span className="text-primary/70 mr-1">You:</span>
+                        <span className="text-primary/70 me-1">{t("list.you")}</span>
                     )}
-                    {conv.last_message_content}
+                    <span dir="auto">{conv.last_message_content}</span>
                 </p>
             )}
         </button>
@@ -133,18 +136,19 @@ function ConversationListPanel({
     totalPages,
     onPageChange,
 }: ConversationListPanelProps) {
+    const { t } = useTranslation("chats")
     return (
         <div className="flex flex-1 flex-col overflow-hidden">
             {/* Search bar */}
             <div className="p-3 border-b border-border">
                 <div className="relative">
-                    <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
+                    <Search className="absolute start-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground pointer-events-none" />
                     <Input
-                        className="pl-9"
-                        placeholder="Search conversations..."
+                        className="ps-9"
+                        placeholder={t("list.searchPlaceholder")}
                         value={search}
                         onChange={(e) => onSearchChange(e.target.value)}
-                        aria-label="Search conversations"
+                        aria-label={t("list.searchLabel")}
                     />
                 </div>
             </div>
@@ -154,23 +158,23 @@ function ConversationListPanel({
                 <select
                     value={sortBy}
                     onChange={(e) => onSortChange(e.target.value as "recent" | "unread" | "oldest")}
-                    className="text-xs border border-input rounded-md px-2 py-1 bg-background text-foreground"
-                    aria-label="Sort conversations"
+                    className="text-xs border border-border rounded-md px-2 py-1 bg-surface-alt text-foreground"
+                    aria-label={t("list.sortLabel")}
                 >
-                    <option value="recent">Recent</option>
-                    <option value="unread">Unread first</option>
-                    <option value="oldest">Oldest</option>
+                    <option value="recent">{t("list.sort.recent")}</option>
+                    <option value="unread">{t("list.sort.unread")}</option>
+                    <option value="oldest">{t("list.sort.oldest")}</option>
                 </select>
                 <select
                     value={statusFilter}
                     onChange={(e) => onStatusChange(e.target.value)}
-                    className="text-xs border border-input rounded-md px-2 py-1 bg-background text-foreground"
-                    aria-label="Filter by status"
+                    className="text-xs border border-border rounded-md px-2 py-1 bg-surface-alt text-foreground"
+                    aria-label={t("list.statusLabel")}
                 >
-                    <option value="">All status</option>
-                    <option value="active">Active</option>
-                    <option value="expired">Expired</option>
-                    <option value="suspended">Suspended</option>
+                    <option value="">{t("list.status.all")}</option>
+                    <option value="active">{t("status.active")}</option>
+                    <option value="expired">{t("status.expired")}</option>
+                    <option value="suspended">{t("status.suspended")}</option>
                 </select>
             </div>
 
@@ -178,7 +182,7 @@ function ConversationListPanel({
             <div
                 className="flex-1 overflow-y-auto"
                 role="listbox"
-                aria-label="Conversations"
+                aria-label={t("list.label")}
                 tabIndex={0}
                 onKeyDown={(e) => {
                     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return
@@ -207,7 +211,7 @@ function ConversationListPanel({
                     <div className="flex flex-col items-center justify-center h-full gap-2 text-muted-foreground p-8">
                         <MessageSquare className="h-8 w-8 opacity-40" />
                         <p className="text-sm text-center">
-                            {search ? "No conversations match your search" : "No conversations yet"}
+                            {search ? t("list.noMatch") : t("list.empty")}
                         </p>
                     </div>
                 ) : (
@@ -233,7 +237,7 @@ function ConversationListPanel({
                         disabled={chatPage <= 1}
                         onClick={() => onPageChange(chatPage - 1)}
                     >
-                        Prev
+                        {t("list.prev")}
                     </Button>
                     <span className="text-xs text-muted-foreground">
                         {chatPage} / {totalPages}
@@ -245,7 +249,7 @@ function ConversationListPanel({
                         disabled={chatPage >= totalPages}
                         onClick={() => onPageChange(chatPage + 1)}
                     >
-                        Next
+                        {t("list.next")}
                     </Button>
                 </div>
             )}
@@ -264,6 +268,7 @@ interface ChatViewPanelProps {
 }
 
 function ChatViewPanel({ conv, subscriptionId, isMobile, onBack, onUserOnlineChange }: ChatViewPanelProps) {
+    const { t } = useTranslation("chats")
     const [input, setInput] = useState("")
     const [userTyping, setUserTyping] = useState(false)
     const [isUserOnline, setIsUserOnline] = useState(false)
@@ -355,11 +360,11 @@ function ChatViewPanel({ conv, subscriptionId, isMobile, onBack, onUserOnlineCha
     const { sendMarkRead } = ws
     useEffect(() => {
         if (markReadFiredRef.current === subscriptionId) return
-        const t = setTimeout(() => {
+        const timer = setTimeout(() => {
             sendMarkRead()
             markReadFiredRef.current = subscriptionId
         }, 500)
-        return () => clearTimeout(t)
+        return () => clearTimeout(timer)
     }, [subscriptionId, sendMarkRead])
 
     // Cleanup typing timeout on unmount
@@ -416,7 +421,7 @@ function ChatViewPanel({ conv, subscriptionId, isMobile, onBack, onUserOnlineCha
 
     const displayName = conv
         ? conv.subscription_label || conv.username || `#${subscriptionId}`
-        : `Subscription #${subscriptionId}`
+        : t("view.subscriptionFallback", { id: subscriptionId })
 
     const statusVariant =
         conv?.subscription_status === "active"
@@ -432,24 +437,24 @@ function ChatViewPanel({ conv, subscriptionId, isMobile, onBack, onUserOnlineCha
             {/* Header */}
             <div className="flex items-center gap-2 px-3 py-2.5 border-b border-border shrink-0 sm:px-4 sm:py-3 sm:gap-3">
                 {isMobile && (
-                    <Button variant="ghost" size="icon" className="shrink-0 h-8 w-8" onClick={onBack} aria-label="Back to conversations">
-                        <ArrowLeft className="h-4 w-4" />
+                    <Button variant="ghost" size="icon" className="shrink-0 h-8 w-8" onClick={onBack} aria-label={t("view.back")}>
+                        <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
                     </Button>
                 )}
                 <div className="flex flex-col min-w-0 flex-1">
                     <div className="flex items-center gap-1.5 sm:gap-2">
                         <span className="font-semibold text-sm truncate">{displayName}</span>
                         {isUserOnline && (
-                            <span className="h-1.5 w-1.5 rounded-full bg-green-500 animate-pulse shrink-0" title="User is online" />
+                            <span className="h-1.5 w-1.5 rounded-full bg-green-500 animate-pulse shrink-0" title={t("view.userOnline")} />
                         )}
                         {conv?.subscription_status && (
                             <Badge variant={statusVariant} className="text-[11px] px-1.5 py-0 shrink-0">
-                                {conv.subscription_status}
+                                {t(`statusBadge.${conv.subscription_status}`, { defaultValue: conv.subscription_status })}
                             </Badge>
                         )}
                         {ws.status !== "connected" && (
                             <span className="text-[11px] px-1.5 py-0.5 rounded-full border border-border text-muted-foreground">
-                                {ws.status === "connecting" ? "Connecting..." : "Reconnecting..."}
+                                {ws.status === "connecting" ? t("view.connecting") : t("view.reconnecting")}
                             </span>
                         )}
                     </div>
@@ -473,8 +478,8 @@ function ChatViewPanel({ conv, subscriptionId, isMobile, onBack, onUserOnlineCha
                     type="button"
                     onClick={handleViewSubscription}
                     className="shrink-0 text-muted-foreground hover:text-foreground transition-colors p-2 rounded-md hover:bg-muted h-9 w-9 flex items-center justify-center"
-                    title="View subscription"
-                    aria-label="View subscription"
+                    title={t("view.viewSubscription")}
+                    aria-label={t("view.viewSubscription")}
                 >
                     <ExternalLink className="h-4 w-4" />
                 </button>
@@ -486,8 +491,8 @@ function ChatViewPanel({ conv, subscriptionId, isMobile, onBack, onUserOnlineCha
                     <div className="flex items-center gap-1.5 text-xs text-muted-foreground">
                         <Pin className="h-3 w-3 shrink-0" />
                         <span className="truncate flex-1 min-w-0">
-                            <span className="font-medium">Pinned:</span>{" "}
-                            {pinnedMessages[0].content}
+                            <span className="font-medium">{t("view.pinned")}</span>{" "}
+                            <span dir="auto">{pinnedMessages[0].content}</span>
                         </span>
                         {pinnedMessages.length > 1 && (
                             <span className="shrink-0 text-[11px] px-1.5 py-0.5 rounded-full bg-primary/15 text-foreground">
@@ -506,7 +511,7 @@ function ChatViewPanel({ conv, subscriptionId, isMobile, onBack, onUserOnlineCha
                         disabled={isFetchingNextPage}
                         className="text-xs text-muted-foreground hover:text-foreground transition-colors"
                     >
-                        {isFetchingNextPage ? "Loading..." : "Load older messages"}
+                        {isFetchingNextPage ? t("view.loading") : t("view.loadOlder")}
                     </button>
                 </div>
             )}
@@ -532,7 +537,7 @@ function ChatViewPanel({ conv, subscriptionId, isMobile, onBack, onUserOnlineCha
             ) : messages.length === 0 ? (
                 <div className="flex-1 flex flex-col items-center justify-center gap-2 text-muted-foreground p-3 sm:p-4">
                     <MessageSquare className="h-8 w-8 opacity-40" />
-                    <p className="text-sm">No messages yet. Start the conversation!</p>
+                    <p className="text-sm">{t("view.noMessages")}</p>
                 </div>
             ) : (
                 <VirtualizedThread
@@ -545,7 +550,7 @@ function ChatViewPanel({ conv, subscriptionId, isMobile, onBack, onUserOnlineCha
             )}
             {userTyping && (
                 <div className="px-4 py-1 text-xs text-muted-foreground animate-pulse shrink-0">
-                    User is typing...
+                    {t("view.userTyping")}
                 </div>
             )}
             {replyTo && (
@@ -558,12 +563,13 @@ function ChatViewPanel({ conv, subscriptionId, isMobile, onBack, onUserOnlineCha
                     <textarea
                         ref={inputRef}
                         className={cn(
-                            "flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-sm",
+                            "flex-1 resize-none rounded-md border border-border bg-surface-alt px-3 py-2 text-sm",
                             "placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-2",
                             "focus-visible:ring-ring min-h-[40px] max-h-32 leading-5"
                         )}
-                        placeholder={isMobile ? "Type a message..." : "Type a message... (Enter to send, Shift+Enter for newline)"}
+                        placeholder={isMobile ? t("view.inputPlaceholder") : t("view.inputPlaceholderDesktop")}
                         rows={1}
+                        dir="auto"
                         value={input}
                         onChange={handleInputChange}
                         onKeyDown={handleKeyDown}
@@ -573,13 +579,13 @@ function ChatViewPanel({ conv, subscriptionId, isMobile, onBack, onUserOnlineCha
                         onClick={handleSend}
                         disabled={trimmedLength === 0 || sendMessage.isPending}
                         className="shrink-0 h-10 w-10 sm:h-9 sm:w-9"
-                        aria-label="Send message"
+                        aria-label={t("view.send")}
                     >
-                        <Send className="h-4 w-4" />
+                        <Send className="h-4 w-4 rtl:-scale-x-100" />
                     </Button>
                 </div>
                 {input.length > 1800 && (
-                    <div className="text-[11px] text-muted-foreground text-right mt-1">
+                    <div className="text-[11px] text-muted-foreground text-end mt-1">
                         {input.length}/2000
                     </div>
                 )}
@@ -591,11 +597,12 @@ function ChatViewPanel({ conv, subscriptionId, isMobile, onBack, onUserOnlineCha
 // ─── Empty chat placeholder ───────────────────────────────────────────────────
 
 function EmptyChatPlaceholder() {
+    const { t } = useTranslation("chats")
     return (
         <div className="flex flex-col flex-1 items-center justify-center gap-3 text-muted-foreground">
             <MessageSquare className="h-12 w-12 opacity-30" />
-            <p className="text-sm font-medium">Select a conversation</p>
-            <p className="text-xs opacity-70">Choose a conversation from the list to start chatting</p>
+            <p className="text-sm font-medium">{t("empty.title")}</p>
+            <p className="text-xs opacity-70">{t("empty.description")}</p>
         </div>
     )
 }
@@ -603,7 +610,8 @@ function EmptyChatPlaceholder() {
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 export default function ChatsPage() {
-    usePageTitle("Chats")
+    const { t } = useTranslation("chats")
+    usePageTitle(t("title"))
     const isMobile = useIsMobile()
 
     const [selectedSubId, setSelectedSubId] = useState<number | null>(null)
@@ -683,23 +691,12 @@ export default function ChatsPage() {
 
     return (
         <div className="flex flex-col h-[calc(100dvh-4rem)] overflow-hidden overscroll-contain">
-            {/* Page title bar (desktop only -- mobile header is inside panels) */}
-            {!isMobile && (
-                <div className="flex items-center px-6 py-4 border-b border-border shrink-0">
-                    <h1 className="text-xl font-semibold">Chats</h1>
-                </div>
-            )}
-
-            {isMobile && showList && (
-                <div className="flex items-center px-4 py-3 border-b border-border shrink-0">
-                    <h1 className="text-lg font-semibold">Chats</h1>
-                </div>
-            )}
+            <h1 className="sr-only">{t("title")}</h1>
 
             <div className="flex flex-1 overflow-hidden">
                 {showList && (
                     <div className={cn(
-                        "flex flex-col overflow-hidden border-r border-border",
+                        "flex flex-col overflow-hidden border-e border-border",
                         isMobile ? "w-full" : "w-80 shrink-0",
                     )}>
                         <InboxTabs value={tab} onChange={setTab} />

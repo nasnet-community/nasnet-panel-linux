@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -16,6 +17,7 @@ export function ReverseProxyTable({
     onEdit,
     onDelete,
 }: ReverseProxyTableProps) {
+    const { t } = useTranslation("certificates")
     const isEmpty = reverseProxies.length === 0
 
     return (
@@ -23,22 +25,22 @@ export function ReverseProxyTable({
             {/* Header */}
             <div className="flex items-center justify-between mb-4">
                 <div>
-                    <h3 className="text-lg font-semibold">Hand-built entries</h3>
-                    <p className="text-sm text-muted-foreground">Bridge and portal entries wired up by hand, for setups a tunnel doesn't cover</p>
+                    <h3 className="text-lg font-semibold">{t("reverseProxyTable.title")}</h3>
+                    <p className="text-sm text-muted-foreground">{t("reverseProxyTable.description")}</p>
                 </div>
             </div>
 
-            <div className="rounded-2xl border bg-card/50 backdrop-blur-sm border-white/5 overflow-hidden">
+            <div>
                 {!isEmpty ? (
                     <div className="overflow-x-auto">
                         <Table>
                             <TableHeader>
-                                <TableRow className="bg-muted/50">
+                                <TableRow>
                                     <TableHead className="w-10 text-center">#</TableHead>
-                                    <TableHead className="w-[90px]">Type</TableHead>
-                                    <TableHead className="max-w-[140px]">Tag</TableHead>
-                                    <TableHead className="max-w-[180px]">Interconnection</TableHead>
-                                    <TableHead className="max-w-[180px]">Target</TableHead>
+                                    <TableHead className="w-[90px]">{t("reverseProxyTable.colType")}</TableHead>
+                                    <TableHead className="max-w-[140px]">{t("reverseProxyTable.colTag")}</TableHead>
+                                    <TableHead className="max-w-[180px]">{t("reverseProxyTable.colInterconnection")}</TableHead>
+                                    <TableHead className="max-w-[180px]">{t("reverseProxyTable.colTarget")}</TableHead>
                                     <TableHead className="w-[80px]"></TableHead>
                                 </TableRow>
                             </TableHeader>
@@ -54,11 +56,11 @@ export function ReverseProxyTable({
                                         <TableCell>
                                             {rp.type === "bridge" ? (
                                                 <Badge className="bg-blue-500/10 text-blue-400 border border-blue-500/20">
-                                                    Bridge
+                                                    {t("shared.bridge")}
                                                 </Badge>
                                             ) : (
                                                 <Badge className="bg-emerald-500/10 text-emerald-400 border border-emerald-500/20">
-                                                    Portal
+                                                    {t("shared.portal")}
                                                 </Badge>
                                             )}
                                         </TableCell>
@@ -120,7 +122,7 @@ export function ReverseProxyTable({
                     </div>
                 ) : (
                     <div className="flex flex-col items-center justify-center py-12 text-muted-foreground">
-                        <p>No hand-built entries.</p>
+                        <p>{t("reverseProxyTable.empty")}</p>
                     </div>
                 )}
             </div>

@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import { Link, useSearchParams } from "react-router"
 import type { DateRange } from "react-day-picker"
-import { AlertTriangle, Database, ExternalLink, Search, SlidersHorizontal } from "lucide-react"
+import { AlertTriangle, Database, ExternalLink, Search } from "lucide-react"
 import { toast } from "@/lib/toast"
-import { Card } from "@/components/ui/card"
+import { Card, CardAction, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "@/components/ui/sheet"
+import { FilterChoice, FilterMultiChoice, FiltersMenu } from "@/components/shared/filters-menu"
 import { PageHeader } from "@/components/shared/page-header"
 import { SubscriptionDetailsSheet } from "@/components/subscription/subscription-details-sheet"
 import { useGlobalAccessHistorySearch } from "@/lib/queries"
@@ -22,7 +22,7 @@ import {
     FilterRail, PRESETS, DEFAULT_PRESET, EMPTY_RAIL, activeFilterCount,
     type FilterRailValue, type RangePreset,
 } from "@/components/access-history/filter-rail"
-import { SearchBar } from "@/components/access-history/search-bar"
+import { KINDS, MATCH_OPTIONS, SearchBar } from "@/components/access-history/search-bar"
 import { SearchSummary } from "@/components/access-history/summary-card"
 import { SubscriptionsTable, ValuesTable, RecordsTable } from "@/components/access-history/result-search"
 import { Timeline } from "@/components/access-history/timeline"
@@ -32,6 +32,7 @@ import { SyncBadge, nodeSyncs, staleNotes } from "@/components/access-history/sy
 import { Pill } from "@/components/access-history/bits"
 import type { HourPoint } from "@/components/access-history/charts"
 import { fillHours, fmtInt } from "@/components/access-history/format"
+import { Trans, useTranslation } from "react-i18next"
 
 type Tab = "subscriptions" | "values" | "timeline" | "records"
 
@@ -65,6 +66,7 @@ function deriveWindow(preset: RangePreset, custom?: DateRange): { from: Date; to
 const isPlaceholderLabel = (s: { id: number; label: string }) => s.label === `Sub #${s.id}`
 
 export default function AccessHistoryPage() {
+    const { t } = useTranslation("logs")
     const [searchParams, setSearchParams] = useSearchParams()
     const nodes = useNodes().data ?? []
     const syncs = useMemo(() => nodeSyncs(nodes), [nodes])
@@ -73,7 +75,6 @@ export default function AccessHistoryPage() {
     const recent = useRecent()
     const { openDetailsSheet } = useSubscriptionsStore()
     const searchInputRef = useRef<HTMLInputElement>(null)
-    const [sheetOpen, setSheetOpen] = useState(false)
 
     const [rail, setRail] = useState<FilterRailValue>(() => {
         const preset = (searchParams.get("preset") as RangePreset) || DEFAULT_PRESET
@@ -98,8 +99,8 @@ export default function AccessHistoryPage() {
         return Number.isFinite(n) && n > 0 ? Math.min(n, MAX_LIMIT) : DEFAULT_LIMIT
     })
     const [tab, setTab] = useState<Tab>(() => {
-        const t = searchParams.get("tab") as Tab
-        return TABS.includes(t) ? t : "subscriptions"
+        const fromUrl = searchParams.get("tab") as Tab
+        return TABS.includes(fromUrl) ? fromUrl : "subscriptions"
     })
     const [raw, setRaw] = useState(searchParams.get("q") ?? "")
     const [debounced, setDebounced] = useState(raw.trim())
@@ -189,8 +190,8 @@ export default function AccessHistoryPage() {
     const points: HourPoint[] = useMemo(() => {
         if (!data || !win) return []
         const buckets = (data.series ?? []).map(b => ({ bucket: b.bucket, v: b }))
-        return fillHours(win.from, win.to, buckets, () => null).map(({ t, v }) => ({
-            t,
+        return fillHours(win.from, win.to, buckets, () => null).map(({ t: at, v }) => ({
+            t: at,
             accepted: v?.accepted ?? 0,
             rejected: v?.rejected ?? 0,
             sourceIp: v?.source_ip ?? 0,
@@ -225,23 +226,18 @@ export default function AccessHistoryPage() {
     const openSubscription = useCallback(async (id: number) => {
         const res = await getSubscription(id)
         if (res.success && res.data) openDetailsSheet(res.data)
-        else toast.error(res.error || "Couldn't open the subscription")
-    }, [openDetailsSheet])
-    const zoomToDay = useCallback((t: number) => {
-        const day = new Date(t)
+        else toast.error(res.error || t("accessHistory.page.openFailed"))
+    }, [openDetailsSheet, t])
+    const zoomToDay = useCallback((at: number) => {
+        const day = new Date(at)
         setRail(r => ({ ...r, preset: "custom", customRange: { from: day, to: day } }))
     }, [])
 
+    // Kinds and match count as filters when they differ from the defaults.
     const filterCount = activeFilterCount(rail)
-    const filtersButton = (
-        <Button variant="outline" className="h-9 gap-2 lg:hidden" onClick={() => setSheetOpen(true)}>
-            <SlidersHorizontal className="size-4" />
-            Filters
-            {filterCount > 0 && (
-                <span className="flex h-[18px] min-w-[18px] items-center justify-center rounded-full bg-primary px-1 font-mono text-[11px] font-bold text-primary-foreground">{filterCount}</span>
-            )}
-        </Button>
-    )
+        + (kinds.join(",") !== DEFAULT_KINDS.join(",") ? 1 : 0)
+        + (match !== "contains" ? 1 : 0)
+    const clearFilters = () => { setRail(EMPTY_RAIL); setKinds(DEFAULT_KINDS); setMatch("contains") }
 
     // ─── Main column ────────────────────────────────────────────────
 
@@ -249,16 +245,16 @@ export default function AccessHistoryPage() {
     if (hasQuery) {
         const scope = (
             <>
-                {rail.subscriptions.length === 0 && rail.emails.length === 0 && <Pill>All subscriptions</Pill>}
+                {rail.subscriptions.length === 0 && rail.emails.length === 0 && <Pill>{t("accessHistory.page.allSubscriptions")}</Pill>}
                 {rail.subscriptions.slice(0, 3).map(s => (
                     <Pill key={s.id}><span className="font-mono font-normal text-muted-foreground">#{s.id}</span>{s.label}</Pill>
                 ))}
-                {rail.subscriptions.length > 3 && <Pill>+{rail.subscriptions.length - 3} more</Pill>}
+                {rail.subscriptions.length > 3 && <Pill>{t("accessHistory.results.more", { n: fmtInt(rail.subscriptions.length - 3) })}</Pill>}
                 {rail.emails.map(e => <Pill key={e} className="font-mono font-normal">{e}</Pill>)}
-                {rail.nodeIDs.map(id => <Pill key={id}>{nodeNames.get(id) ?? `Node ${id}`}</Pill>)}
+                {rail.nodeIDs.map(id => <Pill key={id}>{nodeNames.get(id) ?? t("accessHistory.results.nodeId", { id })}</Pill>)}
                 {single && (
                     <Button size="sm" variant="ghost" className="h-6 px-2 text-xs" onClick={() => { setRaw(""); setDebounced("") }}>
-                        Back to {single.label}'s profile
+                        {t("accessHistory.page.backToProfile", { label: single.label })}
                     </Button>
                 )}
             </>
@@ -273,9 +269,9 @@ export default function AccessHistoryPage() {
             )
         } else if (isError) {
             body = (
-                <Card className="flex-row items-center gap-2.5 border-red-500/30 bg-red-500/5 p-4">
-                    <AlertTriangle className="size-4 shrink-0 text-red-500" />
-                    <span className="text-sm text-red-600 dark:text-red-300">Search failed: {error instanceof Error ? error.message : String(error)}</span>
+                <Card className="flex-row items-center gap-2.5 border-destructive/30 bg-destructive-soft p-4">
+                    <AlertTriangle className="size-4 shrink-0 text-destructive-text" />
+                    <span className="text-sm text-destructive-text">{t("accessHistory.page.searchFailed", { error: error instanceof Error ? error.message : String(error) })}</span>
                 </Card>
             )
         } else if (data && win) {
@@ -297,12 +293,12 @@ export default function AccessHistoryPage() {
                         onPickDay={rail.preset === "custom" && rail.customRange?.from?.getTime() === rail.customRange?.to?.getTime() ? undefined : zoomToDay}
                     />
                     <Tabs value={tab} onValueChange={v => setTab(v as Tab)} className="gap-4">
-                        <div className="-mr-4 overflow-x-auto pr-4 sm:mr-0 sm:pr-0">
+                        <div className="-me-4 overflow-x-auto pe-4 sm:me-0 sm:pe-0">
                             <TabsList className="h-10">
-                                <TabsTrigger value="subscriptions" className="gap-1.5">Subscriptions <span className="font-mono text-xs text-muted-foreground">{fmtInt(data.totals?.subscriptions ?? 0)}</span></TabsTrigger>
-                                <TabsTrigger value="values" className="gap-1.5">Values <span className="font-mono text-xs text-muted-foreground">{fmtInt(data.totals?.values ?? 0)}</span></TabsTrigger>
-                                <TabsTrigger value="timeline">Timeline</TabsTrigger>
-                                <TabsTrigger value="records" className="gap-1.5">Records <span className="font-mono text-xs text-muted-foreground">{fmtInt(data.totals?.records ?? 0)}</span></TabsTrigger>
+                                <TabsTrigger value="subscriptions" className="gap-1.5">{t("accessHistory.page.tabs.subscriptions")} <span className="font-mono text-xs text-muted-foreground">{fmtInt(data.totals?.subscriptions ?? 0)}</span></TabsTrigger>
+                                <TabsTrigger value="values" className="gap-1.5">{t("accessHistory.page.tabs.values")} <span className="font-mono text-xs text-muted-foreground">{fmtInt(data.totals?.values ?? 0)}</span></TabsTrigger>
+                                <TabsTrigger value="timeline">{t("accessHistory.page.tabs.timeline")}</TabsTrigger>
+                                <TabsTrigger value="records" className="gap-1.5">{t("accessHistory.page.tabs.records")} <span className="font-mono text-xs text-muted-foreground">{fmtInt(data.totals?.records ?? 0)}</span></TabsTrigger>
                             </TabsList>
                         </div>
                         <TabsContent value="subscriptions">
@@ -350,14 +346,14 @@ export default function AccessHistoryPage() {
                 actions={
                     <>
                         <Button size="sm" variant="outline" className="h-[30px] text-xs" onClick={() => searchInputRef.current?.focus()}>
-                            <Search className="size-3.5" />Search within
+                            <Search className="size-3.5" />{t("accessHistory.results.searchWithin")}
                         </Button>
                         <Button size="sm" variant="ghost" className="h-[30px] text-xs" onClick={() => openSubscription(single.id)}>
-                            Subscription<ExternalLink className="size-3" />
+                            {t("accessHistory.results.subscription")}<ExternalLink className="size-3" />
                         </Button>
                         {singleSub?.user_id ? (
                             <Button size="sm" variant="ghost" className="h-[30px] text-xs" asChild>
-                                <Link to={`/users/${singleSub.user_id}`}>User<ExternalLink className="size-3" /></Link>
+                                <Link to={`/users/${singleSub.user_id}`}>{t("accessHistory.results.user")}<ExternalLink className="size-3" /></Link>
                             </Button>
                         ) : null}
                     </>
@@ -367,8 +363,8 @@ export default function AccessHistoryPage() {
     } else if (rail.subscriptions.length > 0 || rail.emails.length > 0) {
         body = (
             <Card className="items-center gap-1.5 p-10 text-center">
-                <p className="text-sm font-medium">{fmtInt(rail.subscriptions.length + rail.emails.length)} picked</p>
-                <p className="text-[13px] text-muted-foreground">Type a search to look across them, or keep just one subscription to see its profile.</p>
+                <p className="text-sm font-medium">{t("accessHistory.page.picked", { n: fmtInt(rail.subscriptions.length + rail.emails.length) })}</p>
+                <p className="text-[13px] text-muted-foreground">{t("accessHistory.page.pickedHint")}</p>
             </Card>
         )
     } else {
@@ -383,67 +379,64 @@ export default function AccessHistoryPage() {
     }
 
     const placeholder = single
-        ? `Search inside ${single.label}'s history: a domain, IP or part of a name`
-        : "Search a domain, IP or part of a name"
+        ? t("accessHistory.page.searchInside", { label: single.label })
+        : t("accessHistory.searchPlaceholder")
 
     return (
         <div className="space-y-6 animate-in fade-in duration-500">
-            <PageHeader
-                title="Access History"
-                description="Find who reached a domain or IP, or review one subscription's traffic."
-                actions={
-                    <div className="flex flex-wrap items-center gap-2">
-                        {retentionDays !== undefined && (
-                            <Badge variant="secondary" className="h-7 gap-1.5 px-2.5 text-xs">
-                                <Database className="size-3 text-muted-foreground" />
-                                <span className="font-mono font-semibold">{retentionDays} days</span>
-                                <span className="text-muted-foreground">kept</span>
-                            </Badge>
-                        )}
-                        <SyncBadge syncs={syncs} />
-                    </div>
-                }
-            />
+            <PageHeader title={t("accessHistory.page.title")} description={t("accessHistory.page.description")} />
 
-            <div className="grid grid-cols-1 gap-4 lg:grid-cols-[280px_minmax(0,1fr)] lg:gap-5">
-                <div className="hidden lg:sticky lg:top-4 lg:block lg:self-start">
-                    <FilterRail value={rail} onChange={setRail} nodes={nodes} syncs={syncs} retentionDays={retentionDays ?? 30} />
-                </div>
-                <div className="min-w-0 space-y-4">
-                    <SearchBar
-                        inputRef={searchInputRef}
-                        value={raw}
-                        onChange={setRaw}
-                        placeholder={placeholder}
-                        kinds={kinds}
-                        onKinds={setKinds}
-                        match={match}
-                        onMatch={setMatch}
-                        filtersButton={filtersButton}
-                    />
-                    {body}
-                </div>
+            <div className="space-y-4">
+                <Card>
+                    <CardHeader>
+                        <CardTitle>{t("accessHistory.page.title")}</CardTitle>
+                        <CardDescription>{t("accessHistory.page.description")}</CardDescription>
+                        <CardAction className="flex flex-wrap items-center gap-2">
+                            {retentionDays !== undefined && (
+                                <Badge variant="secondary" className="h-7 gap-1.5 px-2.5 text-xs">
+                                    <Database className="size-3 text-muted-foreground" />
+                                    <Trans
+                                        t={t}
+                                        i18nKey="accessHistory.page.retention"
+                                        values={{ n: fmtInt(retentionDays) }}
+                                        components={{ b: <span className="font-mono font-semibold" />, m: <span className="text-muted-foreground" /> }}
+                                    />
+                                </Badge>
+                            )}
+                            <SyncBadge syncs={syncs} />
+                        </CardAction>
+                    </CardHeader>
+                    <CardContent>
+                        <div className="flex flex-wrap items-center gap-2">
+                            <SearchBar inputRef={searchInputRef} value={raw} onChange={setRaw} placeholder={placeholder} />
+                            <FiltersMenu
+                                label={t("accessHistory.rail.filters")}
+                                active={filterCount}
+                                clearLabel={t("accessHistory.rail.clearAll")}
+                                onClear={clearFilters}
+                                contentClassName="w-[22rem]"
+                            >
+                                <FilterRail value={rail} onChange={setRail} nodes={nodes} syncs={syncs} retentionDays={retentionDays ?? 30} />
+                                <div className="h-px bg-border" />
+                                <FilterMultiChoice
+                                    label={t("accessHistory.kindsLabel")}
+                                    value={kinds}
+                                    onChange={v => setKinds(v.length > 0 ? (v as AccessHistorySearchKind[]) : DEFAULT_KINDS)}
+                                    options={KINDS.map(k => ({ value: k.v, label: t(k.label) }))}
+                                />
+                                <FilterChoice
+                                    label={t("accessHistory.matchLabel")}
+                                    value={match}
+                                    onChange={v => setMatch(v as AccessHistoryMatch)}
+                                    fallback="contains"
+                                    options={MATCH_OPTIONS.map(o => ({ value: o.value, label: <span title={t(o.title)}>{t(o.label)}</span> }))}
+                                />
+                            </FiltersMenu>
+                        </div>
+                    </CardContent>
+                </Card>
+                {body}
             </div>
-
-            <Sheet open={sheetOpen} onOpenChange={setSheetOpen}>
-                <SheetContent side="bottom" className="max-h-[90dvh] gap-0 rounded-t-2xl px-0 pb-0">
-                    <SheetHeader className="flex-row items-center justify-between px-5 pb-2 pt-4">
-                        <SheetTitle className="text-[17px]">Filters</SheetTitle>
-                        <SheetDescription className="sr-only">Range, who and nodes</SheetDescription>
-                        {filterCount > 0 && (
-                            <Button variant="ghost" size="sm" className="mr-8 text-muted-foreground" onClick={() => setRail(EMPTY_RAIL)}>Clear all</Button>
-                        )}
-                    </SheetHeader>
-                    <div className="overflow-y-auto px-5 pb-5 pt-1">
-                        <FilterRail value={rail} onChange={setRail} nodes={nodes} syncs={syncs} retentionDays={retentionDays ?? 30} touch />
-                    </div>
-                    <div className="border-t border-border px-5 pb-[calc(20px+env(safe-area-inset-bottom,0px))] pt-3">
-                        <Button className="h-12 w-full text-[15px]" onClick={() => setSheetOpen(false)}>
-                            {hasQuery && data ? `Show ${fmtInt(data.totals?.subscriptions ?? 0)} subscriptions` : "Show results"}
-                        </Button>
-                    </div>
-                </SheetContent>
-            </Sheet>
 
             <SubscriptionDetailsSheet />
         </div>

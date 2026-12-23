@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { cn, formatBytes, copyToClipboard } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
@@ -51,6 +52,7 @@ interface DesktopInboundRowProps {
 }
 
 export function DesktopInboundRow(props: DesktopInboundRowProps) {
+    const { t } = useTranslation("nodeNet")
     const {
         inbound, isExpanded, isSelected, accountCount, onlineCount, expiredCount,
         trafficBytes, details, onToggleExpand, onToggleSelect, onToggleDisabled,
@@ -72,24 +74,24 @@ export function DesktopInboundRow(props: DesktopInboundRowProps) {
                 name and state for anyone not using a mouse. */}
             <div
                 onClick={onToggleExpand}
-                className={cn(INBOUND_GRID, "min-h-14 pl-2 pr-3 cursor-pointer")}
+                className={cn(INBOUND_GRID, "min-h-14 ps-2 pe-3 cursor-pointer")}
             >
                 <button
                     type="button"
-                    aria-label={isExpanded ? `Collapse ${inbound.tag}` : `Expand ${inbound.tag}`}
+                    aria-label={isExpanded ? t("row.collapse", { tag: inbound.tag }) : t("row.expand", { tag: inbound.tag })}
                     aria-expanded={isExpanded}
                     aria-controls={panelId}
                     onClick={(e) => { e.stopPropagation(); onToggleExpand() }}
                     className="h-7 w-7 rounded-md flex items-center justify-center text-muted-foreground hover:text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
                 >
-                    <HiChevronRight className={cn("w-4 h-4 transition-transform duration-200", isExpanded && "rotate-90")} />
+                    <HiChevronRight className={cn("w-4 h-4 transition-transform duration-200", !isExpanded && "rtl:rotate-180", isExpanded && "rotate-90")} />
                 </button>
 
                 <Checkbox
                     checked={isSelected}
                     onCheckedChange={onToggleSelect}
                     onClick={(e) => e.stopPropagation()}
-                    aria-label={`Select inbound ${inbound.tag}`}
+                    aria-label={t("row.selectInbound", { tag: inbound.tag })}
                 />
 
                 {/* Enabled or not. Idle is not a warning, so there is no amber here. */}
@@ -104,7 +106,7 @@ export function DesktopInboundRow(props: DesktopInboundRowProps) {
                             )}
                         />
                     </TooltipTrigger>
-                    <TooltipContent>{disabled ? "Disabled" : "Enabled"}</TooltipContent>
+                    <TooltipContent>{disabled ? t("row.disabled") : t("row.enabled")}</TooltipContent>
                 </Tooltip>
 
                 {/* Name */}
@@ -119,7 +121,7 @@ export function DesktopInboundRow(props: DesktopInboundRowProps) {
                         <span className="font-mono text-sm text-muted-foreground shrink-0">:{inbound.port}</span>
                     </div>
                     <div className="flex items-center gap-1.5 text-[12px] font-mono text-muted-foreground truncate">
-                        {disabled && <span className="font-medium text-foreground/70 shrink-0">Disabled</span>}
+                        {disabled && <span className="font-medium text-foreground/70 shrink-0">{t("row.disabled")}</span>}
                         {disabled && <span className="text-muted-foreground/50 shrink-0">·</span>}
                         <span className="shrink-0">{inbound.listen || "0.0.0.0"}</span>
                         {primary && (
@@ -150,7 +152,7 @@ export function DesktopInboundRow(props: DesktopInboundRowProps) {
                 </div>
 
                 {/* Clients */}
-                <div className="text-right">
+                <div className="text-end">
                     <div className="font-mono text-sm tabular-nums">
                         <span className={cn(onlineCount > 0 ? "text-emerald-600 dark:text-emerald-400 font-semibold" : "text-muted-foreground")}>
                             {onlineCount}
@@ -158,16 +160,16 @@ export function DesktopInboundRow(props: DesktopInboundRowProps) {
                         <span className="text-muted-foreground/50"> / </span>
                         <span className={cn(accountCount === 0 && "text-muted-foreground")}>{accountCount}</span>
                     </div>
-                    <div className="text-[12px] text-muted-foreground">online</div>
+                    <div className="text-[12px] text-muted-foreground">{t("sectionHeader.online")}</div>
                 </div>
 
                 {/* Traffic */}
-                <div className="text-right font-mono text-sm tabular-nums text-muted-foreground">
+                <div className="text-end font-mono text-sm tabular-nums text-muted-foreground">
                     {trafficBytes > 0 ? formatBytes(trafficBytes) : <span className="text-muted-foreground/40">—</span>}
                 </div>
 
                 {/* Expired */}
-                <div className={cn(EXPIRED_CELL, "text-right font-mono text-sm tabular-nums")}>
+                <div className={cn(EXPIRED_CELL, "text-end font-mono text-sm tabular-nums")}>
                     {expiredCount > 0
                         ? <span className="text-red-600 dark:text-red-400">{expiredCount}</span>
                         : <span className="text-muted-foreground/40">—</span>}
@@ -179,7 +181,7 @@ export function DesktopInboundRow(props: DesktopInboundRowProps) {
                         <Button
                             variant="ghost"
                             size="icon-sm"
-                            aria-label={`Actions for ${inbound.tag}`}
+                            aria-label={t("row.actionsFor", { tag: inbound.tag })}
                             onClick={(e) => e.stopPropagation()}
                             className="text-muted-foreground hover:text-foreground"
                         >
@@ -188,32 +190,32 @@ export function DesktopInboundRow(props: DesktopInboundRowProps) {
                     </DropdownMenuTrigger>
                     <DropdownMenuContent align="end" onClick={(e) => e.stopPropagation()}>
                         <DropdownMenuItem onClick={onEdit}>
-                            <HiOutlineCog className="w-4 h-4 mr-2" />
-                            Edit
+                            <HiOutlineCog className="w-4 h-4 me-2" />
+                            {t("row.edit")}
                         </DropdownMenuItem>
                         <DropdownMenuItem
                             onClick={async () => {
                                 await copyToClipboard(`${inbound.tag}:${inbound.port}`)
-                                toast.success("Copied")
+                                toast.success(t("config.toast.copied"))
                             }}
                         >
-                            <HiOutlineClipboardCopy className="w-4 h-4 mr-2" />
-                            Copy tag:port
+                            <HiOutlineClipboardCopy className="w-4 h-4 me-2" />
+                            {t("row.copyTagPort")}
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem onClick={onToggleDisabled}>
                             {disabled
-                                ? <><HiOutlineStatusOnline className="w-4 h-4 mr-2" />Enable</>
-                                : <><HiOutlineBan className="w-4 h-4 mr-2" />Disable</>}
+                                ? <><HiOutlineStatusOnline className="w-4 h-4 me-2" />{t("row.enable")}</>
+                                : <><HiOutlineBan className="w-4 h-4 me-2" />{t("row.disable")}</>}
                         </DropdownMenuItem>
                         <DropdownMenuItem onClick={onMigrate}>
-                            <HiOutlineSwitchHorizontal className="w-4 h-4 mr-2" />
-                            Migrate clients…
+                            <HiOutlineSwitchHorizontal className="w-4 h-4 me-2" />
+                            {t("row.migrateClients")}
                         </DropdownMenuItem>
                         <DropdownMenuSeparator />
                         <DropdownMenuItem onClick={onDelete} className="text-red-500 focus:text-red-500">
-                            <HiOutlineTrash className="w-4 h-4 mr-2" />
-                            Delete…
+                            <HiOutlineTrash className="w-4 h-4 me-2" />
+                            {t("row.deleteEllipsis")}
                         </DropdownMenuItem>
                     </DropdownMenuContent>
                 </DropdownMenu>

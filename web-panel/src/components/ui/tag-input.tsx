@@ -4,8 +4,10 @@ import { Input } from "@/components/ui/input"
 import { Badge } from "@/components/ui/badge"
 import { Textarea } from "@/components/ui/textarea"
 import { HiOutlinePlus, HiX } from "react-icons/hi"
+import { useTranslation } from "react-i18next"
 
 export function ArrayInput({ placeholder, onAdd }: { placeholder: string; onAdd: (value: string) => void }) {
+    const { t } = useTranslation("common")
     const [value, setValue] = useState("")
     const [bulkMode, setBulkMode] = useState(false)
     const [bulkText, setBulkText] = useState("")
@@ -28,17 +30,17 @@ export function ArrayInput({ placeholder, onAdd }: { placeholder: string; onAdd:
         return (
             <div className="space-y-2">
                 <div className="flex items-center justify-end">
-                    <Button variant="ghost" size="sm" onClick={() => setBulkMode(false)}>Single</Button>
+                    <Button variant="ghost" size="sm" onClick={() => setBulkMode(false)}>{t("tagInput.single")}</Button>
                 </div>
                 <Textarea
-                    placeholder={`One per line...\n${placeholder}`}
+                    placeholder={`${t("tagInput.onePerLine")}\n${placeholder}`}
                     value={bulkText}
                     onChange={(e) => setBulkText(e.target.value)}
                     rows={4}
                     className="font-mono text-sm"
                 />
                 <Button size="sm" onClick={handleBulkAdd} disabled={!bulkText.trim()}>
-                    Add All ({bulkText.trim().split("\n").filter(Boolean).length})
+                    {t("tagInput.addAll", { count: bulkText.trim().split("\n").filter(Boolean).length })}
                 </Button>
             </div>
         )
@@ -56,7 +58,7 @@ export function ArrayInput({ placeholder, onAdd }: { placeholder: string; onAdd:
             <Button type="button" size="icon" variant="outline" onClick={handleAdd}>
                 <HiOutlinePlus className="w-4 h-4" />
             </Button>
-            <Button variant="ghost" size="sm" onClick={() => setBulkMode(true)}>Bulk</Button>
+            <Button variant="ghost" size="sm" onClick={() => setBulkMode(true)}>{t("tagInput.bulk")}</Button>
         </div>
     )
 }
@@ -79,10 +81,11 @@ export function InboundTagInput({
     onAdd: (value: string) => void
     onRemove: (index: number) => void
 }) {
+    const { t } = useTranslation("common")
     const available = suggestions.filter((s) => !selected.includes(s.tag))
     return (
         <div className="space-y-2">
-            <ArrayInput placeholder="Select or type a tag (e.g. dns-in)" onAdd={onAdd} />
+            <ArrayInput placeholder={t("tagInput.inboundPlaceholder")} onAdd={onAdd} />
             {available.length > 0 && (
                 <div className="flex flex-wrap gap-1">
                     {available.map((s) => (
@@ -111,7 +114,7 @@ export function TagList({ items, onRemove }: { items: string[]; onRemove: (index
             {items.map((item, i) => (
                 <Badge key={i} variant="secondary" className="gap-1">
                     {item}
-                    <button onClick={() => onRemove(i)} className="ml-1 p-1 -mr-1 rounded hover:bg-destructive/20 hover:text-red-500">
+                    <button onClick={() => onRemove(i)} className="ms-1 p-1 -me-1 rounded hover:bg-destructive/20 hover:text-red-500">
                         <HiX className="w-3 h-3" />
                     </button>
                 </Badge>

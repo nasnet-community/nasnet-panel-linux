@@ -23,12 +23,6 @@ interface HostsState {
     // Pagination
     perPage: number
 
-    // Groups
-    collapsedGroups: string[]
-
-    // Mobile
-    mobileFiltersOpen: boolean
-
     // Selection
     selectedHosts: Set<number>
     isMultiSelectMode: boolean
@@ -49,10 +43,6 @@ interface HostsState {
     setSortOrder: (sortOrder: "asc" | "desc") => void
     toggleSort: (column: string) => void
     setPerPage: (perPage: number) => void
-    toggleGroupCollapsed: (groupKey: string) => void
-    collapseAllGroups: (keys: string[]) => void
-    expandAllGroups: () => void
-    setMobileFiltersOpen: (open: boolean) => void
     toggleSelectHost: (id: number) => void
     selectAll: (ids: number[]) => void
     clearSelection: () => void
@@ -76,8 +66,6 @@ export const useHostsStore = create<HostsState>()(
     sortBy: "priority",
     sortOrder: "asc" as const,
     perPage: 20,
-    collapsedGroups: [],
-    mobileFiltersOpen: false,
     selectedHosts: new Set<number>(),
     isMultiSelectMode: false,
     editDialog: { open: false, host: null },
@@ -99,16 +87,6 @@ export const useHostsStore = create<HostsState>()(
         return { sortBy: column, sortOrder: "asc", page: 1 }
     }),
     setPerPage: (perPage) => set({ perPage, page: 1 }),
-
-    toggleGroupCollapsed: (groupKey) => set((state) => {
-        const collapsed = state.collapsedGroups.includes(groupKey)
-            ? state.collapsedGroups.filter(k => k !== groupKey)
-            : [...state.collapsedGroups, groupKey]
-        return { collapsedGroups: collapsed }
-    }),
-    collapseAllGroups: (keys) => set({ collapsedGroups: keys }),
-    expandAllGroups: () => set({ collapsedGroups: [] }),
-    setMobileFiltersOpen: (mobileFiltersOpen) => set({ mobileFiltersOpen }),
 
     toggleSelectHost: (id) => set((state) => {
         const newSelected = new Set(state.selectedHosts)
@@ -132,7 +110,6 @@ export const useHostsStore = create<HostsState>()(
             sortBy: state.sortBy,
             sortOrder: state.sortOrder,
             perPage: state.perPage,
-            collapsedGroups: state.collapsedGroups,
             tagFilter: state.tagFilter,
         }),
     },

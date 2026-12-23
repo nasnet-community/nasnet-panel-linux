@@ -5,13 +5,15 @@ import { cn } from "@/lib/utils"
 import { Figure, FieldLabel, Pill } from "./bits"
 import { HitsSparkline, type HourPoint } from "./charts"
 import { fmtAgo, fmtDayTime, fmtInt, fmtWindow } from "./format"
+import { useTranslation } from "react-i18next"
 
 function Seen({ first, last, extra }: { first?: string; last?: string; extra?: ReactNode }) {
+    const { t } = useTranslation("logs")
     return (
-        <dl className="m-0 grid grid-cols-[92px_minmax(0,1fr)] items-center gap-y-1.5 text-sm sm:ml-auto">
-            <dt><FieldLabel>First seen</FieldLabel></dt>
+        <dl className="m-0 grid grid-cols-[92px_minmax(0,1fr)] items-center gap-y-1.5 text-sm sm:ms-auto">
+            <dt><FieldLabel>{t("accessHistory.summary.firstSeen")}</FieldLabel></dt>
             <dd className="m-0">{first ? fmtDayTime(first) : "—"}</dd>
-            <dt><FieldLabel>Last seen</FieldLabel></dt>
+            <dt><FieldLabel>{t("accessHistory.summary.lastSeen")}</FieldLabel></dt>
             <dd className="m-0">
                 {last ? <>{fmtAgo(last)} <span className="text-muted-foreground">{fmtDayTime(last)}</span></> : "—"}
             </dd>
@@ -51,6 +53,7 @@ export function SearchSummary({
     updating: boolean
     onPickDay?: (dayStart: number) => void
 }) {
+    const { t } = useTranslation("logs")
     return (
         <Shell className={cn(updating && "opacity-70 transition-opacity")}>
             <div className="flex flex-wrap items-center gap-2.5">
@@ -58,25 +61,25 @@ export function SearchSummary({
                 <span className="font-mono text-[13px] text-muted-foreground">{fmtWindow(from, to)}</span>
                 {approximate && (
                     <span
-                        className="inline-flex items-center gap-1 rounded-full border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[12px] text-amber-600 dark:text-amber-300"
-                        title="More than 50,000 records matched. The figures cover the newest 50,000; narrow the range or the search for exact numbers."
+                        className="inline-flex items-center gap-1 rounded-full border border-warning/30 bg-warning-soft px-2 py-0.5 text-[12px] text-warning-text"
+                        title={t("accessHistory.summary.approximateTitle")}
                     >
                         <AlertTriangle className="size-3" />
-                        Approximate
+                        {t("accessHistory.summary.approximate")}
                     </span>
                 )}
             </div>
             <div className="flex flex-wrap items-center gap-x-7 gap-y-4 sm:gap-x-12">
-                <Figure label="Subscriptions" value={fmtInt(subscriptions)} />
-                <Figure label="Values" value={fmtInt(values)} />
-                <Figure label="Hits" value={fmtInt(hits)} />
+                <Figure label={t("accessHistory.summary.subscriptions")} value={fmtInt(subscriptions)} />
+                <Figure label={t("accessHistory.summary.values")} value={fmtInt(values)} />
+                <Figure label={t("accessHistory.summary.hits")} value={fmtInt(hits)} />
                 <Seen first={firstSeen} last={lastSeen} />
             </div>
             {points.length > 1 && (
                 <div className="space-y-1.5 border-t border-border/60 pt-3.5">
                     <div className="flex justify-between text-[13px] text-muted-foreground">
-                        <span>Hits per hour</span>
-                        {onPickDay && <span className="hidden sm:inline">Click a day to zoom in</span>}
+                        <span>{t("accessHistory.summary.hitsPerHour")}</span>
+                        {onPickDay && <span className="hidden sm:inline">{t("accessHistory.summary.clickDay")}</span>}
                     </div>
                     <HitsSparkline points={points} onPickDay={onPickDay} />
                 </div>
@@ -112,6 +115,7 @@ export function ProfileSummary({
     nodes: string
     actions: ReactNode
 }) {
+    const { t } = useTranslation("logs")
     return (
         <Shell>
             <div className="flex flex-wrap items-center justify-between gap-3">
@@ -125,15 +129,15 @@ export function ProfileSummary({
                 <div className="flex flex-wrap items-center gap-1.5">{actions}</div>
             </div>
             <div className="flex flex-wrap items-center gap-x-7 gap-y-4 sm:gap-x-12">
-                {activeHours !== undefined && <Figure label="Active hours" value={fmtInt(activeHours)} suffix={`of ${fmtInt(windowHours)}`} />}
-                <Figure label="Emails" value={fmtInt(emails)} />
-                {sourceIps !== undefined && <Figure label="Source IPs" value={fmtInt(sourceIps)} />}
+                {activeHours !== undefined && <Figure label={t("accessHistory.summary.activeHours")} value={fmtInt(activeHours)} suffix={t("accessHistory.summary.ofHours", { total: fmtInt(windowHours) })} />}
+                <Figure label={t("accessHistory.summary.emails")} value={fmtInt(emails)} />
+                {sourceIps !== undefined && <Figure label={t("accessHistory.summary.sourceIps")} value={fmtInt(sourceIps)} />}
                 <Seen
                     first={firstSeen}
                     last={lastSeen}
                     extra={
                         <>
-                            <dt><FieldLabel>Nodes</FieldLabel></dt>
+                            <dt><FieldLabel>{t("accessHistory.summary.nodes")}</FieldLabel></dt>
                             <dd className="m-0 truncate">{nodes || "—"}</dd>
                         </>
                     }

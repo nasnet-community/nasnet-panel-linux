@@ -1,4 +1,5 @@
 import type { Host } from "./hosts"
+import i18n from "@/i18n"
 
 export interface Inbound {
     id: number
@@ -247,7 +248,7 @@ export const INBOUND_PROTOCOLS = [
     { value: 'wireguard', label: 'WireGuard' },
     { value: 'http', label: 'HTTP' },
     { value: 'socks', label: 'SOCKS' },
-    { value: 'mixed', label: 'Mixed (SOCKS+HTTP)' },
+    { value: 'mixed', get label() { return i18n.t("lib:options.mixed") } },
     { value: 'dokodemo-door', label: 'Dokodemo-door' },
     { value: 'hysteria2', label: 'Hysteria2' },
 ] as const
@@ -263,21 +264,21 @@ export const NETWORK_TYPES = [
 ] as const
 
 export const SECURITY_TYPES = [
-    { value: 'none', label: 'None' },
+    { value: 'none', get label() { return i18n.t("lib:options.none") } },
     { value: 'tls', label: 'TLS' },
     { value: 'reality', label: 'Reality' },
 ] as const
 
 export const SHADOWSOCKS_METHODS = [
-    { value: '2022-blake3-aes-128-gcm', label: '2022-blake3-aes-128-gcm (Recommended)' },
+    { value: '2022-blake3-aes-128-gcm', get label() { return i18n.t("lib:options.ssRecommended") } },
     { value: '2022-blake3-aes-256-gcm', label: '2022-blake3-aes-256-gcm' },
     { value: '2022-blake3-chacha20-poly1305', label: '2022-blake3-chacha20-poly1305' },
     { value: 'aes-256-gcm', label: 'aes-256-gcm' },
     { value: 'aes-128-gcm', label: 'aes-128-gcm' },
     { value: 'chacha20-poly1305', label: 'chacha20-poly1305' },
     { value: 'xchacha20-poly1305', label: 'xchacha20-poly1305' },
-    { value: 'none', label: 'none (No Encryption)' },
-    { value: 'plain', label: 'plain (No Encryption)' },
+    { value: 'none', get label() { return i18n.t("lib:options.ssNone") } },
+    { value: 'plain', get label() { return i18n.t("lib:options.ssPlain") } },
 ] as const
 
 export const TLS_FINGERPRINTS = [
@@ -287,10 +288,10 @@ export const TLS_FINGERPRINTS = [
     { value: 'ios', label: 'iOS' },
     { value: 'android', label: 'Android' },
     { value: 'edge', label: 'Edge' },
-    { value: '360', label: '360 Browser' },
-    { value: 'qq', label: 'QQ Browser' },
-    { value: 'random', label: 'Random' },
-    { value: 'randomized', label: 'Randomized' },
+    { value: '360', get label() { return i18n.t("lib:options.browser360") } },
+    { value: 'qq', get label() { return i18n.t("lib:options.browserQq") } },
+    { value: 'random', get label() { return i18n.t("lib:options.random") } },
+    { value: 'randomized', get label() { return i18n.t("lib:options.randomized") } },
 ] as const
 
 // REALITY servers on Xray 26.9.8+ only let in a Client Hello that offers

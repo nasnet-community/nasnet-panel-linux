@@ -1,3 +1,4 @@
+import { useTranslation } from "react-i18next"
 import { HiOutlineClipboardCopy, HiOutlineDownload } from "react-icons/hi"
 import { ResponsiveDialog } from "@/components/ui/responsive-dialog"
 import { Button } from "@/components/ui/button"
@@ -13,6 +14,7 @@ interface ReverseTunnelPeerDialogProps {
 
 // Shows what to set up on the end of a tunnel the panel doesn't run.
 export function ReverseTunnelPeerDialog({ tunnelId, onClose }: ReverseTunnelPeerDialogProps) {
+    const { t } = useTranslation("certificates")
     const { data, isLoading, error } = useReverseTunnelPeerConfig(tunnelId)
     const bridge = data?.kind === "external_bridge"
 
@@ -20,22 +22,22 @@ export function ReverseTunnelPeerDialog({ tunnelId, onClose }: ReverseTunnelPeer
         <ResponsiveDialog
             open={tunnelId != null}
             onOpenChange={(open) => !open && onClose()}
-            title={bridge ? "External bridge config" : "External portal client"}
+            title={bridge ? t("peer.bridgeTitle") : t("peer.portalTitle")}
             description={bridge
-                ? "Run this config with Xray 26.5 or newer on the bridge. It dials this node and sends the tunnel's traffic out to the internet, with private addresses blocked."
-                : "Add this client to the VLESS inbound your link points at on the external portal, then route traffic there to its reverse tag."}
+                ? t("peer.bridgeDescription")
+                : t("peer.portalDescription")}
             onSave={onClose}
-            saveLabel="Done"
+            saveLabel={t("peer.done")}
         >
             {isLoading ? (
-                <p className="text-sm text-muted-foreground">Loading...</p>
+                <p className="text-sm text-muted-foreground">{t("peer.loading")}</p>
             ) : error ? (
-                <p className="text-sm text-destructive">{error instanceof Error ? error.message : "Failed to load"}</p>
+                <p className="text-sm text-destructive">{error instanceof Error ? error.message : t("peer.failed")}</p>
             ) : data ? (
                 <div className="space-y-5">
-                    {data.config && <CodeBlock label="Xray config" text={data.config} file="bridge-config.json" />}
-                    {data.link && <CodeBlock label="Link the bridge dials" text={data.link} />}
-                    {data.client && <CodeBlock label="Client entry" text={data.client} />}
+                    {data.config && <CodeBlock label={t("peer.xrayConfig")} text={data.config} file="bridge-config.json" />}
+                    {data.link && <CodeBlock label={t("peer.bridgeLink")} text={data.link} />}
+                    {data.client && <CodeBlock label={t("peer.clientEntry")} text={data.client} />}
                 </div>
             ) : null}
         </ResponsiveDialog>
@@ -43,6 +45,7 @@ export function ReverseTunnelPeerDialog({ tunnelId, onClose }: ReverseTunnelPeer
 }
 
 function CodeBlock({ label, text, file }: { label: string; text: string; file?: string }) {
+    const { t } = useTranslation("certificates")
     const download = () => {
         const url = URL.createObjectURL(new Blob([text], { type: "application/json" }))
         const a = document.createElement("a")
@@ -60,21 +63,21 @@ function CodeBlock({ label, text, file }: { label: string; text: string; file?: 
                         variant="ghost"
                         size="sm"
                         onClick={async () => {
-                            if (await copyToClipboard(text)) toast.success("Copied")
+                            if (await copyToClipboard(text)) toast.success(t("shared.copied"))
                         }}
                     >
-                        <HiOutlineClipboardCopy className="w-4 h-4 mr-1.5" />
-                        Copy
+                        <HiOutlineClipboardCopy className="w-4 h-4 me-1.5" />
+                        {t("shared.copy")}
                     </Button>
                     {file && (
                         <Button variant="ghost" size="sm" onClick={download}>
-                            <HiOutlineDownload className="w-4 h-4 mr-1.5" />
-                            Download
+                            <HiOutlineDownload className="w-4 h-4 me-1.5" />
+                            {t("shared.download")}
                         </Button>
                     )}
                 </div>
             </div>
-            <pre className="max-h-72 overflow-auto rounded-md border bg-muted/40 p-3 text-xs font-mono whitespace-pre-wrap break-all">{text}</pre>
+            <pre dir="ltr" className="max-h-72 overflow-auto rounded-md border bg-muted/40 p-3 text-xs font-mono whitespace-pre-wrap break-all">{text}</pre>
         </div>
     )
 }

@@ -1,4 +1,5 @@
 import { useRef, useEffect, useMemo, useState } from "react"
+import { useTranslation } from "react-i18next"
 import { Info } from "lucide-react"
 import {
     classifyObstructionCell,
@@ -174,6 +175,7 @@ export function SkyDisc({
     size?: number
     detail?: "full" | "thumb"
 }) {
+    const { t } = useTranslation("starlink")
     const canvasRef = useRef<HTMLCanvasElement>(null)
     const boxRef = useRef<HTMLDivElement>(null)
     const [measured, setMeasured] = useState(0)
@@ -315,7 +317,11 @@ export function SkyDisc({
     }, [data, cssSize, thumb, mirrorX])
 
     const stats = useSkyMapStats(data)
-    const label = `Sky map, ${compass ? "compass labelled" : "dish forward down"}: ${stats.clearPct.toFixed(1)}% clear, ${stats.obstructedPct.toFixed(1)}% obstructed, ${stats.mappedPct.toFixed(0)}% of the sky mapped`
+    const label = t(compass ? "sky.discLabelCompass" : "sky.discLabelRelative", {
+        clear: stats.clearPct.toFixed(1),
+        obstructed: stats.obstructedPct.toFixed(1),
+        mapped: stats.mappedPct.toFixed(0),
+    })
 
     if (size) {
         return (
@@ -339,8 +345,11 @@ export function SkyDisc({
 // Rim letters sit just inside the disc, over the outer rings, on the dark
 // ground — so they are white in both themes and never clipped by the box.
 const LABEL_RADIUS_PCT = 44
+// Dish-relative rim labels; compass letters stay as they are, like the dial.
+const RIM_LABELS = new Set(["Fwd", "Aft", "Stbd", "Port"])
 
 export function StarlinkObstructionMapView({ data, compact = false }: StarlinkObstructionMapViewProps) {
+    const { t } = useTranslation("starlink")
     const maxSize = compact ? 260 : 460
     const { compass, labels } = mapOrientation(data)
     const stats = useSkyMapStats(data)
@@ -349,12 +358,12 @@ export function StarlinkObstructionMapView({ data, compact = false }: StarlinkOb
     // obstruction fraction; a cell-count percentage here would be a second,
     // different number for the same idea.
     const headline = stats.measured === 0
-        ? "Your Starlink has not mapped any sky yet."
+        ? t("sky.headlineNone")
         : stats.obstructedPct < 1
-            ? "Your Starlink has an unobstructed view of the sky."
+            ? t("sky.headlineClear")
             : stats.obstructedPct < 5
-                ? "Your Starlink has a few obstructions in view."
-                : "Your Starlink has significant obstructions in view."
+                ? t("sky.headlineFew")
+                : t("sky.headlineMany")
 
     return (
         <div className="flex flex-col items-center gap-4">
@@ -373,7 +382,7 @@ export function StarlinkObstructionMapView({ data, compact = false }: StarlinkOb
                                 textShadow: "0 0 6px rgba(0,0,0,0.95), 0 0 2px rgba(0,0,0,0.9)",
                             }}
                         >
-                            {l.text}
+                            {RIM_LABELS.has(l.text) ? t(`sky.rim.${l.text}`) : l.text}
                         </span>
                     )
                 })}
@@ -381,7 +390,7 @@ export function StarlinkObstructionMapView({ data, compact = false }: StarlinkOb
 
             {!compass && (
                 <p className={`${T.meta} -mt-2 text-center text-amber-400/80`}>
-                    Dish-relative view — heading unavailable, so the compass points cannot be placed.
+                    {t("sky.relativeNote")}
                 </p>
             )}
 
@@ -389,9 +398,9 @@ export function StarlinkObstructionMapView({ data, compact = false }: StarlinkOb
                 than the canvas colours: white-on-white would vanish on a
                 light card. */}
             <div className={`flex flex-wrap items-center justify-center gap-x-4 gap-y-1 ${T.meta}`}>
-                <LegendDot className="bg-foreground/25" label="Unmapped" />
-                <LegendDot className="bg-foreground" label="Clear view" />
-                <LegendDot className="bg-[#ef3340]" label="Obstructions" />
+                <LegendDot className="bg-foreground/25" label={t("sky.legendUnmapped")} />
+                <LegendDot className="bg-foreground" label={t("sky.legendClear")} />
+                <LegendDot className="bg-[#ef3340]" label={t("sky.legendObstructions")} />
             </div>
 
             <div className="flex w-full items-start gap-3 rounded-xl border border-border bg-muted/30 px-4 py-3 text-xs leading-4 text-muted-foreground">
@@ -399,8 +408,8 @@ export function StarlinkObstructionMapView({ data, compact = false }: StarlinkOb
                 <p>
                     <span className="text-foreground">{headline}</span>{" "}
                     {stats.measured > 0
-                        ? `The map gets more accurate as the dish collects data — ${stats.mappedPct.toFixed(0)}% of the visible sky is mapped so far.`
-                        : "The map fills in over the first ~12 hours as the dish collects data."}
+                        ? t("sky.mappedSoFar", { mapped: stats.mappedPct.toFixed(0) })
+                        : t("sky.fillsIn")}
                 </p>
             </div>
         </div>

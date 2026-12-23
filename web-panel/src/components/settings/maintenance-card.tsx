@@ -1,5 +1,6 @@
 import { useMemo } from "react"
 import { useQueryClient } from "@tanstack/react-query"
+import { useTranslation } from "react-i18next"
 import { Checkbox } from "@/components/ui/checkbox"
 import { setGlobalMaintenance } from "@/lib/api/maintenance"
 import { queryKeys } from "@/lib/queries/keys"
@@ -8,8 +9,9 @@ import { on, type CardDef, type Effect, type Values } from "./catalog"
 import { FieldRow, StatusRow, toneOf, useCardEdit, usePage } from "./settings-card"
 
 /** Maintenance saves through its own endpoint, which also sends the notice. */
-export function MaintenanceCard({ card, match = "all" }: { card: CardDef; match?: "all" | Set<string> }) {
+export function MaintenanceCard({ card }: { card: CardDef }) {
     const { ctx } = usePage()
+    const { t } = useTranslation("settings")
     const qc = useQueryClient()
     const wasOn = on(ctx.values.maintenance_mode_enabled)
     const reach = ctx.status?.maintenance.reach
@@ -19,19 +21,17 @@ export function MaintenanceCard({ card, match = "all" }: { card: CardDef; match?
         if (!changed.length) return null
         const nowOn = on(d.maintenance_mode_enabled)
         if (nowOn && !wasOn) {
-            const send = on(d._notify) && reach
-                ? ` Sends the notice to ${reach} active ${reach === 1 ? "user" : "users"} on Telegram.`
-                : ""
-            return { danger: true, text: `Customers can't make changes until you turn it off.${send}` }
+            const send = on(d._notify) && reach ? ` ${t("maintenance.sends", { count: reach })}` : ""
+            return { danger: true, text: `${t("maintenance.turnOnEffect")}${send}` }
         }
-        if (!nowOn && wasOn) return { text: "Customers can make changes again." }
-        return { text: "Updates the notice. No new message is sent." }
+        if (!nowOn && wasOn) return { text: t("maintenance.turnOffEffect") }
+        return { text: t("maintenance.updateEffect") }
     }
 
     const edit = useCardEdit(card, {
         extra,
         effect: effectOf,
-        confirm: { title: "Turn maintenance on?", label: "Turn on" },
+        confirm: { title: t("maintenance.confirmTitle"), label: t("maintenance.confirmLabel") },
         // only a switch-on this page asked about may send the notice; the panel
         // decides from its own state, which a stale page can't overrule
         toPayload: d => ({
@@ -53,8 +53,7 @@ export function MaintenanceCard({ card, match = "all" }: { card: CardDef; match?
 
     const status = card.status?.(ctx)
     const source = edit.editing ? edit.draft : ctx.values
-    const narrowed = match !== "all"
-    const collapsed = !edit.editing && !narrowed && !wasOn
+    const collapsed = !edit.editing && !wasOn
     const [enabled, message] = card.fields!
     const turningOn = edit.editing && on(edit.draft.maintenance_mode_enabled) && !wasOn
 
@@ -69,17 +68,17 @@ export function MaintenanceCard({ card, match = "all" }: { card: CardDef; match?
             }}
             footer={edit.footer(effectOf(edit.draft, edit.changed))}
         >
-            {status && !narrowed && <StatusRow line={status} />}
+            {status && <StatusRow line={status} />}
             {collapsed
                 ? <SettingRow label={card.master!.label} hint={card.master!.off}><OnOff on={false} /></SettingRow>
                 : <>
                     <FieldRow card={card} f={enabled} edit={edit} />
                     {on(source.maintenance_mode_enabled) && <FieldRow card={card} f={message} edit={edit} />}
                     {turningOn && (
-                        <SettingRow label="Telegram" hint={reach === 0 ? "No active user has Telegram." : undefined}>
+                        <SettingRow label={t("maintenance.telegram")} hint={reach === 0 ? t("maintenance.noTelegram") : undefined}>
                             <label className="flex items-center gap-2.5 text-sm">
                                 <Checkbox checked={on(edit.draft._notify)} onCheckedChange={c => edit.set("_notify", c === true ? "true" : "false")} />
-                                Send the notice to active users{reach ? ` (${reach})` : ""}
+                                {reach ? t("maintenance.sendCount", { count: reach }) : t("maintenance.send")}
                             </label>
                         </SettingRow>
                     )}
