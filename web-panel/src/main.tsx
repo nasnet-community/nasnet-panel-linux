@@ -1,3 +1,5 @@
+// Not inside globals.css: Tailwind loses the way to the font files there, and they never ship.
+import "@nasnet-community/ui/fonts.css"
 import "./globals.css"
 import "./i18n"
 

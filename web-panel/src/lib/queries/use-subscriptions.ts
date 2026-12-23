@@ -1,4 +1,4 @@
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query"
+import { useQuery, useMutation, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import {
     listSubscriptions,
     getSubscription,
@@ -41,6 +41,12 @@ import { queryKeys } from "./keys"
 import { useRefreshInterval } from "@/hooks/use-refresh-interval"
 import { toast } from "@/lib/toast"
 import i18n from "@/i18n"
+
+/** The lists, and the dashboard that says who needs something. */
+function refreshPeople(queryClient: QueryClient) {
+    queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+    queryClient.invalidateQueries({ queryKey: queryKeys.serverOverview() })
+}
 
 // ==================== Types ====================
 
@@ -110,7 +116,7 @@ export function useExtendSubscription() {
         },
         onSuccess: (_, { days }) => {
             toast.success(i18n.t("lib:toast.subscriptions.extended", { days }))
-            queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+            refreshPeople(queryClient)
         },
         onError: (error: Error) => {
             toast.error(error.message)
@@ -129,7 +135,7 @@ export function usePauseSubscription() {
         },
         onSuccess: () => {
             toast.success(i18n.t("lib:toast.subscriptions.subscriptionPaused"))
-            queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+            refreshPeople(queryClient)
         },
         onError: (error: Error) => {
             toast.error(error.message)
@@ -148,7 +154,7 @@ export function useResumeSubscription() {
         },
         onSuccess: () => {
             toast.success(i18n.t("lib:toast.subscriptions.subscriptionResumed"))
-            queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+            refreshPeople(queryClient)
         },
         onError: (error: Error) => {
             toast.error(error.message)
@@ -166,7 +172,7 @@ export function useRevokeSubscription() {
         },
         onSuccess: () => {
             toast.success(i18n.t("lib:toast.subscriptions.subscriptionRevoked"))
-            queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+            refreshPeople(queryClient)
         },
         onError: (error: Error) => {
             toast.error(error.message)
@@ -185,7 +191,7 @@ export function useSetDataLimit() {
         },
         onSuccess: () => {
             toast.success(i18n.t("lib:toast.subscriptions.dataLimitUpdated"))
-            queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+            refreshPeople(queryClient)
         },
         onError: (error: Error) => {
             toast.error(error.message)
@@ -204,7 +210,7 @@ export function useSetBandwidthLimit() {
         },
         onSuccess: () => {
             toast.success(i18n.t("lib:toast.subscriptions.bandwidthLimitUpdated"))
-            queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+            refreshPeople(queryClient)
         },
         onError: (error: Error) => {
             toast.error(error.message)
@@ -223,7 +229,7 @@ export function useSetMaxDevices() {
         },
         onSuccess: () => {
             toast.success(i18n.t("lib:toast.subscriptions.deviceLimitUpdated"))
-            queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+            refreshPeople(queryClient)
         },
         onError: (error: Error) => {
             toast.error(error.message)
@@ -247,9 +253,9 @@ export function useSetExpiry() {
                 queryClient.setQueryData(queryKeys.subscriptionDetails(data.id), data)
 
                 // Also update the list if it exists
-                queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+                refreshPeople(queryClient)
             } else {
-                queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+                refreshPeople(queryClient)
             }
         },
         onError: (error: Error) => {
@@ -269,7 +275,7 @@ export function useAddData() {
         },
         onSuccess: (_, { amountGb }) => {
             toast.success(i18n.t("lib:toast.subscriptions.addedData", { amount: amountGb }))
-            queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+            refreshPeople(queryClient)
         },
         onError: (error: Error) => {
             toast.error(error.message)
@@ -288,7 +294,7 @@ export function useResetData() {
         },
         onSuccess: () => {
             toast.success(i18n.t("lib:toast.subscriptions.dataUsageReset"))
-            queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+            refreshPeople(queryClient)
         },
         onError: (error: Error) => {
             toast.error(error.message)
@@ -307,7 +313,7 @@ export function useRenameSubscription() {
         },
         onSuccess: () => {
             toast.success(i18n.t("lib:toast.subscriptions.subscriptionRenamed"))
-            queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+            refreshPeople(queryClient)
         },
         onError: (error: Error) => {
             toast.error(error.message)
@@ -328,7 +334,7 @@ export function useRegenerateSubscriptionKey() {
             toast.success(i18n.t("lib:toast.subscriptions.subscriptionKeyUpdated"))
             if (data) {
                 queryClient.setQueryData(queryKeys.subscriptionDetails(data.id), data)
-                queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+                refreshPeople(queryClient)
             }
         },
         onError: (error: Error) => {
@@ -353,7 +359,7 @@ export function useRegenerateUUID() {
                 queryClient.setQueryData(queryKeys.subscriptionDetails(data.id), data)
 
                 // Also update the list if it exists
-                queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+                refreshPeople(queryClient)
 
                 // Refresh accounts so the UUID field updates
                 queryClient.invalidateQueries({ queryKey: ["accounts", "subscription", data.id] })
@@ -383,7 +389,7 @@ export function useCreateManualSubscription() {
                     description: warnings.join("; "),
                 })
             }
-            queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+            refreshPeople(queryClient)
             // Tunnel lists count their users.
             if (req.core_inbound_ids?.length) queryClient.invalidateQueries({ queryKey: queryKeys.cores })
         },
@@ -404,7 +410,7 @@ export function useAssignSubscriptionUser() {
         },
         onSuccess: (data) => {
             toast.success(data?.user_id ? i18n.t("lib:toast.subscriptions.userAssigned") : i18n.t("lib:toast.subscriptions.userUnlinked"))
-            queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+            refreshPeople(queryClient)
         },
         onError: (error: Error) => {
             toast.error(error.message)
@@ -422,7 +428,7 @@ export function useDeleteSubscription() {
         },
         onSuccess: () => {
             toast.success(i18n.t("lib:toast.subscriptions.subscriptionDeletedPermanently"))
-            queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+            refreshPeople(queryClient)
         },
         onError: (error: Error) => {
             toast.error(error.message)
@@ -445,7 +451,7 @@ export function useBulkSubscriptionAction() {
             } else {
                 toast.success(i18n.t("lib:toast.bulk.done", { action: i18n.t(`lib:toast.bulk.action.${action}`, { defaultValue: action }), succeeded: data.succeeded }))
             }
-            queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+            refreshPeople(queryClient)
         },
         onError: (error: Error) => {
             toast.error(error.message)
@@ -467,7 +473,7 @@ export function useBulkSetBandwidthLimit() {
             } else {
                 toast.success(i18n.t("lib:toast.subscriptions.bandwidthDone", { count: data.succeeded }))
             }
-            queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+            refreshPeople(queryClient)
         },
         onError: (error: Error) => {
             toast.error(error.message)
@@ -497,7 +503,7 @@ export function useBulkManageInbounds() {
             } else {
                 toast.success(msg)
             }
-            queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+            refreshPeople(queryClient)
             queryClient.invalidateQueries({ queryKey: ["accounts", "subscription"] })
         },
         onError: (error: Error) => {
@@ -528,7 +534,7 @@ export function useSetPanelPassword() {
         },
         onSuccess: () => {
             toast.success(i18n.t("lib:toast.subscriptions.panelPasswordUpdated"))
-            queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+            refreshPeople(queryClient)
         },
         onError: (error: Error) => {
             toast.error(error.message)
@@ -615,7 +621,7 @@ export function useAssignSubscriptionToInbound() {
         },
         onSuccess: () => {
             toast.success(i18n.t("lib:toast.subscriptions.subscriptionAssignedToInbound"))
-            queryClient.invalidateQueries({ queryKey: queryKeys.subscriptions })
+            refreshPeople(queryClient)
             queryClient.invalidateQueries({ queryKey: queryKeys.accounts })
         },
         onError: (error: Error) => {

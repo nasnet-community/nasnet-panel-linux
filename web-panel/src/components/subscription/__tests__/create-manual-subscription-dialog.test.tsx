@@ -7,6 +7,7 @@ import { useSubscriptionsStore } from "@/store/subscriptions-store"
 import { listNodes } from "@/lib/api/nodes"
 import { listAllCoreInbounds } from "@/lib/api/cores"
 import { createManualSubscription } from "@/lib/api/subscriptions"
+import { copyAndSay } from "@/lib/copy"
 import { toast } from "@/lib/toast"
 import type { Inbound, Node } from "@/lib/types"
 import type { CoreInbound } from "@/lib/types/cores"
@@ -17,6 +18,7 @@ vi.mock("@/lib/api/subscriptions", async (importOriginal) => ({
     ...(await importOriginal<typeof import("@/lib/api/subscriptions")>()),
     createManualSubscription: vi.fn(),
 }))
+vi.mock("@/lib/copy", () => ({ copyAndSay: vi.fn() }))
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn() } }))
 
 const vless = { id: 10, tag: "vless-in", protocol: "vless", port: 8443, network: "tcp", security: "reality", remark: "" } as Inbound
@@ -101,6 +103,21 @@ describe("CreateManualSubscriptionDialog tunnel-only create", () => {
         expect(nextButton()).toBeEnabled()
         for (let i = 0; i < 3; i++) await user.click(nextButton())
     }
+
+    it("ends with the link to give away", async () => {
+        const url = "https://vpn.example.com/sub/abc"
+        vi.mocked(createManualSubscription).mockResolvedValue({ success: true, data: { id: 9, subscription_url: url } as never })
+        const user = setup()
+        await pickMtprotoTunnelAndReview(user)
+        await user.click(screen.getByRole("button", { name: /create subscription/i }))
+
+        expect(await screen.findByRole("heading", { name: "The subscription is ready" })).toBeInTheDocument()
+        expect(screen.getByLabelText("QR code with the link")).toBeInTheDocument()
+        await user.click(screen.getByRole("button", { name: "Copy Link" }))
+        expect(copyAndSay).toHaveBeenCalledWith(url, "Subscription link copied")
+        await user.click(screen.getByRole("button", { name: "Done" }))
+        await waitFor(() => expect(useSubscriptionsStore.getState().createManualDialog.open).toBe(false))
+    })
 
     it("reviews the tunnel and sends it as core_inbound_ids", async () => {
         const user = setup()

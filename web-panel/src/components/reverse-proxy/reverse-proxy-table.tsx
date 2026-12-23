@@ -101,7 +101,7 @@ export function ReverseProxyTable({
                                                     variant="ghost"
                                                     size="icon"
                                                     onClick={() => onEdit(rp)}
-                                                    className="opacity-0 group-hover:opacity-100"
+                                                    className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
                                                 >
                                                     <HiOutlinePencil className="w-4 h-4" />
                                                 </Button>
@@ -109,7 +109,7 @@ export function ReverseProxyTable({
                                                     variant="ghost"
                                                     size="icon"
                                                     onClick={() => onDelete(rp)}
-                                                    className="opacity-0 group-hover:opacity-100 text-red-500 hover:text-red-600 hover:bg-red-100/50"
+                                                    className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-red-500 hover:text-red-600 hover:bg-red-100/50"
                                                 >
                                                     <HiOutlineTrash className="w-4 h-4" />
                                                 </Button>

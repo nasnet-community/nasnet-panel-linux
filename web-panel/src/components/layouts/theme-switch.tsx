@@ -28,6 +28,18 @@ export function ThemeSwitch({ className }: { className?: string }) {
     )
 }
 
+/** One switch with its label in front, for the phone menu. */
+export function ThemeRow() {
+    const { t } = useTranslation("layout")
+    const { isLight, setTheme } = useIsLight()
+    return (
+        <label className="flex min-h-11 cursor-pointer items-center justify-between gap-3 text-base font-medium">
+            {t("theme.switchLabel")}
+            <Switch checked={isLight} onCheckedChange={(on) => setTheme(on ? "light" : "dark")} aria-label={t("theme.switchLabel")} />
+        </label>
+    )
+}
+
 /** One sun button that turns the light on and off, as on nasnet-panel's start page. */
 export function ThemeLightButton() {
     const { t } = useTranslation("layout")

@@ -1,19 +1,16 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import {
     applyNetworkChange,
+    claimNasNetVPN,
     confirmNetworkApply,
-    connectWifi,
     createPortForward,
     createVPNProfile,
     deletePortForward,
     deleteVPNProfile,
-    disableVPNProfile,
-    disableWifi,
-    enableAP,
-    enableVPNProfile,
     generateVPNKeypair,
     getLAN,
     getLANDevices,
+    getNasNetVPN,
     getNetworkInterfaces,
     getNetworkState,
     getPortForwards,
@@ -27,6 +24,7 @@ import {
     getRadios,
     getVPNProfiles,
     getVPNStatus,
+    getWifiPassword,
     parseVPNInput,
     planNetworkChange,
     rollbackNetworkApply,
@@ -36,7 +34,7 @@ import {
     setVPNPoolOrder,
     setVPNPoolStrategy,
     setVPNProfileTransport,
-    updateLAN,
+    stopNasNetVPN,
     updateVPNProfile,
     updatePortForward,
     type PortForwardInput,
@@ -44,10 +42,8 @@ import {
 import { queryKeys } from "@/lib/queries/keys"
 import type {
     AssignRoleRequest,
-    LANConfig,
     PoolStrategy,
     VPNProfileInput,
-    WifiAPRequest,
 } from "@/lib/types/network"
 
 /** Router mode off 404s every route; not worth retrying, so the page can hide. */
@@ -61,6 +57,9 @@ export function useNetworkInterfaces(enabled = true) {
         },
         enabled,
         staleTime: 10 * 1000,
+        // A cable can move while the page is open.
+        refetchInterval: 10 * 1000,
+        refetchIntervalInBackground: false,
         retry: false,
     })
 }
@@ -143,22 +142,6 @@ export function useLAN(enabled = true) {
         enabled,
         staleTime: 10 * 1000,
         retry: false,
-    })
-}
-
-/** Enabling the LAN goes through the two-phase apply, so this returns a plan id
- *  and a confirm deadline rather than taking effect. */
-export function useUpdateLAN() {
-    const qc = useQueryClient()
-    return useMutation({
-        mutationFn: async (cfg: Partial<LANConfig>) => {
-            const res = await updateLAN(cfg)
-            if (!res.success) throw new Error(res.error || "Failed to update the LAN")
-            return res.data!
-        },
-        onSuccess: () => {
-            void qc.invalidateQueries({ queryKey: queryKeys.network })
-        },
     })
 }
 
@@ -336,32 +319,50 @@ export function useGenerateVPNKeypair() {
     })
 }
 
-/** These rewrite routes and the firewall, so invalidate the whole subtree. */
-export function useEnableVPNProfile() {
+/** The free VPN. While it is on its way this asks often; once it is there, rarely. */
+export function useNasNetVPN(enabled = true) {
+    return useQuery({
+        queryKey: queryKeys.networkNasNetVPN(),
+        queryFn: async () => {
+            const res = await getNasNetVPN()
+            if (!res.success) throw new Error(res.error || "Failed to read NasNet VPN")
+            return res.data!
+        },
+        enabled,
+        refetchInterval: (query) => {
+            const status = query.state.data?.status
+            return status === "getting" || status === "failed" ? 3000 : 60_000
+        },
+        staleTime: 2000,
+        retry: false,
+    })
+}
+
+export function useClaimNasNetVPN() {
     const qc = useQueryClient()
     return useMutation({
-        mutationFn: async (id: number) => {
-            const res = await enableVPNProfile(id)
-            if (!res.success) throw new Error(res.error || "Failed to turn the VPN on")
-            // V33 rides along with a 200, so keep it.
-            return { ...res.data!, verdicts: res.verdicts ?? [] }
+        mutationFn: async () => {
+            const res = await claimNasNetVPN()
+            if (!res.success) throw new Error(res.error || "Failed to ask for NasNet VPN")
+            return res.data!
         },
-        onSuccess: () => {
-            void qc.invalidateQueries({ queryKey: queryKeys.network })
+        onSuccess: (view) => {
+            qc.setQueryData(queryKeys.networkNasNetVPN(), view)
+            void qc.invalidateQueries({ queryKey: queryKeys.networkVPNProfiles() })
         },
     })
 }
 
-export function useDisableVPNProfile() {
+export function useStopNasNetVPN() {
     const qc = useQueryClient()
     return useMutation({
-        mutationFn: async (id: number) => {
-            const res = await disableVPNProfile(id)
-            if (!res.success) throw new Error(res.error || "Failed to turn the VPN off")
-            return { ...res.data!, verdicts: res.verdicts ?? [] }
+        mutationFn: async () => {
+            const res = await stopNasNetVPN()
+            if (!res.success) throw new Error(res.error || "Failed to stop")
+            return res.data
         },
         onSuccess: () => {
-            void qc.invalidateQueries({ queryKey: queryKeys.network })
+            void qc.invalidateQueries({ queryKey: queryKeys.networkNasNetVPN() })
         },
     })
 }
@@ -430,48 +431,19 @@ export function useRadios(enabled = true) {
     })
 }
 
-/** An AP rewrites the bridge and the firewall, so invalidate the whole subtree —
- *  same blast radius as updateLAN. */
-export function useEnableAP() {
-    const qc = useQueryClient()
-    return useMutation({
-        mutationFn: async (req: WifiAPRequest) => {
-            const res = await enableAP(req)
-            if (!res.success) throw new Error(res.error || "Failed to enable the access point")
+/** For the join code. Every read is written to the activity log, so it is asked for once. */
+export function useWifiPassword(key: string | undefined, enabled = true) {
+    return useQuery({
+        queryKey: queryKeys.networkWifiPassword(key ?? ""),
+        queryFn: async () => {
+            const res = await getWifiPassword(key!)
+            if (!res.success) throw new Error(res.error || "Failed to read the Wi-Fi password")
             return res.data!
         },
-        onSuccess: () => {
-            void qc.invalidateQueries({ queryKey: queryKeys.network })
-        },
-    })
-}
-
-export function useDisableWifi() {
-    const qc = useQueryClient()
-    return useMutation({
-        mutationFn: async (key: string) => {
-            const res = await disableWifi(key)
-            if (!res.success) throw new Error(res.error || "Failed to turn Wi-Fi off")
-            return res.data!
-        },
-        onSuccess: () => {
-            void qc.invalidateQueries({ queryKey: queryKeys.network })
-        },
-    })
-}
-
-/** A new uplink changes addressing and routing, so the whole subtree goes. */
-export function useConnectWifi() {
-    const qc = useQueryClient()
-    return useMutation({
-        mutationFn: async (v: { key: string; ssid: string; psk: string }) => {
-            const res = await connectWifi(v.key, v.ssid, v.psk)
-            if (!res.success) throw new Error(res.error || "Failed to join the network")
-            return res.data!
-        },
-        onSuccess: () => {
-            void qc.invalidateQueries({ queryKey: queryKeys.network })
-        },
+        enabled: enabled && !!key,
+        staleTime: Infinity,
+        gcTime: 0,
+        retry: false,
     })
 }
 

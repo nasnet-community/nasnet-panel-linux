@@ -26,6 +26,14 @@ export interface XraySystemStats {
     online_users: number
 }
 
+export interface BlockedDomainSummary {
+    domains: { domain: string; rejected_count: number; node_count: number; last_seen: string }[]
+    total_rejected: number
+    total_accepted: number
+    /** Percent of all connections. */
+    rejection_rate: number
+}
+
 export interface OnlineUsersHistoryPoint {
     created_at: string
     count: number

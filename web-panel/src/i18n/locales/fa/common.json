@@ -23,6 +23,7 @@
   },
   "copy": {
     "copied": "در کلیپ بورد کپی شد",
+    "failed": "کپی نشد",
     "clickToCopy": "برای کپی کلیک کنید",
     "copyToClipboard": "کپی در کلیپ بورد"
   },
@@ -150,11 +151,29 @@
       "serverAccessLogs": "این روتر: گزارش های دسترسی",
       "serverLogs": "این روتر: گزارش ها",
       "serverTerminal": "این روتر: ترمینال",
-      "routerPorts": "روتر: پورت ها",
-      "routerLan": "روتر: LAN",
-      "routerWifi": "روتر: Wi-Fi",
-      "routerVpn": "روتر: VPN",
-      "routerForwards": "روتر: پورت فورواردها"
+      "lanForwards": "LAN: پورت فورواردها",
+      "serverOverview_server": "این سرور: نمای کلی",
+      "serverNetwork_server": "این سرور: شبکه",
+      "serverTunnels_server": "این سرور: تونل ها",
+      "serverStarlink_server": "این سرور: Starlink",
+      "serverSettings_server": "این سرور: تنظیمات",
+      "serverAccessLogs_server": "این سرور: گزارش های دسترسی",
+      "serverLogs_server": "این سرور: گزارش ها",
+      "serverTerminal_server": "این سرور: ترمینال"
+    },
+    "thisRouter_server": "این سرور",
+    "advanced": "پیشرفته",
+    "words": {
+      "wan": "router ports lines uplinks internet isp gateway checks upnp روتر پورت خط اینترنت",
+      "lan": "router home network devices dhcp dns روتر شبکه خانه دستگاه ها",
+      "lanForwards": "router open port nat روتر پورت",
+      "wifi": "wi-fi wireless router ssid password وای فای روتر رمز",
+      "vpn": "router wireguard nasnet pool tunnels روتر وی پی ان",
+      "flow": "flow trace developers network جریان شبکه",
+      "server": "this server vps این سرور",
+      "backup": "database restore پایگاه داده",
+      "nodes": "servers سرورها",
+      "logs": "access audit"
     }
   },
   "shortcuts": {

@@ -1,6 +1,6 @@
 import React, { useRef, useCallback, useEffect } from "react"
 import { useTranslation } from "react-i18next"
-import { motion, useMotionValue, useTransform, animate } from "framer-motion"
+import { motion, useMotionValue, useTransform } from "framer-motion"
 import { Switch } from "@/components/ui/switch"
 import { Checkbox } from "@/components/ui/checkbox"
 import { cn, formatCompact, getExpiryInfo } from "@/lib/utils"
@@ -9,6 +9,7 @@ import { HiOutlineClipboardCopy, HiOutlineGlobeAlt, HiOutlinePause, HiOutlinePla
 import { Trash2 } from "lucide-react"
 import { getAccentSeverity, getUsageBarColor, getUsageTextColor } from "@/lib/constants/usage-thresholds"
 import { subscriptionLabel } from "@/lib/subscription-label"
+import { settle } from "@/lib/swipe"
 
 interface SwipeableSubscriptionRowProps {
     subscription: Subscription
@@ -59,7 +60,7 @@ export const SwipeableSubscriptionRow = React.memo(function SwipeableSubscriptio
     // Snap back when another row opens
     useEffect(() => {
         if (shouldClose && isOpen.current) {
-            animate(x, 0, { type: "spring", stiffness: 300, damping: 30 })
+            settle(x, 0)
             isOpen.current = false
         }
     }, [shouldClose, x])
@@ -110,11 +111,11 @@ export const SwipeableSubscriptionRow = React.memo(function SwipeableSubscriptio
     const handleDragEnd = useCallback((_: unknown, info: { offset: { x: number } }) => {
         const shouldOpen = info.offset.x < SNAP_THRESHOLD
         if (shouldOpen) {
-            animate(x, -TOTAL_ACTION_WIDTH, { type: "spring", stiffness: 300, damping: 30 })
+            settle(x, -TOTAL_ACTION_WIDTH)
             isOpen.current = true
             onOpen(sub.id)
         } else {
-            animate(x, 0, { type: "spring", stiffness: 300, damping: 30 })
+            settle(x, 0)
             isOpen.current = false
         }
         setTimeout(() => { isDragging.current = false }, 50)
@@ -132,7 +133,7 @@ export const SwipeableSubscriptionRow = React.memo(function SwipeableSubscriptio
 
         // If row is swiped open, close it instead of opening details
         if (isOpen.current) {
-            animate(x, 0, { type: "spring", stiffness: 300, damping: 30 })
+            settle(x, 0)
             isOpen.current = false
             return
         }
@@ -142,7 +143,7 @@ export const SwipeableSubscriptionRow = React.memo(function SwipeableSubscriptio
 
     const handleAction = useCallback((action: () => void) => {
         action()
-        animate(x, 0, { type: "spring", stiffness: 300, damping: 30 })
+        settle(x, 0)
         isOpen.current = false
     }, [x])
 

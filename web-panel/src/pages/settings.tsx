@@ -10,12 +10,15 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { useIsMobile } from "@/hooks/use-is-mobile"
 import { useUnsavedChanges } from "@/hooks/use-unsaved-changes"
+import { useMode } from "@/lib/queries"
 import { useSettings, useSettingsStatus } from "@/lib/queries/use-settings"
 import { flattenSettings } from "@/lib/domain/setting"
-import { SECTIONS, cardById, cardsIn, sectionNote, type Ctx, type SectionId } from "@/components/settings/catalog"
+import { EASY_CARDS, cardById, cardsIn, sectionNote, sectionsFor, type Ctx, type SectionDef, type SectionId } from "@/components/settings/catalog"
 import { SettingsPageProvider, type Draft } from "@/components/settings/settings-card"
 import { CardView } from "@/components/settings/card-view"
 import { DangerZone } from "@/components/settings/danger-zone"
+import { EasySettings } from "@/components/settings/easy-settings"
+import { RouterSettings } from "@/components/settings/router-settings"
 import { RouterDangerZone } from "@/components/settings/router-danger-zone"
 import { SettingsHeader } from "@/components/settings/settings-header"
 import { cn } from "@/lib/utils"
@@ -63,6 +66,10 @@ export default function SettingsRoute() {
     const location = useLocation()
     const navigate = useNavigate()
     const phone = useIsMobile()
+    const { role, mode } = useMode()
+    const sections = sectionsFor(role)
+    // Easy is one short list; a section's own address still opens the full page.
+    const easy = mode === "easy" && !param
     const { data: grouped, isLoading, refetch } = useSettings()
     const { data: status } = useSettingsStatus()
     const values = useMemo(() => flattenSettings(grouped), [grouped])
@@ -81,9 +88,9 @@ export default function SettingsRoute() {
         })
     }, [])
     const unsaved = useUnsavedChanges(dirty.size > 0)
-    const section: PageSection | undefined = param === "danger" || param === "alerts" ? param : SECTIONS.find(s => s.id === param)?.id
-    // The section on screen: phones show a list until one is opened; wide screens open the first tab.
-    const shownSection = phone ? section : (section ?? SECTIONS[0].id)
+    const section: PageSection | undefined = param === "danger" || param === "alerts" ? param : sections.find(s => s.id === param)?.id
+    // The section on screen: Easy and phones show a list until one is opened; wide screens open the first tab.
+    const shownSection = easy || phone ? section : (section ?? sections[0].id)
 
     const report = useCallback((id: string, isDirty: boolean) => {
         setDirty(prev => {
@@ -109,14 +116,14 @@ export default function SettingsRoute() {
         let id = ""
         try { id = decodeURIComponent(location.hash.slice(1)) } catch { /* a mangled link */ }
         const card = cardById(id)
-        if (!loaded || !card) return
+        if (!loaded || !card || (easy && EASY_CARDS[id])) return
         if (card.section !== shownSection) {
             navigate(`/settings/${card.section}#${id}`, { replace: true })
             return
         }
         const t = setTimeout(() => flashCard(id), 80)
         return () => clearTimeout(t)
-    }, [location.hash, loaded, shownSection, navigate])
+    }, [location.hash, loaded, easy, shownSection, navigate])
 
     if (isLoading) return <SettingsSkeleton />
     // a failed background refetch keeps the cached settings; only a page with none shows the error
@@ -130,16 +137,18 @@ export default function SettingsRoute() {
         )
     }
 
-    const cardsOf = (id: SectionId) => cardsIn(id).map(c => <CardView key={c.id} card={c} />)
+    const cardsOf = (id: SectionId) => id === "router" ? <RouterSettings /> : cardsIn(id).map(c => <CardView key={c.id} card={c} />)
 
     let body: ReactNode
-    if (phone && !section) {
-        body = <SectionList ctx={ctx} dirty={dirty} onOpen={id => navigate(`/settings/${id}`)} />
+    if (easy) {
+        body = <EasySettings />
+    } else if (phone && !section) {
+        body = <SectionList sections={sections} ctx={ctx} dirty={dirty} onOpen={id => navigate(`/settings/${id}`)} />
     } else if (phone && section) {
-        const meta = section === "danger" ? DANGER : section === "alerts" ? ALERTS : SECTIONS.find(s => s.id === section)!
+        const meta = section === "danger" ? DANGER : section === "alerts" ? ALERTS : sections.find(s => s.id === section)!
         body = (
             <div className="space-y-4">
-                <Button variant="ghost" size="sm" className="-ms-2 h-8 gap-1.5 px-2 text-muted-foreground" onClick={() => navigate("/settings")}>
+                <Button variant="ghost" size="sm" className="-ms-2 h-11 gap-1.5 px-2 text-muted-foreground" onClick={() => navigate("/settings")}>
                     <ArrowLeft className="size-4 rtl:rotate-180" />{t("page.title")}
                 </Button>
                 <div className="flex items-center gap-3">
@@ -156,16 +165,16 @@ export default function SettingsRoute() {
         )
     } else {
         // Wide screens: one tab per section on the left, its settings on the right, as on Logs.
-        const active: PageSection = section ?? SECTIONS[0].id
+        const active: PageSection = section ?? sections[0].id
         const tabs = [
-            ...SECTIONS.flatMap(s => {
+            ...sections.flatMap(s => {
                 const tab = { id: s.id as PageSection, title: s.title, icon: s.icon, note: sectionNote(s.id, ctx), dirty: cardsIn(s.id).some(c => dirty.has(c.id)) }
                 return s.id === "telegram" ? [tab, { id: ALERTS.id as PageSection, title: ALERTS.title, icon: ALERTS.icon, note: undefined, dirty: false }] : [tab]
             }),
             { id: DANGER.id as PageSection, title: DANGER.title, icon: DANGER.icon, note: undefined, dirty: false },
         ]
         body = (
-            <Tabs orientation="vertical" value={active} onValueChange={id => navigate(`/settings/${id}`)}>
+            <Tabs dir={i18n.dir()} orientation="vertical" value={active} onValueChange={id => navigate(`/settings/${id}`)}>
                 <TabsList aria-label={t("nav.sections")}>
                     {tabs.map(tab => (
                         <TabsTrigger key={tab.id} value={tab.id} title={tab.note} className={cn(tab.id === "danger" && "text-destructive-text data-[state=active]:text-destructive-text")}>
@@ -189,7 +198,7 @@ export default function SettingsRoute() {
     return (
         <SettingsPageProvider value={{ ctx, goto, report, drafts, setDraft }}>
             <div className="space-y-5 animate-in fade-in duration-300">
-                <SettingsHeader ctx={ctx} phone={phone} />
+                <SettingsHeader ctx={ctx} phone={phone} easy={easy} />
                 {body}
             </div>
             <Dialog open={unsaved.showDialog} onOpenChange={o => { if (!o) unsaved.cancelNavigation() }}>
@@ -209,10 +218,10 @@ export default function SettingsRoute() {
 }
 
 /** Phones: the sections as a list; each opens as its own page. */
-function SectionList({ ctx, dirty, onOpen }: { ctx: Ctx; dirty: ReadonlySet<string>; onOpen: (id: PageSection) => void }) {
+function SectionList({ sections, ctx, dirty, onOpen }: { sections: SectionDef[]; ctx: Ctx; dirty: ReadonlySet<string>; onOpen: (id: PageSection) => void }) {
     const { t } = useTranslation("settings")
     const rows = [
-        ...SECTIONS.flatMap(s => {
+        ...sections.flatMap(s => {
             const row = { ...s, note: sectionNote(s.id, ctx) }
             return s.id === "telegram" ? [row, { ...ALERTS, note: undefined }] : [row]
         }),

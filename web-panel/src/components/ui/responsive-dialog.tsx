@@ -59,14 +59,15 @@ export function ResponsiveDialog({
             <Sheet open={open} onOpenChange={onOpenChange}>
                 <SheetContent
                     side="bottom"
-                    className="h-[100dvh] rounded-t-xl flex flex-col p-0 [&>button:last-child]:hidden"
+                    className="h-[100dvh] rounded-t-xl flex flex-col p-0 pb-[env(safe-area-inset-bottom)] [&>button:last-child]:hidden"
                 >
                     {/* Sticky header */}
                     <div className="flex items-center justify-between px-4 py-3 border-b bg-popover sticky top-0 z-10">
                         <button
                             type="button"
                             onClick={() => onOpenChange(false)}
-                            className="p-2 -ms-2 rounded-lg hover:bg-accent"
+                            aria-label={t("actions.cancel")}
+                            className="relative tap p-2 -ms-2 rounded-lg hover:bg-accent"
                         >
                             <HiArrowLeft className="w-5 h-5 rtl:rotate-180" />
                         </button>
@@ -78,7 +79,7 @@ export function ResponsiveDialog({
                             onClick={onSave}
                             disabled={saveDisabled}
                             className={cn(
-                                "font-semibold text-sm px-2 py-1 rounded-lg hover:bg-accent disabled:opacity-50 disabled:pointer-events-none",
+                                "relative tap font-semibold text-sm px-2 py-1 rounded-lg hover:bg-accent disabled:opacity-50 disabled:pointer-events-none",
                                 saveVariant === "destructive" ? "text-destructive" : "text-primary",
                             )}
                         >
@@ -103,7 +104,7 @@ export function ResponsiveDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className={cn("max-w-2xl max-h-[95vh] flex flex-col", className)}>
+            <DialogContent className={cn("max-w-2xl max-h-[95dvh] flex flex-col", className)}>
                 <DialogHeader className="shrink-0">
                     <div className="flex items-start gap-3">
                         <div className="flex-1 min-w-0">

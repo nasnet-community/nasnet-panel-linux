@@ -141,7 +141,7 @@ export function BalancingRulesCard({ nodeId, outbounds, tunnels, rules, routingR
                                         <Badge variant={rule.enabled ? "success" : "secondary"} className="shrink-0">
                                             {rule.enabled ? t("rulesTable.active") : t("common.disabled")}
                                         </Badge>
-                                        <div className="flex gap-1 shrink-0 opacity-0 group-hover:opacity-100 transition-opacity">
+                                        <div className="flex gap-1 shrink-0 opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100 transition-opacity">
                                             <Button variant="ghost" size="icon" onClick={() => openEdit(rule)}>
                                                 <HiOutlinePencil className="w-4 h-4" />
                                             </Button>

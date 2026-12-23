@@ -40,6 +40,7 @@ import {
     HiOutlineX,
 } from "react-icons/hi"
 import { cn, formatBytes, formatDataLimit, getExpiryInfo, copyToClipboard } from "@/lib/utils"
+import { copyAndSay } from "@/lib/copy"
 import { toast } from "@/lib/toast"
 import { deleteAccount } from "@/lib/api/accounts"
 import { type Account, disableAccount, enableAccount, getAccountLink } from "@/lib/api/accounts"
@@ -306,7 +307,7 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
         try {
             const res = await getAccountLink(accountId)
             if (res.success && res.data?.link) {
-                await copyToClipboard(res.data.link)
+                if (!(await copyToClipboard(res.data.link))) throw new Error("copy refused")
                 toast.success(t("accounts.toast.linkCopiedClipboard"))
             } else {
                 toast.error(t("accounts.toast.getLinkFailed"))
@@ -974,10 +975,7 @@ export function InboundAccountsRow({ accounts, nodeId, isOnline, onAccountChange
                         <Button
                             variant="outline"
                             className="w-full"
-                            onClick={async () => {
-                                await copyToClipboard(qrDialog.link)
-                                toast.success(t("accounts.toast.linkCopied"))
-                            }}
+                            onClick={() => void copyAndSay(qrDialog.link, t("accounts.toast.linkCopied"))}
                         >
                             <HiOutlineClipboard className="w-4 h-4 me-2" />
                             {t("accounts.copyLink")}

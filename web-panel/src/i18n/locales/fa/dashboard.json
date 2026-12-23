@@ -1,126 +1,522 @@
 {
-  "page": {
-    "title": "داشبورد",
-    "justNow": "همین الان",
-    "secondsAgo": "{{n}} ثانیه پیش",
-    "minutesAgo": "{{n}} دقیقه پیش",
-    "hoursAgo": "{{n}} ساعت پیش",
-    "reset": "بازنشانی",
-    "lockLayout": "قفل چیدمان",
-    "editLayout": "ویرایش چیدمان",
-    "editingMode": "حالت ویرایش چیدمان",
-    "editingHint": "— برای جابه جایی، ویجت ها را بکشید و در پایان روی «قفل چیدمان» کلیک کنید"
+  "title": "داشبورد",
+  "loading": "در حال بارگیری",
+  "again": "دوباره تلاش کن",
+  "none": "-",
+  "yesterday": "دیروز",
+  "rightNow": "همین حالا",
+  "addVpn": "افزودن VPN",
+  "downUp": "{{down}} دانلود، {{up}} آپلود",
+  "ms": "{{n}} میلی ثانیه",
+  "duration": {
+    "seconds_one": "{{n}} ثانیه",
+    "seconds_other": "{{n}} ثانیه",
+    "minutes_one": "{{n}} دقیقه",
+    "minutes_other": "{{n}} دقیقه",
+    "hours_one": "{{n}} ساعت",
+    "hours_other": "{{n}} ساعت",
+    "days_one": "{{n}} روز",
+    "days_other": "{{n}} روز"
   },
-  "widgetError": {
-    "failed": "بارگذاری {{name}} ناموفق بود",
-    "description": "هنگام نمایش این ویجت خطایی رخ داد",
-    "retry": "تلاش دوباره"
+  "countdown": {
+    "s": "{{s}} ثانیه",
+    "ms": "{{m}} دقیقه {{s}} ثانیه"
   },
-  "widgets": {
-    "stats": "آمار",
-    "networkTraffic": "ترافیک شبکه",
-    "systemHealth": "سلامت سیستم",
-    "activityFeed": "فعالیت های اخیر",
-    "activityHeatmap": "نقشه حرارتی فعالیت",
-    "peakHours": "ساعات اوج",
-    "blockedDomains": "دامنه های مسدودشده"
+  "ago": {
+    "s": "{{n}} ثانیه پیش",
+    "m": "{{n}} دقیقه پیش",
+    "h": "{{n}} ساعت پیش",
+    "d": "{{n}} روز پیش"
   },
-  "period": {
-    "days": "{{days}} روز"
+  "when": {
+    "at": "ساعت {{time}}",
+    "yesterday": "دیروز ساعت {{time}}",
+    "on": "در {{day}}"
   },
-  "statsRow": {
-    "empty": "آماری در دسترس نیست",
-    "totalUsers": "کل کاربران",
-    "activeUsers": "{{n}} فعال",
-    "subscriptions": "اشتراک ها",
-    "expiredSubscriptions": "{{n}} منقضی شده",
-    "onlineNow": "آنلاین",
-    "connectedUsers": "کاربران متصل"
+  "devices_one": "{{n}} دستگاه",
+  "devices_other": "{{n}} دستگاه",
+  "wiredDevices_one": "{{n}} دستگاه کابلی",
+  "wiredDevices_other": "{{n}} دستگاه کابلی",
+  "peopleCount_one": "{{n}} نفر",
+  "peopleCount_other": "{{n}} نفر",
+  "by": {
+    "cable": "با کابل",
+    "wifi": "با وای فای"
   },
-  "systemHealth": {
-    "online": "{{online}}/{{total}} آنلاین",
-    "empty": "هیچ نودی پیکربندی نشده است",
+  "state": {
+    "working": "کار می کند",
+    "blocked": "بسته است",
+    "down": "کار نمی کند",
+    "checking": "در حال بررسی",
+    "notSet": "تنظیم نشده",
+    "notYet": "هنوز نه",
+    "connected": "وصل است"
+  },
+  "path": {
+    "domestic": "سایت های داخلی",
+    "foreign": "سایت های خارجی",
+    "direct": "مستقیم از {{line}}",
+    "vpnOver": "با {{vpn}} از {{line}}",
+    "waitingFor": "منتظر {{vpn}}",
+    "lineDown": "{{line}} کار نمی کند",
+    "noLine": "هنوز خطی ندارد",
+    "noVpn": "هیچ VPN روشن نیست"
+  },
+  "story": {
+    "nasnet": "NasNet VPN",
+    "theVpn": "VPN",
+    "theLine": "یک خط",
+    "fine": {
+      "title": "همه چیز کار می کند",
+      "lead": "خط ها و VPN همین {{time}} پیش بررسی شدند.",
+      "leadLines": "خط ها همین {{time}} پیش بررسی شدند."
+    },
+    "vpnDown": {
+      "title": "سایت های خارجی باز نمی شوند",
+      "lead": "{{vpn}}{{when}} دیگر جواب نداد. تا وقتی برگردد، سایت های خارجی بسته می مانند."
+    },
+    "vpnsDown": {
+      "title": "سایت های خارجی باز نمی شوند",
+      "lead": "همه VPN ها{{when}} از کار افتادند. تا وقتی یکی برگردد، سایت های خارجی بسته می مانند."
+    },
+    "domesticDown": {
+      "title": "سایت های داخلی باز نمی شوند",
+      "lead": "{{line}}{{when}} قطع شد. سایت های خارجی هنوز باز می شوند."
+    },
+    "domesticDownOnly": {
+      "title": "سایت های داخلی باز نمی شوند",
+      "lead": "{{line}}{{when}} قطع شد."
+    },
+    "foreignDown": {
+      "title": "سایت های خارجی باز نمی شوند",
+      "lead": "{{line}}{{when}} قطع شد. سایت های داخلی هنوز باز می شوند."
+    },
+    "foreignDownOnly": {
+      "title": "سایت های خارجی باز نمی شوند",
+      "lead": "{{line}}{{when}} قطع شد."
+    },
+    "domesticAndVpn": {
+      "title": "هیچ سایتی باز نمی شود",
+      "lead": "{{line}} کار نمی کند و {{vpn}} جواب نمی دهد."
+    },
+    "nothing": {
+      "title": "خانه اینترنت ندارد",
+      "lead": "الان هیچ خطی کار نمی کند."
+    },
+    "noVpn": {
+      "title": "سایت های خارجی به VPN نیاز دارند",
+      "lead": "سایت های داخلی باز می شوند. برای بقیه یک VPN اضافه کنید."
+    },
+    "vpnOff": {
+      "title": "سایت های خارجی به VPN نیاز دارند",
+      "lead": "VPN شما خاموش است. روشنش کنید یا یکی دیگر اضافه کنید."
+    },
+    "connecting": {
+      "title": "سایت های خارجی کمی دیگر باز می شوند",
+      "lead": "{{vpn}} در حال وصل شدن است. سایت های داخلی باز می شوند."
+    },
+    "checking": {
+      "title": "در حال بررسی خط ها",
+      "lead": "چند ثانیه طول می کشد."
+    },
+    "spareDown": {
+      "title": "سایت ها باز می شوند، ولی یک خط قطع است",
+      "lead": "{{line}} کار نمی کند. خط دیگر کار آن را هم انجام می دهد."
+    },
+    "setup": {
+      "title": "این روتر هنوز راه اندازی نشده",
+      "lead": "تا راه اندازی تمام نشود، هیچ دستگاهی در خانه از روتر اینترنت نمی گیرد. فقط چهار قدم کوتاه است."
+    }
+  },
+  "home": {
+    "title": "شبکه خانه",
+    "both": "{{wired}} با کابل، {{wifi}} روی {{name}}",
+    "cableOnly": "{{n}} با کابل",
+    "connected_one": "{{n}} دستگاه وصل است",
+    "connected_other": "{{n}} دستگاه وصل است",
+    "none": "هیچ دستگاهی وصل نیست",
+    "all": "همه دستگاه ها",
+    "howBoth": "به {{name}} وصل شوید یا کابل بزنید.",
+    "howCable": "یک کابل به پورت خانه بزنید."
+  },
+  "retry": {
+    "next": "تلاش بعدی: {{time}}",
+    "every": "هر {{time}} دوباره تلاش می کند.",
+    "trying": "در حال تلاش",
+    "waiting": "منتظر جواب",
+    "now": "تلاش دوباره",
+    "started": "تلاش دوباره برای {{vpn}}"
+  },
+  "own": {
+    "title": "نمی خواهید صبر کنید؟",
+    "sub": "هر کانفیگ یا لینک WireGuard.",
+    "button": "VPN خودم"
+  },
+  "line": {
+    "check": "کابل و مودم را نگاه کنید",
+    "checkSub": "خودش برمی گردد.",
+    "open": "باز کردن WAN"
+  },
+  "setup": {
+    "finish": "تکمیل راه اندازی",
+    "panel": "این پنل",
+    "panelSub": "در آدرس فعلی،",
+    "router": "اینترنت خود روتر",
+    "routerSub": "با کابل روی",
+    "home": "اینترنت خانه",
+    "homeSub": "هیچ دستگاهی از آن وصل نمی شود",
+    "wifi": "وای فای",
+    "wifiSub": "تا نامش را ندهید خاموش است",
+    "foreignSub": "NasNet VPN موقع راه اندازی اضافه می شود",
+    "before": "قبلاً این روتر را راه اندازی کرده اید؟ نسخه پشتیبان همه چیز را برمی گرداند.",
+    "restore": "بازیابی نسخه پشتیبان",
+    "routerFor": "، برای به روزرسانی"
+  },
+  "drawing": {
+    "notSet": "هنوز تنظیم نشده",
+    "domesticLine": "خط داخلی",
+    "wired": "دستگاه های کابلی",
+    "wifi": "وای فای",
+    "now": "الان {{rate}}",
+    "wifiNow": "{{devices}}، الان {{rate}}",
+    "nobody": "هنوز کسی نیست",
+    "off": "خاموش",
+    "lineDown": "کار نمی کند",
+    "lineSlow": "کند",
+    "lineWorks": "این خط کار می کند",
+    "foreignBlocked": "سایت های خارجی، بسته",
+    "vpn": {
+      "working": "وصل است",
+      "down": "جواب نمی دهد",
+      "connecting": "در حال وصل شدن",
+      "outline": "خاموش"
+    },
+    "foreignBlockedShort": "خارجی، بسته"
+  },
+  "today": {
+    "title": "امروز",
+    "direct": "مستقیم",
+    "vpn": "با VPN",
+    "chart": "مصرف هر ساعت امروز: {{total}}، بیشترین در ساعت {{at}} با {{top}}",
+    "empty": "امروز هنوز مصرفی نبوده",
+    "noHours": "هنوز ساعت به ساعت ثبت نشده"
+  },
+  "chart": {
+    "hour": "{{from}} تا {{to}}",
+    "day": "{{day}}",
+    "total": "جمع",
+    "today": "امروز"
+  },
+  "lane": {
+    "none": "بدون قطعی",
+    "nothing": "هنوز چیزی ثبت نشده",
+    "short": "{{time}} در {{at}}",
+    "fromTo": "{{from}} تا {{to}}",
+    "sinceYesterday": "دیروز",
+    "brief": {
+      "m": "{{n}} دقیقه",
+      "h": "{{n}} ساعت",
+      "d": "{{n}} روز"
+    },
+    "blocked": {
+      "since": "از {{at}} قطع است",
+      "until": "تا {{to}} قطع بود",
+      "for": "ساعت {{at}} به مدت {{time}} قطع بود",
+      "from": "از {{from}} تا {{to}} قطع بود",
+      "times_one": "{{n}} بار قطع شد، در کل {{time}}",
+      "times_other": "{{n}} بار قطع شد، در کل {{time}}"
+    },
+    "down": {
+      "since": "از {{at}} قطع است",
+      "until": "تا {{to}} قطع بود",
+      "for": "ساعت {{at}} به مدت {{time}} قطع بود",
+      "from": "از {{from}} تا {{to}} قطع بود",
+      "times_one": "{{n}} بار قطع شد، در کل {{time}}",
+      "times_other": "{{n}} بار قطع شد، در کل {{time}}"
+    },
+    "restarted": {
+      "today": "امروز دوباره روشن شد",
+      "yesterday": "دیروز دوباره روشن شد",
+      "on": "{{day}} دوباره روشن شد",
+      "short": "روشن شدن دوباره، {{day}}",
+      "times_one": "{{n}} بار دوباره روشن شد",
+      "times_other": "{{n}} بار دوباره روشن شد"
+    },
+    "off": {
+      "today": "امروز {{time}} خاموش بود",
+      "yesterday": "دیروز {{time}} خاموش بود",
+      "on": "{{day}} به مدت {{time}} خاموش بود",
+      "since": "از {{at}} خاموش است"
+    },
+    "offline": {
+      "today": "امروز {{time}} آفلاین بود",
+      "yesterday": "دیروز {{time}} آفلاین بود",
+      "on": "{{day}} به مدت {{time}} آفلاین بود",
+      "since": "از {{at}} آفلاین است",
+      "times_one": "{{n}} بار آفلاین شد، در کل {{time}}",
+      "times_other": "{{n}} بار آفلاین شد، در کل {{time}}"
+    }
+  },
+  "error": {
+    "router": "وضعیت روتر خوانده نشد",
+    "server": "وضعیت سرور خوانده نشد"
+  },
+  "table": {
+    "lines": "پورت ها",
+    "state": "وضعیت",
+    "gateway": "گیت وی",
+    "internet": "اینترنت",
+    "loss": "افت",
+    "latency": "تاخیر، یک ساعت گذشته",
+    "now": "الان",
+    "today": "امروز",
+    "at": "در",
+    "range": "{{low}} تا {{high}}",
+    "pool": "مجموعه VPN",
+    "poolHint": "به ترتیب: اولین VPN که کار کند استفاده می شود",
+    "free": "رایگان، برای شما اضافه شده",
+    "own": "مال خودتان",
+    "handshake": "آخرین هندشیک",
+    "over": "از {{line}}",
+    "share": "سهم امروز",
     "cpu": "پردازنده",
-    "ram": "حافظه",
+    "memory": "حافظه",
     "disk": "دیسک",
-    "noAgentStats": "آماری از ایجنت در دسترس نیست",
-    "offline": "آفلاین"
+    "of": "{{used}} از {{total}}",
+    "nodes": "نودها",
+    "people": "افراد",
+    "busiest": "الان در کل {{rate}}. شلوغ ترین: {{name}}",
+    "quiet": "الان تقریبا مصرفی نیست",
+    "allNodes": "همه {{n}} نود"
   },
-  "activityFeed": {
-    "events_one": "{{count}} رویداد",
-    "events_other": "{{count}} رویداد",
-    "waiting": "در انتظار رویدادها...",
-    "waitingHint": "رویدادها به صورت لحظه ای در اینجا نمایش داده می شوند",
-    "labels": {
-      "node": "نود",
-      "payment": "پرداخت",
-      "subscription": "اشتراک",
-      "system": "سیستم",
-      "other": "رویداد"
+  "lineState": {
+    "working": "کار می کند",
+    "slow": "کند",
+    "down": "کار نمی کند"
+  },
+  "vpnState": {
+    "in_use": "در حال استفاده",
+    "spare": "آماده، پشتیبان",
+    "connecting": "در حال وصل شدن",
+    "down": "جواب نمی دهد",
+    "off": "خاموش"
+  },
+  "router": {
+    "title": "این روتر",
+    "on": "{{time}} است که روشن است",
+    "subscriptions": "اشتراک ها",
+    "peopleEnding_one": "{{people}}، اشتراک {{n}} نفر تا {{time}} دیگر تمام می شود",
+    "peopleEnding_other": "{{people}}، اشتراک {{n}} نفر به زودی تمام می شود",
+    "connected_one": "{{n}} نفر وصل",
+    "connected_other": "{{n}} نفر وصل",
+    "nodes": "نودها",
+    "and": " و ",
+    "manyNodes": "{{first}} و {{n}} نود دیگر",
+    "working_one": "{{n}} در حال کار",
+    "working_other": "{{n}} در حال کار",
+    "peopleNear_one": "{{people}}، {{n}} نفر رو به پایان",
+    "peopleNear_other": "{{people}}، {{n}} نفر رو به پایان"
+  },
+  "events": {
+    "title": "رویدادهای اخیر",
+    "all": "همه هشدارها",
+    "none": "هنوز اتفاقی نیفتاده",
+    "line_stopped": "{{line}} قطع شد",
+    "line_back": "{{line}} بعد از {{time}} برگشت",
+    "vpn_stopped": "{{vpn}} دیگر جواب نداد",
+    "vpn_stopped_blocked": "{{vpn}} دیگر جواب نداد، سایت های خارجی بسته شدند",
+    "vpn_back": "{{vpn}} بعد از {{time}} برگشت",
+    "vpn_took_over": "سایت های خارجی حالا با {{vpn}} باز می شوند",
+    "signed_in": "{{by}} وارد پنل شد",
+    "renewed_one": "{{by}} اشتراک {{name}} را {{n}} روز تمدید کرد",
+    "renewed_other": "{{by}} اشتراک {{name}} را {{n}} روز تمدید کرد",
+    "data_added": "{{by}} برای {{name}} {{size}} اضافه کرد",
+    "panel_updated": "پنل به نسخه {{version}} به روز شد",
+    "backup_saved": "نسخه پشتیبان ذخیره شد، {{size}}",
+    "server_stopped": "{{server}} آفلاین شد",
+    "server_back": "{{server}} بعد از {{time}} برگشت",
+    "error": "رویدادها خوانده نشد",
+    "person_added": "{{name}} اضافه شد",
+    "person_ended": "زمان {{name}} تمام شد",
+    "person_used_up": "حجم {{name}} تمام شد"
+  },
+  "server": {
+    "connected_one": "{{n}} نفر وصل است",
+    "connected_other": "{{n}} نفر وصل هستند",
+    "nobody": "هیچ کس وصل نیست",
+    "empty": "هنوز کسی دسترسی ندارد",
+    "onDevices_one": "با {{n}} دستگاه.",
+    "onDevices_other": "با {{n}} دستگاه.",
+    "onDevicesAcross": {
+      "easy_one": "با {{n}} دستگاه، روی {{servers}} سرور.",
+      "easy_other": "با {{n}} دستگاه، روی {{servers}} سرور.",
+      "advanced_one": "با {{n}} دستگاه، روی {{servers}} نود.",
+      "advanced_other": "با {{n}} دستگاه، روی {{servers}} نود."
     },
-    "messages": {
-      "nodeOnline": "نود «{{name}}» آنلاین شد",
-      "nodeOffline": "نود «{{name}}» آفلاین شد",
-      "paymentCreated": "پرداخت جدید ${{amount}} از {{username}}",
-      "paymentCompleted": "پرداخت ${{amount}} انجام شد",
-      "paymentFailed": "پرداخت ${{amount}} ناموفق بود",
-      "subscriptionCreated": "اشتراک جدید: {{plan}}",
-      "subscriptionExpiring": "اشتراک رو به انقضا: {{plan}}",
-      "subscriptionExpired": "اشتراک منقضی شد: {{plan}}",
-      "systemAlert": "هشدار سیستم",
-      "defaultUser": "کاربر",
-      "defaultPlan": "طرح"
+    "access_one": "{{n}} نفر دسترسی دارد.",
+    "access_other": "{{n}} نفر دسترسی دارند.",
+    "noAccess": "یک نفر اضافه کنید و لینکش را به او بدهید.",
+    "addPerson": "افزودن یک نفر"
+  },
+  "attention": {
+    "title_one": "{{n}} نفر نیاز به رسیدگی دارد",
+    "title_other": "{{n}} نفر نیاز به رسیدگی دارند",
+    "nobody": "کسی نیاز به رسیدگی ندارد",
+    "nobodySub": "همه هنوز زمان و حجم دارند.",
+    "more_one": "{{n}} نفر دیگر",
+    "more_other": "{{n}} نفر دیگر",
+    "renew": "تمدید",
+    "renewFor": "تمدید {{name}}",
+    "addData": "افزودن حجم",
+    "addDataFor": "افزودن حجم برای {{name}}",
+    "endsIn_one": "تا {{n}} روز دیگر تمام می شود،",
+    "endsIn_other": "تا {{n}} روز دیگر تمام می شود،",
+    "endsToday": "امروز تمام می شود،",
+    "endsTomorrow": "فردا تمام می شود،",
+    "endsSoon": "به زودی تمام می شود",
+    "ended": "تمام شده",
+    "on": "{{day}}",
+    "left": "{{size}} مانده",
+    "of": "از {{limit}}",
+    "usedUp": "همه حجم مصرف شده"
+  },
+  "totals": {
+    "error": "جمع افراد خوانده نشد",
+    "and": "، ",
+    "everybody": "همه کسانی که اضافه کرده اید دسترسی دارند",
+    "all_one": "در کل {{n}} نفر",
+    "all_other": "در کل {{n}} نفر",
+    "near_one": "{{n}} نفر رو به پایان",
+    "near_other": "{{n}} نفر رو به پایان",
+    "ended_one": "زمان {{n}} نفر تمام شده",
+    "ended_other": "زمان {{n}} نفر تمام شده",
+    "usedUp_one": "حجم {{n}} نفر تمام شده",
+    "usedUp_other": "حجم {{n}} نفر تمام شده",
+    "paused_one": "اشتراک {{n}} نفر متوقف است",
+    "paused_other": "اشتراک {{n}} نفر متوقف است",
+    "cancelled_one": "اشتراک {{n}} نفر لغو شده",
+    "cancelled_other": "اشتراک {{n}} نفر لغو شده"
+  },
+  "health": {
+    "join": "، {{rest}}",
+    "one": {
+      "good": "سرور سالم است",
+      "busy": "سرور شلوغ است",
+      "problem": "سرور مشکل دارد",
+      "offline": "سرور جواب نمی دهد",
+      "maintenance": "سرور در حالت نگهداری است",
+      "off": "سرور خاموش است"
+    },
+    "numbers": "پردازنده {{cpu}}، دیسک {{disk}} پر",
+    "allNumbers": "پردازنده {{cpu}}، حافظه {{memory}}، دیسک {{disk}} پر",
+    "all": {
+      "easy": "هر {{n}} سرور سالم هستند",
+      "advanced": "هر {{n}} نود سالم هستند"
+    },
+    "some": {
+      "easy": "{{good}} از {{n}} سرور خوب هستند",
+      "advanced": "{{good}} از {{n}} نود خوب هستند"
+    },
+    "allFine": "حافظه و دیسک خوب است",
+    "fullOn": "{{name}} دارد پر می شود",
+    "is": {
+      "busy": "{{name}} شلوغ است",
+      "problem": "{{name}} مشکل دارد",
+      "offline": "{{name}} آفلاین است",
+      "maintenance": "{{name}} در حالت نگهداری است",
+      "off": "{{name}} خاموش است"
     }
   },
-  "activityHeatmap": {
-    "less": "کمتر",
-    "more": "بیشتر",
-    "empty": "داده ای از فعالیت در دسترس نیست",
-    "emptyHint": "نقشه حرارتی پس از دریافت داده از API تکمیل می شود",
-    "cellTitle": "{{day}} ساعت {{hour}} — {{count}} اتصال",
-    "daysShort": {
-      "mon": "د",
-      "tue": "س",
-      "wed": "چ",
-      "thu": "پ",
-      "fri": "ج",
-      "sat": "ش",
-      "sun": "ی"
+  "condition": {
+    "good": "کار می کند",
+    "online": "آنلاین",
+    "busy": "شلوغ",
+    "problem": "مشکل دارد",
+    "offline": "آفلاین",
+    "maintenance": "در حالت نگهداری",
+    "off": "خاموش"
+  },
+  "month": {
+    "title": "30 روز گذشته",
+    "perDay": "روزی حدود {{size}}",
+    "traffic": "مصرف",
+    "running": "{{time}} است که روشن است",
+    "peopleNow_one": "الان {{n}} نفر",
+    "peopleNow_other": "الان {{n}} نفر",
+    "others": "بقیه",
+    "moreServers_one": "{{n}} سرور دیگر",
+    "moreServers_other": "{{n}} سرور دیگر",
+    "chart": "مصرف هر روز: {{total}} در 30 روز، بیشترین در {{day}} با {{top}}",
+    "empty": "هنوز مصرفی نبوده"
+  },
+  "peak": {
+    "title": "ساعت های شلوغ",
+    "what": "تعداد افراد وصل، 7 روز گذشته",
+    "busiest": "شلوغ ترین از {{from}} تا {{to}}، به طور میانگین {{people}}.",
+    "none": "در 7 روز گذشته کسی وصل نشده"
+  },
+  "top": {
+    "title": "پرمصرف ها",
+    "when": "30 روز گذشته",
+    "none": "هنوز کسی مصرفی نداشته",
+    "others_one": "{{n}} نفر دیگر",
+    "others_other": "{{n}} نفر دیگر"
+  },
+  "blocked": {
+    "title": "سایت های مسدود شده",
+    "when": "24 ساعت گذشته",
+    "total_one": "{{n}} بار جلوی باز شدن گرفته شد",
+    "total_other": "{{n}} بار جلوی باز شدن گرفته شد",
+    "share_one": "{{n}} بار جلوی باز شدن گرفته شد، {{share}} از کل",
+    "share_other": "{{n}} بار جلوی باز شدن گرفته شد، {{share}} از کل",
+    "mostly": "بیشتر {{domain}}",
+    "inDay_one": "{{n}} بار در 24 ساعت",
+    "inDay_other": "{{n}} بار در 24 ساعت",
+    "none": "چیزی مسدود نشده. این شمارش حدود دو ساعت عقب است.",
+    "off": "از روی گزارش دسترسی شمرده می شود که خاموش است. این گزارش سایت هایی را که افراد باز می کنند ثبت می کند.",
+    "settings": "تنظیمات نود",
+    "partly": "روی {{n}} نود از {{all}} نود شمرده شده. بقیه گزارش دسترسی ندارند.",
+    "error": "سایت های مسدود شده خوانده نشد"
+  },
+  "dialog": {
+    "cancel": "انصراف",
+    "now": "الان",
+    "after": "بعد از آن",
+    "renew": {
+      "title": "تمدید {{name}}",
+      "lead": "روزها به تاریخ پایان اضافه می شوند.",
+      "label": "چند روز",
+      "unit": "روز",
+      "amount_one": "{{n}} روز",
+      "amount_other": "{{n}} روز",
+      "submit_one": "تمدید برای {{n}} روز",
+      "submit_other": "تمدید برای {{n}} روز",
+      "ends": "پایان {{day}}",
+      "ended": "{{day}} تمام شد",
+      "tooShort_one": "{{n}} روز پیش تمام شده. بیشتر از این اضافه کنید.",
+      "tooShort_other": "{{n}} روز پیش تمام شده. بیشتر از این اضافه کنید."
     },
-    "days": {
-      "mon": "دوشنبه",
-      "tue": "سه شنبه",
-      "wed": "چهارشنبه",
-      "thu": "پنجشنبه",
-      "fri": "جمعه",
-      "sat": "شنبه",
-      "sun": "یکشنبه"
+    "addData": {
+      "title": "افزودن حجم برای {{name}}",
+      "lead": "سقف حجم به این اندازه بالا می رود.",
+      "label": "چه مقدار",
+      "unit": "GB",
+      "amount_one": "{{size}}",
+      "amount_other": "{{size}}",
+      "submit_one": "افزودن {{size}}",
+      "submit_other": "افزودن {{size}}",
+      "left": "{{left}} مانده از {{limit}}"
     }
   },
-  "networkTraffic": {
-    "nodesOnline_one": "{{count}} نود آنلاین",
-    "nodesOnline_other": "{{count}} نود آنلاین",
-    "totalTraffic": "کل ترافیک",
-    "upload": "آپلود",
-    "download": "دانلود",
-    "liveBandwidth": "پهنای باند لحظه ای",
-    "perNode": "تفکیک بر اساس نود",
-    "empty": "داده ای از ترافیک در دسترس نیست"
-  },
-  "peakHours": {
-    "totalConnections": "کل اتصال ها",
-    "peakHour": "ساعت اوج",
-    "empty": "داده ای از اتصال ها در دسترس نیست",
-    "accepted": "پذیرفته شده",
-    "rejected": "ردشده",
-    "am": "{{hour}} ق.ظ",
-    "pm": "{{hour}} ب.ظ"
-  },
-  "blockedDomains": {
-    "rejected": "ردشده",
-    "accepted": "پذیرفته شده",
-    "blockRate": "نرخ مسدودسازی",
-    "empty": "هیچ دامنه مسدودشده ای ثبت نشده است",
-    "rejections": "ردشده ها"
+  "basic": {
+    "title": "داشبورد",
+    "lead": "نسخه این پنل برای نمای کامل قدیمی است.",
+    "people": "افراد",
+    "servers": "سرورها",
+    "open": "باز کردن",
+    "ended_one": "زمان {{n}} نفر تمام شده",
+    "ended_other": "زمان {{n}} نفر تمام شده",
+    "endedSub": "تا تمدید نشوند وصل نمی شوند",
+    "noServers": "هنوز سروری اضافه نشده"
   }
 }

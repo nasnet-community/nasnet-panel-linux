@@ -79,7 +79,7 @@ export function XrayConfigDiffDialog({ nodeId, open, onOpenChange }: XrayConfigD
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[min(1400px,95vw)] max-h-[90vh] flex flex-col p-0 gap-0">
+            <DialogContent className="sm:max-w-[min(1400px,95vw)] max-h-[90dvh] flex flex-col p-0 gap-0">
                 <DialogHeader className="px-6 pt-6 pb-4 border-b">
                     <div className="flex items-start justify-between gap-4">
                         <div className="space-y-1">

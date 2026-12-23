@@ -11,7 +11,7 @@ export function dateLocale() {
     return isFarsi() ? faIR : undefined
 }
 
-/** Intl locale for numbers and dates; Farsi uses Persian digits. */
+/** Intl locale for numbers and dates; Farsi keeps Latin digits, like the rest of its text. */
 export function intlLocale(): string {
-    return isFarsi() ? "fa-IR-u-nu-arabext" : "en-US"
+    return isFarsi() ? "fa-IR-u-nu-latn" : "en-US"
 }

@@ -4,7 +4,7 @@ import type { OutboundPool, PoolRun } from "@/lib/api/outbound-pools"
 
 const tr = (key: string, opts?: Record<string, unknown>) => i18n.t(`cores:pools.${key}`, opts ?? {}) as string
 
-/** A count with thousands separators, in Persian digits under Farsi. */
+/** A count with thousands separators. */
 export const num = (n: number) => n.toLocaleString(isFarsi() ? intlLocale() : undefined)
 
 export type PoolTone = "live" | "good" | "error" | "muted"

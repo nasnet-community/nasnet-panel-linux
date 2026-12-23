@@ -4,8 +4,8 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Badge } from "@/components/ui/badge"
 import { HostList } from "@/components/host/host-list"
 import { InboundAccountsRow } from "@/components/node/inbound-accounts-row"
-import { cn, copyToClipboard, formatDateTime } from "@/lib/utils"
-import { toast } from "@/lib/toast"
+import { cn, formatDateTime } from "@/lib/utils"
+import { copyAndSay } from "@/lib/copy"
 import { HiOutlineClipboardCopy } from "react-icons/hi"
 import type { Inbound } from "@/lib/types"
 import type { Account } from "@/lib/api/accounts"
@@ -97,7 +97,7 @@ function InboundDetails({ inbound, details }: { inbound: Inbound; details: Inbou
                         <button
                             type="button"
                             aria-label={t("inboundPanel.copy", { label: r.label })}
-                            onClick={async () => { await copyToClipboard(r.value); toast.success(t("inboundPanel.copied", { label: r.label })) }}
+                            onClick={() => void copyAndSay(r.value, t("inboundPanel.copied", { label: r.label }))}
                             className={cn(
                                 "shrink-0 h-6 w-6 rounded-md flex items-center justify-center text-muted-foreground",
                                 "hover:text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",

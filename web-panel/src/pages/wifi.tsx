@@ -1,0 +1,66 @@
+import { Link } from "react-router"
+import { useTranslation } from "react-i18next"
+import { TriangleAlert, WifiOff } from "lucide-react"
+import { Loaded } from "@/components/motion"
+import { Alert, AlertDescription } from "@/components/ui/alert"
+import { EmptyState } from "@/components/ui/empty-state"
+import { Skeleton } from "@/components/ui/skeleton"
+import { WifiCardsCard, WifiLinesCard } from "@/components/network/wifi-cards"
+import { WifiHomeCard } from "@/components/network/wifi-home-card"
+import { Section, TEXT_ACTION } from "@/components/router/parts"
+import { RouterFrame, type RouterData } from "@/components/router/router-frame"
+import { describeRadioTradeoff } from "@/lib/api/network"
+import { useMode, useNetworkOverview } from "@/lib/queries"
+import { useLAN, useRadios } from "@/lib/queries/use-network"
+import { homeRadio } from "@/lib/wifi"
+
+export default function WIFIPage() {
+    const { t } = useTranslation("layout")
+    return (
+        <RouterFrame title={t("nav.wifi")}>
+            {(data) => <Air data={data} />}
+        </RouterFrame>
+    )
+}
+
+function Air({ data: { interfaces } }: { data: RouterData }) {
+    const { t } = useTranslation("router")
+    const { mode } = useMode()
+    const radios = useRadios()
+    const lan = useLAN()
+    const overview = useNetworkOverview()
+
+    if (radios.isLoading || lan.isLoading) return <Loaded ready={false} skeleton={<Skeleton className="h-96 w-full" />} />
+    if (!radios.data) {
+        return (
+            <Alert variant="warning">
+                <TriangleAlert className="h-4 w-4" />
+                <AlertDescription>{t("wifi.readError")} {radios.error?.message}</AlertDescription>
+            </Alert>
+        )
+    }
+
+    const list = radios.data
+    if (list.length === 0) return <EmptyState icon={WifiOff} title={t("wifi.noCard")} description={t("wifi.noCardHint")} />
+
+    const main = homeRadio(list)
+    const lines = list.filter((r) => r.mode === "station")
+    const assignable = interfaces.filter((i) => i.assignable).length
+    const note = list.map((r) => describeRadioTradeoff(r, assignable, list.length)).find(Boolean)
+    return (
+        <Loaded ready className="space-y-6">
+            {main
+                ? <WifiHomeCard key={main.key} radio={main} interfaces={interfaces} homeOn={lan.data?.enabled ?? false} devices={overview.data?.home?.wifi} mode={mode} />
+                : (
+                    <Section title={t("wifi.noHome")}>
+                        <p className="text-sm text-text-secondary">
+                            {t(lines.length > 0 ? "wifi.noHomeLine" : "wifi.noHomeCard")}{" "}
+                            {lines.length > 0 && <Link to="/wan" className={TEXT_ACTION}>{t("wifi.openWan")}</Link>}
+                        </p>
+                    </Section>
+                )}
+            {lines.length > 0 && <WifiLinesCard radios={lines} interfaces={interfaces} />}
+            {mode === "advanced" && <WifiCardsCard radios={list} interfaces={interfaces} main={main} note={note} />}
+        </Loaded>
+    )
+}

@@ -184,6 +184,7 @@ export function EventsProvider({ children }: EventsProviderProps) {
             'vpn.up', 'vpn.down', 'vpn.degraded', 'vpn.pool_changed', 'vpn.tunnel_rehomed',
             'wan.gateway_changed',
             'portmap.acquired', 'portmap.lost', 'portmap.denied',
+            'vpn.nasnet', 'setup.changed',
         ]
 
         eventTypes.forEach((eventType) => {
@@ -301,6 +302,13 @@ const USERS_LIST_EVENTS = new Set<EventType>([
     'subscription.renewed', 'subscription.cancelled', 'account.data_exhausted',
 ])
 
+// What the dashboard's overview and its list of events tell about.
+const OVERVIEW_EVENTS = new Set<EventType>([
+    'node.online', 'node.offline', 'subscription.created', 'subscription.expired',
+    'subscription.renewed', 'subscription.cancelled', 'account.data_exhausted',
+])
+const overviewKeys = [queryKeys.serverOverview(), [...queryKeys.setup, 'events-feed'], [...queryKeys.network, 'events-feed']]
+
 function handleEvent(
     eventType: EventType,
     event: ServerEvent,
@@ -310,6 +318,10 @@ function handleEvent(
 ) {
     if (USERS_LIST_EVENTS.has(eventType)) {
         invalidator.schedule(queryClient, [...queryKeys.users, 'list'], 1000)
+    }
+    if (OVERVIEW_EVENTS.has(eventType)) {
+        // The panel gives the same answer for three seconds.
+        for (const queryKey of overviewKeys) invalidator.schedule(queryClient, queryKey, 3000)
     }
     switch (eventType) {
         case 'node.online': {
@@ -453,6 +465,14 @@ function handleEvent(
             queryClient.invalidateQueries({ queryKey: queryKeys.networkPortMapStatus() })
             break
         }
+
+        case 'vpn.nasnet':
+            queryClient.invalidateQueries({ queryKey: queryKeys.network })
+            break
+
+        case 'setup.changed':
+            queryClient.invalidateQueries({ queryKey: queryKeys.setup })
+            break
 
         case 'system.alert': {
             const payload = event.payload as SystemAlertPayload

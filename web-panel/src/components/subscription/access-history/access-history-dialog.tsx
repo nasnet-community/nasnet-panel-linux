@@ -149,7 +149,7 @@ export function AccessHistoryDialog({ subId, open, onOpenChange }: AccessHistory
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="max-w-4xl p-0 gap-0 max-h-[92vh] overflow-hidden flex flex-col">
+            <DialogContent className="max-w-4xl p-0 gap-0 max-h-[92dvh] overflow-hidden flex flex-col">
                 <DialogHeader className="px-5 pt-4 pb-3 border-b shrink-0">
                     <DialogTitle className="text-sm font-semibold">{t("dialog.title")}</DialogTitle>
                     <DialogDescription className="text-xs text-muted-foreground">

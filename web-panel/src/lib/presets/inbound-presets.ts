@@ -67,7 +67,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
         id: "vless-xhttp-reality",
         name: "VLESS + XHTTP + Reality",
         get description() { return i18n.t("lib:presets.inbound.vless-xhttp-reality.description") },
-        tokens: ["xhttp", "reality", "vision"],
+        tokens: ["xhttp", "reality"],
         icon: Shield,
         defaults: {
             protocol: "vless",
@@ -75,7 +75,7 @@ export const INBOUND_PRESETS: InboundPreset[] = [
             listen: "0.0.0.0",
             network: "xhttp",
             security: "reality",
-            vless_settings: { flow: "xtls-rprx-vision" },
+            // no Vision: over XHTTP it only works with VLESS encryption
             transport_settings: { path: "/", mode: "auto" },
             reality_settings: REALITY_DEFAULTS,
             sniffing_settings: SNIFFING,

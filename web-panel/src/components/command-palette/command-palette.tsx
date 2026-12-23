@@ -8,9 +8,10 @@ import {
 import { useCommandPalette } from "@/store/command-palette-store"
 import { useSubscriptionsStore } from "@/store/subscriptions-store"
 import { useTheme } from "@/components/providers/theme-provider"
-import { PALETTE_PAGES, navItemLabel, type NavItem } from "@/components/layouts/nav-config"
-import { CARDS, SECTIONS, cardHaystack } from "@/components/settings/catalog"
+import { advancedPage, navItemLabel, navItemWords, palettePages, type NavItem } from "@/components/layouts/nav-config"
+import { CARDS, EASY_CARDS, cardHaystack, sectionsFor } from "@/components/settings/catalog"
 import { listSubscriptions } from "@/lib/api/subscriptions"
+import { useMode } from "@/lib/queries"
 import { isLocalNode, nodeAddress } from "@/lib/node-kind"
 import { getApiBaseUrl } from "@/lib/config"
 import { MOD_KEY } from "@/lib/platform"
@@ -61,9 +62,11 @@ export function CommandPalette({ onLogout }: CommandPaletteProps) {
     const navigate = useNavigate()
     const { pathname } = useLocation()
     const { resolvedTheme, setTheme } = useTheme()
+    const { role, mode } = useMode()
     const [query, setQuery] = useState("")
     const [selected, setSelected] = useState("")
-    const search = useCommandSearch(query, open)
+    const search = useCommandSearch(query, open, role)
+    const pages = palettePages(role, mode)
 
     useEffect(() => {
         if (!open) setQuery("")
@@ -71,9 +74,9 @@ export function CommandPalette({ onLogout }: CommandPaletteProps) {
 
     // Pages count as recent however they were reached; entities only when opened from here.
     useEffect(() => {
-        const page = PALETTE_PAGES.find((p) => p.href === pathname)
+        const page = palettePages(role, mode).find((p) => p.href === pathname)
         if (page) pushRecent({ kind: "page", label: page.label, href: page.href })
-    }, [pathname])
+    }, [pathname, role, mode])
 
     // The sheet reads the store, so it opens over the list whatever filters are set.
     const openSubscription = (sub: Subscription) => {
@@ -88,33 +91,49 @@ export function CommandPalette({ onLogout }: CommandPaletteProps) {
         else navigate("/subscriptions")
     }
 
+    // In Easy the search still finds everything and says what is Advanced.
+    const advancedPill = (advanced: boolean): Entry["pill"] =>
+        mode === "easy" && advanced ? { text: t("palette.advanced"), tone: "neutral" } : undefined
+
     const pageEntry = (p: NavItem): Entry => ({
-        value: `page:${p.href}`, label: navItemLabel(p), icon: p.icon, href: p.href, run: () => navigate(p.href),
+        value: `page:${p.href}`, label: navItemLabel(p, role), icon: p.icon, href: p.href, pill: advancedPill(!!advancedPage(role, p.href)),
+        run: () => navigate(p.href),
     })
 
-    const settingEntries = (q: string): Entry[] => CARDS
-        .filter((c) => cardHaystack(c).includes(q))
-        .map((c) => ({
-            value: `setting:${c.id}`,
-            label: c.title,
-            detail: SECTIONS.find((s) => s.id === c.section)?.title.toLowerCase(),
-            icon: c.icon,
-            href: `/settings#${c.id}`,
-            run: () => navigate(`/settings#${c.id}`),
-        }))
+    const settingEntries = (q: string): Entry[] => {
+        const sections = new Map(sectionsFor(role).map((s) => [s.id, s]))
+        return CARDS
+            .filter((c) => sections.has(c.section) && cardHaystack(c).includes(q))
+            .map((c) => {
+                // Easy has no sections: its page opens the row by the hash.
+                const href = mode === "easy" && EASY_CARDS[c.id] ? `/settings#${c.id}` : `/settings/${c.section}#${c.id}`
+                return {
+                    value: `setting:${c.id}`,
+                    label: c.title,
+                    detail: sections.get(c.section)?.title.toLowerCase(),
+                    icon: c.icon,
+                    pill: advancedPill(!EASY_CARDS[c.id]),
+                    href,
+                    run: () => navigate(href),
+                }
+            })
+    }
 
-    const recentPage = (r: RecentItem) => r.kind === "page" ? PALETTE_PAGES.find((p) => p.href === r.href) : undefined
-    const recentEntry = (r: RecentItem): Entry => ({
-        value: `recent:${r.key ?? r.href}`,
-        label: (() => { const page = recentPage(r); return page ? navItemLabel(page) : r.label })(),
-        detail: r.kind === "page" ? undefined : t(`palette.kind.${r.kind}`),
-        icon: (r.kind === "page" ? PALETTE_PAGES.find((p) => p.href === r.href)?.icon : RECENT_ICON[r.kind]) ?? Search,
-        href: r.key ? undefined : r.href,
-        run: () => {
-            if (r.key) void openSubscriptionByKey(r.key)
-            else navigate(r.href)
-        },
-    })
+    const recentEntry = (r: RecentItem): Entry => {
+        const page = r.kind === "page" ? pages.find((p) => p.href === r.href) : undefined
+        return {
+            value: `recent:${r.key ?? r.href}`,
+            label: page ? navItemLabel(page, role) : r.label,
+            detail: r.kind === "page" ? undefined : t(`palette.kind.${r.kind}`),
+            icon: (r.kind === "page" ? page?.icon : RECENT_ICON[r.kind]) ?? Search,
+            pill: page && advancedPill(!!advancedPage(role, page.href)),
+            href: r.key ? undefined : r.href,
+            run: () => {
+                if (r.key) void openSubscriptionByKey(r.key)
+                else navigate(r.href)
+            },
+        }
+    }
 
     const userEntry = (u: UserListItem): Entry => {
         const name = u.username || [u.first_name, u.last_name].filter(Boolean).join(" ") || t("palette.userFallback", { id: String(u.telegram_id) })
@@ -141,7 +160,7 @@ export function CommandPalette({ onLogout }: CommandPaletteProps) {
     const nodeEntry = (n: Node): Entry => {
         const href = `/nodes/${n.id}`
         return {
-            value: `node:${n.id}`, label: n.name, detail: isLocalNode(n) ? t("palette.thisRouter") : nodeAddress(n), icon: Server, href,
+            value: `node:${n.id}`, label: n.name, detail: isLocalNode(n) ? t("palette.thisRouter", { context: role }) : nodeAddress(n), icon: Server, href,
             pill: { text: n.is_online ? t("palette.online") : t("palette.offline"), tone: n.is_online ? "ok" : "danger" },
             run: () => { pushRecent({ kind: "node", label: n.name, href }); navigate(href) },
         }
@@ -175,13 +194,13 @@ export function CommandPalette({ onLogout }: CommandPaletteProps) {
             { id: "users", heading: t("palette.groups.users"), entries: search.users.map(userEntry) },
             { id: "subscriptions", heading: t("palette.groups.subscriptions"), entries: search.subscriptions.map(subscriptionEntry) },
             { id: "nodes", heading: t("palette.groups.nodes"), entries: search.nodes.map(nodeEntry) },
-            { id: "pages", heading: t("palette.groups.pages"), entries: PALETTE_PAGES.filter((p) => matches(p.label) || matches(navItemLabel(p))).map(pageEntry) },
+            { id: "pages", heading: t("palette.groups.pages"), entries: pages.filter((p) => navItemWords(p, role).includes(q)).map(pageEntry) },
             { id: "settings", heading: t("palette.groups.settings"), entries: settingEntries(q) },
             { id: "actions", heading: t("palette.groups.actions"), entries: actions.filter((a) => a.value === "action:access-history" || matches(a.label)) },
         ]
         : [
             { id: "recent", heading: t("palette.groups.recent"), entries: readRecent().map(recentEntry) },
-            { id: "pages", heading: t("palette.groups.pages"), entries: PALETTE_PAGES.map(pageEntry) },
+            { id: "pages", heading: t("palette.groups.pages"), entries: pages.map(pageEntry) },
             { id: "actions", heading: t("palette.groups.actions"), entries: actions },
         ]
     ).filter((g) => g.entries.length > 0)

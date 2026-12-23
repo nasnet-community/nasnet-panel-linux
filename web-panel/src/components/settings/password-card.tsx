@@ -34,7 +34,7 @@ export function PasswordCard({ card }: { card: CardDef }) {
     )
 }
 
-function ChangePasswordDialog({ open, onOpenChange, username }: { open: boolean; onOpenChange: (o: boolean) => void; username?: string }) {
+export function ChangePasswordDialog({ open, onOpenChange, username }: { open: boolean; onOpenChange: (o: boolean) => void; username?: string }) {
     const { t } = useTranslation("settings")
     const change = useChangePassword()
     const [current, setCurrent] = useState("")

@@ -1,33 +1,22 @@
 import { useQuery } from "@tanstack/react-query"
 import {
-    getPeakHours,
     getBlockedDomainStats,
     getUserUsagePattern,
     getExhaustionPrediction,
 } from "@/lib/api/dashboard"
 import { queryKeys } from "./keys"
 
-export function usePeakHours(days = 7, nodeIds?: number[]) {
+// The logs are added up by the hour, so asking more often brings nothing new.
+export function useBlockedDomains(days: number, top: number) {
     return useQuery({
-        queryKey: queryKeys.peakHours(days, nodeIds),
+        queryKey: queryKeys.blockedDomains(days, top),
         queryFn: async () => {
-            const res = await getPeakHours(days, nodeIds)
-            if (!res.success) throw new Error(res.error || "Failed to fetch peak hours")
+            const res = await getBlockedDomainStats({ days, top })
+            if (!res.success) throw new Error(res.error || "Failed to fetch blocked domains")
             return res.data!
         },
         staleTime: 5 * 60 * 1000,
-    })
-}
-
-export function useBlockedDomainStats(params: { days?: number; nodeIds?: number[]; top?: number } = {}) {
-    return useQuery({
-        queryKey: queryKeys.blockedDomains(params),
-        queryFn: async () => {
-            const res = await getBlockedDomainStats(params)
-            if (!res.success) throw new Error(res.error || "Failed to fetch blocked domain stats")
-            return res.data!
-        },
-        staleTime: 5 * 60 * 1000,
+        refetchInterval: 5 * 60 * 1000,
     })
 }
 

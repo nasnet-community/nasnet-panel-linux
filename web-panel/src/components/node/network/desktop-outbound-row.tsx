@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next"
-import { cn, formatBytes, copyToClipboard } from "@/lib/utils"
+import { cn, formatBytes } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Button } from "@/components/ui/button"
@@ -23,7 +23,7 @@ import {
     HiOutlineDownload,
 } from "react-icons/hi"
 import { Power } from "lucide-react"
-import { toast } from "@/lib/toast"
+import { copyAndSay } from "@/lib/copy"
 import { protocolColors } from "@/components/node/protocol-badge"
 import type { Outbound, OutboundTestEntry } from "@/lib/types"
 import { OUTBOUND_GRID } from "./outbound-grid"
@@ -246,10 +246,7 @@ export function DesktopOutboundRow(props: DesktopOutboundRowProps) {
                             </DropdownMenuItem>
                         )}
                         <DropdownMenuItem
-                            onClick={async () => {
-                                await copyToClipboard(outbound.tag)
-                                toast.success(t("outboundRow.tagCopied"))
-                            }}
+                            onClick={() => void copyAndSay(outbound.tag, t("outboundRow.tagCopied"))}
                         >
                             <HiOutlineClipboardCopy className="w-4 h-4 me-2" />
                             {t("outboundRow.copyTag")}

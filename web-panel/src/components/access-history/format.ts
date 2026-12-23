@@ -7,29 +7,26 @@ import { intlLocale, isFarsi } from "@/i18n/format"
 const HOUR = 60 * 60 * 1000
 const DAY = 24 * HOUR
 
-const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹"
-/** Persian digits (and decimal separator) while the panel is in Farsi. */
-const digits = (s: string) => (isFarsi() ? s.replace(/\d/g, d => PERSIAN_DIGITS[Number(d)]).replace(/(\d)\.(\d)/g, "$1٫$2") : s)
-/** Locale for dates: the browser's in English, Farsi with Persian digits in Farsi. */
+/** Locale for dates: the browser's in English, Persian in Farsi. */
 export const dateLoc = (): string | string[] => (isFarsi() ? intlLocale() : [])
 
 export const fmtInt = (n: number) => n.toLocaleString(intlLocale())
 
 export function fmtCompact(n: number): string {
-    const trim = (v: number) => digits(v.toFixed(1).replace(/\.0$/, ""))
+    const trim = (v: number) => v.toFixed(1).replace(/\.0$/, "")
     if (n >= 1_000_000) return i18n.t("logs:format.millions", { n: trim(n / 1_000_000) })
     if (n >= 1_000) return i18n.t("logs:format.thousands", { n: trim(n / 1_000) })
     return n.toLocaleString(intlLocale())
 }
 
 export function fmtShare(part: number, total: number): string {
-    if (total <= 0) return digits("0%")
+    if (total <= 0) return "0%"
     const pct = (part / total) * 100
-    if (pct > 0 && pct < 0.1) return digits(`${pct.toFixed(2)}%`)
-    if (pct < 10) return digits(`${pct.toFixed(1).replace(/\.0$/, "")}%`)
+    if (pct > 0 && pct < 0.1) return `${pct.toFixed(2)}%`
+    if (pct < 10) return `${pct.toFixed(1).replace(/\.0$/, "")}%`
     // 99.92% must not read as all of it.
-    if (part < total && pct > 99) return digits(`${(Math.floor(pct * 10) / 10).toFixed(1)}%`)
-    return digits(`${Math.round(pct)}%`)
+    if (part < total && pct > 99) return `${(Math.floor(pct * 10) / 10).toFixed(1)}%`
+    return `${Math.round(pct)}%`
 }
 
 /** Short zone name of the viewer, e.g. "BST" or "GMT+3:30". */
@@ -141,5 +138,5 @@ export function dayTicks(from: number, to: number, max = 8): number[] {
 /** "Sun 20" */
 export function fmtDayTick(ms: number): string {
     const d = new Date(ms)
-    return `${d.toLocaleDateString(dateLoc(), { weekday: "short" })} ${digits(String(d.getDate()))}`
+    return `${d.toLocaleDateString(dateLoc(), { weekday: "short" })} ${d.getDate()}`
 }

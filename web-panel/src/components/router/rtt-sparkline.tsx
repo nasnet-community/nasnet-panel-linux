@@ -17,23 +17,24 @@ export function RttSparkline({
     const samples = (history ?? []).slice(-180)
     if (samples.length < 2) return null
     const max = Math.max(...samples.map((s) => s.rtt_ms), 1)
-    const w = 112
-    const h = 28
-    const step = w / (samples.length - 1)
+    const w = 106
+    const h = 30
+    // room for the dot at the end
+    const end = w - 4
+    const step = end / (samples.length - 1)
     const pts = samples.map(
-        (s, i) => [(i * step).toFixed(1), (h - (s.rtt_ms / max) * (h - 3) - 1).toFixed(1)] as const,
+        (s, i) => [(i * step).toFixed(1), (h - 4 - (s.rtt_ms / max) * (h - 8)).toFixed(1)] as const,
     )
-    const line = pts.map((p) => p.join(",")).join(" ")
+    const [x, y] = pts[pts.length - 1]
     return (
         <svg
             viewBox={`0 0 ${w} ${h}`}
-            preserveAspectRatio="none"
-            className={cn("text-chart-2 h-7 w-28 shrink-0", className)}
+            className={cn("h-[30px] w-[106px] shrink-0 text-muted-foreground", className)}
             role="img"
-            aria-label={label ?? t("health.sparkline")}
+            aria-label={label ?? t("details.last15")}
         >
-            <polygon points={`0,${h} ${line} ${w},${h}`} fill="currentColor" opacity="0.12" />
-            <polyline points={line} fill="none" stroke="currentColor" strokeWidth="1.5" />
+            <polyline points={pts.map((p) => p.join(",")).join(" ")} fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+            <circle cx={x} cy={y} r="2.5" className="fill-foreground" />
         </svg>
     )
 }

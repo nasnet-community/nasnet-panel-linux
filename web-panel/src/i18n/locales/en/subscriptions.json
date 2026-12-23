@@ -481,6 +481,11 @@
     "dangerHint": "Disable temporarily blocks access. Delete removes the record permanently."
   },
   "create": {
+    "ready": "{{name}} is ready",
+    "readyNoName": "The subscription is ready",
+    "readySub": "Scan this with their phone, or send them the link.",
+    "readyCode": "QR code with the link",
+    "done": "Done",
     "tunnelLabel": "{{name}} · port {{port}}",
     "tunnelCount_one": "{{count}} tunnel",
     "tunnelCount_other": "{{count}} tunnels",

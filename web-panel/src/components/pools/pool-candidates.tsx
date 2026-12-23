@@ -3,13 +3,14 @@ import { useTranslation } from "react-i18next"
 import i18n from "@/i18n"
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query"
 import { Archive, Ban, CircleCheck, CircleDashed, CircleX, Copy, EyeOff, Loader2, Search } from "lucide-react"
+import { copyAndSay } from "@/lib/copy"
 import { toast } from "@/lib/toast"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Input } from "@/components/ui/input"
 import { protocolColors } from "@/components/node/protocol-badge"
 import { poolAPI, type CandidateFilter, type OutboundPool, type PoolCandidate } from "@/lib/api/outbound-pools"
-import { cn, copyToClipboard } from "@/lib/utils"
+import { cn } from "@/lib/utils"
 import { fullDate, num } from "./pool-display"
 
 const PAGE = 50
@@ -126,7 +127,7 @@ export function PoolCandidates({ nodeId, pool }: { nodeId: number, pool: Outboun
                 </div>
                 <div className="hidden md:flex min-w-0"><Result candidate={candidate} /></div>
                 <div className="flex items-center gap-0.5 md:opacity-50 md:group-hover:opacity-100 md:focus-within:opacity-100 transition-opacity">
-                    <Button size="icon" variant="ghost" className="size-8" aria-label={t("pools.candidates.copyAria", { id: String(candidate.id) })} onClick={async () => { if (await copyToClipboard(candidate.link)) toast.success(t("pools.candidates.copied")) }}><Copy className="size-3.5" /></Button>
+                    <Button size="icon" variant="ghost" className="size-8" aria-label={t("pools.candidates.copyAria", { id: String(candidate.id) })} onClick={() => void copyAndSay(candidate.link, t("pools.candidates.copied"))}><Copy className="size-3.5" /></Button>
                     <Button size="sm" variant="ghost" className="h-8 px-2 text-xs" disabled={busy || exclusion.isPending} onClick={() => exclusion.mutate({ id: candidate.id, excluded: !candidate.excluded })}>{candidate.excluded ? t("pools.candidates.include") : t("pools.candidates.exclude")}</Button>
                 </div>
             </li>)}

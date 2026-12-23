@@ -290,16 +290,16 @@ function RuleRowCells({
                         {rule.remark?.startsWith("[reverse]") ? (
                             <Tooltip>
                                 <TooltipTrigger asChild>
-                                    <span className="text-xs text-muted-foreground opacity-0 group-hover:opacity-100 px-2">{t("rulesTable.managed")}</span>
+                                    <span className="text-xs text-muted-foreground opacity-0 group-hover:opacity-100 pointer-coarse:opacity-100 px-2">{t("rulesTable.managed")}</span>
                                 </TooltipTrigger>
                                 <TooltipContent>{t("rulesTable.managedHint")}</TooltipContent>
                             </Tooltip>
                         ) : (
                             <>
-                                <Button variant="ghost" size="icon" onClick={() => onEdit(rule)} className="opacity-0 group-hover:opacity-100">
+                                <Button variant="ghost" size="icon" onClick={() => onEdit(rule)} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100">
                                     <HiOutlinePencil className="w-4 h-4" />
                                 </Button>
-                                <Button variant="ghost" size="icon" onClick={() => onDelete(rule)} className="opacity-0 group-hover:opacity-100 text-red-500 hover:text-red-600 hover:bg-red-100/50">
+                                <Button variant="ghost" size="icon" onClick={() => onDelete(rule)} className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100 text-red-500 hover:text-red-600 hover:bg-red-100/50">
                                     <HiOutlineTrash className="w-4 h-4" />
                                 </Button>
                             </>

@@ -1,107 +1,83 @@
 import { useEffect, useState } from "react"
-import { toast } from "@/lib/toast"
-import { Trans, useTranslation } from "react-i18next"
-import { AlertTriangle } from "lucide-react"
+import { useTranslation } from "react-i18next"
+import { TriangleAlert } from "lucide-react"
+import { Drain } from "@/components/motion"
 import { Button } from "@/components/ui/button"
 import { useRollbackNetworkApply } from "@/lib/queries/use-network"
-import { confirmWithFallback, remainingSeconds } from "@/lib/api/network"
+import { useSecondsLeft, type SecondsLeft } from "@/hooks/use-seconds-left"
+import { CONFIRM_SECONDS, askEnding, confirmWithFallback } from "@/lib/api/network"
+import { toast } from "@/lib/toast"
 
-interface Props {
+interface Props extends Pick<SecondsLeft, "seconds" | "deadlineUnix" | "answeredAt"> {
     planId: number
-    deadlineUnix: number
-    /** Address the change may have moved the panel to, "" when it did not move. */
+    /** The router is still making the change, so its time to keep it hasn't started. */
+    working?: boolean
+    /** Where the panel may answer after the change, "" when it did not move. */
     altOrigin: string
     onSettled: () => void
 }
 
-/** A reload during the confirm window used to show nothing, so the operator sat
- *  on a page that was about to revert under them. This is the way back. */
-export function ArmedChangeBar({ planId, deadlineUnix, altOrigin, onSettled }: Props) {
+/** The undo timer after a reload or on another page, when its dialog is gone. */
+export function ArmedChangeBar({ planId, seconds, deadlineUnix, answeredAt, working = false, altOrigin, onSettled }: Props) {
     const { t } = useTranslation("router")
     const rollback = useRollbackNetworkApply()
-    const [left, setLeft] = useState(() => remainingSeconds(deadlineUnix))
+    const left = useSecondsLeft({ seconds, deadlineUnix, answeredAt, window: CONFIRM_SECONDS }) ?? 0
     const [keeping, setKeeping] = useState(false)
     // Whatever was left when the page loaded is the only denominator we have.
-    const [total] = useState(() => Math.max(1, remainingSeconds(deadlineUnix)))
+    const [total] = useState(() => Math.max(1, left))
 
+    // the router decides how it ends, so ask until it says
+    const asking = working || left === 0
     useEffect(() => {
-        const tick = () => {
-            const r = remainingSeconds(deadlineUnix)
-            setLeft(r)
-            if (r === 0) onSettled()
-        }
-        tick()
-        const id = setInterval(tick, 1000)
+        if (!asking) return
+        const id = setInterval(onSettled, 2000)
         return () => clearInterval(id)
-    }, [deadlineUnix, onSettled])
+    }, [asking, onSettled])
+
+    const over = left === 0 && !working
 
     async function keep() {
         setKeeping(true)
-        const ok = await confirmWithFallback(planId, deadlineUnix, altOrigin)
+        let ending = await confirmWithFallback(planId, Math.max(left, 1), altOrigin)
+        // a yes whose answer got lost is still a yes
+        if (ending === "unknown") ending = await askEnding(planId) ?? ending
         setKeeping(false)
-        if (ok) toast.success(t("apply.kept"))
-        else toast.error(t("armed.confirmFailed"))
+        if (ending === "kept") toast.success(t("armed.kept"))
+        else if (ending === "undone") toast.info(t("armed.alreadyBack"))
+        else toast.error(t("armed.keepFailed"))
         onSettled()
     }
 
-    const pct = Math.min(100, (left / total) * 100)
+    const undo = () => rollback.mutate(planId, {
+        onSuccess: () => {
+            toast.success(t("change.wentBack"))
+            onSettled()
+        },
+        onError: async (error) => {
+            const ending = await askEnding(planId)
+            if (ending === "undone") toast.success(t("change.wentBack"))
+            else if (ending === "kept") toast.info(t("armed.alreadyKept"))
+            else toast.error(t("armed.undoFailed"), { description: error.message })
+            onSettled()
+        },
+    })
 
     return (
-        <div
-            role="alert"
-            className="border-status-warning/40 bg-status-warning/[0.07] relative overflow-hidden rounded-lg border"
-        >
-            <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between">
+        <div role="alert" className="relative overflow-hidden rounded-xl border border-warning/50 bg-surface shadow-sm">
+            <div className="flex flex-col gap-3 p-4 sm:flex-row sm:items-center sm:justify-between md:px-6">
                 <div className="flex items-start gap-3">
-                    <AlertTriangle className="text-status-warning mt-0.5 h-4 w-4 shrink-0" />
+                    <TriangleAlert aria-hidden className="mt-0.5 size-[18px] shrink-0 text-warning-text" />
                     <div>
-                        <p className="text-sm font-medium">
-                            {t("armed.title")}
-                        </p>
-                        <p className="text-text-secondary text-sm">
-                            {left > 0 ? (
-                                <Trans
-                                    t={t}
-                                    i18nKey="armed.reverting"
-                                    values={{ count: left }}
-                                    components={{ n: <span className="text-status-warning font-mono font-medium tabular-nums" /> }}
-                                />
-                            ) : t("wan.windowEnded")}
-                        </p>
+                        <p className="font-semibold">{t("armed.title")}</p>
+                        <p className="text-sm text-text-secondary tabular-nums">{working ? t("armed.working") : keeping ? t("change.keeping") : left > 0 ? t("armed.goesBack", { count: left }) : t("armed.over")}</p>
                     </div>
                 </div>
-
-                <div className="flex shrink-0 gap-2 sm:ps-7">
-                    <Button
-                        variant="outline"
-                        size="sm"
-                        disabled={rollback.isPending || keeping}
-                        onClick={() =>
-                            rollback.mutate(planId, {
-                                onSuccess: () => {
-                                    toast.success(t("armed.reverted"))
-                                    onSettled()
-                                },
-                                onError: (e) =>
-                                    toast.error(
-                                        e instanceof Error ? e.message : t("armed.revertFailed"),
-                                    ),
-                            })
-                        }
-                    >
-                        {t("wan.revertNow")}
-                    </Button>
-                    <Button size="sm" disabled={keeping || rollback.isPending || left <= 0} onClick={() => void keep()}>
-                        {keeping ? t("armed.confirming") : t("apply.keep")}
-                    </Button>
+                <div className="flex shrink-0 gap-2 [&>button]:max-md:h-11 [&>button]:max-md:flex-1">
+                    <Button variant="outline" size="sm" loading={rollback.isPending} disabled={keeping || over} onClick={undo}>{t("change.undoNow")}</Button>
+                    <Button size="sm" loading={keeping} disabled={rollback.isPending || over} onClick={() => void keep()}>{t("change.keep")}</Button>
                 </div>
             </div>
-
-            <div
-                aria-hidden
-                className="bg-status-warning absolute bottom-0 start-0 h-[2px] transition-[width] duration-1000 ease-linear"
-                style={{ width: `${pct}%` }}
-            />
+            <Drain left={left} total={total} className="absolute inset-x-0 bottom-0 h-0.5 rounded-none" />
         </div>
     )
 }

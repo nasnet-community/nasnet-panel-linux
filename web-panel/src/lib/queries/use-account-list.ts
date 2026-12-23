@@ -149,7 +149,7 @@ export function useCopyAccountLink() {
         mutationFn: async (id: number) => {
             const res = await getAccountLink(id)
             if (!res.success || !res.data?.link) throw new Error("Failed to get link")
-            await copyToClipboard(res.data.link)
+            if (!(await copyToClipboard(res.data.link))) throw new Error(i18n.t("common:copy.failed"))
         },
         onSuccess: () => {
             toast.success(i18n.t("lib:toast.accountList.subscriptionLinkCopied"))

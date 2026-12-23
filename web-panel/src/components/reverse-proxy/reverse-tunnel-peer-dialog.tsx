@@ -3,8 +3,7 @@ import { HiOutlineClipboardCopy, HiOutlineDownload } from "react-icons/hi"
 import { ResponsiveDialog } from "@/components/ui/responsive-dialog"
 import { Button } from "@/components/ui/button"
 import { Label } from "@/components/ui/label"
-import { copyToClipboard } from "@/lib/utils"
-import { toast } from "@/lib/toast"
+import { copyAndSay } from "@/lib/copy"
 import { useReverseTunnelPeerConfig } from "@/lib/queries/use-reverse-tunnels"
 
 interface ReverseTunnelPeerDialogProps {
@@ -62,9 +61,7 @@ function CodeBlock({ label, text, file }: { label: string; text: string; file?: 
                     <Button
                         variant="ghost"
                         size="sm"
-                        onClick={async () => {
-                            if (await copyToClipboard(text)) toast.success(t("shared.copied"))
-                        }}
+                        onClick={() => void copyAndSay(text, t("shared.copied"))}
                     >
                         <HiOutlineClipboardCopy className="w-4 h-4 me-1.5" />
                         {t("shared.copy")}

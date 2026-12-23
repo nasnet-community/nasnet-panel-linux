@@ -1,10 +1,9 @@
 import { useEffect, useRef, useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import { Copy, Pencil } from "lucide-react"
-import { toast } from "@/lib/toast"
+import { copyAndSay } from "@/lib/copy"
 import type { UserDetails, UserOverview } from "@/lib/types"
 import { useUpdateUserNotes } from "@/lib/queries"
-import { copyToClipboard } from "@/lib/utils"
 import { FieldLabel } from "@/components/access-history/bits"
 import { fmtAgo, fmtDayTime, fmtUTC } from "@/components/access-history/format"
 import { languageName, personName } from "./format"
@@ -15,7 +14,7 @@ function CopyButton({ value, label }: { value: string; label: string }) {
         <button
             type="button"
             aria-label={t("profile.copy", { label })}
-            onClick={async () => { await copyToClipboard(value); toast.success(t("profile.copied", { label })) }}
+            onClick={() => void copyAndSay(value, t("profile.copied", { label }))}
             className="rounded p-1 text-muted-foreground hover:bg-muted hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         >
             <Copy className="size-[13px]" />

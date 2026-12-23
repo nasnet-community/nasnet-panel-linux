@@ -88,7 +88,7 @@ import {
 import { useSubscriptionsStore, type SubscriptionSortField } from "@/store/subscriptions-store"
 import { toast } from "@/lib/toast"
 import { Plus, Trash2, Pause, Play, X as XIcon, Ban, Wifi, Network } from "lucide-react"
-import { motion, AnimatePresence } from "framer-motion"
+import { motion, AnimatePresence, MotionConfig } from "framer-motion"
 import { SubscriptionDetailsSheet } from "@/components/subscription/subscription-details-sheet"
 import { SubscriptionFiltersMenu } from "@/components/subscription/subscription-filters-menu"
 import { CreateManualSubscriptionDialog } from "@/components/subscription/create-manual-subscription-dialog"
@@ -396,8 +396,8 @@ export default function SubscriptionsPage() {
     const handleCopyLink = async (sub: Subscription) => {
         const link = sub.subscription_url || sub.sub_link
         if (link) {
-            await copyToClipboard(link)
-            toast.success(t("toast.linkCopied"))
+            if (await copyToClipboard(link)) toast.success(t("toast.linkCopied"))
+            else toast.error(t("common:copy.failed"))
         } else {
             toast.error(t("toast.noLink"))
         }
@@ -443,6 +443,7 @@ export default function SubscriptionsPage() {
 
     return (
         <TooltipProvider delayDuration={300}>
+        <MotionConfig reducedMotion="user">
             <div className="space-y-4 md:space-y-6 animate-in fade-in duration-500">
                 {/* Header (desktop only) — consolidated 2-row layout */}
                 <div className="hidden md:flex flex-col gap-3">
@@ -1286,6 +1287,7 @@ export default function SubscriptionsPage() {
                     </SheetContent>
                 </Sheet>
             </div>
+        </MotionConfig>
         </TooltipProvider>
     )
 }

@@ -71,8 +71,8 @@ export function DeployAgentDialog({ nodeId, open, onOpenChange }: DeployAgentDia
 
     const copyPull = async () => {
         if (!info?.command) return
-        await copyToClipboard(info.command)
-        flash("pull")
+        if (await copyToClipboard(info.command)) flash("pull")
+        else toast.error(t("deploy.copyBlocked"))
     }
 
     const copyPaste = async () => {
@@ -186,7 +186,7 @@ export function DeployAgentDialog({ nodeId, open, onOpenChange }: DeployAgentDia
                                 <h3 className="text-sm font-semibold text-muted-foreground">{t("deploy.oneLine")}</h3>
                                 <p className="text-xs text-muted-foreground">
                                     {info.reason}{" "}
-                                    <Link to="/settings#urls" className="underline underline-offset-2 hover:text-foreground">{t("deploy.openSettings")}</Link>
+                                    <Link to="/settings/panel#urls" className="underline underline-offset-2 hover:text-foreground">{t("deploy.openSettings")}</Link>
                                 </p>
                             </section>
                         )}

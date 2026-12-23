@@ -1,8 +1,9 @@
 import React, { useRef, useCallback, useEffect } from "react"
-import { motion, useMotionValue, useTransform, animate } from "framer-motion"
+import { motion, useMotionValue, useTransform } from "framer-motion"
 import { useTranslation } from "react-i18next"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Badge } from "@/components/ui/badge"
+import { settle } from "@/lib/swipe"
 import { cn, formatBytes } from "@/lib/utils"
 import type { Inbound } from "@/lib/types"
 import { HiOutlineCog, HiOutlineClipboardCopy, HiOutlineUsers, HiOutlineStatusOnline, HiOutlineBan, HiChevronRight, HiChevronDown } from "react-icons/hi"
@@ -67,7 +68,7 @@ export const SwipeableInboundRow = React.memo(function SwipeableInboundRow({
     // Snap back when another row opens
     useEffect(() => {
         if (shouldClose && isOpen.current) {
-            animate(x, 0, { type: "spring", stiffness: 300, damping: 30 })
+            settle(x, 0)
             isOpen.current = false
         }
     }, [shouldClose, x])
@@ -123,11 +124,11 @@ export const SwipeableInboundRow = React.memo(function SwipeableInboundRow({
     const handleDragEnd = useCallback((_: unknown, info: { offset: { x: number } }) => {
         const shouldOpen = info.offset.x < SNAP_THRESHOLD
         if (shouldOpen) {
-            animate(x, -TOTAL_ACTION_WIDTH, { type: "spring", stiffness: 300, damping: 30 })
+            settle(x, -TOTAL_ACTION_WIDTH)
             isOpen.current = true
             onOpen(inbound.id)
         } else {
-            animate(x, 0, { type: "spring", stiffness: 300, damping: 30 })
+            settle(x, 0)
             isOpen.current = false
         }
         if (dragEndTimeoutRef.current) clearTimeout(dragEndTimeoutRef.current)
@@ -145,7 +146,7 @@ export const SwipeableInboundRow = React.memo(function SwipeableInboundRow({
         }
 
         if (isOpen.current) {
-            animate(x, 0, { type: "spring", stiffness: 300, damping: 30 })
+            settle(x, 0)
             isOpen.current = false
             return
         }
@@ -155,7 +156,7 @@ export const SwipeableInboundRow = React.memo(function SwipeableInboundRow({
 
     const handleAction = useCallback((action: () => void) => {
         action()
-        animate(x, 0, { type: "spring", stiffness: 300, damping: 30 })
+        settle(x, 0)
         isOpen.current = false
     }, [x])
 

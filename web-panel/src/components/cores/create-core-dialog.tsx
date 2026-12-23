@@ -74,7 +74,7 @@ export function CreateCoreDialog({ nodeId, node, open, onOpenChange, editInbound
     if (isMobile) {
         return (
             <Sheet open={open} onOpenChange={onOpenChange}>
-                <SheetContent side="bottom" className="flex h-[95dvh] flex-col rounded-t-xl p-0">
+                <SheetContent side="bottom" className="flex h-[95dvh] flex-col rounded-t-xl p-0 pb-[env(safe-area-inset-bottom)]">
                     <div className="flex items-center gap-2 border-b p-4">
                         {protocol && !isEdit && (
                             <button
@@ -104,7 +104,7 @@ export function CreateCoreDialog({ nodeId, node, open, onOpenChange, editInbound
                 The picker step keeps its natural height. */}
             <DialogContent
                 className={cn(
-                    "flex max-h-[92vh] max-w-2xl flex-col gap-0 p-0",
+                    "flex max-h-[92dvh] max-w-2xl flex-col gap-0 p-0",
                     protocol && "h-[min(92vh,44rem)]",
                 )}
             >

@@ -2,8 +2,8 @@ import { useState } from "react"
 import { Trans, useTranslation } from "react-i18next"
 import i18n from "@/i18n"
 import { Copy, QrCode, Check, TriangleAlert, Info } from "lucide-react"
-import { toast } from "@/lib/toast"
-import { copyToClipboard, cn } from "@/lib/utils"
+import { copyAndSay } from "@/lib/copy"
+import { cn } from "@/lib/utils"
 import { Button } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useCoreUserConfig } from "@/lib/queries"
@@ -47,9 +47,8 @@ function LinkRow({ uri, label }: { uri: string; label: string | null }) {
     const [qrOpen, setQrOpen] = useState(false)
     const [copied, setCopied] = useState(false)
     const copy = async () => {
-        await copyToClipboard(uri)
+        if (!(await copyAndSay(uri, t("config.copied")))) return
         setCopied(true)
-        toast.success(t("config.copied"))
         setTimeout(() => setCopied(false), 1500)
     }
     return (
@@ -87,9 +86,8 @@ function ConfigView({ art, protocol }: { art: ClientArtifact; protocol: CoreProt
     const uris = art.content.split("\n").map((l) => l.trim()).filter(Boolean)
 
     const copy = async () => {
-        await copyToClipboard(art.content)
+        if (!(await copyAndSay(art.content, t("config.copied")))) return
         setCopied(true)
-        toast.success(t("config.copied"))
         setTimeout(() => setCopied(false), 1500)
     }
 

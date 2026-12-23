@@ -110,7 +110,7 @@ export function AccountDetailsSheet() {
     if (!account || !stats) return null
 
     const handleCopy = async (text: string, item: string) => {
-        await copyToClipboard(text)
+        if (!(await copyToClipboard(text))) return void toast.error(t("common:copy.failed"))
         setCopied(item)
         toast.success(item === "UUID" ? t("accounts.uuidCopied") : t("accountDetails.linkCopied"))
         setTimeout(() => setCopied(""), 2000)
@@ -122,8 +122,8 @@ export function AccountDetailsSheet() {
             const res = await getAccountLink(account.id)
             if (!res.success || !res.data?.link) throw new Error("Failed to get link")
             setLinkText(res.data.link)
-            await copyToClipboard(res.data.link)
-            toast.success(t("toast.linkCopied"))
+            if (await copyToClipboard(res.data.link)) toast.success(t("toast.linkCopied"))
+            else toast.error(t("common:copy.failed"))
         } catch {
             toast.error(t("access.getLinkFailed"))
         } finally {
@@ -177,7 +177,7 @@ export function AccountDetailsSheet() {
     return (
         <Dialog open={open} onOpenChange={(v) => !v && closeDetailsSheet()}>
             <DialogContent
-                className="max-w-xl p-0 gap-0 max-h-[95vh] overflow-hidden flex flex-col"
+                className="max-w-xl p-0 gap-0 max-h-[95dvh] overflow-hidden flex flex-col"
                 onInteractOutside={(e) => e.preventDefault()}
             >
                 {/* Sticky header */}

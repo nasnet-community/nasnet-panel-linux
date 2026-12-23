@@ -23,6 +23,7 @@
   },
   "copy": {
     "copied": "Copied to clipboard",
+    "failed": "Couldn't copy",
     "clickToCopy": "Click to copy",
     "copyToClipboard": "Copy to clipboard"
   },
@@ -150,11 +151,29 @@
       "serverAccessLogs": "This router: Access Logs",
       "serverLogs": "This router: Logs",
       "serverTerminal": "This router: Terminal",
-      "routerPorts": "Router: Ports",
-      "routerLan": "Router: LAN",
-      "routerWifi": "Router: Wi-Fi",
-      "routerVpn": "Router: VPN",
-      "routerForwards": "Router: Port Forwards"
+      "lanForwards": "LAN: Port forwards",
+      "serverOverview_server": "This server: Overview",
+      "serverNetwork_server": "This server: Network",
+      "serverTunnels_server": "This server: Tunnels",
+      "serverStarlink_server": "This server: Starlink",
+      "serverSettings_server": "This server: Settings",
+      "serverAccessLogs_server": "This server: Access Logs",
+      "serverLogs_server": "This server: Logs",
+      "serverTerminal_server": "This server: Terminal"
+    },
+    "thisRouter_server": "This server",
+    "advanced": "Advanced",
+    "words": {
+      "wan": "router ports lines uplinks internet isp gateway connection checks upnp port mapping",
+      "lan": "router home network devices dhcp dns bridge",
+      "lanForwards": "router open port nat",
+      "wifi": "wi-fi wireless wlan router ssid password",
+      "vpn": "router wireguard nasnet pool tunnels",
+      "flow": "trace developers network routing",
+      "server": "this server vps",
+      "backup": "database restore",
+      "nodes": "servers",
+      "logs": "access audit"
     }
   },
   "shortcuts": {

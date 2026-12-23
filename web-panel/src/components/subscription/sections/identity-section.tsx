@@ -48,7 +48,7 @@ export function IdentitySection({
 
     const handleLinkCopy = async () => {
         if (!subscriptionURL) return
-        await copyToClipboard(subscriptionURL)
+        if (!(await copyToClipboard(subscriptionURL))) return void toast.error(t("common:copy.failed"))
         setLinkCopied(true)
         toast.success(t("toast.linkCopied"))
         setTimeout(() => setLinkCopied(false), 1500)

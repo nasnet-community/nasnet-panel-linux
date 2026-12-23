@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest"
-import { collidesLocally, portForwardSummary } from "@/lib/api/network"
+import { collidesLocally } from "@/lib/api/network"
 import type { PortForward } from "@/lib/types/network"
 
 const base: PortForward = {
@@ -13,21 +13,7 @@ const base: PortForward = {
     enabled: true,
 }
 
-describe("port forward display", () => {
-    it("renders any-uplink forwards distinctly from per-uplink ones", () => {
-        expect(portForwardSummary(base, {})).toContain("any uplink")
-
-        const pinned: PortForward = { ...base, uplink_key: "aa:bb:cc:dd:ee:01" }
-        expect(portForwardSummary(pinned, { "aa:bb:cc:dd:ee:01": "Domestic ISP" })).toContain(
-            "Domestic ISP",
-        )
-    })
-
-    it("falls back to the raw key when no label is known", () => {
-        const pinned: PortForward = { ...base, uplink_key: "aa:bb:cc:dd:ee:01" }
-        expect(portForwardSummary(pinned, {})).toContain("aa:bb:cc:dd:ee:01")
-    })
-
+describe("port forwards that clash", () => {
     it("catches an obvious collision client-side before the round trip", () => {
         const existing = [base]
         expect(collidesLocally(existing, { proto: "tcp", dport: 443, uplink_key: "aa" })).toBe(true)

@@ -2,9 +2,7 @@
 /* NasNet design system: tokens for both themes, type, radii, fonts and the
    dark variant. It also brings tw-animate-css. */
 @import "@nasnet-community/ui/theme.css";
-@import "@nasnet-community/ui/fonts.css";
 @import "@xterm/xterm/css/xterm.css";
-@import "react-grid-layout/css/styles.css";
 
 /* The panel's own token names, pointed at nasnet-ui's. */
 @import "./styles/compat.css";
@@ -69,6 +67,34 @@
   .no-scrollbar {
     -ms-overflow-style: none;
     scrollbar-width: none;
+  }
+}
+
+/* For something small that has a position: a finger gets 44px around it. */
+@utility tap {
+  @media (pointer: coarse) {
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 50% auto auto 50%;
+      width: max(100%, 44px);
+      height: max(100%, 44px);
+      translate: -50% -50%;
+    }
+  }
+}
+
+/* No more than 4px here: some stand side by side, and a tap must not land on the next one. */
+@layer base {
+  @media (pointer: coarse) {
+    [data-slot="button"] {
+      position: relative;
+      &::after {
+        content: "";
+        position: absolute;
+        inset: -4px;
+      }
+    }
   }
 }
 
@@ -152,6 +178,50 @@
   :root [data-sonner-toast][data-styled='false'] {
     width: var(--width);
   }
+}
+
+/* Fingers. Outside the layers, so no text size on a page undoes it. */
+@media (pointer: coarse) {
+  /* Under 16px an iPhone zooms in on the field, and stays there. */
+  input, textarea, select {
+    font-size: max(16px, 1rem);
+  }
+}
+
+[data-slot="app-header"] button {
+  @apply relative tap;
+}
+[data-slot="dialog-content"] > button:last-child,
+[data-slot="password-input"] > button {
+  @apply tap;
+}
+/* The kit only darkens the eye a little. */
+[data-slot="password-input"] > button:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: -2px;
+}
+
+/* The kit's 88vh is measured without Safari's bars, and the top slips under them. */
+[data-slot="dialog-content"] {
+  max-height: 88dvh;
+}
+
+/* With large text the name gives way down to its logo, then the buttons take a second row. */
+[data-slot="app-header"] > div {
+  > a {
+    min-width: 2.75rem;
+  }
+  > div {
+    max-width: calc(100% - 3.75rem);
+    flex-wrap: wrap;
+    justify-content: flex-end;
+  }
+}
+
+/* Sideways, an iPhone's camera covers one edge and its corners the other. */
+#root {
+  padding-left: env(safe-area-inset-left);
+  padding-right: env(safe-area-inset-right);
 }
 
 /* Keyboard focus on the toast itself (sonner's <li>) reveals a hover-only close button. */

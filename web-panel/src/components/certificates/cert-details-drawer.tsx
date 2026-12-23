@@ -2,6 +2,7 @@ import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { Copy, Download, KeyRound } from "lucide-react"
 import i18n from "@/i18n"
+import { copyAndSay } from "@/lib/copy"
 import { toast } from "@/lib/toast"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -10,7 +11,7 @@ import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from "
 import { revealPrivateKey } from "@/lib/api/certificates"
 import { useCertificateDetails } from "@/lib/queries"
 import type { CertSummary, NodeCertRow } from "@/lib/types"
-import { cn, copyToClipboard, formatDateTime } from "@/lib/utils"
+import { cn, formatDateTime } from "@/lib/utils"
 import { certErrorMessage, certTypeLabel, daysLabel, downloadText, expiryTone, toneBadge, toneText } from "./cert-helpers"
 import { T } from "./cert-ui"
 
@@ -20,9 +21,8 @@ interface CertDetailsDrawerProps {
     onClose: () => void
 }
 
-async function copy(text: string, label: string) {
-    await copyToClipboard(text)
-    toast.success(i18n.t("certificates:details.copiedLabel", { label }))
+function copy(text: string, label: string) {
+    void copyAndSay(text, i18n.t("certificates:details.copiedLabel", { label }))
 }
 
 export function CertDetailsDrawer({ cert, row, onClose }: CertDetailsDrawerProps) {

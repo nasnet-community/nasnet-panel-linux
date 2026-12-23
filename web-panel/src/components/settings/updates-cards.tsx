@@ -95,7 +95,7 @@ export function UpdatePanelCard({ card }: { card: CardDef }) {
 
     const notice = st.net_pending && systemd && offer
         ? <span className="flex flex-wrap items-center gap-x-2 gap-y-1">{t("updates.netPending")}
-            <Link to="/router" className="inline-flex items-center gap-1 text-xs font-medium text-foreground hover:underline hover:underline-offset-4">{t("updates.openRouter")}<ArrowUpRight className="size-3 rtl:-scale-x-100" aria-hidden /></Link></span>
+            <Link to="/wan" className="inline-flex items-center gap-1 text-xs font-medium text-foreground hover:underline hover:underline-offset-4">{t("updates.openWan")}<ArrowUpRight className="size-3 rtl:-scale-x-100" aria-hidden /></Link></span>
         : st.kind.name === "not_root"
             ? t("updates.notRoot")
             : undefined

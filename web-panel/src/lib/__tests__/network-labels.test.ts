@@ -3,41 +3,11 @@ import {
     attachmentLabel,
     groupAddresses,
     isDomesticSlot,
-    linkLabel,
-    linkTone,
     missingRoleHint,
     roleLabel,
     uncoveredWarnings,
 } from "@/lib/network-labels"
-import type { NetworkInterfaceView } from "@/lib/types/network"
-
-function iface(over: Partial<NetworkInterfaceView>): NetworkInterfaceView {
-    return {
-        id: 1,
-        if_name: "eth0",
-        phy: "",
-        perm_mac: "",
-        id_path: "",
-        key: "k1",
-        key_kind: "permaddr",
-        source: "eth_pci",
-        confidence: 100,
-        driver: "",
-        carrier: true,
-        oper_state: "up",
-        speed_mbit: 1000,
-        mtu: 1500,
-        usb_speed_mbit: 0,
-        assignable: true,
-        addrs: [],
-        role: "unassigned",
-        slot: "",
-        label: "",
-        present: true,
-        healthy: true,
-        ...over,
-    }
-}
+import { iface } from "@/test/fixtures/network"
 
 describe("attachmentLabel", () => {
     it("translates the classifier token", () => {
@@ -52,16 +22,16 @@ describe("attachmentLabel", () => {
 })
 
 describe("roleLabel", () => {
-    it("names the uplink by its slot", () => {
-        expect(roleLabel("wan", "domestic")).toBe("Domestic 1")
-        expect(roleLabel("wan", "domestic4")).toBe("Domestic 4")
-        expect(roleLabel("wan", "secondary")).toBe("Secondary 1")
-        expect(roleLabel("wan", "secondary4")).toBe("Secondary 4")
+    it("counts the lines of each kind", () => {
+        expect(roleLabel("wan", "domestic")).toBe("Domestic line 1")
+        expect(roleLabel("wan", "domestic4")).toBe("Domestic line 4")
+        expect(roleLabel("wan", "secondary")).toBe("Line for the VPN 1")
+        expect(roleLabel("wan", "secondary4")).toBe("Line for the VPN 4")
     })
 
-    it("uses the role for everything slotless", () => {
-        expect(roleLabel("lan_member", "")).toBe("LAN member")
-        expect(roleLabel("unassigned", "")).toBe("Unassigned")
+    it("uses the job for everything else", () => {
+        expect(roleLabel("lan_member", "")).toBe("Home network")
+        expect(roleLabel("unassigned", "")).toBe("Not used")
     })
 })
 
@@ -95,28 +65,12 @@ describe("groupAddresses", () => {
     })
 })
 
-describe("link state", () => {
-    it("separates absent from down", () => {
-        expect(linkTone(iface({ present: false, carrier: true }))).toBe("absent")
-        expect(linkTone(iface({ carrier: false }))).toBe("down")
-        expect(linkTone(iface({ carrier: true }))).toBe("up")
-    })
-
-    it("prefers the kernel oper_state when the carrier is off", () => {
-        expect(linkLabel(iface({ carrier: false, oper_state: "dormant" }))).toBe("dormant")
-        expect(linkLabel(iface({ carrier: false, oper_state: "" }))).toBe("down")
-    })
-})
-
-// The empty bays' one real job was telling a novice which role still matters.
 describe("missingRoleHint", () => {
-    it("asks for a LAN port while none is assigned", () => {
-        const hint = missingRoleHint([iface({ role: "wan", slot: "domestic" })])
-        expect(hint).toMatch(/LAN/)
-        expect(hint).toMatch(/switch or access point/i)
+    it("asks for a home port while there is none", () => {
+        expect(missingRoleHint([iface({ role: "wan", slot: "domestic" })])).toMatch(/home port/)
     })
 
-    it("goes quiet once a port holds the LAN", () => {
+    it("goes quiet once a port has the home network", () => {
         expect(missingRoleHint([iface({ id: 2, key: "k2", role: "lan" })])).toBeNull()
     })
 

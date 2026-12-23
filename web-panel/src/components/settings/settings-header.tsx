@@ -64,7 +64,7 @@ function useRestartPanel(waiting: string[], startedAt?: string) {
     return { restart, restarting }
 }
 
-export function SettingsHeader({ ctx, phone }: { ctx: Ctx; phone: boolean }) {
+export function SettingsHeader({ ctx, phone, easy }: { ctx: Ctx; phone: boolean; easy: boolean }) {
     const { t } = useTranslation("settings")
     const s = ctx.status
     const waiting = pendingCards(s).map(c => c.title)
@@ -78,16 +78,17 @@ export function SettingsHeader({ ctx, phone }: { ctx: Ctx; phone: boolean }) {
     )
     return (
         <div className="space-y-3">
-            <div className="flex items-start justify-end gap-4">
-                <h1 className="sr-only">{t("page.title")}</h1>
+            <div className="flex min-h-8 items-center justify-between gap-4">
+                <h1 className="text-xl font-semibold leading-tight">{t("page.title")}</h1>
                 <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
                     {!phone && chip}
-                    <Button
+                    {/* Easy offers a restart only when a change waits for one. */}
+                    {(!easy || waiting.length > 0) && <Button
                         variant="outline" size="sm" onClick={() => void restart()} disabled={restarting}
-                        className={cn("h-8 gap-1.5", waiting.length > 0 && "border-amber-500/50 text-amber-600 hover:text-amber-600 dark:text-amber-500 dark:hover:text-amber-500")}
+                        className={cn("h-8 gap-1.5 max-md:h-11", waiting.length > 0 && "border-amber-500/50 text-amber-600 hover:text-amber-600 dark:text-amber-500 dark:hover:text-amber-500")}
                     >
                         <RotateCw className={cn("size-3.5", restarting && "animate-spin")} />{t("header.restartServer")}
-                    </Button>
+                    </Button>}
                 </div>
             </div>
             {phone && chip}

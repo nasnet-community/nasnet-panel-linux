@@ -8,7 +8,6 @@ const Editor = lazy(async () => {
 })
 import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
-import { copyToClipboard } from "@/lib/utils"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -20,6 +19,7 @@ import {
 } from "react-icons/hi"
 import { Loader2, GitCompare } from "lucide-react"
 import { XrayConfigDiffDialog } from "@/components/node/xray-config-diff-dialog"
+import { copyAndSay } from "@/lib/copy"
 import { toast } from "@/lib/toast"
 import { getXrayConfig, updateXrayConfig, validateXrayConfig } from "@/lib/api/nodes"
 import { useTheme } from "@/components/providers/theme-provider"
@@ -77,10 +77,7 @@ export function NodeXrayConfigEditor({ nodeId, isOnline }: NodeXrayConfigEditorP
         fetchConfig()
     }, [fetchConfig])
 
-    const handleCopy = async () => {
-        await copyToClipboard(content)
-        toast.success(t("configEditor.copied"))
-    }
+    const handleCopy = () => void copyAndSay(content, t("configEditor.copied"))
 
     const handleValidate = async () => {
         try {

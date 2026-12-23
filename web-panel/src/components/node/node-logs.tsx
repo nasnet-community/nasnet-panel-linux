@@ -233,7 +233,7 @@ export function NodeLogs({ nodeId, isOnline }: NodeLogsProps) {
             className={cn(
                 "flex flex-col bg-card border-white/5 transition-all duration-200",
                 isFullscreen
-                    ? "fixed inset-0 z-50 h-screen rounded-none bg-background/95 backdrop-blur-xl"
+                    ? "fixed inset-0 z-50 h-dvh rounded-none bg-background/95 backdrop-blur-xl"
                     : "h-[600px]"
             )}
         >

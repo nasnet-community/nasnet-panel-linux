@@ -90,8 +90,8 @@ describe("validation", () => {
 
 describe("display", () => {
     it("names the two protocols the way the dialog does", () => {
-        expect(protoLabel("tcp")).toBe("TCP Conn")
-        expect(protoLabel("dns")).toBe("DNS lookup")
+        expect(protoLabel("tcp")).toBe("TCP")
+        expect(protoLabel("dns")).toBe("DNS")
     })
 
     it("splits a host and port so the port can be shown on its own", () => {

@@ -18,7 +18,8 @@ import { Search } from "lucide-react"
 import { useAuditLogs } from "@/lib/queries"
 import { PaginationNav } from "@/components/ui/pagination-nav"
 import { EmptyState } from "@/components/ui/empty-state"
-import type { AuditListParams } from "@/lib/api/audit"
+import type { AuditListParams, AuditLog } from "@/lib/api/audit"
+import { AUDIT_ACTIONS, auditWords } from "@/lib/audit-actions"
 import { useTranslation } from "react-i18next"
 import { intlLocale } from "@/i18n/format"
 
@@ -53,6 +54,13 @@ function TableSkeleton() {
 export default function AuditPage() {
     const { t } = useTranslation("logs")
     const entityName = (type: string) => t(`audit.entityValue.${type}`, { defaultValue: type })
+    // A wrong password is written down under the same action
+    const actionName = ({ action, new_values }: AuditLog) =>
+        auditWords(t, action === "auth.admin_login" && new_values?.includes('"invalid_') ? `${action}_failed` : action)
+    const actorName = (log: AuditLog) => {
+        if (log.source === "scheduler" || (!log.actor_name && !log.actor_id)) return t("audit.panel")
+        return log.actor_name || t("audit.userId", { id: log.actor_id })
+    }
     const [page, setPage] = useState(1)
     const [entityType, setEntityType] = useState<string>("")
     const [action, setAction] = useState("")
@@ -62,7 +70,9 @@ export default function AuditPage() {
         limit: PER_PAGE,
     }
     if (entityType) params.entity_type = entityType
-    if (action) params.action = action
+    // The server only knows an action by its own name
+    const typed = action.trim().toLowerCase()
+    if (typed) params.action = AUDIT_ACTIONS.find((a) => auditWords(t, a).toLowerCase() === typed) ?? action.trim()
 
     const { data, isLoading } = useAuditLogs(params)
 
@@ -143,11 +153,11 @@ export default function AuditPage() {
                                             {formatRelativeTime(log.created_at)}
                                         </TableCell>
                                         <TableCell className="font-medium">
-                                            {log.actor_name || t("audit.userId", { id: log.actor_id })}
+                                            {actorName(log)}
                                         </TableCell>
                                         <TableCell>
-                                            <code className="text-xs bg-muted px-1.5 py-0.5 rounded">
-                                                {log.action}
+                                            <code className="text-xs bg-muted px-1.5 py-0.5 rounded" title={log.action}>
+                                                {actionName(log)}
                                             </code>
                                         </TableCell>
                                         <TableCell className="text-sm">
@@ -202,14 +212,14 @@ export default function AuditPage() {
                                         <div className="flex items-start justify-between">
                                             <div>
                                                 <p className="font-medium text-sm">
-                                                    {log.actor_name || t("audit.userId", { id: log.actor_id })}
+                                                    {actorName(log)}
                                                 </p>
                                                 <p className="text-xs text-muted-foreground" title={new Date(log.created_at).toLocaleString(intlLocale())}>
                                                     {formatRelativeTime(log.created_at)}
                                                 </p>
                                             </div>
-                                            <code className="text-xs bg-muted px-1.5 py-0.5 rounded">
-                                                {log.action}
+                                            <code className="text-xs bg-muted px-1.5 py-0.5 rounded" title={log.action}>
+                                                {actionName(log)}
                                             </code>
                                         </div>
                                         <div className="grid grid-cols-2 gap-2 text-xs pt-1">

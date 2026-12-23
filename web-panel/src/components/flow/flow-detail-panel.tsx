@@ -11,6 +11,8 @@ import {
     SheetHeader,
     SheetTitle,
 } from "@/components/ui/sheet"
+import { panelSays } from "@/lib/panel-says"
+import { toast } from "@/lib/toast"
 import type { FlowMismatch, FlowNode, FlowNodeStatus } from "@/lib/types/flow"
 import { copyToClipboard } from "@/lib/utils"
 
@@ -61,7 +63,7 @@ export function FlowDetailPanel({ node, mismatches, onClose }: FlowDetailPanelPr
                                     variant={m.severity === "error" ? "destructive" : "warning"}
                                 >
                                     <AlertDescription>
-                                        <span className="block">{m.message}</span>
+                                        <span className="block">{panelSays(m.message)}</span>
                                         {m.expected && (
                                             <span className="text-text-secondary mt-1 block font-mono text-xs">
                                                 {t("flow.detail.expected")} <span dir="ltr">{m.expected}</span>
@@ -99,7 +101,7 @@ function DetailSection({ title, lines }: { title: string; lines: string[] }) {
 
     function copy() {
         void copyToClipboard(lines.join("\n")).then((ok) => {
-            if (!ok) return
+            if (!ok) return void toast.error(t("common:copy.failed"))
             setCopied(true)
             setTimeout(() => setCopied(false), 1500)
         })

@@ -2,13 +2,13 @@ import { ArrowLeft, Ban, Calendar, Copy, Hash, Languages, MoreHorizontal, Pencil
 import { useNavigate } from "react-router"
 import { useTranslation } from "react-i18next"
 import i18n from "@/i18n"
-import { toast } from "@/lib/toast"
+import { copyAndSay } from "@/lib/copy"
 import { Button } from "@/components/ui/button"
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 import type { ActorAt, UserDetails } from "@/lib/types"
-import { copyToClipboard, cn } from "@/lib/utils"
+import { cn } from "@/lib/utils"
 import { fmtUTC } from "@/components/access-history/format"
 import { dateLocales, displayName, fmtDay, languageName, telegramLink } from "./format"
 import { Tag } from "./subscription-panel"
@@ -21,9 +21,8 @@ export interface HeaderActions {
     onUnban: () => void
 }
 
-async function copyTelegramId(id: number) {
-    await copyToClipboard(String(id))
-    toast.success(i18n.t("users:actions.telegramIdCopied"))
+function copyTelegramId(id: number) {
+    void copyAndSay(String(id), i18n.t("users:actions.telegramIdCopied"))
 }
 
 export function UserHeader({ user, busy, actions }: {

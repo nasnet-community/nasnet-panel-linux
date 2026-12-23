@@ -2,8 +2,8 @@ import type { MouseEvent } from "react"
 import { AlertTriangle, Download, FileDiff, OctagonX, Router, SatelliteDish, Undo2 } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import i18n from "@/i18n"
-import { cn, copyToClipboard } from "@/lib/utils"
-import { toast } from "@/lib/toast"
+import { cn } from "@/lib/utils"
+import { copyAndSay } from "@/lib/copy"
 import { shortDuration, type IssueKind, type NodeIssue, type NodeView } from "./facts"
 
 const ISSUE_ICON: Record<IssueKind, typeof AlertTriangle> = {
@@ -104,9 +104,9 @@ export function NodeTags({ view, iconsOnly }: { view: NodeView; iconsOnly?: bool
 
 export function CopyIP({ ip, className }: { ip: string; className?: string }) {
     const { t } = useTranslation("nodes")
-    const copy = async (e: MouseEvent) => {
+    const copy = (e: MouseEvent) => {
         e.stopPropagation()
-        if (await copyToClipboard(ip)) toast.success(t("menu.ipCopied"), { description: ip })
+        void copyAndSay(ip, t("menu.ipCopied"), ip)
     }
     return (
         <button type="button" onClick={copy} title={t("menu.copyIp")} dir="ltr" className={cn("shrink-0 font-mono text-[12px] text-muted-foreground hover:text-foreground", className)}>

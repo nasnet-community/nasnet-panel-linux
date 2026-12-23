@@ -1,0 +1,48 @@
+{
+  "thisRouter": "This router",
+  "thisServer": "This server",
+  "internet": "The internet",
+  "morePorts_one": "{{n}} more port",
+  "morePorts_other": "{{n}} more ports",
+  "morePeople_one": "{{n}} more",
+  "morePeople_other": "{{n}} more",
+  "moreServers_one": "{{n}} more server",
+  "moreServers_other": "{{n}} more servers",
+  "devices_one": "{{n}} device",
+  "devices_other": "{{n}} devices",
+  "state": {
+    "idle": "not connected yet",
+    "plain": "not checked yet",
+    "checking": "checking",
+    "live": "working",
+    "down": "not working"
+  },
+  "vpn": {
+    "outline": "not connected yet",
+    "connecting": "connecting",
+    "working": "working",
+    "down": "not working",
+    "spare": "ready, not in use"
+  },
+  "port": {
+    "works": "working",
+    "cable": "cable in",
+    "dark": "no cable",
+    "checking": "checking",
+    "unknown": "not checked yet"
+  },
+  "say": {
+    "title": "{{title}}.",
+    "router": "Drawing of {{name}}.",
+    "server": "Drawing of {{name}}.",
+    "item": "{{what}}: {{state}}.",
+    "onPort": "{{name}}, on port {{port}}",
+    "overWifi": "{{name}}, over Wi-Fi",
+    "vpnOver": "{{name}}, over {{line}}",
+    "ports": "Ports: {{list}}.",
+    "port": "{{name}} {{state}}",
+    "domain": "{{domain}} leads to {{server}}.",
+    "strip": "The ports on this router.",
+    "stripPort": "{{port}}: {{what}}, {{state}}."
+  }
+}

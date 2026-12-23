@@ -1,126 +1,522 @@
 {
-  "page": {
-    "title": "Dashboard",
-    "justNow": "just now",
-    "secondsAgo": "{{n}}s ago",
-    "minutesAgo": "{{n}}m ago",
-    "hoursAgo": "{{n}}h ago",
-    "reset": "Reset",
-    "lockLayout": "Lock Layout",
-    "editLayout": "Edit Layout",
-    "editingMode": "Layout editing mode",
-    "editingHint": "— Drag widgets to rearrange, click Lock Layout when done"
+  "title": "Dashboard",
+  "loading": "Loading",
+  "again": "Try again",
+  "none": "-",
+  "yesterday": "Yesterday",
+  "rightNow": "Right now",
+  "addVpn": "Add a VPN",
+  "downUp": "{{down}} down, {{up}} up",
+  "ms": "{{n}} ms",
+  "duration": {
+    "seconds_one": "{{n}} second",
+    "seconds_other": "{{n}} seconds",
+    "minutes_one": "{{n}} minute",
+    "minutes_other": "{{n}} minutes",
+    "hours_one": "{{n}} hour",
+    "hours_other": "{{n}} hours",
+    "days_one": "{{n}} day",
+    "days_other": "{{n}} days"
   },
-  "widgetError": {
-    "failed": "Failed to load {{name}}",
-    "description": "An error occurred while rendering this widget",
-    "retry": "Retry"
+  "countdown": {
+    "s": "{{s}} s",
+    "ms": "{{m}} min {{s}} s"
   },
-  "widgets": {
-    "stats": "Stats",
-    "networkTraffic": "Network Traffic",
-    "systemHealth": "System Health",
-    "activityFeed": "Activity Feed",
-    "activityHeatmap": "Activity Heatmap",
-    "peakHours": "Peak Hours",
-    "blockedDomains": "Blocked Domains"
+  "ago": {
+    "s": "{{n}} s ago",
+    "m": "{{n}} min ago",
+    "h": "{{n}} h ago",
+    "d": "{{n}} days ago"
   },
-  "period": {
-    "days": "{{days}}d"
+  "when": {
+    "at": "at {{time}}",
+    "yesterday": "yesterday at {{time}}",
+    "on": "on {{day}}"
   },
-  "statsRow": {
-    "empty": "No stats available",
-    "totalUsers": "Total Users",
-    "activeUsers": "{{n}} active",
-    "subscriptions": "Subscriptions",
-    "expiredSubscriptions": "{{n}} expired",
-    "onlineNow": "Online Now",
-    "connectedUsers": "Connected users"
+  "devices_one": "{{n}} device",
+  "devices_other": "{{n}} devices",
+  "wiredDevices_one": "{{n}} wired device",
+  "wiredDevices_other": "{{n}} wired devices",
+  "peopleCount_one": "{{n}} person",
+  "peopleCount_other": "{{n}} people",
+  "by": {
+    "cable": "Cable",
+    "wifi": "Wi-Fi"
   },
-  "systemHealth": {
-    "online": "{{online}}/{{total}} online",
-    "empty": "No nodes configured",
+  "state": {
+    "working": "Working",
+    "blocked": "Blocked",
+    "down": "Not working",
+    "checking": "Checking",
+    "notSet": "Not set",
+    "notYet": "Not yet",
+    "connected": "Connected"
+  },
+  "path": {
+    "domestic": "Domestic sites",
+    "foreign": "Foreign sites",
+    "direct": "Direct over {{line}}",
+    "vpnOver": "{{vpn}} over {{line}}",
+    "waitingFor": "Waiting for {{vpn}}",
+    "lineDown": "{{line}} isn’t working",
+    "noLine": "No line for it yet",
+    "noVpn": "No VPN is on"
+  },
+  "story": {
+    "nasnet": "the NasNet VPN",
+    "theVpn": "the VPN",
+    "theLine": "A line",
+    "fine": {
+      "title": "Everything is working",
+      "lead": "Lines and VPN checked {{time}} ago.",
+      "leadLines": "Lines checked {{time}} ago."
+    },
+    "vpnDown": {
+      "title": "Foreign sites aren’t opening",
+      "lead": "{{vpn}} stopped answering{{when}}. Until it’s back, foreign sites stay blocked."
+    },
+    "vpnsDown": {
+      "title": "Foreign sites aren’t opening",
+      "lead": "None of your VPNs is answering{{when}}. Until one is back, foreign sites stay blocked."
+    },
+    "domesticDown": {
+      "title": "Domestic sites aren’t opening",
+      "lead": "{{line}} stopped working{{when}}. Foreign sites still open."
+    },
+    "domesticDownOnly": {
+      "title": "Domestic sites aren’t opening",
+      "lead": "{{line}} stopped working{{when}}."
+    },
+    "foreignDown": {
+      "title": "Foreign sites aren’t opening",
+      "lead": "{{line}} stopped working{{when}}. Domestic sites still open."
+    },
+    "foreignDownOnly": {
+      "title": "Foreign sites aren’t opening",
+      "lead": "{{line}} stopped working{{when}}."
+    },
+    "domesticAndVpn": {
+      "title": "Nothing is opening",
+      "lead": "{{line}} isn’t working and {{vpn}} isn’t answering."
+    },
+    "nothing": {
+      "title": "There is no internet at home",
+      "lead": "No line is working right now."
+    },
+    "noVpn": {
+      "title": "Foreign sites need a VPN",
+      "lead": "Domestic sites open already. Add a VPN for the rest."
+    },
+    "vpnOff": {
+      "title": "Foreign sites need a VPN",
+      "lead": "Your VPN is off. Turn it on, or add another one."
+    },
+    "connecting": {
+      "title": "Foreign sites open in a moment",
+      "lead": "{{vpn}} is connecting. Domestic sites open already."
+    },
+    "checking": {
+      "title": "Checking your lines",
+      "lead": "This takes a few seconds."
+    },
+    "spareDown": {
+      "title": "Sites open, but one line is out",
+      "lead": "{{line}} isn’t working. The other line does its work too."
+    },
+    "setup": {
+      "title": "This router isn’t set up yet",
+      "lead": "Nothing at home can use the router until setup is done. It’s four short steps."
+    }
+  },
+  "home": {
+    "title": "Home network",
+    "both": "{{wired}} by cable, {{wifi}} on {{name}}",
+    "cableOnly": "{{n}} by cable",
+    "connected_one": "{{n}} device connected",
+    "connected_other": "{{n}} devices connected",
+    "none": "No device is connected",
+    "all": "All devices",
+    "howBoth": "Join {{name}}, or plug in a cable.",
+    "howCable": "Plug a cable into a home port."
+  },
+  "retry": {
+    "next": "Next try in {{time}}",
+    "every": "It tries again every {{time}}.",
+    "trying": "Trying now",
+    "waiting": "Waiting for an answer",
+    "now": "Try now",
+    "started": "Trying {{vpn}} again"
+  },
+  "own": {
+    "title": "Don’t want to wait?",
+    "sub": "Any WireGuard config or link.",
+    "button": "Use my own VPN"
+  },
+  "line": {
+    "check": "Look at the cable and modem",
+    "checkSub": "It comes back by itself.",
+    "open": "Open WAN"
+  },
+  "setup": {
+    "finish": "Finish setup",
+    "panel": "This panel",
+    "panelSub": "At its current address,",
+    "router": "Internet for the router itself",
+    "routerSub": "Over the cable in",
+    "home": "Internet at home",
+    "homeSub": "No device can connect through it",
+    "wifi": "Wi-Fi",
+    "wifiSub": "Off until you give it a name",
+    "foreignSub": "NasNet VPN is added during setup",
+    "before": "Set this router up before? A backup brings all of it back.",
+    "restore": "Restore a backup",
+    "routerFor": ", for updates"
+  },
+  "drawing": {
+    "notSet": "not set yet",
+    "domesticLine": "Domestic line",
+    "wired": "Wired devices",
+    "wifi": "Wi-Fi",
+    "now": "{{rate}} now",
+    "wifiNow": "{{devices}}, {{rate}} now",
+    "nobody": "nobody yet",
+    "off": "off",
+    "lineDown": "not working",
+    "lineSlow": "slow",
+    "lineWorks": "this line works",
+    "foreignBlocked": "Foreign sites, blocked",
+    "vpn": {
+      "working": "connected",
+      "down": "not answering",
+      "connecting": "connecting",
+      "outline": "off"
+    },
+    "foreignBlockedShort": "Foreign, blocked"
+  },
+  "today": {
+    "title": "Today",
+    "direct": "direct",
+    "vpn": "through the VPN",
+    "chart": "Traffic by the hour today: {{total}}, the most at {{at}} with {{top}}",
+    "empty": "Nothing used yet today",
+    "noHours": "No record by the hour yet"
+  },
+  "chart": {
+    "hour": "{{from}} to {{to}}",
+    "day": "{{day}}",
+    "total": "in all",
+    "today": "today"
+  },
+  "lane": {
+    "none": "No breaks",
+    "nothing": "Nothing recorded yet",
+    "short": "{{time}} at {{at}}",
+    "fromTo": "{{from}} to {{to}}",
+    "sinceYesterday": "yesterday",
+    "brief": {
+      "m": "{{n}} min",
+      "h": "{{n}} h",
+      "d": "{{n}} days"
+    },
+    "blocked": {
+      "since": "Blocked since {{at}}",
+      "until": "Blocked until {{to}}",
+      "for": "Blocked for {{time}} at {{at}}",
+      "from": "Blocked from {{from}} to {{to}}",
+      "times_one": "Blocked once, {{time}} in all",
+      "times_other": "Blocked {{n}} times, {{time}} in all"
+    },
+    "down": {
+      "since": "Down since {{at}}",
+      "until": "Down until {{to}}",
+      "for": "Down for {{time}} at {{at}}",
+      "from": "Down from {{from}} to {{to}}",
+      "times_one": "Down once, {{time}} in all",
+      "times_other": "Down {{n}} times, {{time}} in all"
+    },
+    "restarted": {
+      "today": "Restarted today",
+      "yesterday": "Restarted yesterday",
+      "on": "Restarted on {{day}}",
+      "short": "Restarted, {{day}}",
+      "times_one": "Restarted once",
+      "times_other": "Restarted {{n}} times"
+    },
+    "off": {
+      "today": "Off for {{time}} today",
+      "yesterday": "Off for {{time}} yesterday",
+      "on": "Off for {{time}} on {{day}}",
+      "since": "Off since {{at}}"
+    },
+    "offline": {
+      "today": "Offline for {{time}} today",
+      "yesterday": "Offline for {{time}} yesterday",
+      "on": "Offline for {{time}} on {{day}}",
+      "since": "Offline since {{at}}",
+      "times_one": "Offline once, {{time}} in all",
+      "times_other": "Offline {{n}} times, {{time}} in all"
+    }
+  },
+  "error": {
+    "router": "The router’s state can’t be read",
+    "server": "The server’s state can’t be read"
+  },
+  "table": {
+    "lines": "Ports",
+    "state": "State",
+    "gateway": "Gateway",
+    "internet": "Internet",
+    "loss": "Loss",
+    "latency": "Latency, last hour",
+    "now": "Now",
+    "today": "Today",
+    "at": "at",
+    "range": "{{low}} to {{high}}",
+    "pool": "VPN pool",
+    "poolHint": "In order: the first that works is used",
+    "free": "Free, added for you",
+    "own": "Your own",
+    "handshake": "Handshake",
+    "over": "over {{line}}",
+    "share": "Share today",
     "cpu": "CPU",
-    "ram": "RAM",
+    "memory": "Memory",
     "disk": "Disk",
-    "noAgentStats": "No agent stats",
-    "offline": "Offline"
+    "of": "{{used}} of {{total}}",
+    "nodes": "Nodes",
+    "people": "People",
+    "busiest": "{{rate}} in all now. Busiest: {{name}}",
+    "quiet": "Hardly any traffic now",
+    "allNodes": "All {{n}} nodes"
   },
-  "activityFeed": {
-    "events_one": "{{count}} events",
-    "events_other": "{{count}} events",
-    "waiting": "Waiting for events...",
-    "waitingHint": "Events will appear here in real-time",
-    "labels": {
-      "node": "NODE",
-      "payment": "PAY",
-      "subscription": "SUB",
-      "system": "SYS",
-      "other": "EVT"
+  "lineState": {
+    "working": "Working",
+    "slow": "Slow",
+    "down": "Not working"
+  },
+  "vpnState": {
+    "in_use": "In use",
+    "spare": "Ready, spare",
+    "connecting": "Connecting",
+    "down": "Not answering",
+    "off": "Off"
+  },
+  "router": {
+    "title": "This router",
+    "on": "on for {{time}}",
+    "subscriptions": "Subscriptions",
+    "peopleEnding_one": "{{people}}, {{n}} ends in {{time}}",
+    "peopleEnding_other": "{{people}}, {{n}} end soon",
+    "connected_one": "{{n}} connected",
+    "connected_other": "{{n}} connected",
+    "nodes": "Nodes",
+    "and": " and ",
+    "manyNodes": "{{first}} and {{n}} more",
+    "working_one": "{{n}} working",
+    "working_other": "{{n}} working",
+    "peopleNear_one": "{{people}}, {{n}} near the limit",
+    "peopleNear_other": "{{people}}, {{n}} near the limit"
+  },
+  "events": {
+    "title": "Recent events",
+    "all": "All alerts",
+    "none": "Nothing has happened yet",
+    "line_stopped": "{{line}} stopped working",
+    "line_back": "{{line}} is back after {{time}}",
+    "vpn_stopped": "{{vpn}} stopped answering",
+    "vpn_stopped_blocked": "{{vpn}} stopped answering, foreign sites blocked",
+    "vpn_back": "{{vpn}} is back after {{time}}",
+    "vpn_took_over": "{{vpn}} took over foreign sites",
+    "signed_in": "{{by}} signed in",
+    "renewed_one": "{{by}} renewed {{name}} for {{n}} day",
+    "renewed_other": "{{by}} renewed {{name}} for {{n}} days",
+    "data_added": "{{by}} added {{size}} for {{name}}",
+    "panel_updated": "Panel updated to {{version}}",
+    "backup_saved": "Backup saved, {{size}}",
+    "server_stopped": "{{server}} went offline",
+    "server_back": "{{server}} is back after {{time}}",
+    "error": "The events can’t be read",
+    "person_added": "{{name}} was added",
+    "person_ended": "{{name}}’s time is over",
+    "person_used_up": "{{name}} used all their data"
+  },
+  "server": {
+    "connected_one": "{{n}} person connected",
+    "connected_other": "{{n}} people connected",
+    "nobody": "Nobody is connected",
+    "empty": "Nobody has access yet",
+    "onDevices_one": "On {{n}} device.",
+    "onDevices_other": "On {{n}} devices.",
+    "onDevicesAcross": {
+      "easy_one": "On {{n}} device, across {{servers}} servers.",
+      "easy_other": "On {{n}} devices, across {{servers}} servers.",
+      "advanced_one": "On {{n}} device, across {{servers}} nodes.",
+      "advanced_other": "On {{n}} devices, across {{servers}} nodes."
     },
-    "messages": {
-      "nodeOnline": "Node \"{{name}}\" came online",
-      "nodeOffline": "Node \"{{name}}\" went offline",
-      "paymentCreated": "New payment ${{amount}} from {{username}}",
-      "paymentCompleted": "Payment ${{amount}} completed",
-      "paymentFailed": "Payment ${{amount}} failed",
-      "subscriptionCreated": "New subscription: {{plan}}",
-      "subscriptionExpiring": "Subscription expiring: {{plan}}",
-      "subscriptionExpired": "Subscription expired: {{plan}}",
-      "systemAlert": "System alert",
-      "defaultUser": "user",
-      "defaultPlan": "plan"
+    "access_one": "{{n}} person has access.",
+    "access_other": "{{n}} people have access.",
+    "noAccess": "Add a person, then give them their link.",
+    "addPerson": "Add a person"
+  },
+  "attention": {
+    "title_one": "{{n}} person needs attention",
+    "title_other": "{{n}} people need attention",
+    "nobody": "Nobody needs attention",
+    "nobodySub": "Everybody has time and data left.",
+    "more_one": "{{n}} more",
+    "more_other": "{{n}} more",
+    "renew": "Renew",
+    "renewFor": "Renew {{name}}",
+    "addData": "Add data",
+    "addDataFor": "Add data for {{name}}",
+    "endsIn_one": "Ends in {{n}} day,",
+    "endsIn_other": "Ends in {{n}} days,",
+    "endsToday": "Ends today,",
+    "endsTomorrow": "Ends tomorrow,",
+    "endsSoon": "Ends soon",
+    "ended": "Ended",
+    "on": "on {{day}}",
+    "left": "{{size}} left",
+    "of": "of {{limit}}",
+    "usedUp": "All data used"
+  },
+  "totals": {
+    "error": "The totals can’t be read",
+    "and": ", ",
+    "everybody": "Everybody you added has access",
+    "all_one": "{{n}} person in all",
+    "all_other": "{{n}} people in all",
+    "near_one": "{{n}} near the limit",
+    "near_other": "{{n}} near the limit",
+    "ended_one": "{{n}} ended",
+    "ended_other": "{{n}} ended",
+    "usedUp_one": "{{n}} out of data",
+    "usedUp_other": "{{n}} out of data",
+    "paused_one": "{{n}} paused",
+    "paused_other": "{{n}} paused",
+    "cancelled_one": "{{n}} cancelled",
+    "cancelled_other": "{{n}} cancelled"
+  },
+  "health": {
+    "join": ", {{rest}}",
+    "one": {
+      "good": "The server is healthy",
+      "busy": "The server is busy",
+      "problem": "The server has a problem",
+      "offline": "The server isn’t answering",
+      "maintenance": "The server is in maintenance",
+      "off": "The server is off"
+    },
+    "numbers": "CPU {{cpu}}, disk {{disk}} full",
+    "allNumbers": "CPU {{cpu}}, memory {{memory}}, disk {{disk}} full",
+    "all": {
+      "easy": "All {{n}} servers are healthy",
+      "advanced": "All {{n}} nodes are healthy"
+    },
+    "some": {
+      "easy": "{{good}} of {{n}} servers are fine",
+      "advanced": "{{good}} of {{n}} nodes are fine"
+    },
+    "allFine": "memory and disk are fine",
+    "fullOn": "{{name}} is getting full",
+    "is": {
+      "busy": "{{name}} is busy",
+      "problem": "{{name}} has a problem",
+      "offline": "{{name}} is offline",
+      "maintenance": "{{name}} is in maintenance",
+      "off": "{{name}} is off"
     }
   },
-  "activityHeatmap": {
-    "less": "Less",
-    "more": "More",
-    "empty": "No activity data available",
-    "emptyHint": "Heatmap will populate when the API provides data",
-    "cellTitle": "{{day}} {{hour}}:00 — {{count}} connections",
-    "daysShort": {
-      "mon": "Mon",
-      "tue": "Tue",
-      "wed": "Wed",
-      "thu": "Thu",
-      "fri": "Fri",
-      "sat": "Sat",
-      "sun": "Sun"
+  "condition": {
+    "good": "Working",
+    "online": "Online",
+    "busy": "Busy",
+    "problem": "Has a problem",
+    "offline": "Offline",
+    "maintenance": "Maintenance",
+    "off": "Off"
+  },
+  "month": {
+    "title": "Last 30 days",
+    "perDay": "About {{size}} a day",
+    "traffic": "Traffic",
+    "running": "running for {{time}}",
+    "peopleNow_one": "{{n}} person now",
+    "peopleNow_other": "{{n}} people now",
+    "others": "Others",
+    "moreServers_one": "{{n}} more server",
+    "moreServers_other": "{{n}} more servers",
+    "chart": "Traffic by the day: {{total}} in 30 days, the most on {{day}} with {{top}}",
+    "empty": "Nothing used yet"
+  },
+  "peak": {
+    "title": "Peak hours",
+    "what": "people connected, last 7 days",
+    "busiest": "Busiest from {{from}} to {{to}}, with {{people}} on average.",
+    "none": "Nobody connected in the last 7 days"
+  },
+  "top": {
+    "title": "Who used the most",
+    "when": "last 30 days",
+    "none": "Nobody used anything yet",
+    "others_one": "{{n}} other person",
+    "others_other": "{{n}} other people"
+  },
+  "blocked": {
+    "title": "Blocked sites",
+    "when": "last 24 hours",
+    "total_one": "{{n}} try blocked",
+    "total_other": "{{n}} tries blocked",
+    "share_one": "{{n}} try blocked, {{share}} of all",
+    "share_other": "{{n}} tries blocked, {{share}} of all",
+    "mostly": "mostly {{domain}}",
+    "inDay_one": "{{n}} try in 24 hours",
+    "inDay_other": "{{n}} tries in 24 hours",
+    "none": "Nothing was blocked. The count is about two hours behind.",
+    "off": "Counted from the access logs, which are off. They record the sites people open.",
+    "settings": "Node settings",
+    "partly": "Counted on {{n}} of {{all}} nodes. The others keep no access logs.",
+    "error": "The blocked sites can’t be read"
+  },
+  "dialog": {
+    "cancel": "Cancel",
+    "now": "Now",
+    "after": "After",
+    "renew": {
+      "title": "Renew {{name}}",
+      "lead": "The days are added to the end date.",
+      "label": "Days to add",
+      "unit": "days",
+      "amount_one": "{{n}} day",
+      "amount_other": "{{n}} days",
+      "submit_one": "Renew for {{n}} day",
+      "submit_other": "Renew for {{n}} days",
+      "ends": "Ends on {{day}}",
+      "ended": "Ended on {{day}}",
+      "tooShort_one": "It ended {{n}} day ago. Add more than that.",
+      "tooShort_other": "It ended {{n}} days ago. Add more than that."
     },
-    "days": {
-      "mon": "Mon",
-      "tue": "Tue",
-      "wed": "Wed",
-      "thu": "Thu",
-      "fri": "Fri",
-      "sat": "Sat",
-      "sun": "Sun"
+    "addData": {
+      "title": "Add data for {{name}}",
+      "lead": "The limit goes up by this much.",
+      "label": "Data to add",
+      "unit": "GB",
+      "amount_one": "{{size}}",
+      "amount_other": "{{size}}",
+      "submit_one": "Add {{size}}",
+      "submit_other": "Add {{size}}",
+      "left": "{{left}} left of {{limit}}"
     }
   },
-  "networkTraffic": {
-    "nodesOnline_one": "{{count}} node online",
-    "nodesOnline_other": "{{count}} nodes online",
-    "totalTraffic": "Total Traffic",
-    "upload": "Upload",
-    "download": "Download",
-    "liveBandwidth": "Live Bandwidth",
-    "perNode": "Per-Node Breakdown",
-    "empty": "No traffic data available"
-  },
-  "peakHours": {
-    "totalConnections": "Total Connections",
-    "peakHour": "Peak Hour",
-    "empty": "No connection data available",
-    "accepted": "Accepted",
-    "rejected": "Rejected",
-    "am": "{{hour}}am",
-    "pm": "{{hour}}pm"
-  },
-  "blockedDomains": {
-    "rejected": "Rejected",
-    "accepted": "Accepted",
-    "blockRate": "Block Rate",
-    "empty": "No blocked domains recorded",
-    "rejections": "Rejections"
+  "basic": {
+    "title": "Dashboard",
+    "lead": "This panel is too old for the full overview.",
+    "people": "People",
+    "servers": "Servers",
+    "open": "Open",
+    "ended_one": "{{n}} person’s time is over",
+    "ended_other": "{{n}} people’s time is over",
+    "endedSub": "They can’t connect until renewed",
+    "noServers": "No server added yet"
   }
 }

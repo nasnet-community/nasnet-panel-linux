@@ -6,7 +6,7 @@
         "description": "Maintenance, the subscription page and how customers reach you"
       },
       "telegram": {
-        "title": "Telegram & alerts",
+        "title": "Telegram",
         "description": "The bot, and where admin alerts go"
       },
       "panel": {
@@ -19,7 +19,7 @@
       },
       "router": {
         "title": "Router",
-        "description": "Failover, and where uplink checks and the VPN pool are set"
+        "description": "Failover, and where lines and VPNs are set"
       },
       "nodes": {
         "title": "Nodes",
@@ -325,25 +325,6 @@
         },
         "effectOff": "Domestic traffic waits for the domestic line instead of using the VPN.",
         "effect": "Applies at the next health check, within seconds."
-      },
-      "uplinks": {
-        "title": "Uplinks",
-        "description": "Set on the Router page, next to each line.",
-        "fields": {
-          "connectionChecks": {
-            "label": "Connection checks",
-            "link": "Open Router"
-          },
-          "vpnPool": {
-            "label": "VPN pool",
-            "link": "Open Router"
-          },
-          "portMapping": {
-            "label": "Port mapping",
-            "link": "Open Router"
-          }
-        },
-        "perLine": "Per line, under Checks"
       },
       "node-connectivity": {
         "title": "Node connectivity",
@@ -953,7 +934,6 @@
     "cancelConfirm": "Cancel update",
     "keepIt": "Keep it",
     "netPending": "Updates wait while a network change is armed. Keep or revert it first.",
-    "openRouter": "Open Router",
     "notRoot": "This install runs the panel as a normal user. Update it once with sudo nasnet → Auto-Update, which also switches it to root. After that, updates run from here.",
     "checkFailed": "Failed: {{error}}",
     "through": "Through {{route}}",
@@ -1026,7 +1006,8 @@
       "updated": "Updated",
       "rolledBack": "Rolled back",
       "failed": "Failed"
-    }
+    },
+    "openWan": "Open WAN"
   },
   "dangerCard": {
     "title": "Danger zone",
@@ -1200,5 +1181,125 @@
     "sshRefresh": "Refresh SSH status before saving",
     "notSaved": "{{label}} wasn't saved",
     "saved": "{{label}} saved"
+  },
+  "easy": {
+    "groups": {
+      "signIn": "Signing in",
+      "messages": "Messages",
+      "upkeep": "Upkeep"
+    },
+    "change": "Change",
+    "choose": "Choose",
+    "open": "Open",
+    "address": {
+      "title": "Panel address",
+      "selfSigned": "HTTPS is on with the panel’s own certificate. Browsers warn once on each device.",
+      "acme": "HTTPS is on, with a certificate browsers trust.",
+      "files": "HTTPS is on with your own certificate.",
+      "plain": "HTTPS is off. Others on the network could read your password."
+    },
+    "password": {
+      "title": "Password",
+      "detail": "At least 8 characters."
+    },
+    "signedInAs": "You sign in as {{name}}.",
+    "bot": {
+      "title": "Telegram bot",
+      "running": "Running as {{name}}",
+      "muted": "On, but it answers nobody",
+      "starting": "Starting",
+      "rejected": "Telegram refused the token",
+      "off": "Off",
+      "runningDetail": "Sends you alerts and backups.",
+      "offDetail": "Without it, alerts stay in the bell and backups on this machine."
+    },
+    "alerts": {
+      "title": "Alerts",
+      "count_one": "{{on}} of {{count}} alert is on",
+      "count_other": "{{on}} of {{count}} alerts are on",
+      "telegram": "Sent on Telegram, and always in the bell.",
+      "bell": "Shown in the bell. Not sent on Telegram.",
+      "unknown": "Alerts didn’t load"
+    },
+    "backup": {
+      "title": "Backup",
+      "daily": "Every day",
+      "hours_one": "Every hour",
+      "hours_other": "Every {{count}} hours",
+      "off": "Only when you start one",
+      "none": "No backup yet.",
+      "sent": "Last one {{at}}, {{size}}, sent on Telegram."
+    },
+    "updates": {
+      "title": "Updates",
+      "newest": "{{version}} is the newest version",
+      "checked": "Checked {{at}}.",
+      "never": "Not checked yet.",
+      "check": "Check now"
+    },
+    "hidden_one": "{{count}} more setting is in Advanced.",
+    "hidden_other": "{{count}} more settings are in Advanced.",
+    "switch": "Switch to Advanced"
+  },
+  "setup": {
+    "title": "Setup",
+    "kind": {
+      "two_lines": "Two lines",
+      "starlink_only": "Starlink only",
+      "domestic_only": "Domestic line only",
+      "server": "VPN server",
+      "none": "Set up by hand"
+    },
+    "on": "{{kind}}, set up on {{date}}",
+    "unfinished": "Not finished yet",
+    "again": "Run setup again",
+    "finish": "Finish setup",
+    "detail": "Opens with today’s answers. Nothing changes until you apply.",
+    "unfinishedDetail": "Nothing changes until you apply."
+  },
+  "router": {
+    "failover": {
+      "title": "Failover",
+      "on": "Domestic sites use the VPN while {{line}} is down",
+      "off": "Domestic sites wait while {{line}} is down",
+      "line": "the domestic line",
+      "hint": "Turn it off if your domestic services refuse foreign addresses.",
+      "change": "Change",
+      "label": "Use the VPN while {{line}} is down",
+      "cancel": "Cancel",
+      "save": "Save",
+      "saved": "Failover saved",
+      "failed": "Failover wasn’t saved"
+    },
+    "lines": {
+      "title": "Ports",
+      "none": "No internet port yet",
+      "allUp_one": "{{count}} port, working",
+      "allUp_other": "{{count}} ports, all working",
+      "someDown_one": "{{count}} port, not working",
+      "someDown_other": "{{count}} ports, {{down}} not working",
+      "detail": "Cables, addresses and connection checks are on the WAN tab.",
+      "open": "Open WAN"
+    },
+    "vpns": {
+      "title": "VPNs",
+      "none": "No VPN is on",
+      "one": "One VPN",
+      "order": "{{count}} VPNs, used in order",
+      "spread": "{{count}} VPNs, sharing the traffic",
+      "fastest": "{{count}} VPNs, fastest first",
+      "detail": "Order, lines and checks are on the VPN tab.",
+      "open": "Open VPN"
+    },
+    "forwards": {
+      "title": "Port forwards",
+      "none": "None yet",
+      "count": "{{on}} on, {{off}} off",
+      "detail": "They are on the LAN tab.",
+      "open": "Open LAN"
+    },
+    "unknown": "Didn’t load",
+    "developers": "For developers:",
+    "flow": "Traffic flow"
   }
 }

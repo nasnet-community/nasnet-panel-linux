@@ -1,7 +1,8 @@
 import React, { useRef, useCallback, useEffect } from "react"
-import { motion, useMotionValue, useTransform, animate } from "framer-motion"
+import { motion, useMotionValue, useTransform } from "framer-motion"
 import { useTranslation } from "react-i18next"
 import { Badge } from "@/components/ui/badge"
+import { settle } from "@/lib/swipe"
 import { cn } from "@/lib/utils"
 import type { RoutingRule } from "@/lib/types"
 import { HiOutlinePencil, HiOutlineChevronUp, HiOutlineChevronDown } from "react-icons/hi"
@@ -44,7 +45,7 @@ export const SwipeableRoutingRow = React.memo(function SwipeableRoutingRow({
 
     useEffect(() => {
         if (shouldClose && isOpen.current) {
-            animate(x, 0, { type: "spring", stiffness: 300, damping: 30 })
+            settle(x, 0)
             isOpen.current = false
         }
     }, [shouldClose, x])
@@ -58,11 +59,11 @@ export const SwipeableRoutingRow = React.memo(function SwipeableRoutingRow({
     const handleDragEnd = useCallback((_: unknown, info: { offset: { x: number } }) => {
         const shouldOpen = info.offset.x < SNAP_THRESHOLD
         if (shouldOpen) {
-            animate(x, -TOTAL_ACTION_WIDTH, { type: "spring", stiffness: 300, damping: 30 })
+            settle(x, -TOTAL_ACTION_WIDTH)
             isOpen.current = true
             onOpen(rule.id)
         } else {
-            animate(x, 0, { type: "spring", stiffness: 300, damping: 30 })
+            settle(x, 0)
             isOpen.current = false
         }
         setTimeout(() => { isDragging.current = false }, 50)
@@ -72,7 +73,7 @@ export const SwipeableRoutingRow = React.memo(function SwipeableRoutingRow({
         if (isDragging.current) return
 
         if (isOpen.current) {
-            animate(x, 0, { type: "spring", stiffness: 300, damping: 30 })
+            settle(x, 0)
             isOpen.current = false
             return
         }
@@ -82,7 +83,7 @@ export const SwipeableRoutingRow = React.memo(function SwipeableRoutingRow({
 
     const handleAction = useCallback((action: () => void) => {
         action()
-        animate(x, 0, { type: "spring", stiffness: 300, damping: 30 })
+        settle(x, 0)
         isOpen.current = false
     }, [x])
 
