@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/keyboards"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/product"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/tgctx"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/utils"
 	"gopkg.in/telebot.v3"
@@ -119,7 +120,7 @@ func (h *Handler) HandleInboundView(c telebot.Context) error {
 
 	address := inbound.Address
 	if address == "" && inbound.Node != nil {
-		address = inbound.Node.IP + " (Node)"
+		address = product.NodeAddress(inbound.Node) + " (Node)"
 	} else if address == "" {
 		address = "(uses Node IP)"
 	}

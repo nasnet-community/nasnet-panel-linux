@@ -202,6 +202,19 @@ func TestGetAccessLogTotals(t *testing.T) {
 	}
 }
 
+func TestAccessLogFilter_RejectedOnly(t *testing.T) {
+	repo := NewNodeRepository(setupAccessLogTestDB(t))
+	base := time.Date(2026, 5, 1, 0, 0, 0, 0, time.UTC)
+	seed(t, repo, []domain.AccessLogSummary{
+		{NodeID: 1, Email: "u@x", HourTime: base, AcceptedCount: 10, RejectedCount: 2},
+		{NodeID: 1, Email: "u@x", HourTime: base.Add(time.Hour), AcceptedCount: 1},
+	})
+	got, _, err := repo.GetAccessLogSummaries(context.Background(), AccessLogSummaryFilter{RejectedOnly: true, Limit: 5})
+	if err != nil || len(got) != 1 || got[0].RejectedCount != 2 {
+		t.Fatalf("got %d rows, %v", len(got), err)
+	}
+}
+
 func TestGetAccessLogTotals_EmptyWindow(t *testing.T) {
 	db := setupAccessLogTestDB(t)
 	repo := NewNodeRepository(db)

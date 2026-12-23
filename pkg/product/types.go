@@ -58,6 +58,7 @@ type InboundDetail struct {
 	NodeID          uint   // Node Database ID
 	Tag             string // Xray Inbound Tag
 	Protocol        string // vmess, vless, etc
+	ConfigID        string // the person's own id here; empty means their subscription's
 	LinkFormat      string // Template for generating link (if empty, generate from settings)
 	NodeIP          string // Public-facing IP/address (may be CDN, used for link generation)
 	ProvisionIP     string // Real server IP for gRPC/agent provisioning (never overridden by host address)
@@ -104,6 +105,10 @@ type InboundDetail struct {
 	// Hysteria2
 	HysteriaObfsPassword string // salamander obfs password (from inbound finalmask)
 	PortRange            string // listener port range -> hysteria2 mport
+
+	// Shadowsocks
+	SSMethod   string
+	SSPassword string // the server's own key, for the 2022 methods
 
 	// WireGuard (per-subscription peer; empty when no device provisioned)
 	WGPrivateKey      string // client private key (stored on the peer)

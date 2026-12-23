@@ -1,4 +1,4 @@
-package usecase
+package product
 
 import (
 	"encoding/json"
@@ -7,7 +7,7 @@ import (
 	nodeDomain "github.com/nasnet-community/nasnet-panel-linux/internal/node/domain"
 )
 
-func TestExtractSalamanderPassword(t *testing.T) {
+func TestSalamanderPassword(t *testing.T) {
 	cases := []struct {
 		name string
 		fm   *nodeDomain.FinalMask
@@ -30,7 +30,7 @@ func TestExtractSalamanderPassword(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			if got := extractSalamanderPassword(c.fm); got != c.want {
+			if got := salamanderPassword(c.fm); got != c.want {
 				t.Errorf("got %q, want %q", got, c.want)
 			}
 		})

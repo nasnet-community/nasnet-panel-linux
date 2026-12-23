@@ -160,3 +160,24 @@ func TestApplyHostOverrides_HostHostHeader(t *testing.T) {
 		t.Fatalf("TransportHost = %q", d.TransportHost)
 	}
 }
+
+// People have one flow on a connection, whichever of its addresses they use. A
+// host with another one would hand out a link the server turns away.
+func TestLinkDetail_FlowIsTheServers(t *testing.T) {
+	const vision = "xtls-rprx-vision"
+	for name, c := range map[string]struct{ flow, format, host, want string }{
+		"settings":                {vision, "", "", vision},
+		"template":                {"", "vless://{uuid}@{host}:{port}?flow=" + vision + "&type=tcp#x", "", vision},
+		"template without":        {vision, "vless://{uuid}@{host}:{port}?type=tcp", "", ""},
+		"host with another":       {"", "", vision, ""},
+		"host with the same":      {vision, "", vision, vision},
+		"host that lets QUIC out": {vision, "", vision + "-udp443", vision + "-udp443"},
+	} {
+		in := &nodeDomain.Inbound{Protocol: "vless", LinkFormat: c.format, VLESSSettings: &nodeDomain.VLESSSettings{Flow: c.flow}}
+		d := LinkDetail(in, &nodeDomain.Node{IP: "203.0.113.24"})
+		ApplyHostOverrides(&d, &nodeDomain.Host{Flow: c.host})
+		if d.VLESSFlow != c.want {
+			t.Errorf("%s: flow %q, want %q", name, d.VLESSFlow, c.want)
+		}
+	}
+}

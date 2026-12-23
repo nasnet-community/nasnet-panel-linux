@@ -312,3 +312,22 @@ func TestHysteria2FinalMaskEmitted(t *testing.T) {
 		t.Errorf("sockopt missing from hysteria2 stream: %v", stream)
 	}
 }
+
+// A link made from a template without a flow has none, so the server mustn't
+// ask for one either.
+func TestVLESSFlowFollowsTheLink(t *testing.T) {
+	const vision = "xtls-rprx-vision"
+	for name, c := range map[string]struct{ settings, format, want string }{
+		"settings":         {vision, "", vision},
+		"template":         {"", "vless://{uuid}@{host}:{port}?flow=" + vision, vision},
+		"template without": {vision, "vless://{uuid}@{host}:{port}?type=tcp", ""},
+	} {
+		inb, _ := buildOneInbound(t, domain.Inbound{
+			Tag: "vless-in", Protocol: "vless", Port: 443, Network: "tcp", LinkFormat: c.format, VLESSSettings: &domain.VLESSSettings{Flow: c.settings},
+		}, map[string][]*User{"vless-in": {{Email: "manual_1", UUID: "u"}}})
+		got := inb["settings"].(map[string]interface{})["clients"].([]interface{})[0].(map[string]interface{})["flow"]
+		if got != c.want {
+			t.Errorf("%s: flow %q, want %q", name, got, c.want)
+		}
+	}
+}

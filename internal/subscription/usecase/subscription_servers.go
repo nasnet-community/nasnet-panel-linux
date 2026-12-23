@@ -1,12 +1,13 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"strings"
 
 	accountDomain "github.com/nasnet-community/nasnet-panel-linux/internal/account/domain"
-	nodeDomain "github.com/nasnet-community/nasnet-panel-linux/internal/node/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/cache"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/product"
 	xrayProvider "github.com/nasnet-community/nasnet-panel-linux/pkg/product/xray"
 )
 
@@ -28,53 +29,37 @@ func (u *subscriptionUsecase) GetSubscriptionServers(ctx context.Context, subID 
 		return nil, err
 	}
 
-	// Per-inbound account metadata: UUID (link credential, may differ from the
-	// sub's ConfigID after key regen) + email (for per-server online lookup).
-	type acctMeta struct{ uuid, email string }
-	accMap := map[uint]acctMeta{}
 	var accounts []*accountDomain.Account
 	if u.accountManager != nil {
-		if accs, aerr := u.accountManager.ListAccountsBySubscription(ctx, subID); aerr == nil {
-			accounts = accs
-			for _, a := range accs {
-				accMap[a.InboundID] = acctMeta{uuid: a.UUID, email: a.Email}
-			}
-		}
+		accounts, _ = u.accountManager.ListAccountsBySubscription(ctx, subID)
 	}
 
 	var out []SubServer
-	seen := map[uint]bool{}
-	add := func(in *nodeDomain.Inbound) {
-		if in == nil || in.IsDisabled || in.Node == nil || !in.Node.IsActive || seen[in.ID] {
-			return
+	var details []product.InboundDetail
+	var names []string
+	for _, acc := range accounts {
+		in := acc.Inbound
+		if in == nil || in.IsDisabled || in.Node == nil || !in.Node.IsActive {
+			continue
 		}
 		if strings.EqualFold(in.Protocol, "wireguard") {
-			return
+			continue
 		}
-		seen[in.ID] = true
 
-		detail := u.buildInboundDetail(ctx, in)
-		uuid, email := sub.ConfigID, sub.ConfigEmail
-		if m, ok := accMap[in.ID]; ok {
-			if m.uuid != "" {
-				uuid = m.uuid
-			}
-			if m.email != "" {
-				email = m.email
-			}
+		for _, detail := range acc.LinkDetails() {
+			detail.ConfigID = cmp.Or(detail.ConfigID, sub.ConfigID)
+			details, names = append(details, detail), append(names, product.ServerName(in, in.Node))
+			out = append(out, SubServer{
+				InboundID:   in.ID,
+				CountryCode: detail.CountryCode,
+				Protocol:    strings.ToUpper(in.Protocol),
+				Online:      cache.IsOnlineOnNode(cmp.Or(acc.Email, sub.ConfigEmail), in.Node.ID),
+			})
 		}
-		out = append(out, SubServer{
-			InboundID:   in.ID,
-			Name:        detail.Remark,
-			CountryCode: detail.CountryCode,
-			Protocol:    strings.ToUpper(in.Protocol),
-			Online:      cache.IsOnlineOnNode(email, in.Node.ID),
-			Link:        xrayProvider.ServerLink(detail, uuid, detail.NodeIP),
-		})
 	}
-
-	for _, a := range accounts {
-		add(a.Inbound)
+	for i, name := range product.TellApart(details, names) {
+		out[i].Name = name
+		out[i].Link, _ = xrayProvider.Link(details[i], name)
 	}
 	return out, nil
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/nasnet-community/nasnet-panel-linux/internal/node/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/conversation"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/keyboards"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/product"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/tgctx"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/utils"
 	"gopkg.in/telebot.v3"
@@ -58,7 +59,7 @@ func (h *Handler) HandleEditBasicInfo(c telebot.Context) error {
 	// Show actual address that will be used in links
 	displayAddress := inbound.Address
 	if displayAddress == "" && inbound.Node != nil {
-		displayAddress = fmt.Sprintf("(%s - from Node)", inbound.Node.IP)
+		displayAddress = fmt.Sprintf("(%s - from Node)", product.NodeAddress(inbound.Node))
 	} else if displayAddress == "" {
 		displayAddress = "(uses Node IP)"
 	}

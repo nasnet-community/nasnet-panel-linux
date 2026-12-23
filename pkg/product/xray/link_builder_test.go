@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/product"
 )
 
 const (
@@ -124,12 +126,12 @@ func TestBuildLink_DispatchByScheme(t *testing.T) {
 
 func TestBuildLinkWithFallback(t *testing.T) {
 	lb := NewLinkBuilder()
-	if got := lb.BuildLinkWithFallback("", "u", "e", "h", 1, "r"); got != "" {
+	if got := lb.BuildLinkWithFallback("", "u", "h", 1, "r"); got != "" {
 		t.Errorf("empty template: got %q", got)
 	}
 	// Non-link template: placeholders get substituted and the result is
 	// returned verbatim because xray-knife can't parse it.
-	got := lb.BuildLinkWithFallback("literal-{uuid}-{name}", "ABC", "x@x", "h", 1, "XYZ")
+	got := lb.BuildLinkWithFallback("literal-{uuid}-{name}", "ABC", "h", 1, "XYZ")
 	if got != "literal-ABC-XYZ" {
 		t.Errorf("fallback = %q, want literal-ABC-XYZ", got)
 	}
@@ -160,11 +162,96 @@ func TestBuildHysteria2Link(t *testing.T) {
 func TestBuildLinkWithFallback_Hysteria2Placeholders(t *testing.T) {
 	lb := NewLinkBuilder()
 	tmpl := "hysteria2://{uuid}@{host}:{port}?sni=cdn.example.com#{name}"
-	link := lb.BuildLinkWithFallback(tmpl, newUUID, "u@e", "1.2.3.4", 8443, "Node A")
+	link := lb.BuildLinkWithFallback(tmpl, newUUID, "1.2.3.4", 8443, "Node A")
 	if !strings.Contains(link, newUUID) || !strings.Contains(link, "1.2.3.4:8443") {
 		t.Errorf("placeholders not substituted: %s", link)
 	}
 	if !strings.HasPrefix(link, "hysteria2://") {
 		t.Errorf("scheme lost: %s", link)
+	}
+}
+
+// What the panel doesn't know in a template is somebody's own setting, and stays
+// as it was written.
+func TestATemplateKeepsWhatThePanelDoesntKnow(t *testing.T) {
+	const more = `ech=AEX+DQBB%2F&pqv=a%20b&extra={"xmux":{"cMaxReuseTimes":"64-128"},"a;b":1}&allowInsecure=1&x=1&x=2&flag`
+	tls := product.InboundDetail{Protocol: "vless", Network: "ws", Security: "tls", TLSSni: "vpn.example.com", TransportPath: "/way"}
+	reality := product.InboundDetail{Protocol: "vless", Network: "tcp", Security: "reality", RealityPublicKey: "pub", RealityShortID: "ab", RealitySNI: "www.example.org", VLESSFlow: "xtls-rprx-vision"}
+	trojan, hysteria, ss := tls, tls, tls
+	trojan.Protocol, hysteria.Protocol = "trojan", "hysteria2"
+	ss.Protocol, ss.Network, ss.Security = "shadowsocks", "tcp", "none"
+	for _, c := range []struct {
+		format string
+		detail product.InboundDetail
+		adds   []string
+	}{
+		{"vless://{uuid}@{host}:{port}?type=ws&security=tls&" + more + "#{name}", tls, []string{"&sni=vpn.example.com", "&path=%2Fway", "&fp=chrome"}},
+		{"vless://{uuid}@{host}:{port}?" + more + "&type=ws#{name}", tls, []string{"&security=tls", "&sni=vpn.example.com"}},
+		{"vless://{uuid}@{host}:{port}?security=reality&spx=%2Fown&" + more + "#{name}", reality, []string{"&pbk=pub", "&sid=ab", "&flow=xtls-rprx-vision", "&type=tcp", "&encryption=none"}},
+		{"trojan://{uuid}@{host}:{port}?security=tls&type=ws&" + more + "#{name}", trojan, []string{"&sni=vpn.example.com", "&path=%2Fway"}},
+		{"hysteria2://{uuid}@{host}:{port}?" + more + "#{name}", hysteria, []string{"&sni=vpn.example.com"}},
+		{"ss://{uuid}@{host}:{port}?" + more + "#{name}", ss, nil},
+	} {
+		d := c.detail
+		d.LinkFormat, d.ConfigID, d.NodeIP, d.PublicPort = c.format, newUUID, "vpn.example.com", 443
+		got, err := Link(d, "50% Sara")
+		if err != nil {
+			t.Fatal(err)
+		}
+		scheme, _, _ := strings.Cut(c.format, ":")
+		if !strings.HasPrefix(got, scheme+"://"+newUUID+"@vpn.example.com:443?") || !strings.Contains(got, more) || !strings.HasSuffix(got, "#50%25%20Sara") {
+			t.Errorf("%s\nmade\n%s", c.format, got)
+		}
+		for _, add := range c.adds {
+			if !strings.Contains(got, add) {
+				t.Errorf("no %s in %s", add, got)
+			}
+		}
+	}
+}
+
+func TestAVMessTemplateKeepsWhatThePanelDoesntKnow(t *testing.T) {
+	format := "vmess://" + base64.StdEncoding.EncodeToString([]byte(`{"add":"h","port":"443","id":"`+oldUUID+`","aid":"0","net":"ws","tls":"tls","ech":"AEX+","extra":{"a":1}}`))
+	got, err := Link(product.InboundDetail{Protocol: "vmess", Network: "ws", Security: "tls", LinkFormat: format, ConfigID: newUUID, NodeIP: "h", PublicPort: 443}, "a")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"ech":"AEX+"`, `"extra":{"a":1}`, newUUID} {
+		if json := vmessDecode(t, got); !strings.Contains(json, want) {
+			t.Errorf("no %s in %s", want, json)
+		}
+	}
+}
+
+// Another flow or an unusable fingerprint is put right where it stands.
+func TestATemplateIsCorrectedInPlace(t *testing.T) {
+	d := product.InboundDetail{Protocol: "vless", Network: "xhttp", Security: "reality", RealityPublicKey: "pub", RealityFingerprint: "chrome",
+		ConfigID: newUUID, NodeIP: "h", PublicPort: 443, LinkFormat: "vless://{uuid}@{host}:{port}?type=xhttp&security=reality&flow=xtls-rprx-vision&fp=unsafe&encryption=none&own=1#{name}"}
+	d.VLESSEncryption = "mlkem"
+	got, err := Link(d, "a")
+	if want := "vless://" + newUUID + "@h:443?type=xhttp&security=reality&fp=chrome&encryption=mlkem&own=1&pbk=pub#a"; err != nil || got != want {
+		t.Errorf("made\n%s, want\n%s, %v", got, want, err)
+	}
+}
+
+// Without brackets nobody can tell the port from the address.
+func TestAnIPv6AddressIsInBrackets(t *testing.T) {
+	for _, ip := range []string{"2001:db8::1", "[2001:db8::1]"} {
+		for _, d := range []product.InboundDetail{
+			{Protocol: "vless", Network: "tcp"}, {Protocol: "trojan", Network: "tcp", Security: "tls"}, {Protocol: "hysteria2", Security: "tls"},
+			{Protocol: "shadowsocks", Network: "tcp", SSMethod: "chacha20-ietf-poly1305"},
+			{Protocol: "vless", Network: "tcp", LinkFormat: "vless://{uuid}@{host}:{port}#{name}"},
+			{Protocol: "vless", Network: "tcp", LinkFormat: "vless://{uuid}@[{host}]:{port}#{name}"},
+		} {
+			d.ConfigID, d.NodeIP, d.PublicPort = newUUID, ip, 443
+			got, err := Link(d, "Sara")
+			if err != nil || !strings.Contains(got, "@[2001:db8::1]:443") {
+				t.Errorf("%s %s: %s, %v", d.Protocol, d.LinkFormat, got, err)
+			}
+		}
+	}
+	got, err := Link(product.InboundDetail{Protocol: "vmess", Network: "tcp", ConfigID: newUUID, NodeIP: "2001:db8::1", PublicPort: 443}, "Sara")
+	if err != nil || !strings.Contains(vmessDecode(t, got), `"add":"2001:db8::1"`) {
+		t.Errorf("vmess: %s, %v", got, err)
 	}
 }

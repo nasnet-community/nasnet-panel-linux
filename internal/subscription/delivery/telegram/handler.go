@@ -24,6 +24,7 @@ import (
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/keyboards"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/localdate"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/product"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/publicaddr"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/tgctx"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/utils"
 	"gopkg.in/telebot.v3"
@@ -74,10 +75,10 @@ func (h *Handler) maintenanceBlock(c telebot.Context, ctx context.Context, subID
 func (h *Handler) getBaseURL() string {
 	if h.settingUC != nil {
 		if v, err := h.settingUC.GetByKey(context.Background(), "app_base_url"); err == nil && v != "" {
-			return v
+			return publicaddr.BaseURL(v)
 		}
 	}
-	return h.baseURL
+	return publicaddr.BaseURL(h.baseURL)
 }
 
 // getUserLang fetches the user's preferred language, defaults to "en"

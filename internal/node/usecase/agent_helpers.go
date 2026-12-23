@@ -118,9 +118,16 @@ func PlainOwnPort(p PanelHTTPS, u *url.URL) bool {
 	return port == strconv.Itoa(p.Port())
 }
 
-// SetInboundsChangedHook wires the router-mode consumers of the inbound rows.
+// SetInboundsChangedHook wires what follows the built-in node's inbound rows:
+// the router's firewall, or on a VPN server the ports the setup opened.
 func (u *nodeUsecase) SetInboundsChangedHook(fn func(context.Context) error) {
 	u.onInboundsChanged = fn
+}
+
+// SetPortCheck wires what is asked before a connection of the built-in node
+// takes a port.
+func (u *nodeUsecase) SetPortCheck(fn func(context.Context, *domain.Inbound) error) {
+	u.portCheck = fn
 }
 
 // SetTunnelSocksLister wires the lookup of the SOCKS inbounds a node's
@@ -169,11 +176,11 @@ func (u *nodeUsecase) reconcileCoresBestEffort(ctx context.Context, client agent
 	}
 }
 
-// notifyInboundsChanged is nil-safe: unwired means router mode is off. An
+// notifyInboundsChanged is nil-safe: unwired means nobody follows them. An
 // accept that drifts from its inbound is worth a warning, never a failure.
 // Only the built-in node's inbounds reach the box's firewall.
 func (u *nodeUsecase) notifyInboundsChanged(ctx context.Context, nodeID uint) {
-	if u.onInboundsChanged == nil || !u.routerModeForNodeID(nodeID) {
+	if u.onInboundsChanged == nil || nodeID == 0 || nodeID != u.LocalNodeID() {
 		return
 	}
 	if err := u.onInboundsChanged(ctx); err != nil {
@@ -1691,7 +1698,8 @@ func (u *nodeUsecase) nodeUsers(ctx context.Context, node *domain.Node) (map[str
 				UUID:       acc.UUID,
 				Level:      accLevel,
 				Protocol:   xray.Protocol(acc.Inbound.Protocol),
-				Flow:       acc.Flow,
+				Flow:       acc.LinkFlow(),
+				NoFlow:     acc.LinkFlow() == "",
 				Encryption: acc.Encryption,
 				AlterId:    0,
 			})

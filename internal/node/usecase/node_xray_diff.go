@@ -196,7 +196,8 @@ func (u *nodeUsecase) buildNodeConfigForDiff(ctx context.Context, node *domain.N
 				UUID:       acc.UUID,
 				Level:      lvl,
 				Protocol:   xray.Protocol(acc.Inbound.Protocol),
-				Flow:       acc.Flow,
+				Flow:       acc.LinkFlow(),
+				NoFlow:     acc.LinkFlow() == "",
 				Encryption: acc.Encryption,
 				AlterId:    0,
 			})

@@ -6,6 +6,21 @@ import (
 	nodeDomain "github.com/nasnet-community/nasnet-panel-linux/internal/node/domain"
 )
 
+// PerHost is detail as each active host of its inbound offers it, or as it is
+// when the inbound has none.
+func PerHost(detail InboundDetail, in *nodeDomain.Inbound) []InboundDetail {
+	hosts := in.GetActiveHosts()
+	if len(hosts) == 0 {
+		return []InboundDetail{detail}
+	}
+	out := make([]InboundDetail, len(hosts))
+	for i := range hosts {
+		out[i] = detail
+		ApplyHostOverrides(&out[i], &hosts[i])
+	}
+	return out
+}
+
 // ApplyHostOverrides mutates an InboundDetail by applying every override field
 // from the given Host. This is the single source of truth used by every
 // subscription/payment/panel path. New host fields must be wired here.
@@ -95,7 +110,9 @@ func ApplyHostOverrides(detail *InboundDetail, host *nodeDomain.Host) {
 	// reused across inbounds can't inject vless flow into a trojan link.
 	switch strings.ToLower(detail.Protocol) {
 	case "vless":
-		if host.Flow != "" {
+		// The server knows one flow per person, so a host can only add the
+		// app's own variant of it.
+		if strings.TrimSuffix(host.Flow, nodeDomain.VisionQUIC) == detail.VLESSFlow {
 			detail.VLESSFlow = host.Flow
 		}
 		if host.Encryption != "" {

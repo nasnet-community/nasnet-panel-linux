@@ -16,6 +16,15 @@ type ProvisioningService interface {
 	// EnqueueRemoveUser schedules a user to be removed from an Xray node
 	EnqueueRemoveUser(ctx context.Context, account *accountDomain.Account, targetAddress string) error
 
+	// Due counts the tasks that wait for their turn right now, up to max
+	Due(ctx context.Context, max int) (int, error)
+
+	// The rest is for people whose server was told a wrong VLESS flow, see the repository
+	ToldAnotherFlow(ctx context.Context, inboundID uint, flow string) (ids []uint, waiting int, err error)
+	LastAdds(ctx context.Context, accountIDs []uint) ([]domain.TaskStatus, error)
+	WaitingInbounds(ctx context.Context) ([]uint, error)
+	CorrectWaiting(ctx context.Context, inboundID uint, flow string) error
+
 	// CancelTasksForNode cancels all pending tasks for a specific node
 	CancelTasksForNode(ctx context.Context, nodeID uint) error
 }
@@ -44,7 +53,7 @@ func (s *provisioningService) EnqueueAddUser(ctx context.Context, account *accou
 		InboundTag:     account.Inbound.Tag,
 		UserEmail:      account.Email,
 		UserUUID:       account.UUID,
-		UserFlow:       account.Flow,
+		UserFlow:       account.LinkFlow(),
 		UserEncryption: account.Encryption,
 		Protocol:       account.Inbound.Protocol,
 		UserLevel:      0, // Default level
@@ -72,6 +81,27 @@ func (s *provisioningService) EnqueueRemoveUser(ctx context.Context, account *ac
 	}
 
 	return s.repo.Enqueue(ctx, task)
+}
+
+func (s *provisioningService) Due(ctx context.Context, max int) (int, error) {
+	tasks, err := s.repo.FetchPending(ctx, max)
+	return len(tasks), err
+}
+
+func (s *provisioningService) ToldAnotherFlow(ctx context.Context, inboundID uint, flow string) ([]uint, int, error) {
+	return s.repo.ToldAnotherFlow(ctx, inboundID, flow)
+}
+
+func (s *provisioningService) LastAdds(ctx context.Context, accountIDs []uint) ([]domain.TaskStatus, error) {
+	return s.repo.LastAdds(ctx, accountIDs)
+}
+
+func (s *provisioningService) WaitingInbounds(ctx context.Context) ([]uint, error) {
+	return s.repo.WaitingInbounds(ctx)
+}
+
+func (s *provisioningService) CorrectWaiting(ctx context.Context, inboundID uint, flow string) error {
+	return s.repo.CorrectWaiting(ctx, inboundID, flow)
 }
 
 func (s *provisioningService) CancelTasksForNode(ctx context.Context, nodeID uint) error {

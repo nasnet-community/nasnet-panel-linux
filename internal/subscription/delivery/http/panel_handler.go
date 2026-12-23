@@ -1,6 +1,7 @@
 package http
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -11,7 +12,6 @@ import (
 
 	"github.com/gin-gonic/gin"
 	accountDomain "github.com/nasnet-community/nasnet-panel-linux/internal/account/domain"
-	nodeDomain "github.com/nasnet-community/nasnet-panel-linux/internal/node/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/subscription/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/analytics"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/cache"
@@ -373,61 +373,14 @@ func telegramReachable(sub *domain.Subscription) bool {
 	return sub.User != nil && sub.User.TelegramID > 0
 }
 
-// buildPanelServersWithStatus collects active inbounds from the subscription's plan,
-// generates client links, and enriches each server with online status from accounts.
+// buildPanelServersWithStatus lists the servers of the subscription's accounts,
+// each with its client link and online status.
 func (h *Handler) buildPanelServersWithStatus(ctx context.Context, sub *domain.Subscription) ([]panelServer, bool, int) {
-	// Load accounts for this subscription to get per-server online status
-	accountMap := make(map[uint]struct {
-		uuid           string
-		email          string
-		nodeID         uint
-		lastActivityAt *time.Time
-		dataUsed       int64
-	})
-
 	var accounts []*accountDomain.Account
 	if h.accountUsecase != nil {
 		if a, err := h.accountUsecase.ListAccountsBySubscription(ctx, sub.ID); err == nil {
 			accounts = a
 		}
-	}
-	for _, acc := range accounts {
-		var nodeID uint
-		if acc.Inbound != nil {
-			nodeID = acc.Inbound.NodeID
-		}
-		accountMap[acc.InboundID] = struct {
-			uuid           string
-			email          string
-			nodeID         uint
-			lastActivityAt *time.Time
-			dataUsed       int64
-		}{
-			uuid:           acc.UUID,
-			email:          acc.Email,
-			nodeID:         nodeID,
-			lastActivityAt: acc.LastActivityAt,
-			dataUsed:       acc.DataUsed,
-		}
-	}
-
-	// Collect inbounds from the plan AND from accounts attached directly to the
-	// sub (manual attach), deduped — so manually-added inbounds also show.
-	type inboundEntry struct {
-		inbound *nodeDomain.Inbound
-	}
-	var inboundEntries []inboundEntry
-	seenInbound := make(map[uint]bool)
-	addInboundEntry := func(in *nodeDomain.Inbound) {
-		if in == nil || seenInbound[in.ID] {
-			return
-		}
-		seenInbound[in.ID] = true
-		inboundEntries = append(inboundEntries, inboundEntry{inbound: in})
-	}
-
-	for _, acc := range accounts {
-		addInboundEntry(acc.Inbound)
 	}
 
 	servers := make([]panelServer, 0)
@@ -458,155 +411,82 @@ func (h *Handler) buildPanelServersWithStatus(ctx context.Context, sub *domain.S
 
 	statusEmojiStr := product.StatusEmoji(string(sub.Status))
 
-	for _, entry := range inboundEntries {
-		in := entry.inbound
-		if in.IsDisabled || in.Node == nil || !in.Node.IsActive {
+	var details []product.InboundDetail
+	var from []*accountDomain.Account // whose each is
+	for _, acc := range accounts {
+		in := acc.Inbound
+		if in == nil || in.IsDisabled || in.Node == nil || !in.Node.IsActive {
 			continue
 		}
-
-		// Build base detail
-		nodeIP := in.Node.IP
-		if in.Address != "" {
-			nodeIP = in.Address
+		for _, d := range acc.LinkDetails() {
+			details, from = append(details, d), append(from, acc)
 		}
+	}
 
-		baseDetail := product.InboundDetail{
-			NodeID:      in.Node.ID,
-			Tag:         in.Tag,
-			Protocol:    in.Protocol,
-			LinkFormat:  in.LinkFormat,
-			NodeIP:      nodeIP,
-			APIPort:     in.Node.APIPort,
-			PublicPort:  in.Port,
-			Remark:      fmt.Sprintf("%s - %s", in.Node.Name, in.Remark),
-			NodeName:    in.Node.Name,
-			CountryCode: in.Node.CountryCode,
-			Network:     in.Network,
-			Security:    in.Security,
+	names := make([]string, len(details))
+	for i, d := range details {
+		if names[i] = d.Remark; d.RemarkIsTemplate {
+			names[i] = product.LinkName(d, sub.Label)
 		}
-
-		// Populate protocol-specific settings
-		if strings.ToLower(in.Protocol) == "vless" {
-			vless := in.GetVLESSSettingsOrDefault()
-			baseDetail.VLESSFlow = vless.Flow
-			baseDetail.VLESSEncryption = vless.Encryption
-			baseDetail.VLESSDecryption = vless.Decryption
-		}
-		if strings.ToLower(in.Protocol) == "vmess" {
-			if vmess := in.GetVMessSettingsOrDefault(); vmess != nil {
-				if vmess.AlterId > 0 {
-					baseDetail.VMessAlterId = uint32(vmess.AlterId)
-				}
-				baseDetail.VMessSecurity = vmess.Security
+	}
+	for i, name := range product.TellApart(details, names) {
+		d := details[i]
+		// Render remark template if needed
+		displayName := name
+		if d.RemarkIsTemplate {
+			node := d.NodeName
+			if name != "" {
+				node = name
 			}
-		}
-
-		if tls := in.GetTLSSettingsOrDefault(); tls != nil {
-			baseDetail.TLSSni = tls.ServerName
-			baseDetail.TLSALPN = tls.ALPN
-			baseDetail.TLSFingerprint = tls.Fingerprint
-		}
-
-		if reality := in.GetRealitySettingsOrDefault(); reality != nil {
-			baseDetail.RealityPublicKey = reality.PublicKey
-			baseDetail.RealityShortID = reality.ShortID
-			if len(reality.ServerNames) > 0 {
-				baseDetail.RealitySNI = reality.ServerNames[0]
-			}
-			baseDetail.RealityFingerprint = reality.Fingerprint
-			baseDetail.RealitySpiderX = reality.SpiderX
-		}
-
-		if transport := in.GetTransportSettingsOrDefault(); transport != nil {
-			baseDetail.TransportPath = transport.Path
-			baseDetail.TransportHost = transport.Host
-			baseDetail.TransportServiceName = transport.ServiceName
-			baseDetail.TransportHeaderType = transport.HeaderType
-			baseDetail.TransportMode = transport.Mode
-		}
-
-		// Host expansion: if the inbound has active hosts, produce one entry per host
-		var expandedDetails []product.InboundDetail
-		activeHosts := in.GetActiveHosts()
-		if len(activeHosts) == 0 {
-			expandedDetails = append(expandedDetails, baseDetail)
-		} else {
-			for i := range activeHosts {
-				d := baseDetail
-				product.ApplyHostOverrides(&d, &activeHosts[i])
-				expandedDetails = append(expandedDetails, d)
-			}
-		}
-
-		for _, d := range expandedDetails {
-			// Render remark template if needed
-			displayName := d.Remark
-			if d.RemarkIsTemplate {
-				displayName = product.RenderRemark(d.Remark, product.RemarkContext{
-					Flag:         getFlagEmoji(d.CountryCode),
-					Country:      d.CountryCode,
-					CountryCode:  d.CountryCode,
-					Node:         d.NodeName,
-					Port:         d.PublicPort,
-					Protocol:     d.Protocol,
-					Network:      d.Network,
-					Security:     d.Security,
-					DataUsed:     dataUsedStr,
-					DataLeft:     dataLeftStr,
-					DaysLeft:     daysLeftStr,
-					DataLimit:    dataLimitStr,
-					UsagePercent: usagePercentStr,
-					StatusEmoji:  statusEmojiStr,
-				})
-			}
-
-			// Use rendered remark in the generated link so clients show the
-			// resolved name instead of raw template variables like {node}.
-			d.Remark = displayName
-
-			// Use account UUID for link generation (may differ from ConfigID after key regeneration)
-			linkUUID := sub.ConfigID
-			var serverOnline bool
-			var lastActivity *time.Time
-			var maskedEmail string
-			var serverDataUsed int64
-			if accInfo, ok := accountMap[in.ID]; ok {
-				if accInfo.uuid != "" {
-					linkUUID = accInfo.uuid
-				}
-				// Check online status per-node so that being connected on one server
-				// doesn't make all servers show as online.
-				serverOnline = cache.IsOnlineOnNode(accInfo.email, accInfo.nodeID)
-				lastActivity = accInfo.lastActivityAt
-				maskedEmail = maskEmail(accInfo.email)
-				serverDataUsed = accInfo.dataUsed
-				if serverOnline {
-					anyOnline = true
-					onlineCount++
-				}
-			}
-
-			link := xrayProvider.ServerLink(d, linkUUID, d.NodeIP)
-			flag := getFlagEmoji(d.CountryCode)
-
-			servers = append(servers, panelServer{
-				Name:            displayName,
-				NodeName:        d.NodeName,
-				CountryCode:     d.CountryCode,
-				Flag:            flag,
-				Protocol:        strings.ToUpper(d.Protocol),
-				Network:         d.Network,
-				Security:        d.Security,
-				Address:         d.NodeIP,
-				Port:            d.PublicPort,
-				Link:            link,
-				IsOnline:        serverOnline,
-				LastActivityAt:  lastActivity,
-				AccountEmail:    maskedEmail,
-				DataUsed:        serverDataUsed,
-				DataUsedDisplay: domain.FormatBytes(serverDataUsed),
+			displayName = product.RenderRemark(d.Remark, product.RemarkContext{
+				Flag:         getFlagEmoji(d.CountryCode),
+				Country:      d.CountryCode,
+				CountryCode:  d.CountryCode,
+				Node:         node,
+				Port:         d.PublicPort,
+				Protocol:     d.Protocol,
+				Network:      d.Network,
+				Security:     d.Security,
+				DataUsed:     dataUsedStr,
+				DataLeft:     dataLeftStr,
+				DaysLeft:     daysLeftStr,
+				DataLimit:    dataLimitStr,
+				UsagePercent: usagePercentStr,
+				StatusEmoji:  statusEmojiStr,
 			})
 		}
+
+		acc := from[i]
+		d.ConfigID = cmp.Or(d.ConfigID, sub.ConfigID)
+		// Check online status per-node so that being connected on one server
+		// doesn't make all servers show as online.
+		serverOnline := cache.IsOnlineOnNode(acc.Email, d.NodeID)
+		if serverOnline {
+			anyOnline = true
+			onlineCount++
+		}
+
+		// Empty for WireGuard: the page has its devices apart, a key for each.
+		link, _ := xrayProvider.Link(d, displayName)
+		flag := getFlagEmoji(d.CountryCode)
+
+		servers = append(servers, panelServer{
+			Name:            displayName,
+			NodeName:        d.NodeName,
+			CountryCode:     d.CountryCode,
+			Flag:            flag,
+			Protocol:        strings.ToUpper(d.Protocol),
+			Network:         d.Network,
+			Security:        d.Security,
+			Address:         d.NodeIP,
+			Port:            d.PublicPort,
+			Link:            link,
+			IsOnline:        serverOnline,
+			LastActivityAt:  acc.LastActivityAt,
+			AccountEmail:    maskEmail(acc.Email),
+			DataUsed:        acc.DataUsed,
+			DataUsedDisplay: domain.FormatBytes(acc.DataUsed),
+		})
 	}
 
 	return servers, anyOnline, onlineCount

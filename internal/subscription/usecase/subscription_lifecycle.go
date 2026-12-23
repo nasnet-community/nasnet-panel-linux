@@ -2,7 +2,6 @@ package usecase
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -73,57 +72,6 @@ func populateWGDetail(detail *product.InboundDetail, in *nodeDomain.Inbound, pee
 	detail.WGReserved = wg.Reserved
 }
 
-// extractSalamanderPassword reads the salamander obfs password from the
-// finalmask UDP masks (array, or a lone object for legacy rows). "" if unset.
-func extractSalamanderPassword(fm *nodeDomain.FinalMask) string {
-	if fm == nil || len(fm.UDP) == 0 {
-		return ""
-	}
-	type mask struct {
-		Type     string          `json:"type"`
-		Settings json.RawMessage `json:"settings"`
-	}
-	var masks []mask
-	if err := json.Unmarshal(fm.UDP, &masks); err != nil {
-		var one mask
-		if json.Unmarshal(fm.UDP, &one) != nil {
-			return ""
-		}
-		masks = []mask{one}
-	}
-	for _, m := range masks {
-		if strings.EqualFold(m.Type, "salamander") && len(m.Settings) > 0 {
-			var s struct {
-				Password string `json:"password"`
-			}
-			if json.Unmarshal(m.Settings, &s) == nil && s.Password != "" {
-				return s.Password
-			}
-		}
-	}
-	return ""
-}
-
-// buildInboundDetail converts a node Inbound (with Node preloaded) into a product.InboundDetail
-func (u *subscriptionUsecase) buildInboundDetail(ctx context.Context, in *nodeDomain.Inbound) product.InboundDetail {
-	detail := product.LinkDetail(in, in.Node)
-
-	// hysteria2 obfs: client link needs the server's salamander password
-	if strings.EqualFold(in.Protocol, "hysteria2") {
-		detail.HysteriaObfsPassword = extractSalamanderPassword(in.FinalMask)
-	}
-
-	return detail
-}
-
-// buildInboundDetailFromHost creates an InboundDetail using the inbound as base,
-// then applies host overrides for address, port, remark, SNI, host, path, etc.
-func (u *subscriptionUsecase) buildInboundDetailFromHost(ctx context.Context, in *nodeDomain.Inbound, host *nodeDomain.Host) product.InboundDetail {
-	detail := u.buildInboundDetail(ctx, in)
-	product.ApplyHostOverrides(&detail, host)
-	return detail
-}
-
 func (u *subscriptionUsecase) GetSubscriptionConfig(ctx context.Context, configID string) (*SubscriptionConfigResult, error) {
 	sub, err := u.subRepo.FindByLinkKey(ctx, configID)
 	if err != nil {
@@ -164,17 +112,9 @@ func (u *subscriptionUsecase) GetSubscriptionConfig(ctx context.Context, configI
 			if acc.Inbound == nil || acc.Inbound.IsDisabled || acc.Inbound.Node == nil || !acc.Inbound.Node.IsActive {
 				continue
 			}
-			activeHosts := acc.Inbound.GetActiveHosts()
-			if len(activeHosts) == 0 {
-				detail := u.buildInboundDetail(ctx, acc.Inbound)
-				populateWGDetail(&detail, acc.Inbound, wgPeers.forEndpoint(acc.Inbound.ID, 0))
+			for _, detail := range acc.LinkDetails() {
+				populateWGDetail(&detail, acc.Inbound, wgPeers.forEndpoint(acc.Inbound.ID, detail.HostID))
 				inboundDetails = append(inboundDetails, detail)
-			} else {
-				for i := range activeHosts {
-					detail := u.buildInboundDetailFromHost(ctx, acc.Inbound, &activeHosts[i])
-					populateWGDetail(&detail, acc.Inbound, wgPeers.forEndpoint(acc.Inbound.ID, activeHosts[i].ID))
-					inboundDetails = append(inboundDetails, detail)
-				}
 			}
 		}
 	}
@@ -389,14 +329,12 @@ func (u *subscriptionUsecase) AssignToInbound(ctx context.Context, subscriptionI
 	}
 
 	// Determine credentials for target inbound protocol
-	flow := ""
+	flow := inbound.UserFlow()
 	encryption := ""
 	protocol := strings.ToLower(inbound.Protocol)
 	switch protocol {
 	case "vless":
-		settings := inbound.GetVLESSSettingsOrDefault()
-		flow = settings.Flow
-		encryption = settings.Encryption
+		encryption = inbound.GetVLESSSettingsOrDefault().Encryption
 	case "vmess":
 		encryption = "auto"
 	}
