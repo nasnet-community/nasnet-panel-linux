@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
@@ -182,6 +183,28 @@ func TestDisableVPNProfile_NothingEnabledStillSucceeds(t *testing.T) {
 	}
 	if uc.vpnDisabledID != 4 {
 		t.Error("the usecase was never called")
+	}
+}
+
+func TestUseVPNProfile_AnswersLikeEnable(t *testing.T) {
+	uc := &stubUsecase{vpnApplyView: &usecase.ApplyView{PlanID: 12}}
+	w := do(t, newRouter(t, uc, true), "POST", "/api/v1/network/vpn/profiles/7/use", `{"confirmed":true}`)
+	if w.Code != http.StatusOK || uc.vpnUsedID != 7 || !strings.Contains(w.Body.String(), `"plan_id":12`) {
+		t.Errorf("status = %d, used %d: %s", w.Code, uc.vpnUsedID, w.Body.String())
+	}
+	uc = &stubUsecase{vpnVerdicts: []domain.Verdict{{Rule: "V34", Level: domain.LevelReject}}}
+	if w := do(t, newRouter(t, uc, true), "POST", "/api/v1/network/vpn/profiles/7/use", ""); w.Code != http.StatusBadRequest {
+		t.Errorf("a refusal: status = %d", w.Code)
+	}
+}
+
+// The web reads null as "it was like that already".
+func TestVPNSwitches_NothingToChangeIsNull(t *testing.T) {
+	for _, what := range []string{"enable", "use", "disable"} {
+		w := do(t, newRouter(t, &stubUsecase{}, true), "POST", "/api/v1/network/vpn/profiles/4/"+what, "")
+		if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"data":null`) {
+			t.Errorf("%s: status = %d: %s", what, w.Code, w.Body.String())
+		}
 	}
 }
 

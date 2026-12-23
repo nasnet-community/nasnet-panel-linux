@@ -36,6 +36,9 @@ type RadioView struct {
 	// silently disabling a control.
 	SiblingRole string `json:"sibling_role"`
 
+	// CanBothBands means a second radio can carry this one's name on the other band.
+	CanBothBands bool `json:"can_both_bands"`
+
 	// Config is the stored intent, PSK elided by the model's json:"-"
 	Config *domain.WifiConfig `json:"config,omitempty"`
 }
@@ -91,6 +94,9 @@ func (u *networkUsecase) Radios(ctx context.Context) ([]RadioView, error) {
 			if r.Role != domain.RoleUnassigned {
 				v.SiblingRole = string(r.Role)
 			}
+		}
+		if own, ok := radioRow(rows, c.Phy); ok {
+			_, v.CanBothBands = bandPartner(rows, caps, own, c, "", v.CountryCodeSet)
 		}
 		out = append(out, v)
 	}
@@ -151,30 +157,36 @@ func (u *networkUsecase) applyWifi(ctx context.Context, lan *domain.LANConfig,
 		byIface[cfgs[i].InterfaceID] = &cfgs[i]
 	}
 
-	apServed, stationWanted := false, false
+	// A network joined for trying it out needs iwd too
+	stationWanted := u.searchOnWifi()
+	var aps []system.APUnit
+	served := map[string]bool{}
 	for _, r := range rows {
 		cfg := byIface[r.ID]
 		switch {
-		// One config file means one AP; EnableAP refuses a second enabled row
-		case !apServed && wantsAP(r, cfg, lan):
+		case wantsAP(r, cfg, lan):
+			// One per radio, all under one name; EnableAP refuses anything else
+			if served[r.PhyName] || len(aps) == 2 || (len(aps) > 0 && aps[0].Config.SSID != cfg.SSID) {
+				continue
+			}
 			caps, err := u.RadioProber.RadioFor(ctx, r.PhyName)
 			if err != nil {
 				return fmt.Errorf("radio %s: %w", r.PhyName, err)
 			}
-			if err := u.hostapd.Ensure(ctx, hostapdConfigFor(r, *cfg, lan.BridgeName), *caps); err != nil {
-				return fmt.Errorf("access point on %s: %w", r.IfName, err)
-			}
-			apServed = true
+			served[r.PhyName] = true
+			aps = append(aps, system.APUnit{Config: hostapdConfigFor(r, *cfg, lan.BridgeName), Caps: *caps})
 		case wantsStation(r, cfg):
 			// iwd autoconnects known networks, so running is all it needs
 			stationWanted = true
 		}
 	}
 
-	if !apServed {
+	if len(aps) == 0 {
 		if err := u.hostapd.Stop(ctx); err != nil {
 			return err
 		}
+	} else if err := u.hostapd.EnsureAll(ctx, aps); err != nil {
+		return fmt.Errorf("access point on %s: %w", aps[0].Config.IfName, err)
 	}
 	return system.EnsureUnitActive(ctx, "iwd", stationWanted)
 }
@@ -213,8 +225,8 @@ func (u *networkUsecase) wifiRow(ctx context.Context,
 	return nil, fmt.Errorf("no such interface")
 }
 
-// otherEnabledAP names an interface already running an AP. One hostapd config
-// file means one AP, so refuse the second where the operator is.
+// otherEnabledAP names another radio already running an AP. The home has one
+// name, so a second radio may only join in under it.
 func otherEnabledAP(cfgs []domain.WifiConfig, exceptIface uint) (uint, bool) {
 	for i := range cfgs {
 		c := cfgs[i]
@@ -239,42 +251,30 @@ func (u *networkUsecase) EnableAP(ctx context.Context, cfg domain.WifiConfig) ([
 		return nil, nil, fmt.Errorf("%s", describeWifiRoleError(row.IfName, string(row.Role)))
 	}
 
-	existing, err := u.WifiRepo.List(ctx)
+	country, countryErr := u.air().Country(ctx)
+	ap, err := u.planAP(ctx, *row, cfg)
 	if err != nil {
 		return nil, nil, err
 	}
-	if other, found := otherEnabledAP(existing, cfg.InterfaceID); found {
-		return nil, nil, fmt.Errorf(
-			"one access point at a time: interface %d already runs one; disable it first", other)
-	}
-
-	stored, err := u.WifiRepo.GetByInterface(ctx, cfg.InterfaceID)
-	if err != nil {
-		return nil, nil, err
-	}
-	// An empty PSK on an edit keeps the stored one; the UI never holds the secret
-	if cfg.PSK == "" {
-		cfg.PSK = stored.PSK
-	}
-	cfg.ID, cfg.Mode, cfg.Enabled = stored.ID, "ap", true
-
-	verdicts := domain.ValidateWifiConfig(cfg)
-	if verdicts == nil {
-		verdicts = []domain.Verdict{}
-	}
+	verdicts := ap.Verdicts
 	if domain.Rejected(verdicts) {
 		return verdicts, nil, nil
 	}
 
-	saved := cfg
-	var plan system.Plan
+	plan := system.Plan{Snapshot: func(_ context.Context, snap *system.Snapshot) error {
+		// The country is set by now, so an undo has to be told the old one
+		if countryErr == nil && snap.Host != nil {
+			snap.Host.RegDomain = country
+		}
+		return nil
+	}}
 	if !system.TakeoverDone(u.Paths) {
 		plan.Ops = append(plan.Ops, system.TakeoverOps(u.Paths)...)
 	}
 	plan.Ops = append(plan.Ops,
 		system.Op{
-			Desc: fmt.Sprintf("enable the access point %q on %s", cfg.SSID, row.IfName),
-			Do:   func(ctx context.Context) error { return u.WifiRepo.Save(ctx, &saved) },
+			Desc: fmt.Sprintf("enable the access point %q on %s", cfg.SSID, ap.where()),
+			Do:   func(ctx context.Context) error { return u.saveAP(ctx, ap) },
 		},
 		system.Op{
 			Desc: "render networkd units, rt_tables and the sysctl drop-in",
@@ -286,13 +286,13 @@ func (u *networkUsecase) EnableAP(ctx context.Context, cfg domain.WifiConfig) ([
 		},
 	)
 
-	prev := *stored
 	rec, err := u.applier.Apply(ctx, plan, !system.TakeoverDone(u.Paths))
 	if err != nil {
-		// The snapshot does not cover a failed apply's row, so put it back or the
-		// next reconcile resurrects the AP.
-		if saveErr := u.WifiRepo.Save(ctx, &prev); saveErr != nil {
-			return verdicts, nil, fmt.Errorf("%w (and the wifi row still says enabled: %v)", err, saveErr)
+		// Put the rows back too, or the next reconcile resurrects the AP.
+		for i := range ap.Before {
+			if saveErr := u.WifiRepo.Save(ctx, &ap.Before[i]); saveErr != nil {
+				return verdicts, nil, fmt.Errorf("%w (and the wifi row still says enabled: %v)", err, saveErr)
+			}
 		}
 		return verdicts, nil, err
 	}
@@ -312,13 +312,15 @@ func (u *networkUsecase) DisableWifi(ctx context.Context, key string) (*ApplyVie
 	if err != nil {
 		return nil, err
 	}
-	cfg := *stored
-	cfg.Enabled = false
+	off, err := u.planWifiOff(ctx, *row, *stored)
+	if err != nil {
+		return nil, err
+	}
 
 	plan := system.Plan{Ops: []system.Op{
 		{
-			Desc: fmt.Sprintf("disable wifi on %s", row.IfName),
-			Do:   func(ctx context.Context) error { return u.WifiRepo.Save(ctx, &cfg) },
+			Desc: fmt.Sprintf("disable wifi on %s", off.where()),
+			Do:   func(ctx context.Context) error { return u.saveAP(ctx, off) },
 		},
 		{
 			Desc: "stop the daemon and settle routing",
@@ -426,7 +428,7 @@ func applyViewOf(rec *domain.ApplyRecord) *ApplyView {
 	}
 	view := &ApplyView{PlanID: rec.ID, Ops: ops}
 	if rec.Deadline != nil {
-		view.ConfirmDeadlineUnix = rec.Deadline.Unix()
+		view.ConfirmDeadlineUnix, view.ConfirmSecondsLeft = rec.Deadline.Unix(), int64(rec.Window/time.Second)
 	}
 	return view
 }

@@ -277,7 +277,7 @@ func nodeForChain(chain string) string {
 	switch chain {
 	case "killswitch_out", "killswitch_fwd":
 		return "killswitch"
-	case "mangle_pre", "mangle_post":
+	case "mangle_pre", "mangle_out", "mangle_post":
 		return "mark-foreign"
 	case "filter_fwd":
 		return "src-lan"

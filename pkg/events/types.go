@@ -100,6 +100,9 @@ const (
 	EventPanelUpdated         EventType = "panel.updated"
 	EventPanelUpdateFailed    EventType = "panel.update_failed"  // failed, or rolled back on its own
 	EventPanelUpdateSkipped   EventType = "panel.update_skipped" // a scheduled update couldn't run
+
+	// The setup wizard moved on, or the panel switched between easy and advanced.
+	EventSetupChanged EventType = "setup.changed"
 )
 
 // IsNetworkEvent is the recorder filter for the flow page's timeline.
@@ -114,6 +117,12 @@ type Event struct {
 	Type      EventType   `json:"type"`
 	Timestamp time.Time   `json:"timestamp"`
 	Payload   interface{} `json:"payload"`
+}
+
+// SetupPayload is what a setup.changed event carries.
+type SetupPayload struct {
+	Mode   string `json:"mode"`
+	Wizard string `json:"wizard"`
 }
 
 // NodeStatusPayload contains data for node online/offline events

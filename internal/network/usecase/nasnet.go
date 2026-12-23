@@ -192,6 +192,7 @@ func (u *networkUsecase) StartNasNetLoop(ctx context.Context) {
 			case <-time.After(u.nasnetWait(ctx)):
 			}
 			_, _ = u.tryNasNet(ctx, true)
+			_ = u.turnOnWaitingNasNet(ctx) // a setup asked for it
 		}
 	}()
 }
@@ -222,6 +223,9 @@ func (u *networkUsecase) nasnetWait(ctx context.Context) time.Duration {
 	if err != nil {
 		return nasnetRetryEvery
 	}
+	if st.EnableWhenReady && st.Status == domain.NasNetReady {
+		return nasnetFirstRetry // here, but not turned on yet
+	}
 	if !st.Wanted || st.NextTryAt == nil {
 		return nasnetIdleWait
 	}
@@ -251,6 +255,7 @@ func (u *networkUsecase) tryNasNet(ctx context.Context, onlyIfDue bool) (*domain
 		u.nasnetBusy.Store(false)
 		return nil, err
 	}
+	ctx = context.WithoutCancel(ctx) // a VPN stored without its note is nobody's
 
 	u.nasnetMu.Lock()
 	defer u.nasnetMu.Unlock()

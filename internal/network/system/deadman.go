@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"golang.org/x/sys/unix"
+	"gorm.io/gorm"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 )
@@ -19,12 +20,32 @@ import (
 // ConfirmWindow is how long an applied change has to be confirmed before the dead-man reverts it
 const ConfirmWindow = 90 * time.Second
 
+// SetupWindow is longer: after a setup people move a cable or join a new Wi-Fi first.
+const SetupWindow = 180 * time.Second
+
+// panelStartWait is what a panel gets to come up after a reboot, before a change
+// nobody could keep goes back.
+const panelStartWait = 2 * time.Minute
+
 // Marker is the arm state. Panel only writes/deletes it. (systemd timer acts, panel goes down)
 type Marker struct {
-	RequestID    string `json:"request_id,omitempty"`
-	PlanID       uint   `json:"plan_id"`
-	Snapshot     string `json:"snapshot"`
-	DeadlineUnix int64  `json:"deadline_unix"`
+	RequestID string `json:"request_id,omitempty"`
+	PlanID    uint   `json:"plan_id"`
+	Snapshot  string `json:"snapshot"`
+	// DeadlineUnix decides only without the boot clock below: in a marker of an
+	// older panel, or where the kernel has none.
+	DeadlineUnix int64 `json:"deadline_unix"`
+	// BootID and DeadlineUpMs are the same deadline on a clock that can't jump.
+	BootID       string `json:"boot_id,omitempty"`
+	DeadlineUpMs int64  `json:"deadline_up_ms,omitempty"`
+	WindowSec    int64  `json:"window_sec,omitempty"`
+	// Working: the change is still being made, so nobody can keep it yet.
+	Working bool `json:"working,omitempty"`
+	// VPNChosen: this change turns on a VPN someone picked by hand.
+	VPNChosen bool `json:"vpn_chosen,omitempty"`
+	// TokenHash lets the page at the new address keep a change without a login.
+	// Only the hash: this file outlives the panel process.
+	TokenHash string `json:"token_hash,omitempty"`
 	// Failed restores. Absent in an older marker, which reads as zero.
 	Attempts int `json:"attempts,omitempty"`
 }
@@ -32,24 +53,74 @@ type Marker struct {
 // A snapshot that cannot be restored fails the same way every ten seconds.
 const MaxRollbackAttempts = 3
 
-func (m Marker) Expired(now time.Time) bool { return now.Unix() >= m.DeadlineUnix }
+const gaveUp = "restore failed"
+
+// GaveUp tells a change that couldn't be put back from one that was, by the
+// error in its record.
+func GaveUp(why string) bool { return strings.HasPrefix(why, gaveUp) }
+
+// start gives the change its window from now on.
+func (m *Marker) start(at Moment, window time.Duration) {
+	m.DeadlineUnix, m.WindowSec = at.Wall.Add(window).Unix(), int64(window/time.Second)
+	m.BootID, m.DeadlineUpMs = at.BootID, 0
+	if at.BootID != "" {
+		m.DeadlineUpMs = (at.Up + window).Milliseconds()
+	}
+}
+
+func (m Marker) window() time.Duration {
+	if m.WindowSec > 0 {
+		return time.Duration(m.WindowSec) * time.Second
+	}
+	return ConfirmWindow
+}
+
+// Left is how long the change can still be kept.
+func (m Marker) Left(at Moment) time.Duration {
+	switch {
+	case m.BootID == "" || at.BootID == "":
+		return time.Unix(m.DeadlineUnix, 0).Sub(at.Wall)
+	case m.BootID == at.BootID:
+		return time.Duration(m.DeadlineUpMs)*time.Millisecond - at.Up
+	case m.Working:
+		return 0 // the power went in the middle, and half a change is no use
+	}
+	// Restarted since. The panel starts the window again once it answers, so this
+	// end is for a panel that never does.
+	return panelStartWait + m.window() - at.Up
+}
+
+func (m Marker) Expired(at Moment) bool { return m.Left(at) <= 0 }
+
+// SecondsLeft is Left for a countdown.
+func (m Marker) SecondsLeft(at Moment) int64 {
+	return int64(max(0, m.Left(at)+time.Second-1) / time.Second)
+}
+
+// Deadline is Left on today's wall clock. It only moves when that clock did.
+func (m Marker) Deadline(at Moment) int64 {
+	now := at.Wall.Add(m.Left(at)).Unix()
+	if d := now - m.DeadlineUnix; -2 < d && d < 2 {
+		return m.DeadlineUnix
+	}
+	return now
+}
 
 func MarkerPath(p Paths) string { return filepath.Join(p.StateDir, "net-pending.json") }
 
 func WriteMarker(p Paths, m Marker) error {
-	if err := os.MkdirAll(p.StateDir, 0o750); err != nil {
-		return fmt.Errorf("state dir: %w", err)
-	}
 	b, err := json.Marshal(m)
 	if err != nil {
 		return fmt.Errorf("marshal marker: %w", err)
 	}
-	tmp := MarkerPath(p) + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	if err := WriteDurable(MarkerPath(p), b); err != nil {
 		return fmt.Errorf("write marker: %w", err)
 	}
-	return os.Rename(tmp, MarkerPath(p))
+	return nil
 }
+
+// ErrMarkerBroken is a marker nobody can read. The applier knows what to do.
+var ErrMarkerBroken = errors.New("the note about the waiting change is unreadable")
 
 // ReadMarker returns (nil, nil) when absent. Timer hits this ~8,640x/day.
 func ReadMarker(p Paths) (*Marker, error) {
@@ -62,7 +133,7 @@ func ReadMarker(p Paths) (*Marker, error) {
 	}
 	var m Marker
 	if err := json.Unmarshal(b, &m); err != nil {
-		return nil, fmt.Errorf("parse marker: %w", err)
+		return nil, fmt.Errorf("%w: %w", ErrMarkerBroken, err)
 	}
 	return &m, nil
 }
@@ -71,6 +142,7 @@ func DeleteMarker(p Paths) error {
 	if err := os.Remove(MarkerPath(p)); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("delete marker: %w", err)
 	}
+	syncDir(p.StateDir) // or a power cut brings it back
 	return nil
 }
 
@@ -86,6 +158,21 @@ type Plan struct {
 	RequestID string
 	Ops       []Op
 	Verdicts  []domain.Verdict
+	// Window is how long it waits to be kept. Zero means ConfirmWindow.
+	Window time.Duration
+	// TokenHash goes into the marker once the work is done.
+	TokenHash string
+	// VPNChosen is copied to the marker.
+	VPNChosen bool
+	// Snapshot adds what only this plan changes, before the first op.
+	Snapshot func(context.Context, *Snapshot) error
+}
+
+func (p Plan) window() time.Duration {
+	if p.Window > 0 {
+		return p.Window
+	}
+	return ConfirmWindow
 }
 
 func (p Plan) Descriptions() []string {
@@ -110,8 +197,13 @@ type Applier struct {
 	Paths Paths
 	// Reload makes networkd re-read its config.
 	Reload func(context.Context) error
-	// Now is injectable so tests skip the 90s wait.
+	// Now is injectable so tests skip the 90s wait. It is only a wall clock.
 	Now func() time.Time
+	// Clock is both clocks. Nil uses the real ones.
+	Clock func() Moment
+	// Before runs under the lock, ahead of the snapshot: the search for lines
+	// has to be gone by then.
+	Before func(context.Context)
 	// OnRollback lets the caller emit wan.apply_rolled_back.
 	OnRollback func(planID uint)
 }
@@ -121,11 +213,38 @@ type Applier struct {
 // backup domestic lines.
 var tablesToSnapshot = []int{201, 202, WGTable, 204, 205, 206, 207, 208, 209, 210, 211, 212, 213}
 
-func (a *Applier) now() time.Time {
-	if a.Now == nil {
-		return time.Now()
+// Moment is now, on the applier's clocks.
+func (a *Applier) Moment() Moment {
+	switch {
+	case a.Clock != nil:
+		return a.Clock()
+	case a.Now != nil:
+		return Moment{Wall: a.Now()}
 	}
-	return a.Now()
+	return Now()
+}
+
+// marker reads the waiting change, and repairs the note a power cut spoiled.
+func (a *Applier) marker(ctx context.Context) (*Marker, error) {
+	m, err := ReadMarker(a.Paths)
+	if !errors.Is(err, ErrMarkerBroken) {
+		return m, err
+	}
+	rec, recErr := a.Repo.Latest(ctx)
+	if recErr != nil && !errors.Is(recErr, gorm.ErrRecordNotFound) {
+		return nil, fmt.Errorf("%w (and no record to go by: %v)", err, recErr)
+	}
+	if recErr != nil || rec.Phase == domain.PhaseConfirmed || rec.Phase == domain.PhaseRolledBack {
+		return nil, DeleteMarker(a.Paths)
+	}
+	// The window is lost, so it counts like one from before a restart.
+	m = &Marker{PlanID: rec.ID, RequestID: rec.RequestID, Snapshot: snapshotPath(a.Paths, rec.ID),
+		BootID: "unknown", WindowSec: int64(SetupWindow / time.Second), Working: rec.Phase != domain.PhaseApplied}
+	return m, WriteMarker(a.Paths, *m)
+}
+
+func snapshotPath(p Paths, planID uint) string {
+	return filepath.Join(p.StateDir, fmt.Sprintf("snap-%d.json", planID))
 }
 
 // Apply snapshots, runs ops in order, reloads, arms. A failing op restores now, not in 90s.
@@ -136,12 +255,15 @@ func (a *Applier) Apply(ctx context.Context, p Plan, performedTakeover bool) (*d
 	}
 	defer unlock()
 	// One armed change at a time: a second apply orphans the first snapshot.
-	m, err := ReadMarker(a.Paths)
+	m, err := a.marker(ctx)
 	if err != nil {
 		return nil, fmt.Errorf("read dead-man: %w", err)
 	}
 	if m != nil {
 		return nil, fmt.Errorf("plan %d is still armed; confirm it or let it revert first", m.PlanID)
+	}
+	if a.Before != nil {
+		a.Before(ctx)
 	}
 
 	rec := &domain.ApplyRecord{
@@ -160,7 +282,13 @@ func (a *Applier) Apply(ctx context.Context, p Plan, performedTakeover bool) (*d
 		_ = a.Repo.SetPhase(ctx, rec.ID, domain.PhaseFailed, err.Error())
 		return nil, fmt.Errorf("snapshot: %w", err)
 	}
-	snapPath := filepath.Join(a.Paths.StateDir, fmt.Sprintf("snap-%d.json", rec.ID))
+	if p.Snapshot != nil {
+		if err := p.Snapshot(ctx, snap); err != nil {
+			_ = a.Repo.SetPhase(ctx, rec.ID, domain.PhaseFailed, err.Error())
+			return nil, fmt.Errorf("snapshot: %w", err)
+		}
+	}
+	snapPath := snapshotPath(a.Paths, rec.ID)
 	if err := a.Snap.Save(snap, snapPath); err != nil {
 		_ = a.Repo.SetPhase(ctx, rec.ID, domain.PhaseFailed, err.Error())
 		return nil, fmt.Errorf("save snapshot: %w", err)
@@ -169,8 +297,9 @@ func (a *Applier) Apply(ctx context.Context, p Plan, performedTakeover bool) (*d
 
 	// Arm before the first mutation: a crash or severed request during apply
 	// must leave the standalone timer enough information to restore intent.
-	deadline := a.now().Add(ConfirmWindow)
-	marker := Marker{PlanID: rec.ID, RequestID: rec.RequestID, Snapshot: snapPath, DeadlineUnix: deadline.Unix()}
+	marker := Marker{PlanID: rec.ID, RequestID: rec.RequestID, Snapshot: snapPath,
+		Working: true, VPNChosen: p.VPNChosen}
+	marker.start(a.Moment(), p.window())
 	if err := WriteMarker(a.Paths, marker); err != nil {
 		_ = a.Repo.SetPhase(ctx, rec.ID, domain.PhaseFailed, err.Error())
 		return nil, fmt.Errorf("arm dead-man: %w", err)
@@ -197,21 +326,23 @@ func (a *Applier) Apply(ctx context.Context, p Plan, performedTakeover bool) (*d
 		}
 	}
 	// Give the operator the full window once all operations have finished.
-	deadline = a.now().Add(ConfirmWindow)
-	marker.DeadlineUnix = deadline.Unix()
+	at := a.Moment()
+	marker.start(at, p.window())
+	// Only from here on can it be kept.
+	marker.Working, marker.TokenHash = false, p.TokenHash
 	if err := WriteMarker(a.Paths, marker); err != nil {
 		return restoreFailure(fmt.Errorf("update dead-man: %w", err))
 	}
 
-	rec.Deadline = &deadline
+	deadline := at.Wall.Add(p.window())
+	rec.Deadline, rec.Window = &deadline, p.window()
 	rec.Phase = domain.PhaseApplied
 	if err := a.Repo.SetPhase(ctx, rec.ID, domain.PhaseApplied, ""); err != nil {
-		return nil, fmt.Errorf("record applied: %w", err)
+		return restoreFailure(fmt.Errorf("record applied: %w", err))
 	}
 	return rec, nil
 }
 
-// Confirm disarms the dead-man.
 // restoreFailed disarms once the budget is spent, or the timer retries forever.
 func (a *Applier) restoreFailed(ctx context.Context, m *Marker, cause error) error {
 	m.Attempts++
@@ -222,23 +353,46 @@ func (a *Applier) restoreFailed(ctx context.Context, m *Marker, cause error) err
 		return fmt.Errorf("restore: %w (attempt %d of %d)", cause, m.Attempts, MaxRollbackAttempts)
 	}
 
+	// Noted before the marker goes: gone without a note reads as put back.
+	msg := fmt.Sprintf(gaveUp+" %d times, giving up: %v", m.Attempts, cause)
+	perr := a.Repo.SetPhase(ctx, m.PlanID, domain.PhaseFailed, msg)
 	if derr := DeleteMarker(a.Paths); derr != nil {
 		return fmt.Errorf("restore: %w (disarming also failed: %v)", cause, derr)
 	}
-	msg := fmt.Sprintf("restore failed %d times, giving up: %v", m.Attempts, cause)
-	if perr := a.Repo.SetPhase(ctx, m.PlanID, domain.PhaseFailed, msg); perr != nil {
+	if perr != nil {
 		return fmt.Errorf("%s (recording it also failed: %v)", msg, perr)
 	}
 	return errors.New(msg)
 }
 
+// Rearm starts the window again after a reboot: nobody could keep the change
+// while the router was away.
+func (a *Applier) Rearm(ctx context.Context) error {
+	unlock, err := TryNetworkLock(a.Paths)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	m, err := a.marker(ctx)
+	if err != nil || m == nil {
+		return err
+	}
+	at := a.Moment()
+	if m.BootID == "" || at.BootID == "" || m.BootID == at.BootID || m.Expired(at) {
+		return nil
+	}
+	m.start(at, m.window())
+	return WriteMarker(a.Paths, *m)
+}
+
+// Confirm disarms the dead-man.
 func (a *Applier) Confirm(ctx context.Context, planID uint) error {
 	unlock, err := TryNetworkLock(a.Paths)
 	if err != nil {
 		return err
 	}
 	defer unlock()
-	m, err := ReadMarker(a.Paths)
+	m, err := a.marker(ctx)
 	if err != nil {
 		return err
 	}
@@ -248,7 +402,10 @@ func (a *Applier) Confirm(ctx context.Context, planID uint) error {
 	if planID != 0 && m.PlanID != planID {
 		return fmt.Errorf("marker is for plan %d, not %d", m.PlanID, planID)
 	}
-	if m.Expired(a.now()) {
+	if m.Working {
+		return domain.ErrStillApplying
+	}
+	if m.Expired(a.Moment()) {
 		return fmt.Errorf("confirmation window expired; waiting for rollback")
 	}
 	if err := a.Repo.SetPhase(ctx, m.PlanID, domain.PhaseConfirmed, ""); err != nil {
@@ -269,7 +426,7 @@ func (a *Applier) RollbackPlan(ctx context.Context, ifExpired bool, planID uint)
 		return false, err
 	}
 	defer unlock()
-	m, err := ReadMarker(a.Paths)
+	m, err := a.marker(ctx)
 	if err != nil {
 		return false, err
 	}
@@ -282,13 +439,13 @@ func (a *Applier) RollbackPlan(ctx context.Context, ifExpired bool, planID uint)
 	if planID != 0 && m.PlanID != planID {
 		return false, fmt.Errorf("marker is for plan %d, not %d", m.PlanID, planID)
 	}
-	if ifExpired && !m.Expired(a.now()) {
+	if ifExpired && !m.Expired(a.Moment()) {
 		return false, nil
 	}
 
 	snap, err := LoadSnapshot(m.Snapshot)
 	if err != nil {
-		return false, fmt.Errorf("load snapshot %s: %w", m.Snapshot, err)
+		return false, a.restoreFailed(ctx, m, fmt.Errorf("load snapshot %s: %w", m.Snapshot, err))
 	}
 	if err := a.Snap.Restore(ctx, snap); err != nil {
 		return false, a.restoreFailed(ctx, m, err)
@@ -319,6 +476,9 @@ func ReloadNetworkd(ctx context.Context) error {
 	return nil
 }
 
+// ErrNetworkBusy passes by itself, so it is worth another try.
+var ErrNetworkBusy = errors.New("another network operation is in progress")
+
 // TryNetworkLock coordinates the panel, health reconciliation and standalone timer.
 // flock is released by the kernel if either process dies.
 func TryNetworkLock(paths Paths) (func(), error) {
@@ -331,7 +491,7 @@ func TryNetworkLock(paths Paths) (func(), error) {
 	}
 	if err := unix.Flock(int(f.Fd()), unix.LOCK_EX|unix.LOCK_NB); err != nil {
 		_ = f.Close()
-		return nil, fmt.Errorf("another network operation is in progress: %w", err)
+		return nil, fmt.Errorf("%w: %w", ErrNetworkBusy, err)
 	}
 	return func() { _ = unix.Flock(int(f.Fd()), unix.LOCK_UN); _ = f.Close() }, nil
 }

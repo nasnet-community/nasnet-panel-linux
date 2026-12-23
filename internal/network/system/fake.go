@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"slices"
 	"sort"
 	"sync"
 )
@@ -39,6 +40,13 @@ func (f *FakeBackend) Links(context.Context) ([]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return append([]string(nil), f.LinkNames...), f.Err
+}
+
+func (f *FakeBackend) LinkDel(_ context.Context, name string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.LinkNames = slices.DeleteFunc(f.LinkNames, func(n string) bool { return n == name })
+	return f.Err
 }
 
 func (f *FakeBackend) Addrs(context.Context) ([]Addr, error) {

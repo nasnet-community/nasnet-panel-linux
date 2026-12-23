@@ -4,6 +4,7 @@ package system
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"os"
@@ -28,6 +29,21 @@ func (b *netlinkBackend) Links(context.Context) ([]string, error) {
 		out = append(out, l.Attrs().Name)
 	}
 	return out, nil
+}
+
+func (b *netlinkBackend) LinkDel(_ context.Context, name string) error {
+	link, err := netlink.LinkByName(name)
+	if err != nil {
+		var missing netlink.LinkNotFoundError
+		if errors.As(err, &missing) {
+			return nil
+		}
+		return fmt.Errorf("link %s: %w", name, err)
+	}
+	if err := netlink.LinkDel(link); err != nil {
+		return fmt.Errorf("link del %s: %w", name, err)
+	}
+	return nil
 }
 
 func (b *netlinkBackend) Addrs(context.Context) ([]Addr, error) {

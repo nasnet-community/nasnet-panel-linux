@@ -71,6 +71,16 @@ func RenderUplink(in domain.NetworkInterface, table int) UplinkFile {
 	b.WriteString("[Match]\n")
 	writeMatch(&b, in)
 
+	if in.LinkMTU > 0 || in.LinkMAC != "" {
+		b.WriteString("\n[Link]\n")
+		if in.LinkMTU > 0 {
+			fmt.Fprintf(&b, "MTUBytes=%d\n", in.LinkMTU)
+		}
+		if in.LinkMAC != "" {
+			fmt.Fprintf(&b, "MACAddress=%s\n", in.LinkMAC)
+		}
+	}
+
 	b.WriteString("\n[Network]\n")
 	if in.Method == domain.MethodStatic && in.StaticAddress != "" {
 		fmt.Fprintf(&b, "DHCP=no\nAddress=%s\n", in.StaticAddress)
@@ -314,6 +324,11 @@ func WriteFiles(dir string, files []UplinkFile) error {
 	}
 	for _, f := range files {
 		p := filepath.Join(dir, f.Name)
+		// networkd sets a port up again when its file was written, even with the
+		// same words, and that drops the line for a moment
+		if old, err := os.ReadFile(p); err == nil && string(old) == f.Content {
+			continue
+		}
 		if err := os.WriteFile(p, []byte(f.Content), 0o644); err != nil {
 			return fmt.Errorf("write %s: %w", p, err)
 		}

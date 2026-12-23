@@ -70,7 +70,8 @@ func (r *wifiRepository) Save(ctx context.Context, cfg *domain.WifiConfig) error
 	// Go field names, not columns: GORM renames SSID to s_s_i_d. Select is what
 	// makes false and 0 actually get written.
 	return r.db.WithContext(ctx).Model(&domain.WifiConfig{}).Where("id = ?", cfg.ID).
-		Select("Mode", "SSID", "PSK", "CountryCode", "Band", "Channel", "Hidden", "Enabled").
+		Select("Mode", "SSID", "PSK", "CountryCode", "Band", "Channel", "Hidden", "Enabled",
+			"BothBands", "FollowsID").
 		Updates(cfg).Error
 }
 

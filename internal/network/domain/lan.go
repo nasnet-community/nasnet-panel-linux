@@ -49,6 +49,10 @@ type WifiConfig struct {
 	Channel     int    `gorm:"not null;default:0" json:"channel"`
 	Hidden      bool   `gorm:"not null;default:false" json:"hidden"`
 	Enabled     bool   `gorm:"not null;default:false" json:"enabled"`
+	// BothBands means a second radio carries the same name on the other band.
+	// That radio's own row names this one in FollowsID.
+	BothBands bool `gorm:"not null;default:false" json:"both_bands"`
+	FollowsID uint `gorm:"not null;default:0" json:"follows_id"`
 
 	CreatedAt time.Time      `json:"created_at"`
 	UpdatedAt time.Time      `json:"updated_at"`

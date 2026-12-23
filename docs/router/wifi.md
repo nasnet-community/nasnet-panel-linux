@@ -18,7 +18,7 @@ You need the local network turned on, and a radio that supports access point mod
 
    | Field | Rules |
    |-------|-------|
-   | Network name | 1 to 32 bytes |
+   | Network name | 1 to 32 bytes. Names with "star", "starlink", "vpn" or "iran" in them are refused: everyone nearby can read the name. |
    | Passphrase | 8 to 63 characters. A network without a passphrase is not possible. |
    | Country | Required. Two letters, such as `IR`. Without it the radio may not transmit on most channels. |
    | Band | 2.4 GHz, 5 GHz or 6 GHz, whichever the radio has |
@@ -31,7 +31,7 @@ Wi-Fi clients land on the same network as wired devices: same addresses, DNS and
 
 Good to know:
 
-- One access point per box, even with several radios.
+- One network name per box. With two radios it can run on 2.4 and 5 GHz at once.
 - Security is not a setting. It is WPA3 transition mode, which WPA2 clients can still join, or plain WPA2 where the installed hostapd has no WPA3. The card says which.
 - Channels that need radar detection, or that the country does not allow, are not offered. The card counts how many it hid.
 - There is no guest network, no channel width setting and no MAC filter.
@@ -54,7 +54,7 @@ Enterprise (802.1X) networks show up in a scan but cannot be joined: there is on
 | "No radios on this box" | No Wi-Fi hardware was found. A USB adapter shows up once plugged in. |
 | "hostapd is not installed, so … cannot be an access point" | Install the `hostapd` package. The router installer normally does. |
 | "radio … does not support access point mode" | The radio or its driver can only join networks. |
-| "set a country code before enabling an access point…" | The box has no regulatory country yet. |
 | "iwd is not installed, so … cannot join a network" | Install the `iwd` package. |
-| "one access point at a time…" | Another radio already serves one. Turn that one off first. |
+| "one access point name at a time…" | Another radio already runs a different name. Use the same name, or turn that one off first. |
+| "Both bands need two free Wi-Fi cards…" | The second radio is missing, is used as a line, or lacks the other band. |
 | "An access point needs a local network to bridge into." | Turn on the local network first. |

@@ -124,9 +124,14 @@ func (u *adminUsecase) GetBlockedDomainStats(ctx context.Context, days int, node
 		NodeIDs: nodeIDs,
 		From:    from,
 		To:      to,
-		Limit:   10000,
 	}
 
+	// Summed by the database: a busy day has more rows than are read below
+	totals, err := u.nodeRepo.GetAccessLogTotals(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	filter.RejectedOnly, filter.Limit = true, 50000
 	summaries, _, err := u.nodeRepo.GetAccessLogSummaries(ctx, filter)
 	if err != nil {
 		return nil, err
@@ -140,12 +145,9 @@ func (u *adminUsecase) GetBlockedDomainStats(ctx context.Context, days int, node
 	}
 
 	domainMap := make(map[string]*domainInfo)
-	var totalRejected, totalAccepted int64
+	totalAccepted, totalRejected := totals.AcceptedCount, totals.RejectedCount
 
 	for _, s := range summaries {
-		totalAccepted += s.AcceptedCount
-		totalRejected += s.RejectedCount
-
 		// Parse rejected domains JSON
 		if s.RejectedDomains == "" || s.RejectedDomains == "null" {
 			continue

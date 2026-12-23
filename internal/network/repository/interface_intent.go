@@ -23,11 +23,18 @@ func RestoreInterfaceIntent(ctx context.Context, db *gorm.DB, rows []domain.Inte
 			}
 		}
 		for _, r := range rows {
-			if err := tx.Model(&domain.NetworkInterface{}).Where("id = ?", r.ID).
-				Updates(map[string]any{"Role": r.Role, "Slot": r.Slot, "MasterID": r.MasterID,
-					"Method": r.Method, "StaticAddress": r.StaticAddress, "StaticGateway": r.StaticGateway,
-					"GatewayOnLink": r.GatewayOnLink, "DNSServer": r.DNSServer, "DNSServer2": r.DNSServer2,
-					"DNSDomains": r.DNSDomains, "LearnedGateway": r.LearnedGateway}).Error; err != nil {
+			set := map[string]any{"Role": r.Role, "Slot": r.Slot, "MasterID": r.MasterID,
+				"Method": r.Method, "StaticAddress": r.StaticAddress, "StaticGateway": r.StaticGateway,
+				"GatewayOnLink": r.GatewayOnLink, "DNSServer": r.DNSServer, "DNSServer2": r.DNSServer2,
+				"DNSDomains": r.DNSDomains, "LearnedGateway": r.LearnedGateway,
+				"LinkMTU": r.LinkMTU, "LinkMAC": r.LinkMAC}
+			if r.Label != nil {
+				set["Label"] = *r.Label
+			}
+			if r.ForceState != nil {
+				set["ForceState"] = *r.ForceState
+			}
+			if err := tx.Model(&domain.NetworkInterface{}).Where("id = ?", r.ID).Updates(set).Error; err != nil {
 				return err
 			}
 		}
@@ -40,5 +47,6 @@ func SaveWANIntent(ctx context.Context, tx *gorm.DB, row domain.NetworkInterface
 		Updates(map[string]any{"Method": row.Method, "StaticAddress": row.StaticAddress,
 			"StaticGateway": row.StaticGateway, "GatewayOnLink": row.GatewayOnLink,
 			"DNSServer": row.DNSServer, "DNSServer2": row.DNSServer2,
-			"DNSDomains": row.DNSDomains, "LearnedGateway": row.LearnedGateway}).Error
+			"DNSDomains": row.DNSDomains, "LearnedGateway": row.LearnedGateway,
+			"LinkMTU": row.LinkMTU, "LinkMAC": row.LinkMAC}).Error
 }

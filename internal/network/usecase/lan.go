@@ -316,15 +316,7 @@ func (u *networkUsecase) UpdateLAN(ctx context.Context, cfg domain.LANConfig) ([
 		}
 		return verdicts, nil, err
 	}
-	ops := rec.Ops
-	if ops == nil {
-		ops = []string{}
-	}
-	view := &ApplyView{PlanID: rec.ID, Ops: ops}
-	if rec.Deadline != nil {
-		view.ConfirmDeadlineUnix = rec.Deadline.Unix()
-	}
-	return verdicts, view, nil
+	return verdicts, applyViewOf(rec), nil
 }
 
 func lanOpDesc(cfg domain.LANConfig) string {

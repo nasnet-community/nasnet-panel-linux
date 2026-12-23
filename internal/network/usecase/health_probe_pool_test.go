@@ -211,6 +211,7 @@ func TestApplyPoolRoutes_MirrorsIntoTheDomesticTableDuringFailover(t *testing.T)
 	ctx := context.Background()
 	f.uc.IfRepo = &stubIfRepo{rows: []domain.NetworkInterface{
 		{ID: 1, IfName: "eth0", Key: "eth0", Role: domain.RoleWAN, Slot: domain.SlotDomestic, Present: true},
+		{ID: 2, IfName: "dish0", Key: "dish0", Role: domain.RoleWAN, Slot: domain.SlotSecondary, Present: true},
 	}}
 	f.uc.viaByIf = map[string]string{"eth0": "pool"}
 

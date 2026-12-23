@@ -82,6 +82,9 @@ func (f *fakeNasNetAPI) names() []string {
 type hostDoH map[string]string
 
 func (h hostDoH) Resolve(_ context.Context, host string) (netip.Addr, error) {
+	if a, err := netip.ParseAddr(host); err == nil {
+		return a, nil // like the real one
+	}
 	if a := h[host]; a != "" {
 		return netip.MustParseAddr(a), nil
 	}

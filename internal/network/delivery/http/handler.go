@@ -4,9 +4,11 @@ import (
 	"errors"
 	"io"
 	"io/fs"
+	"net"
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	auditDomain "github.com/nasnet-community/nasnet-panel-linux/internal/audit/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/usecase"
 )
@@ -14,12 +16,15 @@ import (
 type Handler struct {
 	uc         usecase.NetworkUsecase
 	routerMode bool
+	audit      auditDomain.AuditLogUsecase
 }
 
 // routerMode is captured at construction (off = 404)
 func NewHandler(uc usecase.NetworkUsecase, routerMode bool) *Handler {
 	return &Handler{uc: uc, routerMode: routerMode}
 }
+
+func (h *Handler) SetAuditUC(uc auditDomain.AuditLogUsecase) { h.audit = uc }
 
 func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	n := rg.Group("/network")
@@ -35,17 +40,33 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 		n.POST("/confirm", h.Confirm)
 		n.POST("/rollback", h.Rollback)
 
+		// The dashboard. Reads only, but for the retry.
+		n.GET("/overview", h.Overview)
+		n.GET("/history", h.History)
+		n.GET("/events-feed", h.EventsFeed)
+		n.POST("/vpn/retry", h.RetryVPN)
+
+		n.POST("/setup/plan", h.PlanSetup)
+		n.POST("/setup/apply", h.ApplySetup)
+		n.GET("/setup/run", h.SetupRun)
+		n.GET("/setup/current", h.CurrentSetup)
+		n.POST("/setup/confirm", h.ConfirmSetup)
+		n.POST("/setup/undo", h.UndoSetup)
+
 		n.GET("/lan", h.GetLAN)
 		n.PUT("/lan", h.UpdateLAN)
 		n.GET("/lan/devices", h.ListDevices)
 		n.PUT("/lan/devices/:mac/label", h.SetDeviceLabel)
 
+		h.registerDetectRoutes(n)
+
 		n.GET("/wifi/radios", h.ListRadios)
+		n.GET("/wifi/:key/password", h.WifiPassword)
 		n.PUT("/wifi/ap", h.EnableAP)
 		n.DELETE("/wifi/:key", h.DisableWifi)
 		n.POST("/wifi/scan/:key", h.ScanWifi)
 		n.POST("/wifi/connect/:key", h.ConnectWifi)
-		// Only enable and disable touch packets; role changes redistribute
+		// Only enable, use and disable touch packets; role changes redistribute
 		// flows, and the rest is plain storage.
 		n.GET("/vpn/profiles", h.ListVPNProfiles)
 		n.POST("/vpn/profiles", h.CreateVPNProfile)
@@ -54,6 +75,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 		n.POST("/vpn/parse", h.ParseVPNInput)
 		n.POST("/vpn/keypair", h.GenerateVPNKeypair)
 		n.POST("/vpn/profiles/:id/enable", h.EnableVPNProfile)
+		n.POST("/vpn/profiles/:id/use", h.UseVPNProfile)
 		n.POST("/vpn/profiles/:id/disable", h.DisableVPNProfile)
 		n.PATCH("/vpn/profiles/:id/role", h.SetVPNProfileRole)
 		n.PATCH("/vpn/profiles/:id/transport", h.SetVPNProfileTransport)
@@ -160,12 +182,27 @@ func (h *Handler) Identify(c *gin.Context) {
 		gin.H{"success": false, "error": "identify is not available in stage 1"})
 }
 
+// callerOf reads the connection itself: a forwarded-for header can say anything.
+func callerOf(c *gin.Context) domain.Caller {
+	caller := domain.Caller{Host: c.Request.Host}
+	if host, _, err := net.SplitHostPort(c.Request.RemoteAddr); err == nil {
+		caller.Peer = host
+	}
+	if a, ok := c.Request.Context().Value(http.LocalAddrContextKey).(net.Addr); ok {
+		if host, _, err := net.SplitHostPort(a.String()); err == nil {
+			caller.Local = host
+		}
+	}
+	return caller
+}
+
 func (h *Handler) Plan(c *gin.Context) {
 	var req domain.ChangeRequest
 	if err := c.ShouldBindJSON(&req); err != nil {
 		fail(c, http.StatusBadRequest, err)
 		return
 	}
+	req.Caller = callerOf(c)
 	view, err := h.uc.Plan(c.Request.Context(), req)
 	if err != nil {
 		fail(c, http.StatusInternalServerError, err)
@@ -181,6 +218,7 @@ func (h *Handler) Apply(c *gin.Context) {
 		fail(c, http.StatusBadRequest, err)
 		return
 	}
+	req.Caller = callerOf(c)
 
 	plan, err := h.uc.Plan(c.Request.Context(), req)
 	if err != nil {
@@ -211,7 +249,11 @@ func (h *Handler) Confirm(c *gin.Context) {
 	_ = c.ShouldBindJSON(&body) // empty body is valid
 
 	if err := h.uc.Confirm(c.Request.Context(), body.PlanID); err != nil {
-		fail(c, http.StatusBadRequest, err)
+		code := http.StatusBadRequest
+		if errors.Is(err, domain.ErrStillApplying) {
+			code = http.StatusConflict // ask again in a moment
+		}
+		fail(c, code, err)
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true})

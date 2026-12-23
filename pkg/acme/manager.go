@@ -78,9 +78,6 @@ type CertManager struct {
 // client for the outbound-proxy path. DNS-01 TXT/A still hit the system
 // resolver — not proxyable via SOCKS5.
 func NewCertManager(email, cacheDir string, staging bool, httpClient *http.Client) (*CertManager, error) {
-	if email == "" {
-		return nil, errors.New("email is required for Let's Encrypt account")
-	}
 	if cacheDir == "" {
 		cacheDir = "/tmp/acme"
 	}
@@ -453,8 +450,10 @@ func (m *CertManager) finalizeOrder(ctx context.Context, order *acme.Order, doma
 
 // ensureAccount registers account if needed
 func (m *CertManager) ensureAccount(ctx context.Context) error {
-	acct := &acme.Account{
-		Contact: []string{"mailto:" + m.email},
+	acct := &acme.Account{}
+	// Let's Encrypt takes an account without one.
+	if m.email != "" {
+		acct.Contact = []string{"mailto:" + m.email}
 	}
 
 	_, err := m.client.Register(ctx, acct, acme.AcceptTOS)

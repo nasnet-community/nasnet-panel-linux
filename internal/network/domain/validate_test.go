@@ -178,15 +178,31 @@ func TestValidate_V18_LockoutNeedsConfirmation(t *testing.T) {
 	i := in(ChangeRequest{InterfaceID: 1, Role: RoleUnassigned})
 	i.PeerIfName = "enp1s0"
 
-	vs := Validate(i)
-	r := firstReject(vs)
-	if r == nil || r.Rule != "V18" {
-		t.Fatalf("unassigning the admin path was accepted: %+v", vs)
+	v18 := func(vs []Verdict) *Verdict {
+		for i := range vs {
+			if vs[i].Rule == "V18" {
+				return &vs[i]
+			}
+		}
+		return nil
+	}
+	// Not a reject: the page hides the CONFIRM box for those.
+	if r := v18(Validate(i)); r == nil || r.Level != LevelConfirm {
+		t.Fatalf("unassigning the admin path was accepted: %+v", Validate(i))
 	}
 
 	i.Req.Confirmed = true
-	if Rejected(Validate(i)) {
-		t.Error("confirmed lockout should pass with the dead-man armed")
+	if vs := Validate(i); Rejected(vs) || v18(vs) != nil {
+		t.Errorf("confirmed lockout should pass with the dead-man armed: %+v", vs)
+	}
+
+	// Taking the slot from the port the browser is on is the same lockout.
+	evicted := uint(1)
+	take := in(ChangeRequest{InterfaceID: 2, Role: RoleWAN, Slot: SlotDomestic, EvictID: &evicted})
+	take.PeerIfName = "enp1s0"
+	take.Rows[0].Role, take.Rows[0].Slot = RoleWAN, SlotDomestic
+	if r := v18(Validate(take)); r == nil || r.Level != LevelConfirm {
+		t.Fatalf("evicting the admin path was accepted: %+v", Validate(take))
 	}
 }
 

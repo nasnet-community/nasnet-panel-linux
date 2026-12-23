@@ -256,13 +256,20 @@ func TestApplySysctls_SetsTheBridgeRPFilter(t *testing.T) {
 func TestWaitForBridgeAddr_ReturnsOnceTheAddressAppears(t *testing.T) {
 	be := system.NewFakeBackend()
 	be.AddrList = []system.Addr{{IfName: "lan0", CIDR: "10.77.0.1/24"}}
-	if err := waitForBridgeAddr(context.Background(), be, "lan0", 100*time.Millisecond); err != nil {
+	if err := waitForBridgeAddr(context.Background(), be, "lan0", "10.77.0.1/24", 100*time.Millisecond); err != nil {
 		t.Errorf("address was present but the wait failed: %v", err)
+	}
+	if err := waitForBridgeAddr(context.Background(), be, "lan0", "192.168.50.1/24", 100*time.Millisecond); err == nil {
+		t.Error("the old address was taken for the new one")
+	}
+	be.AddrList = append(be.AddrList, system.Addr{IfName: "lan0", CIDR: "192.168.50.1/24"})
+	if err := waitForBridgeAddr(context.Background(), be, "lan0", "192.168.50.1/24", 100*time.Millisecond); err != nil {
+		t.Errorf("both are there and the wait failed: %v", err)
 	}
 }
 
 func TestWaitForBridgeAddr_FailsLoudlyWhenTheBridgeNeverAppears(t *testing.T) {
-	err := waitForBridgeAddr(context.Background(), system.NewFakeBackend(), "lan0",
+	err := waitForBridgeAddr(context.Background(), system.NewFakeBackend(), "lan0", "10.77.0.1/24",
 		100*time.Millisecond)
 	if err == nil {
 		t.Fatal("a missing bridge must fail the apply, not start dnsmasq against nothing")

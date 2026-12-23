@@ -498,16 +498,12 @@ func (u *adminUsecase) BulkManageInbounds(ctx context.Context, subscriptionIDs [
 			}
 
 			// Derive flow and encryption from inbound protocol settings
-			flow := ""
+			flow := inbound.UserFlow()
 			encryption := ""
 			protocol := strings.ToLower(inbound.Protocol)
 			switch protocol {
 			case "vless":
-				vless := inbound.GetVLESSSettingsOrDefault()
-				encryption = vless.Encryption
-				if strings.Contains(inbound.LinkFormat, "xtls-rprx-vision") {
-					flow = "xtls-rprx-vision"
-				}
+				encryption = inbound.GetVLESSSettingsOrDefault().Encryption
 			case "vmess":
 				encryption = "auto"
 			}

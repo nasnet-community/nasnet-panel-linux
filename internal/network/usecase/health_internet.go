@@ -17,6 +17,11 @@ func defaultInternetLimits() internetLimits {
 	return internetLimits{FailsToDown: 5, SuccsToUp: 12, Dwell: 120 * time.Second}
 }
 
+func (l internetLimits) alone() internetLimits {
+	l.SuccsToUp, l.Dwell = looksWhenAlone, 0
+	return l
+}
+
 // observe runs on the health tick, snapshot on whichever goroutine asks.
 type internetState struct {
 	mu         sync.Mutex

@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"time"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/audit/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/logger"
@@ -25,8 +26,15 @@ func NewAuditUsecase(repo domain.AuditLogRepository) domain.AuditLogUsecase {
 	return u
 }
 
-// Log enqueues an audit entry without blocking the caller
+// oncePerDay is what a page does each time it opens; one entry says as much.
+var oncePerDay = map[string]bool{string(domain.AuditNetworkViewWifiPassword): true}
+
+// Log enqueues an audit entry without blocking the caller. One without a name
+// gets that of whoever asked on ctx; without anyone, the panel did it itself.
 func (u *auditUsecase) Log(ctx context.Context, entry *domain.AuditLog) {
+	if a := domain.ActorFrom(ctx); a != (domain.Actor{}) && entry.ActorID == 0 && entry.ActorName == "" {
+		entry.ActorID, entry.ActorName, entry.IPAddress, entry.RequestID = a.ID, a.Name, a.IP, a.RequestID
+	}
 	select {
 	case u.logChan <- entry:
 	default:
@@ -50,11 +58,25 @@ func (u *auditUsecase) Stop() {
 	<-u.done
 }
 
+// loggedToday is only for the writer: it alone knows what is saved already.
+func (u *auditUsecase) loggedToday(e *domain.AuditLog) bool {
+	y, m, d := time.Now().Date()
+	from := time.Date(y, m, d, 0, 0, 0, 0, time.Local)
+	to := from.AddDate(0, 0, 1)
+	_, n, err := u.repo.List(context.Background(), domain.AuditListFilters{
+		Action: e.Action, ActorID: e.ActorID, ActorName: e.ActorName, DateFrom: &from, DateTo: &to, Limit: 1,
+	})
+	return err == nil && n > 0
+}
+
 // writer is a background goroutine that persists audit entries
 func (u *auditUsecase) writer() {
 	defer close(u.done)
 	log := logger.GetLogger()
 	for entry := range u.logChan {
+		if oncePerDay[entry.Action] && u.loggedToday(entry) {
+			continue
+		}
 		if err := u.repo.Create(context.Background(), entry); err != nil {
 			log.WithError(err).WithField("action", entry.Action).Error("Failed to persist audit log")
 		}

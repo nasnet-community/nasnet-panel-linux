@@ -143,6 +143,9 @@ type NetworkInterface struct {
 	DNSServer     string        `json:"dns_server"`  // per link DNS= for resolved
 	DNSDomains    string        `json:"dns_domains"` // per link Domains=, e.g. "~ir" or "~."
 	RouteTable    int           `gorm:"not null;default:0" json:"route_table"`
+	// The line's packet size and hardware address. 0 and "" leave the card alone.
+	LinkMTU int    `gorm:"column:link_mtu;not null;default:0" json:"link_mtu"`
+	LinkMAC string `gorm:"column:link_mac;not null;default:''" json:"link_mac"`
 
 	// Ephemeral sources (phone tethers) get a high metric, no RequiredForOnline,
 	// and do not satisfy the two-uplink minimum.

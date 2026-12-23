@@ -24,6 +24,7 @@ SYSTEMD_UNIT_FILE="/etc/systemd/system/${SYSTEMD_SERVICE}.service"
 # Wizard-created services (bare-metal deploy)
 BACKEND_SERVICE="nasnet-panel"
 BACKEND_UNIT_FILE="/etc/systemd/system/${BACKEND_SERVICE}.service"
+GUARD_UNIT_FILE="/etc/systemd/system/nasnet-guard.service"
 INSTALL_DIR="/usr/local/nasnet-panel"
 BACKEND_BINARY="$INSTALL_DIR/bin/nasnet-panel"
 
@@ -2415,27 +2416,60 @@ ROLLTMR
 }
 
 
+# The kernel forwards from early boot, the panel's rules come much later. Until
+# then this drops what the home sends. The panel's first write replaces it.
+install_guard_unit() {
+    sudo tee "$GUARD_UNIT_FILE" > /dev/null << GUARDSVC || return 1
+[Unit]
+Description=Keeps the home network shut until the panel's rules are in
+Documentation=https://github.com/nasnet-community/nasnet-panel-linux
+DefaultDependencies=no
+Wants=network-pre.target
+After=nftables.service systemd-sysctl.service
+Before=network-pre.target shutdown.target
+Conflicts=shutdown.target
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/bin/sh -c 'grep -qs "NASNET_ROUTER_MODE=1" ${BACKEND_UNIT_FILE} || exit 0; grep -qsx "net.ipv4.ip_forward = 1" /etc/sysctl.d/99-nasnet-router.conf || exit 0; nft list table inet nasnet >/dev/null 2>&1 && exit 0; echo "table inet nasnet { chain filter_fwd { type filter hook forward priority filter; policy drop; }; }" | nft -f -'
+
+[Install]
+WantedBy=sysinit.target
+GUARDSVC
+    sudo systemctl daemon-reload
+    # Not started now: a running router has its rules
+    sudo systemctl enable nasnet-guard.service || return 1
+    step_ok "nasnet-guard.service enabled (from the next start on)"
+}
+
 # Writes the panel unit from the wizard answers, or from .env on updates.
 write_backend_unit() {
     step_info "Creating ${BACKEND_SERVICE}.service..."
 
     local svc_after="network-online.target"
+    local svc_wants="Wants=network-online.target"
     local svc_requires=""
+    if is_router_mode; then
+        # A line that is out would hold up the whole home for two minutes
+        svc_after="network.target systemd-networkd.service"
+        svc_wants=""
+    fi
     if ! is_sqlite; then
         local pg_svc_name="${WIZ_PGSQL_SERVICE_NAME:-${PGSQL_SERVICE_NAME:-postgresql}}"
         if [[ "$pg_svc_name" != "external" ]]; then
             pg_svc_name="${pg_svc_name%.service}.service"
-            svc_after="network-online.target ${pg_svc_name}"
+            svc_after="${svc_after} ${pg_svc_name}"
             svc_requires="Requires=${pg_svc_name}"
         fi
     fi
 
     # ACME (:80) and privileged proxy inbounds need CAP_NET_BIND_SERVICE.
     # Router mode adds netlink, nft and SO_MARK; xray inherits these.
-    local svc_caps="CAP_NET_BIND_SERVICE"
+    # A VPN server opens its ports in ufw or nft (NET_ADMIN; older iptables also needs NET_RAW)
+    local svc_caps="CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE"
     local svc_router_env=""
     if is_router_mode; then
-        svc_caps="CAP_NET_ADMIN CAP_NET_RAW CAP_NET_BIND_SERVICE"
         svc_router_env="Environment=NASNET_ROUTER_MODE=1"
     fi
 
@@ -2445,7 +2479,7 @@ Description=nasnet-panel-linux Backend API
 Documentation=https://github.com/nasnet-community/nasnet-panel-linux
 After=${svc_after}
 ${svc_requires}
-Wants=network-online.target
+${svc_wants}
 
 [Service]
 Type=simple
@@ -2480,7 +2514,11 @@ root_service_stale() {
     local unit="$BACKEND_UNIT_FILE"
     [[ "$(_deploy_mode)" == "systemd" && -f "$unit" ]] || return 1
     ! grep -qx 'User=root' "$unit" && return 0
-    is_router_mode && ! grep -qx 'Environment=NASNET_ROUTER_MODE=1' "$unit"
+    # Before v1.5.0 a VPN server's panel couldn't reach the firewall
+    ! grep -q '^CapabilityBoundingSet=.*CAP_NET_ADMIN' "$unit" && return 0
+    is_router_mode || return 1
+    # install.sh --update leaves the units of v1.4.0 and before, without a guard
+    ! grep -qx 'Environment=NASNET_ROUTER_MODE=1' "$unit" || [[ ! -f "$GUARD_UNIT_FILE" ]]
 }
 
 # Writes this release's units and nasnet command. The panel's updater saved
@@ -2489,7 +2527,7 @@ update_system_files() {
     local tmp="/usr/local/bin/.nasnet-new.$$"
     write_backend_unit || return 1
     if is_router_mode; then
-        install_netrollback_units || return 1
+        install_netrollback_units && install_guard_unit || return 1
     fi
     sudo install -m 755 "${BASH_SOURCE[0]}" "$tmp" && sudo mv -f "$tmp" /usr/local/bin/nasnet || return 1
     sudo systemctl daemon-reload
@@ -2500,7 +2538,7 @@ ensure_root_service() {
     root_service_stale || return 0
     if write_backend_unit && sudo chown -R root:root "$INSTALL_DIR" \
         && sudo chmod 600 "$INSTALL_DIR/.env" && wizard_prepare_xray_dirs \
-        && { ! is_router_mode || install_netrollback_units; } && sudo systemctl daemon-reload; then
+        && { ! is_router_mode || { install_netrollback_units && install_guard_unit; }; } && sudo systemctl daemon-reload; then
         step_ok "${BACKEND_SERVICE} now runs as root"
         return 0
     fi
@@ -2587,7 +2625,7 @@ wizard_build_start_systemd() {
     write_backend_unit || return 1
 
     if is_router_mode; then
-        install_netrollback_units || return 1
+        install_netrollback_units && install_guard_unit || return 1
     else
         step_info "Server mode — network apply dead-man not installed"
     fi
@@ -7677,11 +7715,11 @@ main() {
 
     # Installs before v1.1.0 ran the panel as the login user.
     if root_service_stale && confirm_action \
-        "The panel needs to run as root to change network settings and update itself. Switch it now?" yes; then
+        "The panel's service files are from an older version. Update them now?" yes; then
         if ensure_root_service && sudo systemctl restart "$BACKEND_SERVICE"; then
-            step_ok "${BACKEND_SERVICE} restarted as root"
+            step_ok "Service files updated, ${BACKEND_SERVICE} restarted"
         else
-            step_fail "Switching to root failed"
+            step_fail "The service files couldn't be updated"
         fi
         press_any_key
     fi

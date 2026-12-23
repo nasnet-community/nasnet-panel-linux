@@ -29,6 +29,8 @@ type ApplyRecord struct {
 
 	SnapshotPath string     `json:"snapshot_path"`
 	Deadline     *time.Time `json:"deadline"`
+	// Window is how long it can be kept, for the answer to an apply.
+	Window time.Duration `gorm:"-" json:"-"`
 	// PerformedTakeover records that this apply moved netplan aside, disabled cloud-init networking and masked NetworkManager
 	PerformedTakeover bool   `gorm:"not null;default:false" json:"performed_takeover"`
 	Error             string `json:"error"`

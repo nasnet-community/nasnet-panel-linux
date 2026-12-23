@@ -10,6 +10,8 @@ import (
 	"gopkg.in/telebot.v3"
 )
 
+const certRetryEvery = 6 * time.Hour
+
 // checkCertRenewals auto-renews expiring ACME certs and alerts admins about
 // manual certs (which can't be auto-renewed) before they lapse. A renewal
 // updates the cert on record; the SNI usecase re-pushes it to the nodes.
@@ -23,6 +25,11 @@ func (s *Scheduler) checkCertRenewals(ctx context.Context) {
 
 	for _, sni := range certs {
 		if sni.AutoRenew && sni.IsAutoIssued {
+			// This runs every minute, and Let's Encrypt blocks a domain that
+			// keeps failing.
+			if sni.IssueError != "" && time.Since(sni.UpdatedAt) < certRetryEvery {
+				continue
+			}
 			log.WithField("domain", sni.Domain).Info("Scheduler: Renewing certificate...")
 			if err := s.sniUsecase.RenewCertificate(ctx, sni.ID); err != nil {
 				log.WithField("domain", sni.Domain).WithError(err).Error("Scheduler: Failed to auto-renew certificate")

@@ -313,7 +313,12 @@ func (u *networkUsecase) finishTrace(ctx context.Context, v *TraceView, startNod
 	switch {
 	// A multipath default only ever lives in the pool's table.
 	case system.IsWGLink(route.OifName) || len(route.Nexthops) > 0:
-		nodes = append(nodes, "table-203", "wg", "table-202", "uplink-secondary", "world-foreign")
+		nodes = append(nodes, "table-203", "wg")
+		if ups, err := u.uplinks(ctx); err == nil && vpnRidesDomestic(ups) {
+			nodes = append(nodes, "table-201", "uplink-domestic", "world-foreign")
+		} else {
+			nodes = append(nodes, "table-202", "uplink-secondary", "world-foreign")
+		}
 		v.FinalVerdict = "delivered-vpn"
 	case isSecondaryTable(table):
 		// Out the secondary uplink in the clear: the kill switch stops this.

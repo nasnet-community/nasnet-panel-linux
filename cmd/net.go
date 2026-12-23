@@ -2,18 +2,18 @@ package cmd
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
-	"time"
 
 	"github.com/nasnet-community/nasnet-panel-linux/config"
-	networkDomain "github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/repository"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/system"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/usecase"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/database"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/nft"
 	"github.com/spf13/cobra"
+	"gorm.io/gorm"
 )
 
 func newNetCmd() *cobra.Command {
@@ -62,19 +62,43 @@ func netApplyPending() bool {
 	return err == nil && m != nil
 }
 
+// rollbackApplier puts everything back on its own: the panel may be dead.
+func rollbackApplier(db *gorm.DB, backend system.Backend, paths system.Paths) *system.Applier {
+	return &system.Applier{
+		Snap: usecase.NewSnapshotter(usecase.Deps{
+			Backend:    backend,
+			Nft:        nft.NewManager(nft.NewCmdApplier("")),
+			Paths:      paths,
+			IfRepo:     repository.NewInterfaceRepository(db),
+			LANRepo:    repository.NewLANRepository(db),
+			VPNRepo:    repository.NewVPNRepository(db),
+			WifiRepo:   repository.NewWifiRepository(db),
+			NasNetRepo: repository.NewNasNetRepository(db),
+		}),
+		Repo:   repository.NewApplyRepository(db),
+		Paths:  paths,
+		Reload: system.ReloadNetworkd,
+	}
+}
+
+// rollbackDue looks for something to do. It never opens the DB to find that out.
+func rollbackDue(paths system.Paths, ifExpired bool) (*system.Marker, bool, error) {
+	m, err := system.ReadMarker(paths)
+	switch {
+	case errors.Is(err, system.ErrMarkerBroken):
+		return nil, true, nil // the database knows what it was about
+	case err != nil:
+		return nil, false, fmt.Errorf("read marker: %w", err)
+	}
+	return m, m != nil && (!ifExpired || m.Expired(system.Now())), nil
+}
+
 func runNetRollback(ifExpired bool) error {
 	paths := statePaths()
 
-	// No marker means nothing to do. Never open the DB to find that out.
-	m, err := system.ReadMarker(paths)
-	if err != nil {
-		return fmt.Errorf("read marker: %w", err)
-	}
-	if m == nil {
-		return nil
-	}
-	if ifExpired && !m.Expired(time.Now()) {
-		return nil
+	m, due, err := rollbackDue(paths, ifExpired)
+	if err != nil || !due {
+		return err
 	}
 
 	cfg := config.Load()
@@ -88,37 +112,8 @@ func runNetRollback(ifExpired bool) error {
 		return fmt.Errorf("netlink backend: %w", err)
 	}
 
-	lanRepo := repository.NewLANRepository(db)
-	vpnRepo := repository.NewVPNRepository(db)
-	// Restored routes point into the pool, so the revert has to own it too.
-	restorePool := usecase.NewVPNPoolRestorer(vpnRepo, system.NewWGDevice())
-	applier := &system.Applier{
-		Snap: &system.Snapshotter{
-			Backend: backend,
-			Nft:     nft.NewManager(nft.NewCmdApplier("")),
-			Paths:   paths,
-			RestoreInterfaces: func(ctx context.Context, rows []networkDomain.InterfaceIntent) error {
-				return repository.RestoreInterfaceIntent(ctx, db, rows)
-			},
-			// The LAN lives in the database, which the file snapshot cannot see.
-			CaptureLAN: func(ctx context.Context) (*networkDomain.LANConfig, error) {
-				return lanRepo.Get(ctx)
-			},
-			RestoreLAN: func(ctx context.Context, cfg *networkDomain.LANConfig) error {
-				return lanRepo.Save(ctx, cfg)
-			},
-			CapturePool: func(ctx context.Context) ([]networkDomain.VPNProfile, error) {
-				return vpnRepo.Enabled(ctx)
-			},
-			RestorePool: restorePool,
-		},
-		Repo:   repository.NewApplyRepository(db),
-		Paths:  paths,
-		Reload: system.ReloadNetworkd,
-	}
-
 	ctx := context.Background()
-	did, err := applier.Rollback(ctx, ifExpired)
+	did, err := rollbackApplier(db, backend, paths).Rollback(ctx, ifExpired)
 	if err != nil {
 		return fmt.Errorf("rollback: %w", err)
 	}
@@ -128,7 +123,11 @@ func runNetRollback(ifExpired bool) error {
 		if err := repository.NewLANRepository(db).DisarmInputFirewall(ctx); err != nil {
 			fmt.Fprintf(os.Stderr, "nasnet: could not disarm the input firewall: %v\n", err)
 		}
-		fmt.Fprintf(os.Stderr, "nasnet: reverted network apply %d (confirm window expired)\n", m.PlanID)
+		which := "the last network apply"
+		if m != nil {
+			which = fmt.Sprintf("network apply %d", m.PlanID)
+		}
+		fmt.Fprintf(os.Stderr, "nasnet: reverted %s (confirm window expired)\n", which)
 	}
 	return nil
 }

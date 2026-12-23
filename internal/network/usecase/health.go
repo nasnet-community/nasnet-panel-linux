@@ -31,6 +31,15 @@ func DefaultDamping() DampingConfig {
 	return DampingConfig{FailuresToDown: 3, SuccessesToUp: 6, FailbackDwell: 60 * time.Second}
 }
 
+// alone is for a line nothing stands in for. Waiting protects no traffic there,
+// it only keeps the home offline.
+func (d DampingConfig) alone() DampingConfig {
+	d.SuccessesToUp, d.FailbackDwell = min(d.SuccessesToUp, looksWhenAlone), 0
+	return d
+}
+
+const looksWhenAlone = 2
+
 type uplinkState struct {
 	up           bool
 	fails        int
@@ -70,6 +79,10 @@ func (h *HealthMonitor) now() time.Time {
 
 // Observe runs one probe cycle. forceState is "up", "down" or "".
 func (h *HealthMonitor) Observe(ctx context.Context, u Uplink, gateway, forceState string) (bool, bool, error) {
+	return h.observe(ctx, u, gateway, forceState, h.Damping)
+}
+
+func (h *HealthMonitor) observe(ctx context.Context, u Uplink, gateway, forceState string, d DampingConfig) (bool, bool, error) {
 	h.mu.Lock()
 	st, ok := h.states[u.IfName]
 	if !ok {
@@ -91,7 +104,7 @@ func (h *HealthMonitor) Observe(ctx context.Context, u Uplink, gateway, forceSta
 	}
 	if !carrier {
 		// Damping smooths flaky reachability, not the physical layer.
-		st.fails = h.Damping.FailuresToDown
+		st.fails = d.FailuresToDown
 		return h.transition(st, u, false)
 	}
 
@@ -105,9 +118,9 @@ func (h *HealthMonitor) Observe(ctx context.Context, u Uplink, gateway, forceSta
 	if reachable {
 		st.fails = 0
 		st.successes++
-		if !st.up && st.successes >= h.Damping.SuccessesToUp {
+		if !st.up && st.successes >= d.SuccessesToUp {
 			// Dwell first, so a flapping uplink doesn't thrash.
-			if !st.lastDownAt.IsZero() && h.now().Sub(st.lastDownAt) < h.Damping.FailbackDwell {
+			if !st.lastDownAt.IsZero() && h.now().Sub(st.lastDownAt) < d.FailbackDwell {
 				return st.up, false, nil
 			}
 			return h.setLocked(st, u, true)
@@ -120,7 +133,7 @@ func (h *HealthMonitor) Observe(ctx context.Context, u Uplink, gateway, forceSta
 
 	st.successes = 0
 	st.fails++
-	if st.up && st.fails >= h.Damping.FailuresToDown {
+	if st.up && st.fails >= d.FailuresToDown {
 		return h.setLocked(st, u, false)
 	}
 	if !st.everObserved {
@@ -151,6 +164,14 @@ func (h *HealthMonitor) setLocked(st *uplinkState, u Uplink, up bool) (bool, boo
 		h.OnChange(u.IfName, up)
 	}
 	return up, changed, nil
+}
+
+// comingBack is a line that answers again but doesn't count as up yet.
+func (h *HealthMonitor) comingBack(ifName string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	st := h.states[ifName]
+	return st != nil && !st.up && st.successes > 0
 }
 
 // EverUp reports whether this uplink has been healthy at least once

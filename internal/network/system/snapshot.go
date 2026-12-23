@@ -36,6 +36,9 @@ type Paths struct {
 	RunNetworkdDir     string // holds netplan's generated units.
 	StateDir           string
 	HostapdDir         string // ours is nasnet-ap.conf inside it
+	HostapdDefaults    string // where the packaged unit reads its config path
+	DNSMasqConf        string
+	IWDDir             string // the station side's saved networks
 }
 
 func DefaultPaths() Paths {
@@ -50,6 +53,9 @@ func DefaultPaths() Paths {
 		CloudInitDir:       "/etc/cloud/cloud.cfg.d",
 		RunNetworkdDir:     "/run/systemd/network",
 		StateDir:           "/var/lib/nasnet",
+		HostapdDefaults:    hostapdDefaultsPath,
+		DNSMasqConf:        dnsmasqConfPath,
+		IWDDir:             iwdNetworkDir,
 	}
 }
 
@@ -77,6 +83,8 @@ type Snapshot struct {
 	Rules  []Rule          `json:"rules"`
 	Routes map[int][]Route `json:"routes"`
 	Addrs  []Addr          `json:"addrs"`
+	// Links is each card's packet size and MAC, which no file puts back.
+	Links map[string]LinkAttr `json:"links,omitempty"`
 
 	NftRuleset string `json:"nft_ruleset"`
 	// NftState is what a rollback restores. Kept alongside the rendered text and
@@ -106,6 +114,14 @@ type Snapshot struct {
 	WifiCaptured bool                `json:"wifi_captured,omitempty"`
 	WifiConfigs  []domain.WifiConfig `json:"wifi_configs,omitempty"`
 	WifiPSKs     []string            `json:"wifi_psks,omitempty"`
+
+	Host *HostState `json:"host,omitempty"`
+
+	// The next three are set by a setup, the one apply that changes them.
+	NasNetCaptured bool              `json:"nasnet_captured,omitempty"`
+	NasNet         *domain.NasNetVPN `json:"nasnet,omitempty"`
+	// DropProfiles are VPNs stored for this apply only.
+	DropProfiles []uint `json:"drop_profiles,omitempty"`
 }
 
 type Snapshotter struct {
@@ -129,6 +145,20 @@ type Snapshotter struct {
 	// And the wifi rows. Both nil is fine: older snapshots have no wifi either.
 	CaptureWifi func(context.Context) ([]domain.WifiConfig, error)
 	RestoreWifi func(context.Context, []domain.WifiConfig) error
+	// What only a setup changes on the VPN side.
+	RestoreNasNet func(context.Context, *domain.NasNetVPN) error
+	DropProfiles  func(context.Context, []uint) error
+	// Host is swapped in tests.
+	Host HostTools
+	// Links reads and restores the cards. Nil uses the live kernel.
+	Links LinkTuner
+}
+
+func (s *Snapshotter) links() LinkTuner {
+	if s.Links != nil {
+		return s.Links
+	}
+	return NewLinkTuner()
 }
 
 // Capture reads current state
@@ -172,6 +202,9 @@ func (s *Snapshotter) Capture(ctx context.Context, tables []int) (*Snapshot, err
 	if snap.Addrs, err = s.Backend.Addrs(ctx); err != nil {
 		return nil, fmt.Errorf("snapshot addrs: %w", err)
 	}
+	if snap.Links, err = s.links().LinkAttrs(ctx); err != nil {
+		return nil, fmt.Errorf("snapshot the cards: %w", err)
+	}
 
 	if s.Nft != nil {
 		rs := s.Nft.Snapshot()
@@ -213,7 +246,11 @@ func (s *Snapshotter) Capture(ctx context.Context, tables []int) (*Snapshot, err
 			snap.WifiPSKs = append(snap.WifiPSKs, rows[i].PSK)
 		}
 	}
-	snap.MaskedUnits = maskedUnits("NetworkManager.service", "NetworkManager-wait-online.service")
+	if snap.Host, err = s.captureHost(ctx); err != nil {
+		return nil, fmt.Errorf("snapshot the services: %w", err)
+	}
+	// Debian masks hostapd until it has a config, and starting the Wi-Fi takes that away.
+	snap.MaskedUnits = maskedUnits("NetworkManager.service", "NetworkManager-wait-online.service", "hostapd.service")
 	if _, err := os.Stat(s.cloudInitPath()); err == nil {
 		snap.CloudInitDisabled = true
 	}
@@ -226,20 +263,16 @@ func (s *Snapshotter) cloudInitPath() string {
 }
 
 func (s *Snapshotter) Save(snap *Snapshot, path string) error {
-	if err := os.MkdirAll(filepath.Dir(path), 0o750); err != nil {
-		return fmt.Errorf("snapshot dir: %w", err)
-	}
 	b, err := json.MarshalIndent(snap, "", "  ")
 	if err != nil {
 		return fmt.Errorf("marshal snapshot: %w", err)
 	}
-	// Write-then-rename: a truncated snapshot is worse than none, because the
-	// dead-man would restore it.
-	tmp := path + ".tmp"
-	if err := os.WriteFile(tmp, b, 0o600); err != nil {
+	// A truncated snapshot is worse than none, because the dead-man would restore
+	// it.
+	if err := WriteDurable(path, b); err != nil {
 		return fmt.Errorf("write snapshot: %w", err)
 	}
-	return os.Rename(tmp, path)
+	return nil
 }
 
 func LoadSnapshot(path string) (*Snapshot, error) {
@@ -317,12 +350,19 @@ func (s *Snapshotter) Restore(ctx context.Context, snap *Snapshot) error {
 			errs = append(errs, fmt.Sprintf("restore the wifi rows: %v", err))
 		}
 	}
-	// Putting the config file back is not enough while hostapd still runs the
-	// new one. The captured dir decides whether it should run at all.
-	if s.Paths.HostapdDir != "" {
+	var iwdChanged bool
+	if snap.Host != nil {
+		var hostErrs []error
+		iwdChanged, hostErrs = s.restoreHostFirst(ctx, snap.Host)
+		if err := errors.Join(hostErrs...); err != nil {
+			errs = append(errs, fmt.Sprintf("restore the services: %v", err))
+		}
+	} else if s.Paths.HostapdDir != "" {
+		// An older snapshot: the captured dir says whether hostapd should run.
 		if len(snap.HostapdFiles) == 0 {
 			_ = systemctl(ctx, "stop", "hostapd")
 		} else {
+			SyncHostapdDefaults(s.Paths)
 			_ = systemctl(ctx, "restart", "hostapd")
 		}
 	}
@@ -332,6 +372,11 @@ func (s *Snapshotter) Restore(ctx context.Context, snap *Snapshot) error {
 		if err := s.RestorePool(ctx, snap.VPNProfiles); err != nil {
 			errs = append(errs, fmt.Sprintf("restore the VPN pool: %v", err))
 		}
+	}
+
+	// Before networkd asks for addresses again, or it asks with the wrong MAC
+	if err := ConvergeLinkAttrs(ctx, s.links(), snap.Links); err != nil {
+		errs = append(errs, fmt.Sprintf("restore the cards: %v", err))
 	}
 
 	// A reload re-reads the files but leaves a link running under the one it was
@@ -348,16 +393,23 @@ func (s *Snapshotter) Restore(ctx context.Context, snap *Snapshot) error {
 
 	// Put the table back as it was. Tear it down only when there was nothing
 	// there: before the takeover, or a snapshot that never recorded the state.
+	filtered := true
 	if s.Nft != nil {
 		switch {
 		case snap.NftState != nil && !snap.NftState.IsZero():
 			if err := s.Nft.Replace(ctx, *snap.NftState); err != nil {
+				filtered = false
 				errs = append(errs, fmt.Sprintf("nft restore: %v", err))
 			}
 		default:
 			if err := s.Nft.Teardown(ctx); err != nil {
 				errs = append(errs, fmt.Sprintf("nft teardown: %v", err))
 			}
+		}
+	}
+	if h := snap.Host; h != nil && filtered && h.Sysctls[ipForward] != "" && h.Sysctls[ipForward] != "0" {
+		if err := s.Backend.SysctlSet(ctx, ipForward, h.Sysctls[ipForward]); err != nil {
+			errs = append(errs, fmt.Sprintf("sysctl %s: %v", ipForward, err))
 		}
 	}
 
@@ -400,6 +452,22 @@ func (s *Snapshotter) Restore(ctx context.Context, snap *Snapshot) error {
 			if err := s.Backend.RouteReplace(ctx, r); err != nil {
 				errs = append(errs, fmt.Sprintf("route replace %d %s: %v", table, r.Dest, err))
 			}
+		}
+	}
+
+	if snap.Host != nil {
+		if err := errors.Join(s.restoreHostLast(ctx, snap, iwdChanged)...); err != nil {
+			errs = append(errs, fmt.Sprintf("start the services again: %v", err))
+		}
+	}
+	if snap.NasNetCaptured && s.RestoreNasNet != nil {
+		if err := s.RestoreNasNet(ctx, snap.NasNet); err != nil {
+			errs = append(errs, fmt.Sprintf("restore the NasNet VPN: %v", err))
+		}
+	}
+	if len(snap.DropProfiles) > 0 && s.DropProfiles != nil {
+		if err := s.DropProfiles(ctx, snap.DropProfiles); err != nil {
+			errs = append(errs, fmt.Sprintf("remove the new VPN: %v", err))
 		}
 	}
 
@@ -452,6 +520,12 @@ func readDirFiles(dir string) (map[string][]byte, map[string]uint32, error) {
 
 // writeDirExactly makes dir's contents equal want.
 func writeDirExactly(dir string, want map[string][]byte, modes map[string]uint32) (bool, error) {
+	return writeDirMatching(dir, want, modes, func(string) bool { return true })
+}
+
+// writeDirMatching leaves the files alone that match says aren't ours.
+func writeDirMatching(dir string, want map[string][]byte, modes map[string]uint32,
+	match func(string) bool) (bool, error) {
 	if dir == "" {
 		return false, nil
 	}
@@ -464,7 +538,7 @@ func writeDirExactly(dir string, want map[string][]byte, modes map[string]uint32
 	}
 	changed := false
 	for _, e := range entries {
-		if e.IsDir() {
+		if e.IsDir() || !match(e.Name()) {
 			continue
 		}
 		if _, keep := want[e.Name()]; !keep {

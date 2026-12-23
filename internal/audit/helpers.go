@@ -2,6 +2,7 @@ package audit
 
 import (
 	"github.com/gin-gonic/gin"
+	"github.com/nasnet-community/nasnet-panel-linux/internal/audit/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/transport/http/middleware"
 )
 
@@ -37,4 +38,13 @@ func FromGinContext(c *gin.Context) AuditContext {
 	}
 
 	return ac
+}
+
+// KeepActor passes on who asked, for the code below the handlers.
+func KeepActor(c *gin.Context) {
+	ac := FromGinContext(c)
+	c.Request = c.Request.WithContext(domain.WithActor(c.Request.Context(), domain.Actor{
+		ID: ac.ActorID, Name: ac.ActorName, IP: ac.IPAddress, RequestID: ac.RequestID,
+	}))
+	c.Next()
 }

@@ -82,6 +82,24 @@ func TestRender_IngressPins(t *testing.T) {
 	}
 }
 
+// A connection older than the rules has a socket without a mark, and the kernel
+// may see our side of it first.
+func TestRender_OldConnectionsKeepTheirLine(t *testing.T) {
+	got := Ruleset{IngressPins: []Pin{{IfName: "enp1s0", Index: 1}}}.Render()
+	for _, want := range []string{
+		`iifname "enp1s0" meta l4proto tcp ct mark and 0xfff0000 == 0x0 ct mark set ct mark and 0xf0ffffff or 0x1000000`,
+		"type route hook output priority mangle; policy accept;",
+		"meta mark and 0xfffffff == 0x0 ct mark and 0xf000000 != 0x0 meta mark set ct mark and 0xfffffff",
+	} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	if strings.Index(got, "meta l4proto tcp") > strings.Index(got, "ct mark != 0x0 meta mark set") {
+		t.Error("the restore comes before the late pin")
+	}
+}
+
 // Nothing may write the reserved nibble: tc's `action connmark` copies ct mark
 // into the skb mark with no mask available.
 func TestRender_NeverEmitsReservedBits(t *testing.T) {
@@ -100,5 +118,15 @@ func TestRender_IngressPinsImplyConnmark(t *testing.T) {
 	}
 	if !strings.Contains(got, "chain mangle_post") {
 		t.Errorf("pins rendered without the save chain:\n%s", got)
+	}
+}
+
+// The home's rules are in the same file, so a bad comment would shut the home.
+func TestRender_CommentStaysOnOneLine(t *testing.T) {
+	out := Ruleset{
+		PortForwards: []PortForward{{IfName: "eth0", Proto: "tcp", DPort: 80, ToAddr: "10.0.0.2", ToPort: 80, Comment: "web\r\nnot a rule"}},
+	}.Render()
+	if !strings.Contains(out, "# web not a rule\n") {
+		t.Fatalf("the comment broke out of its line:\n%s", out)
 	}
 }

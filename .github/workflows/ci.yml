@@ -95,6 +95,10 @@ jobs:
         # Skipped under -race: xray-core itself races in VLESS reverse setup.
         run: go test -count=1 -run TestPanelSettingsVLESSReverseTunnel ./pkg/xray/
 
+      - name: go test (Hysteria2 link, no race)
+        # Skipped under -race: sing-box and xray-core race with themselves.
+        run: go test -count=1 -run TestOnlyTheRightLinkIsLetIn ./internal/setup/usecase/
+
       - name: go build (sub-packages)
         run: go build ./internal/... ./pkg/... ./transport/... ./cmd/...
 

@@ -187,13 +187,7 @@ func (u *adminUsecase) AddUserToInbound(ctx context.Context, nodeID uint, inboun
 	// Generate UUID
 	uuid := xray.GenerateUUID()
 
-	// Determine flow for VLESS with Reality
-	flow := ""
-	/*
-		if strings.ToLower(dbInbound.Protocol) == "vless" && dbInbound.Security == "reality" {
-			flow = "xtls-rprx-vision"
-		}
-	*/
+	flow := dbInbound.UserFlow()
 
 	// Use AccountCreator if available
 	if u.accountUC != nil {
@@ -237,34 +231,9 @@ func (u *adminUsecase) AddUserToInbound(ctx context.Context, nodeID uint, inboun
 }
 
 func (u *adminUsecase) GenerateCustomConfigLink(ctx context.Context, nodeID uint, inboundTag, email, uuid string) (string, error) {
-	// Use AccountCreator if available
 	if u.accountUC != nil {
 		return u.accountUC.GetLinkByEmail(ctx, email)
 	}
 
-	// Fallback to old behavior
-	node, err := u.nodeRepo.GetNode(ctx, nodeID)
-	if err != nil {
-		return "", err
-	}
-
-	target := fmt.Sprintf("%s:%d", node.IP, node.APIPort)
-	inbounds, err := u.grpcClient.ListInbounds(ctx, target, false)
-	if err != nil {
-		return "", fmt.Errorf("failed to fetch inbounds: %w", err)
-	}
-
-	var targetInbound *xray.InboundInfo
-	for _, in := range inbounds {
-		if in.Tag == inboundTag {
-			targetInbound = in
-			break
-		}
-	}
-	if targetInbound == nil {
-		return "", fmt.Errorf("inbound '%s' not found", inboundTag)
-	}
-
-	remark := fmt.Sprintf("Manual-%s-%s", node.Name, email)
-	return xray.GenerateConfigLink(targetInbound, uuid, node.IP, remark)
+	return "", fmt.Errorf("account service not available")
 }

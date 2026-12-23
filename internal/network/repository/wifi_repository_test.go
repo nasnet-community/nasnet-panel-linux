@@ -40,13 +40,15 @@ func TestWifiRepository_SaveWritesFalseAndZero(t *testing.T) {
 	r := NewWifiRepository(newWifiDB(t))
 
 	on := domain.WifiConfig{InterfaceID: 7, Mode: "ap", SSID: "nasnet",
-		PSK: "hunter2hunter2", CountryCode: "IR", Band: "2g", Channel: 6, Enabled: true, Hidden: true}
+		PSK: "hunter2hunter2", CountryCode: "IR", Band: "2g", Channel: 6, Enabled: true, Hidden: true,
+		BothBands: true, FollowsID: 3}
 	if err := r.Save(ctx, &on); err != nil {
 		t.Fatal(err)
 	}
 
 	off := on
 	off.Enabled, off.Channel, off.Hidden = false, 0, false
+	off.BothBands, off.FollowsID = false, 0
 	if err := r.Save(ctx, &off); err != nil {
 		t.Fatal(err)
 	}
@@ -55,7 +57,7 @@ func TestWifiRepository_SaveWritesFalseAndZero(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got.Enabled || got.Channel != 0 || got.Hidden {
+	if got.Enabled || got.Channel != 0 || got.Hidden || got.BothBands || got.FollowsID != 0 {
 		t.Fatalf("zero values were not written: %+v", got)
 	}
 	// SSID and PSK are s_s_i_d and p_s_k to GORM; only a real db catches that

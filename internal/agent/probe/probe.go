@@ -68,6 +68,80 @@ func Tunnel(ctx context.Context, configLink string, timeout time.Duration, insec
 	return httpClient, instance, nil
 }
 
+// Holds says whether a server lets a share link in. It opens one connection to
+// target and sends nothing: a server that refuses the link hangs up at once,
+// and nothing is counted as that person's traffic. target has to be a place
+// that waits for the client to speak first.
+func Holds(ctx context.Context, configLink, target string, hold time.Duration, insecure bool) error {
+	client, instance, err := Tunnel(ctx, configLink, hold, insecure)
+	if err != nil {
+		return err
+	}
+	defer instance.Close()
+	tr, ok := client.Transport.(*http.Transport)
+	if !ok {
+		return let(ctx, client, target)
+	}
+	conn, err := tr.DialContext(ctx, "tcp", target)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	return sits(ctx, conn, hold)
+}
+
+// Waits is Holds without a link: only a target that lets a connection sit there
+// for that long can show that a server refused one.
+func Waits(ctx context.Context, target string, hold time.Duration) error {
+	conn, err := (&net.Dialer{Timeout: hold}).DialContext(ctx, "tcp", target)
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	return sits(ctx, conn, hold)
+}
+
+func sits(ctx context.Context, conn net.Conn, hold time.Duration) error {
+	gone := make(chan error, 1)
+	go func() {
+		_, err := conn.Read(make([]byte, 1))
+		gone <- err
+	}()
+	select {
+	case err := <-gone:
+		if err != nil {
+			return fmt.Errorf("the other end hung up: %w", err)
+		}
+		return nil
+	case <-ctx.Done():
+		return ctx.Err()
+	case <-time.After(hold):
+		return nil
+	}
+}
+
+// let is Holds for sing-box, which keeps its dialer to itself. Hysteria2 signs
+// in before it hands out a connection, so getting one is the answer.
+func let(ctx context.Context, client *http.Client, target string) error {
+	var in atomic.Bool
+	ctx = httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{GotConn: func(c httptrace.GotConnInfo) {
+		in.Store(true)
+		c.Conn.Close() // before the request goes out
+	}})
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, "http://"+target, nil)
+	if err != nil {
+		return err
+	}
+	resp, err := client.Do(req)
+	if err == nil {
+		resp.Body.Close()
+	}
+	if in.Load() {
+		return nil
+	}
+	return err
+}
+
 // Proxied runs the test through a temporary core instance built from the
 // config link, re-attempting up to the requested count until one passes.
 func Proxied(ctx context.Context, configLink, testURL string, maxDelayMs, retries int32, insecure, speedtest bool, speedtestKb int32) *pb.OutboundTestResponse {

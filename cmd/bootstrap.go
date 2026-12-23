@@ -33,6 +33,7 @@ import (
 	settingDomain "github.com/nasnet-community/nasnet-panel-linux/internal/setting/domain"
 	settingRepo "github.com/nasnet-community/nasnet-panel-linux/internal/setting/repository"
 	settingUC "github.com/nasnet-community/nasnet-panel-linux/internal/setting/usecase"
+	setupUC "github.com/nasnet-community/nasnet-panel-linux/internal/setup/usecase"
 	sniRepo "github.com/nasnet-community/nasnet-panel-linux/internal/sni/repository"
 	sniUC "github.com/nasnet-community/nasnet-panel-linux/internal/sni/usecase"
 	subRepo "github.com/nasnet-community/nasnet-panel-linux/internal/subscription/repository"
@@ -325,6 +326,12 @@ func initUsecases(
 	// nodeUsecase is built before auditUsecase (nodeUsecase predates audit), so
 	// we plumb via setter to break the ordering dependency.
 	nodeUsecase.SetAuditUsecase(auditUsecase)
+
+	// Ahead of everything that adds a settings row: an empty table is how a new
+	// install is told from an upgrade.
+	if err := setupUC.Seed(context.Background(), repos.Setting, routerHasLines(db, cfg.Router.Enabled)); err != nil {
+		log.WithError(err).Warn("Failed to seed the setup state")
+	}
 
 	// Ahead of the seed, which would add the row empty.
 	if os.Getenv("XRAY_BINARY_PATH") == "" {

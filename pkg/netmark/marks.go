@@ -42,6 +42,9 @@ const PinProbe uint32 = 15
 // uplinks (1..5) and the probe.
 const PinPortmap uint32 = 14
 
+// PinDetect marks the sockets that look for lines on ports with no role yet.
+const PinDetect uint32 = 13
+
 // Foreign-via groups take 0x10–0x1F, low nibble naming the uplink. A via mark
 // routes into that WAN's slice of the tunnel pool, never the WAN itself.
 const groupForeignViaBase uint32 = 0x10

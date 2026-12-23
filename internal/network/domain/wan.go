@@ -2,6 +2,7 @@ package domain
 
 import (
 	"fmt"
+	"net"
 	"net/netip"
 	"strings"
 )
@@ -15,11 +16,21 @@ type WANConfig struct {
 	GatewayOnLink bool          `json:"gateway_on_link"`
 	DNSMode       string        `json:"dns_mode"` // default, custom, or vpn
 	DNSServers    []string      `json:"dns_servers"`
+	// 0 is automatic, "" is the card's own.
+	MTU int    `json:"mtu"`
+	MAC string `json:"mac"`
 }
+
+// Below 1280 some sites stop working; above 9000 most cards refuse.
+const (
+	MinWANMTU = 1280
+	MaxWANMTU = 9000
+)
 
 func (n NetworkInterface) WANConfig() WANConfig {
 	c := WANConfig{Method: n.Method, StaticAddress: n.StaticAddress, StaticGateway: n.StaticGateway,
-		GatewayOnLink: n.GatewayOnLink, DNSMode: "default", DNSServers: []string{}}
+		GatewayOnLink: n.GatewayOnLink, DNSMode: "default", DNSServers: []string{},
+		MTU: n.LinkMTU, MAC: n.LinkMAC}
 	if c.Method == "" {
 		c.Method = MethodDHCP4
 	}
@@ -73,6 +84,33 @@ func (n *NetworkInterface) SetWAN(c WANConfig) {
 	if n.Slot.IsDomestic() {
 		n.DNSDomains = "~ir"
 	}
+	n.LinkMTU, n.LinkMAC = c.MTU, ""
+	if hw, err := net.ParseMAC(c.MAC); err == nil {
+		n.LinkMAC = hw.String()
+	}
+}
+
+// validateWANLink checks the packet size and the hardware address.
+func validateWANLink(c WANConfig, source string, reject func(field, msg string)) {
+	if c.MTU != 0 && (c.MTU < MinWANMTU || c.MTU > MaxWANMTU) {
+		reject("mtu", fmt.Sprintf("Packet size must be %d to %d, or 0 for automatic.", MinWANMTU, MaxWANMTU))
+	}
+	if c.MAC == "" {
+		return
+	}
+	if strings.HasPrefix(source, "wifi_") {
+		reject("mac", "A Wi-Fi line always uses the card's own MAC address.")
+		return
+	}
+	hw, err := net.ParseMAC(c.MAC)
+	switch {
+	case err != nil || len(hw) != 6:
+		reject("mac", "Enter a MAC address like 02:11:22:33:44:55.")
+	case hw[0]&1 != 0:
+		reject("mac", "This MAC address stands for a group of devices; use one for a single device.")
+	case hw.String() == "00:00:00:00:00:00":
+		reject("mac", "A MAC address can't be all zeros.")
+	}
 }
 
 func ValidWANIPv4(s string) bool {
@@ -123,6 +161,7 @@ func ValidateWAN(c WANConfig, slot UplinkSlot, source string) []Verdict {
 			}
 		}
 	}
+	validateWANLink(c, source, reject)
 	if slot.IsSecondary() {
 		if c.DNSMode != "vpn" || len(c.DNSServers) != 0 {
 			reject("dns", "Secondary WAN DNS is managed through the VPN.")
@@ -169,4 +208,9 @@ type InterfaceIntent struct {
 	DNSServer2     string
 	DNSDomains     string
 	LearnedGateway string
+	LinkMTU        int    `gorm:"column:link_mtu"`
+	LinkMAC        string `gorm:"column:link_mac"`
+	// Only a setup changes these two, so only its snapshot has them.
+	Label      *string `gorm:"-" json:",omitempty"`
+	ForceState *string `gorm:"-" json:",omitempty"`
 }

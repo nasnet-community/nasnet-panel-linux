@@ -48,6 +48,49 @@ func BuiltinXraySetting(version string) *Setting {
 	}
 }
 
+// The panel's mode and setup state. Only internal/setup writes these rows.
+const (
+	PanelModeKey       = "panel_mode"
+	SetupStateKey      = "setup_state"
+	SetupStepKey       = "setup_step"
+	SetupKindKey       = "setup_kind"
+	SetupFinishedAtKey = "setup_finished_at"
+	SetupNewInstallKey = "setup_new_install"
+	// SetupStartedByKey is who pressed Apply, until the setup is finished.
+	SetupStartedByKey = "setup_started_by"
+	// SetupPortsKey is what the setup did to this server and has to take back.
+	SetupPortsKey = "setup_open_ports"
+	// AddressLookupKey is the last address an outside service saw this server on.
+	AddressLookupKey = "public_address_lookup"
+)
+
+// PublicAddressKey is the address links carry instead of the built-in node's own.
+const PublicAddressKey = "public_address"
+
+var setupLabels = map[string]string{
+	PanelModeKey:       "Panel Mode",
+	SetupStateKey:      "Setup State",
+	SetupStepKey:       "Setup Step",
+	SetupKindKey:       "Setup Kind",
+	SetupFinishedAtKey: "Setup Finished At",
+	SetupNewInstallKey: "New Install",
+	SetupStartedByKey:  "Setup Started By",
+	SetupPortsKey:      "Opened Ports",
+	AddressLookupKey:   "Looked-up Address",
+}
+
+// SetupSetting builds one of the rows above, hidden from the settings page.
+func SetupSetting(key, value string) *Setting {
+	return &Setting{
+		Key:         key,
+		Value:       value,
+		Type:        "string",
+		Category:    "admin",
+		Description: "Kept by the panel itself",
+		Label:       setupLabels[key],
+	}
+}
+
 // ImportResult says what an import changed and what it left out.
 type ImportResult struct {
 	Applied []string `json:"applied"`

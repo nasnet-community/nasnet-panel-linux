@@ -31,13 +31,16 @@ func TestServeIndexWithConfig_NoBasePath(t *testing.T) {
 func TestServeIndexWithConfig_WithBasePath(t *testing.T) {
 	testFS := fstest.MapFS{
 		"index.html": &fstest.MapFile{
-			Data: []byte(`<html><head><link href="./assets/style.css"></head><body><script src="./assets/app.js"></script>"__RUNTIME_CONFIG_PLACEHOLDER__"</body></html>`),
+			Data: []byte(`<html><head><link rel="icon" href="./assets/logo.png"><link href="./assets/style.css"></head><body><script src="./assets/app.js"></script>"__RUNTIME_CONFIG_PLACEHOLDER__"</body></html>`),
 		},
 	}
 	w := httptest.NewRecorder()
 	ServeIndexWithConfig(w, testFS, "/panel", `{"basePath":"/panel","appName":"Test"}`)
 
 	body := w.Body.String()
+	if !strings.Contains(body, `rel="icon" href="/panel/assets/logo.png"`) {
+		t.Errorf("the tab icon should be under basePath, got: %s", body)
+	}
 	if !strings.Contains(body, `src="/panel/assets/app.js"`) {
 		t.Errorf("asset src should be rewritten to basePath-absolute, got: %s", body)
 	}

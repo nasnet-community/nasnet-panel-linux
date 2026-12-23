@@ -2,7 +2,11 @@
 // netlink, the networkd config dir, the nft table and sysctl..
 package system
 
-import "context"
+import (
+	"context"
+	"net/netip"
+	"slices"
+)
 
 // Rule is one routing policy rule. Zero FwMask -> no mark match
 type Rule struct {
@@ -64,9 +68,23 @@ type Addr struct {
 	CIDR   string
 }
 
+// HasAddr looks for one address on a link, or on any link when ifName is "".
+func HasAddr(addrs []Addr, ifName, cidr string) bool {
+	want, wantErr := netip.ParsePrefix(cidr)
+	return slices.ContainsFunc(addrs, func(a Addr) bool {
+		if ifName != "" && a.IfName != ifName {
+			return false
+		}
+		got, err := netip.ParsePrefix(a.CIDR)
+		return a.CIDR == cidr || (err == nil && wantErr == nil && got == want)
+	})
+}
+
 // Backend is every privileged kernel operation this feature needs
 type Backend interface {
 	Links(ctx context.Context) ([]string, error)
+	// LinkDel removes a virtual link. Deleting an absent one is a no-op.
+	LinkDel(ctx context.Context, name string) error
 	Addrs(ctx context.Context) ([]Addr, error)
 
 	RuleList(ctx context.Context) ([]Rule, error)

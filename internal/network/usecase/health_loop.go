@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -80,6 +81,9 @@ func (u *networkUsecase) ensureHealthMaps() {
 		u.degradedNow = map[string]bool{}
 		u.lastEffective = map[string]bool{}
 	}
+	if u.alone == nil {
+		u.alone = map[string]bool{}
+	}
 	if u.effectiveSince == nil {
 		u.effectiveSince = map[string]time.Time{}
 		u.linkBytes = map[string]system.LinkStat{}
@@ -94,6 +98,9 @@ func (u *networkUsecase) ensureHealthMaps() {
 	}
 	if u.viaByIf == nil {
 		u.viaByIf = map[string]string{}
+	}
+	if u.reconnectSince == nil {
+		u.reconnectSince = map[string]time.Time{}
 	}
 }
 
@@ -185,6 +192,52 @@ func routeLine(r system.Route) string {
 	return out
 }
 
+// noteAlone says per line whether another way has its traffic. If one has, it
+// must prove itself before it gets the traffic back; if none has, it's back soon.
+func (u *networkUsecase) noteAlone(uplinks []Uplink) {
+	u.healthMu.Lock()
+	defer u.healthMu.Unlock()
+	u.ensureHealthMaps()
+	for _, up := range uplinks {
+		alone := u.viaByIf[up.IfName] == ""
+		for _, o := range uplinks {
+			if o.IfName != up.IfName && o.Slot.IsDomestic() == up.Slot.IsDomestic() && u.lastEffective[o.IfName] {
+				alone = false
+			}
+		}
+		u.alone[up.IfName] = alone
+	}
+}
+
+func (u *networkUsecase) isAlone(ifName string) bool {
+	u.healthMu.Lock()
+	defer u.healthMu.Unlock()
+	return u.alone[ifName]
+}
+
+func (u *networkUsecase) internetLimits(ifName string) internetLimits {
+	if u.isAlone(ifName) {
+		return defaultInternetLimits().alone()
+	}
+	return defaultInternetLimits()
+}
+
+// comingBack is true while something the home waits for has started to answer.
+func (u *networkUsecase) comingBack() bool {
+	u.healthMu.Lock()
+	var names []string
+	for name, alone := range u.alone {
+		if alone {
+			names = append(names, name)
+		}
+	}
+	u.healthMu.Unlock()
+	return slices.ContainsFunc(names, func(name string) bool {
+		down, passes, _ := u.inetState(name).progress()
+		return (down && passes > 0) || u.health.comingBack(name)
+	})
+}
+
 // What the internet damper is still waiting for, nil when there is nothing to
 // come back from.
 func (u *networkUsecase) recoveryFor(ifName string) *RecoveryView {
@@ -192,7 +245,7 @@ func (u *networkUsecase) recoveryFor(ifName string) *RecoveryView {
 	if !down {
 		return nil
 	}
-	lim := defaultInternetLimits()
+	lim := u.internetLimits(ifName)
 	left := int((lim.Dwell - time.Since(lastDownAt)) / time.Second)
 	if left < 0 {
 		left = 0
@@ -465,7 +518,18 @@ func (u *networkUsecase) probePool(ctx context.Context, cfg HealthConfig) {
 			delete(u.rings, name)
 			delete(u.inetStates, name)
 			delete(u.degradedNow, name)
+			delete(u.alone, name)
 		}
+	}
+	for _, t := range pool.Tunnels {
+		u.alone[t.IfName] = !slices.ContainsFunc(pool.Tunnels, func(o tunnel) bool {
+			s := u.inetStates[o.IfName]
+			if o.IfName == t.IfName || s == nil {
+				return false
+			}
+			down, ever := s.snapshot()
+			return ever && !down
+		})
 	}
 	u.healthMu.Unlock()
 	if !pool.Active() || len(cfg.TargetsForeign) == 0 {
@@ -477,7 +541,7 @@ func (u *networkUsecase) probePool(ctx context.Context, cfg HealthConfig) {
 			netmark.GroupMark(netmark.GroupForeign), cfg.TargetsForeign)
 		answered := anyUp(results)
 		state := u.inetState(t.IfName)
-		up, _ := state.observe(answered, defaultInternetLimits(), time.Now())
+		up, _ := state.observe(answered, u.internetLimits(t.IfName), time.Now())
 		_, everAnswered := state.snapshot()
 		u.ring(t.IfName).push(tickSample(time.Now(), results))
 
@@ -545,7 +609,7 @@ func (u *networkUsecase) applyPoolRoutes(ctx context.Context) error {
 		return err
 	}
 	nh := u.currentPoolNexthops()
-	if len(nh) == 0 {
+	if len(nh) == 0 || vpnRidesDomestic(uplinks) {
 		return nil
 	}
 	// The failover route is a mirror; a pool reshuffle has to reach it too.

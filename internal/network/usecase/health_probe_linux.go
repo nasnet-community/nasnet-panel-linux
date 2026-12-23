@@ -86,6 +86,9 @@ func (kernelProbe) ProbeTarget(ctx context.Context, ifName string, mark uint32, 
 		defer conn.Close()
 		id, q := dnsQuery("example.com")
 		_ = conn.SetDeadline(time.Now().Add(2 * time.Second))
+		// Reading doesn't know the context, and an apply may be waiting for us
+		stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Now()) })
+		defer stop()
 		if _, err := conn.Write(q); err != nil {
 			res.Err = err.Error()
 			return res

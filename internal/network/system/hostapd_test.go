@@ -3,6 +3,7 @@ package system
 import (
 	"context"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -101,6 +102,21 @@ func TestRenderHostapd_RefusesWithoutACountryCode(t *testing.T) {
 		c.CountryCode = code
 		if _, err := RenderHostapd(c); err == nil {
 			t.Errorf("RenderHostapd accepted country code %q", code)
+		}
+	}
+}
+
+// The file is read line by line: this name would open a second, open network.
+func TestRenderHostapd_RefusesALineBreak(t *testing.T) {
+	for name, set := range map[string]func(*HostapdConfig){
+		"name":     func(c *HostapdConfig) { c.SSID = "H\nbss=wlan0_1\nssid=a" },
+		"country":  func(c *HostapdConfig) { c.CountryCode = "IR\nbss=wlan0_1" },
+		"password": func(c *HostapdConfig) { c.PSK += "\nwpa=0" },
+	} {
+		c := apConfig()
+		set(&c)
+		if got, err := RenderHostapd(c); err == nil {
+			t.Errorf("the %s added settings:\n%s", name, got)
 		}
 	}
 }
@@ -313,5 +329,133 @@ func TestNewHostapd_UsesPaths(t *testing.T) {
 	}
 	if NewHostapd(Paths{}).ConfPath != "/etc/hostapd/nasnet-ap.conf" {
 		t.Error("an empty HostapdDir must fall back to /etc/hostapd")
+	}
+}
+
+func secondAP() APUnit {
+	c := apConfig()
+	c.IfName, c.Band, c.Channel = "wlp4s0", Band5G, 36
+	caps := apCapableRadio()
+	caps.Phy = "phy1"
+	return APUnit{Config: c, Caps: caps}
+}
+
+// One file per radio. The unit quotes DAEMON_CONF, so two names in it would be
+// one wrong name; DAEMON_OPTS is the one it splits.
+func TestHostapdEnsureAll_OneFilePerRadio(t *testing.T) {
+	ctx := context.Background()
+	h, restarts := testHostapd(t)
+	units := []APUnit{{Config: apConfig(), Caps: apCapableRadio()}, secondAP()}
+	if err := h.EnsureAll(ctx, units); err != nil {
+		t.Fatal(err)
+	}
+	if *restarts != 1 {
+		t.Fatalf("restarts = %d, want 1 for both", *restarts)
+	}
+	first, second := readFile(t, h.ConfPath), readFile(t, h.secondConf())
+	if !strings.Contains(first, "interface=wlp3s0") || !strings.Contains(second, "interface=wlp4s0") {
+		t.Errorf("wrong radios:\n%s\n%s", first, second)
+	}
+	if !strings.Contains(first, "ssid=nasnet") || !strings.Contains(second, "ssid=nasnet") {
+		t.Error("the two radios don't share the name")
+	}
+	defaults := readFile(t, h.DefaultsPath)
+	if !strings.Contains(defaults, "DAEMON_CONF=\""+h.ConfPath+"\"\n") ||
+		!strings.Contains(defaults, "DAEMON_OPTS=\""+h.secondConf()+"\"\n") {
+		t.Errorf("defaults = %s", defaults)
+	}
+
+	if err := h.EnsureAll(ctx, units); err != nil {
+		t.Fatal(err)
+	}
+	if *restarts != 1 {
+		t.Error("nothing changed, yet everyone was thrown off the Wi-Fi")
+	}
+
+	// Back to one band
+	if err := h.EnsureAll(ctx, units[:1]); err != nil {
+		t.Fatal(err)
+	}
+	if *restarts != 2 {
+		t.Errorf("restarts = %d, want 2", *restarts)
+	}
+	if _, err := os.Stat(h.secondConf()); !os.IsNotExist(err) {
+		t.Error("the second radio's file stayed behind")
+	}
+	if strings.Contains(readFile(t, h.DefaultsPath), "DAEMON_OPTS") {
+		t.Error("the unit still names the second file")
+	}
+}
+
+// Ubuntu's unit only starts when hostapd.conf has something in it.
+func TestHostapdEnsure_FillsTheFileTheUnitWaitsFor(t *testing.T) {
+	ctx := context.Background()
+	h, _ := testHostapd(t)
+	if err := h.Ensure(ctx, apConfig(), apCapableRadio()); err != nil {
+		t.Fatal(err)
+	}
+	stock := filepath.Join(filepath.Dir(h.ConfPath), "hostapd.conf")
+	if readFile(t, stock) == "" {
+		t.Error("hostapd.conf is empty, so the unit is skipped")
+	}
+	if err := h.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(stock); !os.IsNotExist(err) {
+		t.Error("our hostapd.conf stayed behind")
+	}
+}
+
+func TestHostapdEnsure_KeepsTheOperatorsOwnFile(t *testing.T) {
+	ctx := context.Background()
+	h, _ := testHostapd(t)
+	stock := filepath.Join(filepath.Dir(h.ConfPath), "hostapd.conf")
+	if err := os.WriteFile(stock, []byte("interface=wlan9\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Ensure(ctx, apConfig(), apCapableRadio()); err != nil {
+		t.Fatal(err)
+	}
+	if err := h.Stop(ctx); err != nil {
+		t.Fatal(err)
+	}
+	if got := readFile(t, stock); got != "interface=wlan9\n" {
+		t.Errorf("hostapd.conf = %q", got)
+	}
+}
+
+func readFile(t *testing.T, path string) string {
+	t.Helper()
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func TestQuietChannel(t *testing.T) {
+	r := apCapableRadio()
+	r.Bands[Band2G] = nil
+	for n := 1; n <= 13; n++ {
+		r.Bands[Band2G] = append(r.Bands[Band2G], Channel{Number: n, FreqMHz: 2407 + 5*n})
+	}
+	loud := []AirNetwork{
+		{SSID: "a", FreqMHz: 2412, SignalDBm: -40}, // 1
+		{SSID: "b", FreqMHz: 2437, SignalDBm: -45}, // 6
+		{SSID: "c", FreqMHz: 2462, SignalDBm: -88}, // 11, far away
+	}
+	if ch, err := QuietChannel(r, Band2G, loud); err != nil || ch != 11 {
+		t.Errorf("channel = %d, %v; want 11", ch, err)
+	}
+	// A neighbour on 8 is heard on both 6 and 11
+	if ch, _ := QuietChannel(r, Band2G, []AirNetwork{{FreqMHz: 2447, SignalDBm: -40}}); ch != 1 {
+		t.Errorf("channel = %d, want 1", ch)
+	}
+	if ch, _ := QuietChannel(r, Band2G, nil); ch != 1 {
+		t.Errorf("no scan gave %d, want the safe 1", ch)
+	}
+	// 5 GHz keeps clear of radar channels whatever the scan says
+	if ch, err := QuietChannel(r, Band5G, []AirNetwork{{FreqMHz: 5180, SignalDBm: -30}}); err != nil || ch != 36 {
+		t.Errorf("channel = %d, %v; want 36", ch, err)
 	}
 }

@@ -9,6 +9,15 @@ var protectedKeys = map[string]bool{
 	"agent_cert_strict_mode": true,
 	SelfSignedCertKey:        true,
 	BuiltinXrayKey:           true,
+	PanelModeKey:             true,
+	SetupStateKey:            true,
+	SetupStepKey:             true,
+	SetupKindKey:             true,
+	SetupFinishedAtKey:       true,
+	SetupNewInstallKey:       true,
+	SetupStartedByKey:        true,
+	SetupPortsKey:            true,
+	AddressLookupKey:         true,
 }
 
 // SelfSignedCertKey holds the panel's self-signed certificate and key as

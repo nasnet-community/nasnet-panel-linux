@@ -16,6 +16,7 @@ var SystemFiles = []string{
 	"/etc/systemd/system/nasnet-panel.service",
 	"/etc/systemd/system/nasnet-netrollback.service",
 	"/etc/systemd/system/nasnet-netrollback.timer",
+	"/etc/systemd/system/nasnet-guard.service",
 	"/usr/local/bin/nasnet",
 }
 

@@ -32,6 +32,9 @@ func (r *auditRepository) List(ctx context.Context, filters domain.AuditListFilt
 	if filters.ActorID > 0 {
 		query = query.Where("actor_id = ?", filters.ActorID)
 	}
+	if filters.ActorName != "" {
+		query = query.Where("actor_name = ?", filters.ActorName)
+	}
 	if filters.EntityType != "" {
 		query = query.Where("entity_type = ?", filters.EntityType)
 	}
