@@ -7,7 +7,8 @@ describe('parseRoute', () => {
     expect(parseRoute('#/')).toEqual({ page: 'root', tab: 'nodes' })
     expect(parseRoute('#/subscriptions')).toEqual({ page: 'root', tab: 'subscriptions' })
     expect(parseRoute('#/outbounds')).toEqual({ page: 'root', tab: 'outbounds' })
-    expect(parseRoute('#/settings')).toEqual({ page: 'root', tab: 'settings' })
+    expect(parseRoute('#/backup')).toEqual({ page: 'root', tab: 'backup' })
+    expect(parseRoute('#/settings')).toEqual({ page: 'root', tab: 'backup' })
     expect(parseRoute('#/nodes/3')).toEqual({ page: 'node', id: '3', tab: 'status' })
     expect(parseRoute('#/nodes/3/status')).toEqual({ page: 'node', id: '3', tab: 'status' })
     expect(parseRoute('#/nodes/3/settings')).toEqual({ page: 'node', id: '3', tab: 'settings' })
@@ -32,14 +33,14 @@ describe('parseRoute', () => {
 describe('routeHash', () => {
   it('writes the hash parseRoute reads', () => {
     expect(routeHash({ page: 'root', tab: 'nodes' })).toBe('#/')
-    expect(routeHash({ page: 'root', tab: 'settings' })).toBe('#/settings')
+    expect(routeHash({ page: 'root', tab: 'backup' })).toBe('#/backup')
     expect(routeHash({ page: 'node', id: 3 })).toBe('#/nodes/3')
     expect(routeHash({ page: 'node', id: '3', tab: 'status' })).toBe('#/nodes/3')
     expect(routeHash({ page: 'node', id: 3, tab: 'subscriptions' })).toBe('#/nodes/3/subscriptions')
     expect(routeHash({ page: 'router' })).toBe('#/router')
     expect(routeHash({ page: 'router', tab: 'status' })).toBe('#/router')
     expect(routeHash({ page: 'router', tab: 'settings' })).toBe('#/router/settings')
-    for (const hash of ['#/', '#/subscriptions', '#/outbounds', '#/settings', '#/nodes/7', '#/nodes/7/subscriptions', '#/nodes/7/events', '#/nodes/7/settings', '#/router', '#/router/subscriptions', '#/router/events', '#/router/settings']) {
+    for (const hash of ['#/', '#/subscriptions', '#/outbounds', '#/backup', '#/nodes/7', '#/nodes/7/subscriptions', '#/nodes/7/events', '#/nodes/7/settings', '#/router', '#/router/subscriptions', '#/router/events', '#/router/settings']) {
       const r = parseRoute(hash)
       expect(routeHash(r)).toBe(hash)
     }

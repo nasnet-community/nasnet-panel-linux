@@ -1,6 +1,7 @@
 import { useState, type FormEvent } from 'react'
+import { TableSkeleton } from '../components/skeletons'
 import { Activity, CircleCheck, CircleX, Pencil, Plus, Trash2, Waypoints } from '../components/icons'
-import { Badge, Button, CappedAddButton, Card, Dialog, Explained, ErrorBox, Field, Input, Spinner, cx, useToast } from '../components/ui'
+import { Badge, Button, CappedAddButton, Card, Dialog, Explained, ErrorBox, Field, Input, cx, useToast } from '../components/ui'
 import { usePoll } from '../hooks/usePoll'
 import { useErrorText, useLang } from '../i18n'
 import { api, outbounds as outboundsApi, type Outbound, type OutboundCheck, type TestResult } from '../lib/api'
@@ -248,7 +249,7 @@ export function OutboundsScreen() {
       </div>
 
       {list.error != null && <ErrorBox>{errorText(list.error)}</ErrorBox>}
-      {!data && list.error == null && <Spinner />}
+      {!data && list.error == null && <TableSkeleton cols={5} />}
 
       {data && rows.length === 0 && (
         <Card className="flex flex-col items-center gap-2 px-6 py-10 text-center">

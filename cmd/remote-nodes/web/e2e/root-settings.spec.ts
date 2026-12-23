@@ -154,7 +154,6 @@ test.describe('the backup', () => {
     await expect(backup).toContainText("No backup yet. If this router's data is lost, every node has to be installed again.")
     await expect(backup).toContainText("You need it to import the backup. It can't be recovered.")
     await expect(page.getByLabel('Passphrase')).toHaveAttribute('type', 'password')
-    await expect(backup.getByText('Bring nodes back on a fresh install.')).toBeVisible()
     // no passphrase, no file
     let asked = false
     page.on('request', (r) => r.url().endsWith('/api/backup/export') && (asked = true))

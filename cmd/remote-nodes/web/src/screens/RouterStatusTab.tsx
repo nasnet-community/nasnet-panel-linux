@@ -1,4 +1,5 @@
 import { TrafficChart } from '../components/chart'
+import { ChartSkeleton } from '../components/skeletons'
 import { Item, Section } from '../components/section'
 import { Badge, Card } from '../components/ui'
 import { VerdictCard, VerdictChip } from '../components/verdict'
@@ -54,7 +55,7 @@ export function RouterStatusTab({ local }: { local: Local }) {
             </span>
           </div>
         </div>
-        {traffic.data ? <TrafficChart traffic={traffic.data} now={now} /> : <p className="mt-3 text-sm text-muted-foreground">{traffic.error ? t('chart.failed') : t('chart.loading')}</p>}
+        {traffic.data ? <TrafficChart traffic={traffic.data} now={now} /> : traffic.error ? <p className="mt-3 text-sm text-muted-foreground">{t('chart.failed')}</p> : <ChartSkeleton />}
       </Card>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">

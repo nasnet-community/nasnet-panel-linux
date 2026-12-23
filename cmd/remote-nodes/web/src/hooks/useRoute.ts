@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-export type RootTab = 'nodes' | 'subscriptions' | 'outbounds' | 'settings'
+export type RootTab = 'nodes' | 'subscriptions' | 'outbounds' | 'backup'
 export type NodeTab = 'subscriptions' | 'status' | 'events' | 'settings'
 
 export type Route = { page: 'root'; tab: RootTab } | { page: 'node'; id: string; tab: NodeTab } | { page: 'router'; tab: NodeTab }
@@ -17,7 +17,9 @@ export function parseRoute(hash: string): Route {
   }
   // the router's own entry has the tabs of a node, and no id
   if (page === 'router') return { page: 'router', tab: NODE_TABS.includes(id as NodeTab) ? (id as NodeTab) : 'status' }
-  if (page === 'subscriptions' || page === 'outbounds' || page === 'settings') return { page: 'root', tab: page }
+  if (page === 'subscriptions' || page === 'outbounds' || page === 'backup') return { page: 'root', tab: page }
+  // the Backup tab was called Settings
+  if (page === 'settings') return { page: 'root', tab: 'backup' }
   return { page: 'root', tab: 'nodes' }
 }
 
