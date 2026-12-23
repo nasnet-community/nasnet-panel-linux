@@ -8,6 +8,7 @@ export const queryKeys = {
     xrayStats: () => [...queryKeys.dashboard, 'xray'] as const,
     onlineUsers: () => [...queryKeys.dashboard, 'online'] as const,
     onlineUsersWithIPs: () => [...queryKeys.dashboard, 'online-ips'] as const,
+    blockedDomains: (days: number, top: number) => [...queryKeys.dashboard, 'blocked-domains', days, top] as const,
     onlineUsersHistory: (minutes: number) => [...queryKeys.dashboard, 'online-users-history', minutes] as const,
 
     // Users
@@ -137,9 +138,6 @@ export const queryKeys = {
     sniDetails: (id: number) => [...queryKeys.sni, 'details', id] as const,
 
     // Analytics
-    analytics: ['analytics'] as const,
-    peakHours: (days: number, nodeIds?: number[]) => [...queryKeys.analytics, 'peak-hours', days, nodeIds] as const,
-    blockedDomains: (params: object) => [...queryKeys.analytics, 'blocked-domains', params] as const,
     userUsagePattern: (userId: number, days: number) => [...queryKeys.users, 'usage-pattern', userId, days] as const,
     exhaustionPrediction: (subId: number) => [...queryKeys.subscriptions, 'exhaustion', subId] as const,
 
@@ -166,8 +164,21 @@ export const queryKeys = {
     // Sub panel chat
     subChat: (uuid: string) => ['sub-chat', uuid] as const,
 
+    // Panel role and mode, and the setup wizards
+    setup: ['setup'] as const,
+    setupView: () => [...queryKeys.setup, 'view'] as const,
+    serverAddress: () => [...queryKeys.setup, 'server', 'address'] as const,
+    serverRun: () => [...queryKeys.setup, 'server', 'run'] as const,
+    serverFirst: (subscriptionId: number) => [...queryKeys.setup, 'server', 'first', subscriptionId] as const,
+    serverOverview: () => [...queryKeys.setup, 'server', 'overview'] as const,
+
     // Network / router mode
     network: ['network'] as const,
+    networkSetupDetect: () => [...queryKeys.network, 'setup', 'detect'] as const,
+    networkSetupRun: () => [...queryKeys.network, 'setup', 'run'] as const,
+    networkSetupCurrent: () => [...queryKeys.network, 'setup', 'current'] as const,
+    networkOverview: () => [...queryKeys.network, 'overview'] as const,
+    networkHistory: (hours: number) => [...queryKeys.network, 'history', hours] as const,
     networkInterfaces: () => [...queryKeys.network, 'interfaces'] as const,
     networkState: () => [...queryKeys.network, 'state'] as const,
     networkLAN: () => [...queryKeys.network, 'lan'] as const,
@@ -177,7 +188,10 @@ export const queryKeys = {
     networkPortMapRules: () => [...queryKeys.network, 'portmap', 'rules'] as const,
     networkVPNProfiles: () => [...queryKeys.network, 'vpn', 'profiles'] as const,
     networkVPNStatus: () => [...queryKeys.network, 'vpn', 'status'] as const,
+    networkNasNetVPN: () => [...queryKeys.network, 'vpn', 'nasnet'] as const,
     networkWifi: () => [...queryKeys.network, 'wifi'] as const,
+    // Outside "network": every read is logged, so a refresh of the rest must not repeat it.
+    networkWifiPassword: (key: string) => ['wifi-password', key] as const,
     networkHealth: () => [...queryKeys.network, 'health'] as const,
     networkFlow: () => [...queryKeys.network, 'flow'] as const,
     networkFlowConns: () => [...queryKeys.network, 'flow', 'conns'] as const,

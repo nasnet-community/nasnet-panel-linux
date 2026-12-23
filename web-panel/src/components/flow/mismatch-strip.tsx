@@ -2,6 +2,7 @@ import { useState } from "react"
 import { TriangleAlert } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { Badge } from "@/components/ui/badge"
+import { panelSays } from "@/lib/panel-says"
 import type { FlowMismatch } from "@/lib/types/flow"
 
 const VISIBLE = 8
@@ -30,10 +31,10 @@ export function MismatchStrip({ mismatches, onPick }: MismatchStripProps) {
                     variant={m.severity === "error" ? "danger" : "warning"}
                     className="cursor-pointer gap-1.5"
                     onClick={() => onPick(m.node_id)}
-                    title={m.expected ? t("flow.mismatch.expectedFound", { expected: m.expected, actual: m.actual }) : m.message}
+                    title={m.expected ? t("flow.mismatch.expectedFound", { expected: m.expected, actual: m.actual }) : panelSays(m.message)}
                 >
                     <TriangleAlert className="h-3 w-3" />
-                    {m.message}
+                    {panelSays(m.message)}
                 </Badge>
             ))}
             {hidden > 0 && (

@@ -56,7 +56,7 @@ export function AccessSection({
         try {
             const res = await getAccountLink(accountId)
             if (res.success && res.data?.link) {
-                await copyToClipboard(res.data.link)
+                if (!(await copyToClipboard(res.data.link))) return void toast.error(t("common:copy.failed"))
                 setCopiedLinkAccount(accountId)
                 toast.success(t("access.accountLinkCopied"))
                 setTimeout(() => setCopiedLinkAccount(null), 1500)
@@ -196,7 +196,7 @@ export function AccessSection({
                                         className="h-6 px-2 text-[11px] text-muted-foreground hover:text-foreground"
                                         onClick={async () => {
                                             const all = ips.map((ip) => ip.ip).join("\n")
-                                            await copyToClipboard(all)
+                                            if (!(await copyToClipboard(all))) return void toast.error(t("common:copy.failed"))
                                             toast.success(t("access.copiedIps", { count: ips.length }))
                                         }}
                                     >
@@ -225,7 +225,7 @@ export function AccessSection({
                                             type="button"
                                             className="w-full flex items-center justify-between py-1.5 px-2 rounded-md hover:bg-muted/50 active:bg-muted/70 transition-colors cursor-pointer text-start group"
                                             onClick={async () => {
-                                                await copyToClipboard(ip.ip)
+                                                if (!(await copyToClipboard(ip.ip))) return void toast.error(t("common:copy.failed"))
                                                 toast.success(t("access.copiedValue", { value: ip.ip }))
                                             }}
                                             aria-label={t("access.copyIp", { ip: ip.ip })}

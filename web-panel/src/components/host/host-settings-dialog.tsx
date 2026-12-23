@@ -471,7 +471,7 @@ export function HostSettingsDialog({
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[600px] max-h-[88vh] overflow-y-auto">
+            <DialogContent className="sm:max-w-[600px] max-h-[88dvh] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>{isEdit ? t("hostSettings.editTitle") : t("hosts.addHost")}</DialogTitle>
                     <DialogDescription>

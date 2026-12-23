@@ -1,8 +1,8 @@
+import { Fragment } from "react"
 import { Link, Outlet, useLocation, useNavigate } from "react-router"
 import { useQuery } from "@tanstack/react-query"
 import { useTranslation } from "react-i18next"
-import type { TFunction } from "i18next"
-import { Archive, ChevronDown, LogOut, Settings, Users, Wrench } from "lucide-react"
+import { ChevronDown, LogOut, Wrench } from "lucide-react"
 import {
     Alert,
     AppFooter,
@@ -25,51 +25,63 @@ import { useAuthStore } from "@/store/auth-store"
 import { EventsProvider } from "@/components/providers/events-provider"
 import { ConfirmDialogProvider } from "@/components/ui/confirm-dialog"
 import { ErrorBoundary } from "@/components/ui/error-boundary"
-import { useSettings } from "@/lib/queries"
+import { AdvancedLine } from "@/components/mode/advanced-line"
+import { ModeMenuRows, ModePicker, ModeSwitchProvider } from "@/components/mode/mode-switch"
+import { useMode, useSettings } from "@/lib/queries"
 import { queryKeys } from "@/lib/queries/keys"
 import { settingsApi } from "@/lib/api/settings"
+import { TabStrip } from "@/components/motion"
 import { CommandPalette } from "@/components/command-palette/command-palette"
 import { useCommandPalette } from "@/store/command-palette-store"
 import { ShortcutsDialog } from "@/components/command-palette/shortcuts-dialog"
 import { useGlobalShortcuts } from "@/hooks/use-global-shortcuts"
-import { ALERTS_ITEM, NAV_SECTIONS, SETTINGS_ITEM, USERS_ITEM, activeNavHref, type NavItem } from "./nav-config"
+import {
+    BACKUP_ITEM, SETTINGS_ITEM, USERS_ITEM, activeNavHref, advancedPage, navFor, navItemLabel, type NavItem,
+} from "./nav-config"
 import { useNavBadges, type NavBadges, type NavBadgeValue } from "./use-nav-badges"
 import { AlertsBell } from "./alerts-bell"
 import { SearchField } from "./search-field"
-import { ThemeSwitch } from "./theme-switch"
+import { ThemeRow, ThemeSwitch } from "./theme-switch"
 import { LanguageMenu } from "./language-menu"
 import { GuideLink } from "./guide-link"
 import { LiveStatus } from "./live-status"
 
+// The account's own pages, under the tabs on phones and in the menu on desktop.
+const ACCOUNT_ITEMS = [USERS_ITEM, BACKUP_ITEM, SETTINGS_ITEM]
 
 const renderLink: RenderLink = ({ href, ...rest }) => <Link to={href} {...rest} />
+
+const renderMenuLink: RenderLink = (props) => props.href !== ACCOUNT_ITEMS[0].href ? renderLink(props) : (
+    <Fragment>
+        <hr className="-mx-2 my-2 border-border" />
+        {renderLink(props)}
+    </Fragment>
+)
 
 function badgeProps(value?: NavBadgeValue): Pick<UiNavItem, "badge" | "badgeTone"> {
     if (!value || !(value.count > 0) || value.dot) return {}
     return { badge: value.count, badgeTone: value.tone === "danger" ? "destructive" : "warning" }
 }
 
-function toUiItem(item: NavItem, badges: NavBadges, t: TFunction<"layout">): UiNavItem {
+function toUiItem(item: NavItem, badges: NavBadges): UiNavItem {
     return {
         id: item.href,
-        label: item.key ? t(`nav.${item.key}`, { defaultValue: item.label }) : item.label,
+        label: navItemLabel(item),
         href: item.href,
         icon: item.icon,
         ...badgeProps(item.badgeKey ? badges[item.badgeKey] : undefined),
-        children: item.children?.map((c) => toUiItem(c, badges, t)),
     }
 }
 
-function navItems(badges: NavBadges, t: TFunction<"layout">): UiNavItem[] {
-    return NAV_SECTIONS.flatMap((section) => section.items.map((i) => toUiItem(i, badges, t)))
-}
+// The open tab is bold; its neighbours shouldn't move for that.
+const steady = (item: UiNavItem): UiNavItem => ({ ...item, label: <span className="mo-steady" data-word={item.label}>{item.label}</span> })
 
 function AccountMenu({ username, updateDot, onLogout }: { username: string; updateDot?: NavBadgeValue; onLogout: () => void }) {
     const navigate = useNavigate()
-    const { t } = useTranslation("layout")
+    const { t, i18n } = useTranslation("layout")
     const hasUpdate = !!updateDot && updateDot.count > 0
     return (
-        <DropdownMenu>
+        <DropdownMenu dir={i18n.dir()}>
             <DropdownMenuTrigger asChild>
                 <Button variant="outline" className="max-md:hidden" aria-label={t("menu.account", { name: username })}>
                     <span className="flex size-6 items-center justify-center rounded-full bg-accent text-xs font-semibold">
@@ -80,27 +92,22 @@ function AccountMenu({ username, updateDot, onLogout }: { username: string; upda
                     <ChevronDown className="text-muted-foreground" />
                 </Button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-56">
-                <DropdownMenuLabel className="font-normal">
-                    <span className="block text-sm font-medium">{username}</span>
-                    <span className="block text-xs text-muted-foreground">{t("menu.role")}</span>
-                </DropdownMenuLabel>
+            <DropdownMenuContent align="end" className="w-[264px]">
+                <DropdownMenuLabel className="truncate text-sm tracking-normal normal-case">{username}</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <ModeMenuRows />
+                <DropdownMenuSeparator />
+                {ACCOUNT_ITEMS.map((item) => (
+                    <DropdownMenuItem key={item.href} onSelect={() => navigate(item.href)}>
+                        <item.icon />
+                        <span className="flex-1">{navItemLabel(item)}</span>
+                        {item === SETTINGS_ITEM && hasUpdate && (
+                            <span role="img" aria-label={updateDot.label} className="size-2 rounded-full bg-warning" />
+                        )}
+                    </DropdownMenuItem>
+                ))}
                 <DropdownMenuSeparator />
                 <ThemeSwitch />
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onSelect={() => navigate(USERS_ITEM.href)}>
-                    <Users />
-                    {t("nav.users")}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => navigate("/backup")}>
-                    <Archive />
-                    {t("menu.backup")}
-                </DropdownMenuItem>
-                <DropdownMenuItem onSelect={() => navigate(SETTINGS_ITEM.href)}>
-                    <Settings />
-                    <span className="flex-1">{t("menu.settings")}</span>
-                    {hasUpdate && <span role="img" aria-label={updateDot.label} className="size-2 rounded-full bg-warning" />}
-                </DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onSelect={onLogout} className="text-destructive-text focus:text-destructive-text">
                     <LogOut />
@@ -114,9 +121,10 @@ function AccountMenu({ username, updateDot, onLogout }: { username: string; upda
 function MobileMenuFooter({ onLogout }: { onLogout: () => void }) {
     const { t } = useTranslation("layout")
     return (
-        <div className="flex flex-col gap-2 p-1">
-            <ThemeSwitch />
-            <Button variant="ghost" className="justify-start text-destructive-text" onClick={onLogout}>
+        <div className="flex flex-col px-3 pt-2">
+            <ModePicker />
+            <div className="mt-3"><ThemeRow /></div>
+            <Button variant="ghost" className="-mx-2 h-11 justify-start px-2 text-base text-destructive-text" onClick={onLogout}>
                 <LogOut />
                 {t("menu.logout")}
             </Button>
@@ -131,6 +139,7 @@ export function DashboardLayout() {
     const logout = useAuthStore((state) => state.logout)
     const isLoading = useAuthStore((state) => state.isLoading)
     const { t } = useTranslation("layout")
+    const { role, mode, known } = useMode()
     const badges = useNavBadges()
     const setPaletteOpen = useCommandPalette((s) => s.setOpen)
     // Same query as the nav badges, so no extra request.
@@ -147,15 +156,17 @@ export function DashboardLayout() {
     const maintenanceMessage =
         maintenanceSettings.find((s) => s.key === "maintenance_mode_message")?.value || ""
 
-    useGlobalShortcuts()
+    useGlobalShortcuts(role)
 
     const handleLogout = async () => {
         await logout()
         navigate("/login")
     }
 
-    const items = navItems(badges, t)
-    const activeId = activeNavHref(pathname) ?? (pathname.startsWith(ALERTS_ITEM.href) ? ALERTS_ITEM.href : undefined)
+    const tabs = navFor(role, mode)
+    const items = tabs.map((item) => toUiItem(item, badges))
+    const activeId = activeNavHref([...tabs, ...ACCOUNT_ITEMS], pathname)
+    const hiddenPage = mode === "easy" ? advancedPage(role, pathname) : undefined
     const username = user?.username || "Admin"
     const version = status?.hub.version
 
@@ -173,12 +184,13 @@ export function DashboardLayout() {
     return (
         <EventsProvider>
         <ConfirmDialogProvider>
+        <ModeSwitchProvider>
         {isLoading ? (
             <div className="flex min-h-screen items-center justify-center bg-background">
                 <Spinner />
             </div>
         ) : (
-            <div className="flex min-h-screen flex-col bg-background">
+            <div className="flex min-h-dvh flex-col bg-background">
                 <AppHeader
                     logo={logo}
                     title={t("brand")}
@@ -192,9 +204,9 @@ export function DashboardLayout() {
                             <AlertsBell />
                             <AccountMenu username={username} updateDot={badges.settings} onLogout={handleLogout} />
                             <MobileNav
-                                items={[...items, toUiItem(USERS_ITEM, badges, t), toUiItem(SETTINGS_ITEM, badges, t)]}
+                                items={[...items, ...ACCOUNT_ITEMS.map((item) => toUiItem(item, badges))]}
                                 activeId={activeId}
-                                renderLink={renderLink}
+                                renderLink={renderMenuLink}
                                 title={t("brand")}
                                 menuLabel={t("menu.open")}
                                 footer={<MobileMenuFooter onLogout={handleLogout} />}
@@ -203,7 +215,9 @@ export function DashboardLayout() {
                     }
                 />
                 {/* MikroTik's section tabs are taller (py-5) than nasnet-ui's default (py-3). */}
-                <TopNav items={items} activeId={activeId} renderLink={renderLink} aria-label={t("sectionsLabel")} innerClassName="[&>a]:py-5 [&>div>*]:py-5" />
+                <TabStrip active={activeId} tabs={tabs.map((item) => item.href).join()} instant={String(known)}>
+                    <TopNav items={items.map(steady)} activeId={activeId} renderLink={renderLink} aria-label={t("sectionsLabel")} innerClassName="[&>a]:py-5 [&>div>*]:py-5" />
+                </TabStrip>
 
                 <main className="mx-auto flex w-full max-w-[1280px] flex-1 flex-col gap-6 px-4 py-6 sm:px-8">
                     <ErrorBoundary>
@@ -222,6 +236,7 @@ export function DashboardLayout() {
                                 </span>
                             </Alert>
                         )}
+                        {hiddenPage && <AdvancedLine page={navItemLabel(hiddenPage)} />}
                         <Outlet />
                         <GuideLink />
                     </ErrorBoundary>
@@ -235,6 +250,7 @@ export function DashboardLayout() {
                 <CommandPalette onLogout={handleLogout} />
             </div>
         )}
+        </ModeSwitchProvider>
         </ConfirmDialogProvider>
         </EventsProvider>
     )

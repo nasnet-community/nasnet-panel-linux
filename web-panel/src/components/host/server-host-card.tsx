@@ -105,7 +105,7 @@ export const ServerHostCard = React.memo(function ServerHostCard({
                         className="scale-75"
                     />
                     {/* Desktop three-dot menu */}
-                    <div className="hidden md:block opacity-0 group-hover:opacity-100 transition-opacity">
+                    <div className="hidden md:block opacity-0 group-hover:opacity-100 focus-within:opacity-100 pointer-coarse:opacity-100 transition-opacity">
                         <DropdownMenu>
                             <DropdownMenuTrigger asChild>
                                 <Button variant="ghost" size="icon" className="h-7 w-7" aria-label={t("table.actions")}>

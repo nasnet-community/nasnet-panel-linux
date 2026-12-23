@@ -16,8 +16,7 @@ import {
 import { reverseProxySchema, type ReverseProxyFormData } from "@/lib/validations/reverse-proxy-schema"
 import type { ReverseProxy } from "@/lib/types"
 import { Button } from "@/components/ui/button"
-import { copyToClipboard } from "@/lib/utils"
-import { toast } from "@/lib/toast"
+import { copyAndSay } from "@/lib/copy"
 
 // The bridge exit the panel manages: Freedom with private addresses blocked.
 const MANAGED_EXIT_TAG = "rvs-exit"
@@ -301,9 +300,7 @@ export function ReverseProxyDialog({
                                         type="button"
                                         variant="ghost"
                                         size="sm"
-                                        onClick={async () => {
-                                            if (await copyToClipboard(reverseProxy.uuid!)) toast.success(t("shared.copied"))
-                                        }}
+                                        onClick={() => void copyAndSay(reverseProxy.uuid!, t("shared.copied"))}
                                     >
                                         {t("shared.copy")}
                                     </Button>

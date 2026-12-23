@@ -109,6 +109,33 @@ describe("telemetry event freshness", () => {
         expect(dashboard).toHaveBeenCalledTimes(2)
     })
 
+    it("tells the dashboard of people and nodes, once for many at a time", async () => {
+        const overview = observe(queryKeys.serverOverview())
+        const events = observe([...queryKeys.setup, "events-feed", 10])
+        const routerEvents = observe([...queryKeys.network, "events-feed", 10])
+        const setup = observe(queryKeys.setupView())
+        mount()
+        const stream = MockEventSource.instances[0]
+        for (const type of ["subscription.created", "subscription.expired", "account.data_exhausted", "node.offline"]) act(() => stream.emit(type, { node_name: "node" }))
+        await act(async () => { await vi.advanceTimersByTimeAsync(3000) })
+        expect(overview).toHaveBeenCalledOnce()
+        expect(events).toHaveBeenCalledOnce()
+        expect(routerEvents).toHaveBeenCalledOnce()
+        expect(setup).not.toHaveBeenCalled()
+    })
+
+    it("follows a mode or setup change made in another browser", async () => {
+        const setup = observe(queryKeys.setupView())
+        const network = observe(queryKeys.networkOverview())
+        mount()
+        const stream = MockEventSource.instances[0]
+        await act(async () => stream.emit("setup.changed", {}))
+        expect(setup).toHaveBeenCalledOnce()
+        expect(network).not.toHaveBeenCalled()
+        await act(async () => stream.emit("vpn.nasnet", {}))
+        expect(network).toHaveBeenCalledOnce()
+    })
+
     it("cancels a scheduled burst refresh on unmount", async () => {
         const dashboard = observe(queryKeys.dashboardStats())
         const view = mount()

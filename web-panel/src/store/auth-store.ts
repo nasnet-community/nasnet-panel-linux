@@ -1,6 +1,6 @@
 import { create } from "zustand"
 import { persist } from "zustand/middleware"
-import { api, UserInfo } from "@/lib/api"
+import { api, ApiError, UserInfo } from "@/lib/api"
 
 interface AuthState {
     user: UserInfo | null
@@ -75,10 +75,11 @@ export const useAuthStore = create<AuthState>()(
                             isCheckingAuth: false,
                         })
                     }
-                } catch {
+                } catch (error) {
+                    // Without an answer nobody knows, so whoever was signed in stays.
+                    const signedOut = error instanceof ApiError && error.status === 401
                     set({
-                        user: null,
-                        isAuthenticated: false,
+                        ...(signedOut && { user: null, isAuthenticated: false }),
                         isLoading: false,
                         isCheckingAuth: false,
                     })

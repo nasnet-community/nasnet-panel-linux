@@ -4,6 +4,7 @@ import { Check, ChevronRight, Copy, Download, ExternalLink } from "lucide-react"
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet"
 import { toast } from "@/lib/toast"
 import { copyToClipboard, cn } from "@/lib/utils"
+import { APP_URLS, detectPlatform, type Platform } from "@/lib/client-apps"
 import { motion, useReducedMotion } from "framer-motion"
 import { QRCodeSVG } from "qrcode.react"
 import { QRDialog } from "./qr-dialog"
@@ -16,9 +17,6 @@ import shadowrocketIcon from "@/assets/app-icons/shadowrocket.png"
 import streisandIcon from "@/assets/app-icons/streisand.png"
 import v2boxIcon from "@/assets/app-icons/v2box.png"
 import quantumultxIcon from "@/assets/app-icons/quantumultx.png"
-
-type Platform = "android" | "ios" | "desktop"
-type DesktopOS = "windows" | "macos" | "linux" | "unknown"
 
 interface AppInfo {
     id: string
@@ -48,26 +46,6 @@ const PLATFORM_ORDER: Platform[] = ["ios", "android", "desktop"]
 
 const STORAGE_KEY = "sub-panel:import-platform"
 
-function detectDesktopOS(): DesktopOS {
-    if (typeof navigator === "undefined") return "unknown"
-    const uaData = (navigator as Navigator & { userAgentData?: { platform?: string } }).userAgentData
-    const src = uaData?.platform || navigator.userAgent || ""
-    if (/Win/i.test(src)) return "windows"
-    if (/Mac/i.test(src)) return "macos"
-    if (/Linux|X11/i.test(src)) return "linux"
-    return "unknown"
-}
-
-function detectPlatform(): Platform {
-    if (typeof navigator === "undefined") return "desktop"
-    const ua = navigator.userAgent
-    if (/Android/i.test(ua)) return "android"
-    if (/iPhone|iPad|iPod/i.test(ua)) return "ios"
-    // iPadOS 13+ reports itself as a Mac — touch points disambiguate.
-    if (/Mac/i.test(ua) && navigator.maxTouchPoints > 1) return "ios"
-    return "desktop"
-}
-
 function readStoredPlatform(): Platform | null {
     try {
         const v = window.localStorage.getItem(STORAGE_KEY)
@@ -94,13 +72,6 @@ function toBase64(input: string): string {
     return btoa(bin)
 }
 
-const V2RAYN_DOWNLOADS: Record<DesktopOS, string> = {
-    windows: "https://github.com/2dust/v2rayN/releases/download/7.19.5/v2rayN-windows-64-desktop.zip",
-    macos: "https://github.com/2dust/v2rayN/releases/download/7.19.5/v2rayN-macos-arm64.dmg",
-    linux: "https://github.com/2dust/v2rayN/releases/download/7.19.5/v2rayN-linux-64.deb",
-    unknown: "https://github.com/2dust/v2rayN/releases/download/7.19.5/v2rayN-windows-64-desktop.zip",
-}
-
 const APPS: AppInfo[] = [
     {
         id: "v2rayng",
@@ -110,7 +81,7 @@ const APPS: AppInfo[] = [
         price: "Free",
         icon: v2rayngIcon,
         fallbackColor: "from-green-400 to-green-600",
-        getUrl: () => "https://github.com/2dust/v2rayNG/releases/download/2.0.15/v2rayNG_2.0.15_arm64-v8a.apk",
+        getUrl: APP_URLS.v2rayng,
         buildLink: (url, label) =>
             `v2rayng://install-sub/?url=${encodeURIComponent(url)}#${encodeURIComponent(label)}`,
     },
@@ -122,7 +93,7 @@ const APPS: AppInfo[] = [
         price: "Free",
         icon: v2raynIcon,
         fallbackColor: "from-purple-400 to-purple-600",
-        getUrl: () => V2RAYN_DOWNLOADS[detectDesktopOS()],
+        getUrl: APP_URLS.v2rayn,
         buildLink: (url, label) =>
             `v2rayn://install-sub/?url=${encodeURIComponent(url)}#${encodeURIComponent(label)}`,
     },
@@ -134,7 +105,7 @@ const APPS: AppInfo[] = [
         price: "Free",
         icon: streisandIcon,
         fallbackColor: "from-pink-400 to-pink-600",
-        getUrl: () => "https://apps.apple.com/app/streisand/id6450534064",
+        getUrl: APP_URLS.streisand,
         buildLink: (url, label) => `streisand://import/${url}#${encodeURIComponent(label)}`,
     },
     {
@@ -156,7 +127,7 @@ const APPS: AppInfo[] = [
         price: "Free",
         icon: v2boxIcon,
         fallbackColor: "from-amber-400 to-amber-600",
-        getUrl: () => "https://apps.apple.com/app/v2box-v2ray-client/id6446814690",
+        getUrl: APP_URLS.v2box,
         buildLink: (url, label) =>
             `v2box://install-sub?url=${encodeURIComponent(url)}&name=${encodeURIComponent(label)}`,
     },

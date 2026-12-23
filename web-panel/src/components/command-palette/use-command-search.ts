@@ -6,10 +6,11 @@ import { isLocalNode } from "@/lib/node-kind"
 import { useNodes } from "@/lib/queries/use-nodes"
 import { readSearchInput } from "@/lib/uuid-search"
 import i18n from "@/i18n"
+import type { PanelRole } from "@/lib/types/setup"
 
 const LIMIT = 5
 
-export function useCommandSearch(query: string, open: boolean) {
+export function useCommandSearch(query: string, open: boolean, role: PanelRole) {
     const [debounced] = useDebounce(query, 200)
     // A pasted subscription link searches by the key it carries.
     const term = readSearchInput(debounced).value.trim()
@@ -37,9 +38,10 @@ export function useCommandSearch(query: string, open: boolean) {
     })
     const nodeList = useNodes(open)
     const q = term.toLowerCase()
+    const thisMachine = `this ${role} ${i18n.t("common:palette.thisRouter", { context: role })}`.toLowerCase()
     const nodes = q
         ? (nodeList.data ?? []).filter((n) =>
-            n.name.toLowerCase().includes(q) || n.ip.includes(q) || (isLocalNode(n) && ("this router".includes(q) || i18n.t("common:palette.thisRouter").toLowerCase().includes(q))),
+            n.name.toLowerCase().includes(q) || n.ip.includes(q) || (isLocalNode(n) && thisMachine.includes(q)),
         ).slice(0, LIMIT)
         : []
 

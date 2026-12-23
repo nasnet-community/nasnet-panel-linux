@@ -44,6 +44,10 @@ export type EventType =
     | 'portmap.acquired'
     | 'portmap.lost'
     | 'portmap.denied'
+    // The free VPN was added, connected or lost.
+    | 'vpn.nasnet'
+    // The mode or the wizard moved, maybe in another browser.
+    | 'setup.changed'
 
 export interface PortMapPayload {
     if_name: string

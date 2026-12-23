@@ -1,592 +1,323 @@
 import { useState } from "react"
-import { toast } from "@/lib/toast"
 import { Trans, useTranslation } from "react-i18next"
-import { intlLocale } from "@/i18n/format"
-import { Plus, RefreshCw, ShieldAlert, Trash2, TriangleAlert } from "lucide-react"
+import { Plus, RefreshCw, TriangleAlert } from "lucide-react"
+import { Loaded, Reveal, Rows, Swap } from "@/components/motion"
 import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import {
-    Card,
-    CardAction,
-    CardContent,
-    CardDescription,
-    CardHeader,
-    CardTitle,
-} from "@/components/ui/card"
+import { useConfirm } from "@/components/ui/confirm-dialog"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import {
-    Select,
-    SelectContent,
-    SelectItem,
-    SelectTrigger,
-    SelectValue,
-} from "@/components/ui/select"
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { Switch } from "@/components/ui/switch"
-import { useConfirm } from "@/components/ui/confirm-dialog"
-import { PortSocket, Wire, WireEmpty, type WireState } from "@/components/network/wire"
-import {
-    useDeletePortMapRule,
-    usePortMapRules,
-    usePortMapStatus,
-    useProbePortMap,
-    useSavePortMapRule,
-} from "@/lib/queries/use-network"
-import { useUpdateSettings } from "@/lib/queries/use-settings"
+import { useAskExposure } from "@/components/network/use-ask-exposure"
+import { PortSocket, Wire, type WireState } from "@/components/network/wire"
+import { Notes, ruleText } from "@/components/router/change-flow"
+import { Field, Section, Segment, Status, TextAction, type Tone } from "@/components/router/parts"
+import { intlLocale } from "@/i18n/format"
 import { needsConfirm, verdictsFromError } from "@/lib/api/network"
+import { linesOf, portTitle } from "@/lib/router-ports"
+import { useDeletePortMapRule, usePortMapRules, usePortMapStatus, useProbePortMap, useSavePortMapRule } from "@/lib/queries/use-network"
+import { useSaveSettings } from "@/lib/queries/use-settings"
+import { toast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
-import type {
-    NetworkInterfaceView,
-    NetworkState,
-    PortMapRule,
-    PortMapVerdict,
-    PortMapWANView,
-    Verdict,
-} from "@/lib/types/network"
+import type { NetworkInterfaceView, PortMapRule, PortMapVerdict, PortMapWANView, Verdict } from "@/lib/types/network"
 
-interface Props {
-    state: NetworkState | undefined
-    interfaces: NetworkInterfaceView[]
+/** Where the way in stops: past the box in front, or at that box itself. */
+const VERDICT: Record<PortMapVerdict, { tone: Tone; stops: "none" | "above" | "at" }> = {
+    pending: { tone: "idle", stops: "none" },
+    disabled: { tone: "idle", stops: "none" },
+    public_direct: { tone: "ok", stops: "none" },
+    ok: { tone: "ok", stops: "none" },
+    partial: { tone: "warn", stops: "none" },
+    nested_nat: { tone: "warn", stops: "above" },
+    no_service: { tone: "warn", stops: "at" },
+    denied: { tone: "warn", stops: "at" },
+    error: { tone: "down", stops: "at" },
 }
 
-/** Where the path to the internet breaks, which is what each verdict means.
- *  "above" is past the upstream router, "at" is the router itself. */
-const VERDICT: Record<
-    PortMapVerdict,
-    { label: string; tone: "ok" | "warn" | "bad" | "idle"; breaks: "none" | "above" | "at"; hint: string }
-> = {
-    pending: { label: "portmap.verdict.pending", tone: "idle", breaks: "none", hint: "" },
-    disabled: { label: "portmap.verdict.disabled", tone: "idle", breaks: "none", hint: "" },
-    public_direct: {
-        label: "portmap.verdict.publicDirect",
-        tone: "ok",
-        breaks: "none",
-        hint: "portmap.hint.publicDirect",
-    },
-    ok: { label: "portmap.verdict.ok", tone: "ok", breaks: "none", hint: "" },
-    partial: {
-        label: "portmap.verdict.partial",
-        tone: "warn",
-        breaks: "none",
-        hint: "portmap.hint.partial",
-    },
-    nested_nat: {
-        label: "portmap.verdict.nestedNat",
-        tone: "warn",
-        breaks: "above",
-        hint: "portmap.hint.nestedNat",
-    },
-    no_service: {
-        label: "portmap.verdict.noService",
-        tone: "warn",
-        breaks: "at",
-        hint: "portmap.hint.noService",
-    },
-    denied: {
-        label: "portmap.verdict.denied",
-        tone: "warn",
-        breaks: "at",
-        hint: "portmap.hint.denied",
-    },
-    error: { label: "portmap.verdict.error", tone: "bad", breaks: "at", hint: "" },
-}
+const ruleName = (r: { proto: string; port: number }) => `${r.proto.toUpperCase()} ${r.port}`
 
-const TONE_BADGE = {
-    ok: "success",
-    warn: "warning",
-    bad: "danger",
-    idle: "outline",
-} as const
-
-type Draft = {
-    uplink_key: string
-    proto: "tcp" | "udp"
-    port: string
-    external_hint: string
-    comment: string
-}
-
-const blankDraft: Draft = { uplink_key: "", proto: "tcp", port: "", external_hint: "", comment: "" }
-
-export function UpstreamMappingCard({ state, interfaces }: Props) {
+/** Asks the box in front of this router to let traffic through to it. */
+export function UpstreamMappingCard({ interfaces }: { interfaces: NetworkInterfaceView[] }) {
     const { t } = useTranslation("router")
     const status = usePortMapStatus()
     const rules = usePortMapRules()
     const save = useSavePortMapRule()
     const remove = useDeletePortMapRule()
     const probe = useProbePortMap()
-    const settings = useUpdateSettings()
+    const settings = useSaveSettings()
     const confirm = useConfirm()
+    const ask = useAskExposure()
+    const [adding, setAdding] = useState(false)
 
-    const [draft, setDraft] = useState<Draft | null>(null)
-    const [verdicts, setVerdicts] = useState<Verdict[]>([])
-
-    const uplinks = interfaces
-        .filter((i) => i.role === "wan" && i.present)
-        .map((i) => ({
-            key: i.key,
-            label:
-                i.label || state?.uplinks?.find((u) => u.if_name === i.if_name)?.label || i.if_name,
-        }))
-
+    const lines = [...linesOf(interfaces, "domestic"), ...linesOf(interfaces, "foreign")].filter((l) => l.present)
     const enabled = status.data?.enabled ?? false
+    const wans = status.data?.wans ?? []
+    const list = rules.data ?? []
+    const failed = (error: unknown) => toast.error(t("line.failed"), { description: error instanceof Error ? error.message : undefined })
 
-    async function toggleFeature(on: boolean) {
+    const turn = async (on: boolean) => {
         try {
-            await settings.mutateAsync([
-                {
-                    key: "router_portmap_enabled",
-                    value: on ? "true" : "false",
-                    type: "bool",
-                    category: "router",
-                    label: "Upstream port mapping",
-                    description:
-                        "Ask the router in front of this box (UPnP, NAT-PMP or PCP) to forward the VPN ports here.",
-                },
-            ])
+            await settings.mutateAsync({ router_portmap_enabled: String(on) })
             void status.refetch()
-        } catch {
-            // useUpdateSettings already says the save failed.
+            toast.success(t(on ? "portmap.isOn" : "portmap.isOff"))
+        } catch (error) {
+            failed(error)
         }
     }
 
-    async function submit(confirmed = false) {
-        if (!draft) return
-        const payload = {
-            uplink_key: draft.uplink_key,
-            proto: draft.proto,
-            port: Number(draft.port),
-            external_hint: draft.external_hint ? Number(draft.external_hint) : 0,
-            comment: draft.comment,
-            enabled: true,
-            confirmed,
-        }
-        setVerdicts([])
+    const askAgain = async () => {
         try {
-            await save.mutateAsync(payload)
-            setDraft(null)
-            toast.success(t("portmap.ruleAdded"))
-        } catch (err) {
-            const vs = verdictsFromError(err)
-            if (needsConfirm(err)) {
-                const ok = await confirm({
-                    title: t("portmap.exposeTitle"),
-                    confirmLabel: t("portmap.exposeConfirm"),
-                    variant: "warning" as const,
-                    typeToConfirm: "CONFIRM",
-                    description:
-                        vs.map((v) => v.message).join(" ") ||
-                        t("portmap.exposeFallback"),
-                    icon: <ShieldAlert className="h-5 w-5" />,
-                })
-                if (ok) await submit(true)
-                return
-            }
-            setVerdicts(vs.length ? vs : [{ rule: "", level: "reject", message: String(err) }])
+            await probe.mutateAsync()
+            toast.success(t("portmap.asking"))
+        } catch (error) {
+            failed(error)
         }
     }
 
-    async function toggleRule(rule: PortMapRule, on: boolean, confirmed = false) {
+    const turnRule = async (rule: PortMapRule, on: boolean, confirmed = false) => {
         try {
             await save.mutateAsync({ ...rule, enabled: on, confirmed })
-            toast.success(
-                on
-                    ? t("forwards.turnedOn", { name: `${rule.proto}/${rule.port}` })
-                    : t("forwards.turnedOff", { name: `${rule.proto}/${rule.port}` }),
-            )
-        } catch (err) {
-            if (!confirmed && needsConfirm(err)) {
-                const ok = await confirm({
-                    title: t("portmap.exposeTitle"),
-                    confirmLabel: t("portmap.exposeConfirm"),
-                    variant: "warning" as const,
-                    typeToConfirm: "CONFIRM",
-                    description:
-                        verdictsFromError(err)
-                            .map((v) => v.message)
-                            .join(" ") || t("portmap.exposeFallback"),
-                    icon: <ShieldAlert className="h-5 w-5" />,
-                })
-                if (ok) await toggleRule(rule, on, true)
+            toast.success(t(on ? "portmap.ruleOn" : "portmap.ruleOff", { name: ruleName(rule) }))
+        } catch (error) {
+            const said = verdictsFromError(error)
+            if (!confirmed && needsConfirm(error)) {
+                if (await ask(said)) await turnRule(rule, on, true)
                 return
             }
-            toast.error(err instanceof Error ? err.message : t("portmap.ruleSaveFailed"))
+            toast.error(t("line.failed"), { description: said.map(ruleText).join(" ") || (error instanceof Error ? error.message : undefined) })
         }
     }
 
-    async function del(rule: PortMapRule) {
-        const ok = await confirm({
-            title: t("portmap.removeTitle"),
-            description: t("portmap.removeDescription", { name: `${rule.proto}/${rule.port}` }),
+    const del = async (rule: PortMapRule) => {
+        const sure = await confirm({
+            title: t("portmap.removeTitle", { name: ruleName(rule) }),
+            description: t("portmap.removeWhat"),
             confirmLabel: t("forwards.remove"),
             variant: "destructive",
         })
-        if (!ok) return
+        if (!sure) return
         try {
             await remove.mutateAsync(rule.id)
-            toast.success(t("portmap.removed"))
-        } catch (e) {
-            toast.error(e instanceof Error ? e.message : t("portmap.removeFailed"))
+            toast.success(t("portmap.removed", { name: ruleName(rule) }))
+        } catch (error) {
+            failed(error)
         }
     }
 
-    if (status.isLoading) return <Skeleton className="h-40 w-full" />
-
-    const wans = status.data?.wans ?? []
-    const ruleRows = rules.data ?? []
-
+    if (status.isLoading) return <Loaded ready={false} skeleton={<Skeleton className="h-40 w-full" />} />
     return (
-        <Card>
-            <CardHeader>
-                <CardTitle>{t("portmap.title")}</CardTitle>
-                <CardDescription>
-                    {t("portmap.description")}
-                </CardDescription>
-                <CardAction>
-                    <div className="flex items-center gap-2">
-                        {enabled && (
-                            <Button
-                                size="sm"
-                                variant="ghost"
-                                disabled={probe.isPending}
-                                onClick={() =>
-                                    void probe.mutateAsync().then(
-                                        () => toast.success(t("portmap.asking")),
-                                        (e: unknown) =>
-                                            toast.error(e instanceof Error ? e.message : t("portmap.probeFailed")),
-                                    )
-                                }
-                            >
-                                <RefreshCw
-                                    className={cn("me-1.5 h-3.5 w-3.5", probe.isPending && "animate-spin")}
-                                />
-                                {t("portmap.checkAgain")}
-                            </Button>
-                        )}
-                        <Switch
-                            checked={enabled}
-                            aria-label={enabled ? t("portmap.turnOff") : t("portmap.turnOn")}
-                            disabled={settings.isPending}
-                            onCheckedChange={(v) => void toggleFeature(v)}
-                        />
-                    </div>
-                </CardAction>
-            </CardHeader>
-
-            <CardContent className="space-y-6">
-                {status.isError && (
-                    <Alert variant="warning">
-                        <TriangleAlert className="h-4 w-4" />
-                        <AlertDescription>
-                            {t("portmap.readError")} {status.error?.message}
-                        </AlertDescription>
-                    </Alert>
-                )}
-
-                {!enabled ? (
-                    <WireEmpty
-                        from={t("forwards.internet")}
-                        to={t("uplink.thisBox")}
-                        title={t("portmap.offTitle")}
-                        description={t("portmap.offDescription")}
-                    />
-                ) : wans.length === 0 ? (
-                    <WireEmpty
-                        from={t("forwards.internet")}
-                        to={t("uplink.thisBox")}
-                        title={t("portmap.noUplinksTitle")}
-                        description={t("portmap.noUplinksDescription")}
-                    />
-                ) : (
-                    <div className="space-y-3">
-                        {wans.map((wan) => (
-                            <WanBlock key={wan.key} wan={wan} />
-                        ))}
-                    </div>
-                )}
-
-                {enabled && (
-                    <div className="space-y-3">
-                        <div className="flex items-center justify-between">
-                            <div>
-                                <p className="text-sm font-medium">{t("portmap.extraPorts")}</p>
-                                <p className="text-text-secondary text-xs">
-                                    {t("portmap.extraHint")}
-                                </p>
-                            </div>
-                            {!draft && (
-                                <Button size="sm" variant="success" onClick={() => setDraft(blankDraft)}>
-                                    <Plus className="me-1.5 h-3.5 w-3.5" />
-                                    {t("portmap.addPort")}
-                                </Button>
-                            )}
-                        </div>
-
-                        {ruleRows.length > 0 && (
-                            <ul className="divide-border-subtle divide-y">
-                                {ruleRows.map((r) => (
-                                    <li key={r.id} className="flex items-center justify-between gap-3 py-2">
-                                        <div className="flex min-w-0 items-center gap-3">
-                                            <Switch
-                                                checked={r.enabled}
-                                                aria-label={t("portmap.toggle", { name: `${r.proto}/${r.port}` })}
-                                                disabled={save.isPending}
-                                                onCheckedChange={(v) => void toggleRule(r, v)}
-                                            />
-                                            <PortSocket className={cn(!r.enabled && "text-text-tertiary")}>
-                                                {r.proto}/{r.port}
-                                                {r.external_hint > 0 && ` ${t("portmap.asPort", { port: String(r.external_hint) })}`}
-                                            </PortSocket>
-                                            <span className="text-text-secondary truncate text-xs">
-                                                {r.uplink_key
-                                                    ? (uplinks.find((u) => u.key === r.uplink_key)?.label ??
-                                                      r.uplink_key)
-                                                    : t("portmap.everyWan")}
-                                                {r.comment && ` · ${r.comment}`}
-                                            </span>
-                                        </div>
-                                        <Button
-                                            size="icon-sm"
-                                            variant="ghost"
-                                            aria-label={t("checks.removeAria", { name: `${r.proto}/${r.port}` })}
-                                            onClick={() => void del(r)}
-                                        >
-                                            <Trash2 className="h-3.5 w-3.5" />
-                                        </Button>
-                                    </li>
-                                ))}
-                            </ul>
-                        )}
-
-                        {draft && (
-                            <div className="border-border-subtle space-y-3 rounded-lg border p-3">
-                                <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
-                                    <div className="space-y-1.5">
-                                        <Label className="text-xs">{t("forwards.protocol")}</Label>
-                                        <Select
-                                            value={draft.proto}
-                                            onValueChange={(v) =>
-                                                setDraft({ ...draft, proto: v as "tcp" | "udp" })
-                                            }
-                                        >
-                                            <SelectTrigger>
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="tcp">TCP</SelectItem>
-                                                <SelectItem value="udp">UDP</SelectItem>
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-                                    <div className="space-y-1.5">
-                                        <Label className="text-xs">{t("portmap.portHere")}</Label>
-                                        <Input
-                                            inputMode="numeric"
-                                            value={draft.port}
-                                            onChange={(e) => setDraft({ ...draft, port: e.target.value })}
-                                        />
-                                    </div>
-                                    <div className="space-y-1.5">
-                                        <Label className="text-xs">{t("portmap.portOutside")}</Label>
-                                        <Input
-                                            inputMode="numeric"
-                                            placeholder={t("portmap.same")}
-                                            value={draft.external_hint}
-                                            onChange={(e) =>
-                                                setDraft({ ...draft, external_hint: e.target.value })
-                                            }
-                                        />
-                                    </div>
-                                    <div className="space-y-1.5">
-                                        <Label className="text-xs">{t("wifi.uplink")}</Label>
-                                        <Select
-                                            value={draft.uplink_key || "all"}
-                                            onValueChange={(v) =>
-                                                setDraft({ ...draft, uplink_key: v === "all" ? "" : v })
-                                            }
-                                        >
-                                            <SelectTrigger>
-                                                <SelectValue />
-                                            </SelectTrigger>
-                                            <SelectContent>
-                                                <SelectItem value="all">{t("portmap.everyWanOption")}</SelectItem>
-                                                {uplinks.map((u) => (
-                                                    <SelectItem key={u.key} value={u.key}>
-                                                        {u.label}
-                                                    </SelectItem>
-                                                ))}
-                                            </SelectContent>
-                                        </Select>
-                                    </div>
-                                    <div className="space-y-1.5">
-                                        <Label className="text-xs">{t("portmap.note")}</Label>
-                                        <Input
-                                            value={draft.comment}
-                                            onChange={(e) => setDraft({ ...draft, comment: e.target.value })}
-                                        />
-                                    </div>
-                                </div>
-
-                                {verdicts.map((v) => (
-                                    <Alert key={v.rule + v.message} variant="warning">
-                                        <TriangleAlert className="h-4 w-4" />
-                                        <AlertDescription>
-                                            {v.rule && (
-                                                <span className="text-text-tertiary font-mono text-xs">
-                                                    {v.rule}{" "}
-                                                </span>
-                                            )}
-                                            {v.message}
-                                        </AlertDescription>
-                                    </Alert>
-                                ))}
-
-                                <div className="flex justify-end gap-2">
-                                    <Button
-                                        size="sm"
-                                        variant="ghost"
-                                        onClick={() => {
-                                            setDraft(null)
-                                            setVerdicts([])
-                                        }}
-                                    >
-                                        {t("forwards.cancel")}
-                                    </Button>
-                                    <Button
-                                        size="sm"
-                                        disabled={!draft.port || save.isPending}
-                                        onClick={() => void submit()}
-                                    >
-                                        {t("portmap.addPort")}
-                                    </Button>
-                                </div>
-                            </div>
-                        )}
-                    </div>
-                )}
-            </CardContent>
-        </Card>
-    )
-}
-
-/** One uplink: the path out, then what is riding it. */
-function WanBlock({ wan }: { wan: PortMapWANView }) {
-    const { t } = useTranslation("router")
-    const v = VERDICT[wan.verdict] ?? VERDICT.error
-    const protocols = [
-        wan.probe.pmp && "NAT-PMP",
-        wan.probe.pcp && "PCP",
-        wan.probe.upnp && "UPnP",
-    ].filter(Boolean) as string[]
-
-    return (
-        <div className="border-border-subtle rounded-lg border p-3">
-            <div className="flex flex-wrap items-center gap-2">
-                <span className="text-sm font-medium">{wan.label || wan.if_name}</span>
-                {wan.label && (
-                    <span className="text-text-tertiary font-mono text-xs">{wan.if_name}</span>
-                )}
-                <Badge variant={TONE_BADGE[v.tone]}>{t(v.label)}</Badge>
-                {wan.suspended && <Badge variant="outline">{t("portmap.uplinkDown")}</Badge>}
-                {protocols.length > 0 && (
-                    <span className="text-text-tertiary ms-auto text-xs">{protocols.join(" · ")}</span>
-                )}
-            </div>
-
-            <PathStrip wan={wan} breaks={v.breaks} />
-
-            {(v.hint || wan.error) && (
-                <p className="text-text-secondary mt-2 text-xs">{v.hint ? t(v.hint) : wan.error}</p>
+        <Loaded ready><Section
+            title={t("portmap.title")}
+            lead={t("portmap.lead")}
+            action={(
+                <div className="flex items-center gap-3">
+                    {enabled && <Button size="sm" variant="outline" className="max-md:h-11" loading={probe.isPending} onClick={() => void askAgain()}><RefreshCw aria-hidden />{t("portmap.askAgain")}</Button>}
+                    <Switch checked={enabled} aria-label={t("portmap.title")} disabled={settings.isPending} onCheckedChange={(on) => void turn(on)} />
+                </div>
             )}
-
-            {(wan.unmapped_ranges?.length ?? 0) > 0 && (
-                <p className="text-text-secondary mt-2 text-xs">
-                    <Trans
-                        t={t}
-                        i18nKey="portmap.unmappedRanges"
-                        values={{ ranges: wan.unmapped_ranges!.join(", ") }}
-                        components={{ code: <span className="font-mono" dir="ltr" /> }}
-                    />
-                </p>
+        >
+            {status.isError && (
+                <Alert variant="warning" className="my-2">
+                    <TriangleAlert className="h-4 w-4" />
+                    <AlertDescription>{t("portmap.readError")} {status.error?.message}</AlertDescription>
+                </Alert>
             )}
-
-            {wan.failures?.length > 0 && (
-                <ul className="border-border-subtle mt-3 space-y-1.5 border-t pt-3">
-                    {wan.failures.map((f) => (
-                        <li
-                            key={`fail:${f.proto}:${f.internal_port}`}
-                            className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs"
-                        >
-                            <PortSocket className="text-text-tertiary">
-                                {f.proto}/{f.internal_port}
-                            </PortSocket>
-                            <Wire state="cut" className="max-w-16" />
-                            <span className="text-status-warning">{t("portmap.notMapped")}</span>
-                            <span className="text-text-tertiary ms-auto truncate">
-                                {f.source} · {f.error}
-                            </span>
-                        </li>
-                    ))}
-                </ul>
-            )}
-
-            {wan.leases.length > 0 && (
-                <ul className="border-border-subtle mt-3 space-y-1.5 border-t pt-3">
-                    {wan.leases.map((l) => (
-                        <li
-                            key={`${l.proto}:${l.internal_port}`}
-                            className="flex flex-wrap items-baseline gap-x-2 gap-y-1 text-xs"
-                        >
-                            <PortSocket>
-                                {l.proto}/{l.internal_port}
-                            </PortSocket>
-                            <span className="text-text-tertiary">{t("portmap.reachableAt")}</span>
-                            <span className="font-mono tabular-nums" dir="ltr">
-                                {l.external_ip}:{l.external_port}
-                            </span>
-                            <span className="text-text-tertiary ms-auto">
-                                {l.source} · {t("portmap.renews", { time: new Date(l.renews_at).toLocaleTimeString(intlLocale()) })}
-                            </span>
-                            {l.warning && (
-                                <span className="text-status-warning basis-full">
-                                    {t("portmap.leaseWarning", {
-                                        external: String(l.external_port),
-                                        internal: String(l.internal_port),
-                                        target: `${l.external_ip}:${l.external_port}`,
-                                    })}
-                                </span>
-                            )}
-                        </li>
-                    ))}
-                </ul>
-            )}
-        </div>
-    )
-}
-
-/** The chain from the internet to this box. Where it is cut is the diagnosis:
- *  above the router means only the ISP can fix it, at the router means the
- *  operator can. Whole chain flows when the mapping works. */
-function PathStrip({ wan, breaks }: { wan: PortMapWANView; breaks: "none" | "above" | "at" }) {
-    const { t } = useTranslation("router")
-    const direct = wan.verdict === "public_direct"
-    const upstream = wan.external_ip || wan.gateway || t("uplink.upstreamRouter")
-    const live = direct || wan.verdict === "ok"
-    const seg = (cut: boolean): WireState => (cut ? "cut" : live ? "live" : "off")
-
-    return (
-        <div className="mt-3 flex items-center gap-2.5 overflow-x-auto font-mono text-xs whitespace-nowrap">
-            <span className="text-text-tertiary">{t("forwards.internet")}</span>
-            <Wire state={seg(breaks === "above")} className="min-w-8" />
-            {!direct && (
+            <Swap as="div" fit on={enabled}>
+            {!enabled && <p className="border-t border-border-subtle pt-4 text-sm text-text-secondary">{t("portmap.off")}</p>}
+            {enabled && (
                 <>
-                    <span className="text-text-primary tabular-nums">{upstream}</span>
-                    <Wire state={seg(breaks === "at")} className="min-w-8" />
+                    {wans.length === 0
+                        ? <p className="border-t border-border-subtle py-4 text-sm text-text-secondary">{t("portmap.noLines")}</p>
+                        : <ul className="divide-y divide-border-subtle border-y border-border-subtle">{wans.map((wan) => <LineBlock key={wan.key} wan={wan} />)}</ul>}
+                    <div className="mt-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                        <div className="min-w-0">
+                            <h3 className="text-sm font-semibold">{t("portmap.extra")}</h3>
+                            <p className="text-sm text-text-secondary">{t("portmap.extraHint")}</p>
+                        </div>
+                        <Button size="sm" variant="outline" className="max-md:h-11" onClick={() => setAdding(true)}><Plus aria-hidden />{t("portmap.addPort")}</Button>
+                    </div>
+                    {list.length > 0 && (
+                        <Rows on={list.map((r) => r.id).join()} className="mt-2 divide-y divide-border-subtle border-t border-border-subtle">
+                            {list.map((r) => {
+                                const line = lines.find((l) => l.key === r.uplink_key)
+                                const where = r.uplink_key === "" ? t("forwards.everyLine") : line ? portTitle(line) : t("forwards.goneLine")
+                                return (
+                                    <li key={r.id} className="flex min-h-14 items-center gap-4 py-2 text-sm">
+                                        <div className="min-w-0 flex-1">
+                                            <p className="font-medium"><bdi>{ruleName(r)}</bdi>{r.external_hint > 0 && t("portmap.asPort", { port: r.external_hint })}</p>
+                                            <p className="truncate text-text-secondary"><bdi>{[r.comment, where].filter(Boolean).join(t("lines.comma"))}</bdi></p>
+                                        </div>
+                                        <TextAction aria-label={t("portmap.removeName", { name: ruleName(r) })} onClick={() => void del(r)}>{t("forwards.remove")}</TextAction>
+                                        <Switch checked={r.enabled} aria-label={ruleName(r)} disabled={save.isPending} onCheckedChange={(on) => void turnRule(r, on)} />
+                                    </li>
+                                )
+                            })}
+                        </Rows>
+                    )}
                 </>
             )}
-            <span className="text-text-tertiary">{t("uplink.thisBox")}</span>
+            </Swap>
+            {adding && <AddPortDialog lines={lines} onClose={() => setAdding(false)} />}
+        </Section></Loaded>
+    )
+}
+
+function AddPortDialog({ lines, onClose }: { lines: NetworkInterfaceView[]; onClose: () => void }) {
+    const { t, i18n } = useTranslation("router")
+    const save = useSavePortMapRule()
+    const ask = useAskExposure()
+    const [proto, setProto] = useState<"tcp" | "udp">("tcp")
+    const [port, setPort] = useState("")
+    const [outside, setOutside] = useState("")
+    const [line, setLine] = useState("")
+    const [note, setNote] = useState("")
+    const [tried, setTried] = useState(false)
+    const [verdicts, setVerdicts] = useState<Verdict[]>([])
+    const isPort = (text: string) => Number.isInteger(Number(text)) && Number(text) >= 1 && Number(text) <= 65535
+    const badPort = !isPort(port)
+    const badOutside = outside !== "" && !isPort(outside)
+
+    const submit = async (confirmed = false) => {
+        setTried(true)
+        setVerdicts([])
+        if (badPort || badOutside) return
+        try {
+            await save.mutateAsync({ uplink_key: line, proto, port: Number(port), external_hint: Number(outside) || 0, comment: note.trim(), enabled: true, confirmed })
+            toast.success(t("portmap.ruleAdded", { name: ruleName({ proto, port: Number(port) }) }))
+            onClose()
+        } catch (error) {
+            const said = verdictsFromError(error)
+            if (!confirmed && needsConfirm(error)) {
+                if (await ask(said)) await submit(true)
+                return
+            }
+            setVerdicts(said.length > 0 ? said : [{ rule: "", level: "reject", message: error instanceof Error ? error.message : t("line.failed") }])
+        }
+    }
+
+    const digits = (set: (v: string) => void) => (e: React.ChangeEvent<HTMLInputElement>) => set(e.target.value.replace(/\D/g, ""))
+    return (
+        <Dialog open onOpenChange={(open) => !open && onClose()}>
+            <DialogContent className="max-w-[480px] overflow-y-auto">
+                <form noValidate className="grid gap-5" onSubmit={(e) => { e.preventDefault(); void submit() }}>
+                    <DialogHeader className="border-0 pb-0 pe-8 text-start">
+                        <DialogTitle className="leading-6">{t("portmap.addPort")}</DialogTitle>
+                        <DialogDescription className="text-text-secondary">{t("portmap.addLead")}</DialogDescription>
+                    </DialogHeader>
+                    <div className="grid grid-cols-2 items-start gap-3">
+                        <Field label={t("portmap.here")} error={tried && badPort ? t("forwards.badPort") : undefined}>
+                            {(c) => <Input {...c} dir="ltr" inputMode="numeric" autoComplete="off" className="h-11 font-mono" value={port} onChange={digits(setPort)} />}
+                        </Field>
+                        <Field label={t("portmap.outside")} hint={t("forwards.insideHint")} error={tried && badOutside ? t("forwards.badPort") : undefined}>
+                            {(c) => <Input {...c} dir="ltr" inputMode="numeric" autoComplete="off" className="h-11 font-mono" placeholder={port} value={outside} onChange={digits(setOutside)} />}
+                        </Field>
+                    </div>
+                    <div className="grid gap-5 sm:grid-cols-2 sm:gap-3">
+                        <Field label={t("forwards.line")}>
+                            {(c) => (
+                                <Select dir={i18n.dir()} value={line || "any"} onValueChange={(v) => setLine(v === "any" ? "" : v)}>
+                                    <SelectTrigger className="h-11! w-full" {...c}><SelectValue /></SelectTrigger>
+                                    <SelectContent>
+                                        <SelectItem value="any">{t("forwards.everyLine")}</SelectItem>
+                                        {lines.map((l) => <SelectItem key={l.key} value={l.key}><bdi>{portTitle(l)}</bdi></SelectItem>)}
+                                    </SelectContent>
+                                </Select>
+                            )}
+                        </Field>
+                        <div className="space-y-1.5">
+                            <p className="text-sm font-semibold">{t("forwards.protocol")}</p>
+                            <Segment size="lg" label={t("forwards.protocol")} value={proto} options={[{ value: "tcp", label: "TCP" }, { value: "udp", label: "UDP" }]} onChange={setProto} />
+                        </div>
+                    </div>
+                    <Field label={t("forwards.note")}>
+                        {(c) => <Input {...c} className="h-11" maxLength={120} value={note} onChange={(e) => setNote(e.target.value)} />}
+                    </Field>
+                    <Reveal open={verdicts.length > 0}><Notes verdicts={verdicts} /></Reveal>
+                    <div className="flex justify-end gap-2 border-t border-border-subtle pt-4 [&>button]:max-md:h-11">
+                        <Button type="button" variant="outline" onClick={onClose}>{t("change.cancel")}</Button>
+                        <Button type="submit" loading={save.isPending}>{t("portmap.addPort")}</Button>
+                    </div>
+                </form>
+            </DialogContent>
+        </Dialog>
+    )
+}
+
+/** Whether the internet gets through to this router over a line. */
+export function Reachable({ wan }: { wan: PortMapWANView }) {
+    const { t } = useTranslation("router")
+    const { tone } = VERDICT[wan.verdict] ?? VERDICT.error
+    const says = wan.error && tone === "down" ? wan.error : t(`portmap.says.${wan.verdict}`, { defaultValue: "" })
+    return (
+        <Status tone={wan.suspended ? "idle" : tone} word={t(wan.suspended ? "portmap.lineDown" : `portmap.is.${wan.verdict}`)}>
+            {!wan.suspended && says && <bdi>{says}</bdi>}
+        </Status>
+    )
+}
+
+/** One line: how far the way in goes, then the ports that use it. */
+function LineBlock({ wan }: { wan: PortMapWANView }) {
+    const { t } = useTranslation("router")
+    const { stops } = VERDICT[wan.verdict] ?? VERDICT.error
+    const speaks = [wan.probe.pmp && "NAT-PMP", wan.probe.pcp && "PCP", wan.probe.upnp && "UPnP"].filter(Boolean).join(t("lines.comma"))
+    return (
+        <li className="space-y-2 py-3 text-sm">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4">
+                <p className="flex items-baseline gap-2 font-medium"><bdi>{wan.label || wan.if_name}</bdi>{wan.label && <span className="font-mono text-xs text-text-secondary" dir="ltr">{wan.if_name}</span>}</p>
+                {speaks && <p className="text-xs text-text-secondary">{t("portmap.speaks", { protocols: speaks })}</p>}
+            </div>
+            <Reachable wan={wan} />
+            <WayIn wan={wan} stops={stops} />
+            {!!wan.unmapped_ranges?.length && (
+                <p className="text-text-secondary">
+                    <Trans t={t} i18nKey="portmap.ranges" values={{ ranges: wan.unmapped_ranges.join(", ") }} components={{ code: <span className="font-mono text-xs" dir="ltr" /> }} />
+                </p>
+            )}
+            {(wan.failures?.length > 0 || wan.leases.length > 0) && (
+                <ul className="space-y-1.5">
+                    {wan.failures?.map((f) => (
+                        <li key={`f${f.proto}${f.internal_port}`} className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                            <PortSocket>{f.proto}/{f.internal_port}</PortSocket>
+                            <span className="font-medium text-warning-text">{t("portmap.notOpen")}</span>
+                            <span className="text-text-secondary"><bdi>{f.source}: {f.error}</bdi></span>
+                        </li>
+                    ))}
+                    {wan.leases.map((l) => (
+                        <li key={`l${l.proto}${l.internal_port}`} className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                            <PortSocket>{l.proto}/{l.internal_port}</PortSocket>
+                            <span className="text-text-secondary">{t("portmap.openAt")}</span>
+                            <span className="font-mono text-xs" dir="ltr">{l.external_ip}:{l.external_port}</span>
+                            <span className="ms-auto text-xs text-text-secondary">{t("portmap.renews", { by: l.source, time: new Date(l.renews_at).toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) })}</span>
+                            {l.warning && <span className="basis-full text-warning-text">{t("portmap.otherPort", { external: l.external_port, internal: l.internal_port })}</span>}
+                        </li>
+                    ))}
+                </ul>
+            )}
+        </li>
+    )
+}
+
+/** From the internet to this router. Where it is cut is where to look. */
+function WayIn({ wan, stops }: { wan: PortMapWANView; stops: "none" | "above" | "at" }) {
+    const { t } = useTranslation("router")
+    const direct = wan.verdict === "public_direct"
+    const live = direct || wan.verdict === "ok"
+    const part = (cut: boolean): WireState => (cut ? "cut" : live ? "live" : "off")
+    return (
+        <div className={cn("flex items-center gap-2.5 overflow-x-auto text-xs whitespace-nowrap text-text-secondary")}>
+            <span>{t("portmap.internet")}</span>
+            <Wire state={part(stops === "above")} className="min-w-8" />
+            {!direct && (
+                <>
+                    {wan.external_ip || wan.gateway
+                        ? <span className="font-mono text-foreground" dir="ltr">{wan.external_ip || wan.gateway}</span>
+                        : <span className="text-foreground">{t("portmap.front")}</span>}
+                    <Wire state={part(stops === "at")} className="min-w-8" />
+                </>
+            )}
+            <span>{t("machine:thisRouter")}</span>
         </div>
     )
 }

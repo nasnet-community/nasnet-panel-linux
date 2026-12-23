@@ -33,7 +33,7 @@ const CHIP: Record<ToastKind, string> = {
     loading: "bg-muted text-foreground",
 }
 
-const TEXT_BUTTON = "inline-flex items-center gap-1.5 rounded-sm text-[13px] leading-[18px] font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
+const TEXT_BUTTON = "inline-flex items-center gap-1.5 rounded-sm text-[13px] leading-[1.125rem] font-medium text-foreground underline-offset-2 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50"
 
 export const TOAST_BUTTON = "inline-flex h-7 items-center justify-center gap-1.5 rounded-lg border border-(--toast-border) px-2.5 text-[13px] font-medium text-foreground shadow-xs transition-colors hover:bg-accent disabled:pointer-events-none disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/50 pointer-coarse:h-10 pointer-coarse:px-3.5 [&_svg]:size-3.5"
 
@@ -119,7 +119,7 @@ export function ToastCard({ kind, title, description, icon, count = 1, copyText,
                 <div className="flex items-baseline gap-1.5">
                     <div className="min-w-0 text-sm leading-5 font-medium [overflow-wrap:anywhere]">{title}</div>
                     {count > 1 && (
-                        <span className="shrink-0 rounded-full bg-muted px-1.5 text-[12px] leading-[18px] font-medium tabular-nums text-muted-foreground">
+                        <span className="shrink-0 rounded-full bg-muted px-1.5 text-[12px] leading-[1.125rem] font-medium tabular-nums text-muted-foreground">
                             ×{count}
                         </span>
                     )}
@@ -127,7 +127,7 @@ export function ToastCard({ kind, title, description, icon, count = 1, copyText,
                 {hasDescription && (
                     <div
                         ref={detailRef}
-                        className={cn("mt-0.5 text-[13px] leading-[18px] text-muted-foreground [overflow-wrap:anywhere]", clamp && !expanded && "line-clamp-3")}
+                        className={cn("mt-0.5 text-[13px] leading-[1.125rem] text-muted-foreground [overflow-wrap:anywhere]", clamp && !expanded && "line-clamp-3")}
                     >
                         {description}
                     </div>

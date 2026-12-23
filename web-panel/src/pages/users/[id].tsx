@@ -142,8 +142,8 @@ export default function UserDetailPage() {
         onCopyLink: async (s) => {
             const link = s.subscription_url || s.sub_link
             if (!link) return toast.error(t("detail.noLink"))
-            await copyToClipboard(link)
-            toast.success(t("actions.linkCopied"))
+            if (await copyToClipboard(link)) toast.success(t("actions.linkCopied"))
+            else toast.error(t("common:copy.failed"))
         },
         onExtend: (s) => setExtendSub(s),
         onAddData: (s) => setAddDataSub(s),

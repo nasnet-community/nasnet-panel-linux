@@ -125,6 +125,36 @@ export function targetError(host: string, port: string): string | null {
     return null
 }
 
+/** The list is shared by every line of the kind, or the line has its own. */
+export type Scope = "group" | "line"
+type Read = (key: string) => string | undefined
+
+/** The list a line is really tested against: its own wins, an empty one means the shared one. */
+export function readScope(slot: UplinkSlot, valueOf: Read): { scope: Scope; active: ProbeTarget[] } {
+    const own = parseTargets(valueOf(slotTargetsKey(slot)))
+    if (own.length > 0) return { scope: "line", active: own }
+    const shared = parseTargets(valueOf(groupTargetsKey(slot)))
+    return { scope: "group", active: shared.length > 0 ? shared : CHECK_PRESETS[groupOf(slot)] }
+}
+
+/** The list the lines of a kind share. For the foreign ones it is the list of every VPN too. */
+export function readShared(slot: UplinkSlot, valueOf: Read): { active: ProbeTarget[]; loss: string; rtt: string } {
+    const own = [slotTargetsKey(slot), slotRttKey(slot), slotLossKey(slot)]
+    const shared: Read = (key) => (own.includes(key) ? undefined : valueOf(key))
+    return { active: readScope(slot, shared).active, ...readLimits(slot, shared) }
+}
+
+/** When a line counts as slow, as the prober reads it. */
+export function readLimits(slot: UplinkSlot, valueOf: Read): { loss: string; rtt: string } {
+    return {
+        rtt: valueOf(slotRttKey(slot)) || valueOf(groupRttKey(slot)) || String(DEFAULT_RTT_MS[groupOf(slot)]),
+        loss: valueOf(slotLossKey(slot)) || valueOf(groupLossKey(slot)) || valueOf(LEGACY_LOSS_KEY) || String(DEFAULT_LOSS_PCT),
+    }
+}
+
+export const wholeNumber = (value: string, min: number, max: number): boolean =>
+    /^\d+$/.test(value.trim()) && Number(value) >= min && Number(value) <= max
+
 /** The rows a line's dialog shows: its presets first, then anything the
  *  operator added, so the order never jumps when a box is ticked. */
 export function checkRows(slot: UplinkSlot, active: ProbeTarget[]): ProbeTarget[] {

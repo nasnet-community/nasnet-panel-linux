@@ -1,0 +1,33 @@
+/* Loops rest while nobody can see them, see useAsleep. */
+[data-asleep],[data-asleep] *{animation-play-state:paused!important}
+
+.mo-swap{position:relative;display:inline-grid;min-width:0}
+div.mo-swap{display:grid}
+.mo-swap>*{grid-area:1/1;min-width:0}
+/* words that hold the room are css text: not on the page for anyone who reads or searches it */
+.mo-swap>i{height:0;visibility:hidden;white-space:nowrap;font-style:normal}
+.mo-swap>i::before,.mo-steady::after{content:attr(data-word);content:attr(data-word) / ""}
+/* a tab that turns bold when it opens keeps its width */
+.mo-steady{display:inline-grid}
+.mo-steady::after{height:0;visibility:hidden;font-weight:600}
+
+/* what stands in while something loads, but only when it takes long enough to be seen */
+.mo-late{animation:mo-appear var(--dur-fast) var(--ease-out) 200ms backwards}
+
+/* the first data of a chart */
+.mo-grow{transform-origin:50% 100%;animation:mo-grow var(--dur-slow) var(--ease-out)}
+
+/* the time that is left: from one second to the next without a step, and after a reload it is where it was */
+.mo-drain{transform-origin:0 50%;transition:transform 1s linear}
+[dir=rtl] .mo-drain{transform-origin:100% 50%}
+
+@keyframes mo-appear{from{opacity:0}}
+@keyframes mo-grow{from{transform:scaleY(0)}}
+@media (prefers-reduced-motion:reduce){
+.mo-grow{animation:none}
+.mo-drain{transition:none}
+/* what the design system slides and zooms only fades */
+*{--tw-enter-translate-x:0!important;--tw-enter-translate-y:0!important;--tw-enter-scale:1!important;--tw-exit-translate-x:0!important;--tw-exit-translate-y:0!important;--tw-exit-scale:1!important}
+.animate-in,.animate-out,[class*=":animate-in"],[class*=":animate-out"]{animation-duration:var(--dur-fast)!important}
+.animate-spin,.animate-pulse,.animate-ping,[data-slot=spinner]{animation:none!important}
+}

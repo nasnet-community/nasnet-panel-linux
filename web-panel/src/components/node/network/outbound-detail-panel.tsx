@@ -3,8 +3,8 @@ import { useTranslation } from "react-i18next"
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
-import { cn, copyToClipboard, countryFlag, formatDateTime, formatRelativeTime } from "@/lib/utils"
-import { toast } from "@/lib/toast"
+import { cn, countryFlag, formatDateTime, formatRelativeTime } from "@/lib/utils"
+import { copyAndSay } from "@/lib/copy"
 import { HiOutlineClipboardCopy, HiOutlineArrowRight, HiOutlineScale } from "react-icons/hi"
 import type { Outbound } from "@/lib/types"
 import { STATUS_LABEL_KEYS } from "@/components/outbound/outbound-test-result-dialog"
@@ -101,7 +101,7 @@ function OutboundDetails({ outbound, route, details }: { outbound: Outbound; rou
                         <button
                             type="button"
                             aria-label={t("inboundPanel.copy", { label: r.label })}
-                            onClick={async () => { await copyToClipboard(r.value); toast.success(t("inboundPanel.copied", { label: r.label })) }}
+                            onClick={() => void copyAndSay(r.value, t("inboundPanel.copied", { label: r.label }))}
                             className={cn(
                                 "shrink-0 h-6 w-6 rounded-md flex items-center justify-center text-muted-foreground",
                                 "hover:text-foreground hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",

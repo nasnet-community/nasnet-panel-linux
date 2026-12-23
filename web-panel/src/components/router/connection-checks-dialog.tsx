@@ -21,8 +21,10 @@ import {
     groupRttKey,
     groupTargetsKey,
     isPreset,
-    parseTargets,
     protoLabel,
+    readLimits,
+    readScope,
+    readShared,
     sameTarget,
     serializeTargets,
     slotLossKey,
@@ -31,6 +33,7 @@ import {
     splitAddress,
     targetError,
     type ProbeTarget,
+    type Scope,
 } from "@/lib/router-checks"
 import { cn } from "@/lib/utils"
 import type { UplinkSlot } from "@/lib/types/network"
@@ -41,7 +44,6 @@ export interface CheckSibling {
     label: string
 }
 
-type Scope = "group" | "line"
 type Read = (key: string) => string | undefined
 
 interface ChecksProps {
@@ -50,15 +52,8 @@ interface ChecksProps {
     slot: UplinkSlot
     lineLabel: string
     siblings?: CheckSibling[]
-}
-
-/** Reads the list a line is actually probed against, and says where it came
- *  from: a line's own key wins, and an empty one means it uses its group's. */
-function readScope(slot: UplinkSlot, valueOf: Read): { scope: Scope; active: ProbeTarget[] } {
-    const own = parseTargets(valueOf(slotTargetsKey(slot)))
-    if (own.length > 0) return { scope: "line", active: own }
-    const shared = parseTargets(valueOf(groupTargetsKey(slot)))
-    return { scope: "group", active: shared.length > 0 ? shared : CHECK_PRESETS[groupOf(slot)] }
+    /** The shared list of the foreign lines, which every VPN is tested with. */
+    everyVpn?: boolean
 }
 
 /** Which lines a save reaches. The whole point of the scope switch is that
@@ -72,7 +67,7 @@ function reachSentence(scope: Scope, lineLabel: string, siblings: CheckSibling[]
                 : i18n.t("router:checks.othersKeepShared", { names: listOf(others), count: others.length })
         return i18n.t("router:checks.reachLine", { line: lineLabel, seconds: 5, rest })
     }
-    return i18n.t("router:checks.reachGroup", { names: listOf([lineLabel, ...others]), seconds: 5 })
+    return i18n.t("router:checks.reachGroup", { names: listOf([lineLabel, ...others]), count: others.length + 1, seconds: 5 })
 }
 
 function listOf(names: string[]): string {
@@ -123,24 +118,21 @@ function ChecksForm({
     slot,
     lineLabel,
     siblings = [],
+    everyVpn = false,
     valueOf,
 }: ChecksProps & { valueOf: Read }) {
     const { t: tr } = useTranslation("router")
     const save = useUpdateSettings()
     const group = groupOf(slot)
-    const initial = readScope(slot, valueOf)
+    const shared = readShared(slot, valueOf)
+    const initial = everyVpn ? { scope: "group" as const, active: shared.active } : readScope(slot, valueOf)
+    const limits = everyVpn ? shared : readLimits(slot, valueOf)
 
     const [scope, setScope] = useState<Scope>(initial.scope)
     const [checked, setChecked] = useState<ProbeTarget[]>(initial.active)
     const [rows, setRows] = useState<ProbeTarget[]>(() => checkRows(slot, initial.active))
-    const [rtt, setRtt] = useState(
-        () =>
-            valueOf(slotRttKey(slot)) || valueOf(groupRttKey(slot)) || String(DEFAULT_RTT_MS[group]),
-    )
-    const [loss, setLoss] = useState(
-        () => valueOf(slotLossKey(slot)) || valueOf(groupLossKey(slot)) ||
-            valueOf(LEGACY_LOSS_KEY) || String(DEFAULT_LOSS_PCT),
-    )
+    const [rtt, setRtt] = useState(limits.rtt)
+    const [loss, setLoss] = useState(limits.loss)
     const [advanced, setAdvanced] = useState(false)
     const [draft, setDraft] = useState(() => {
         const proto = group === "domestic" ? ("dns" as const) : ("tcp" as const)
@@ -227,14 +219,12 @@ function ChecksForm({
                       setting(groupLossKey(slot), loss, "int"),
                       // A stale override left behind would make the shared list
                       // look ignored on this line.
-                      setting(slotTargetsKey(slot), ""),
-                      setting(slotRttKey(slot), ""),
-                      setting(slotLossKey(slot), ""),
+                      ...(everyVpn ? [] : [slotTargetsKey(slot), slotRttKey(slot), slotLossKey(slot)].map((k) => setting(k, ""))),
                   ]
         try {
             await save.mutateAsync(payload)
             toast.success(
-                scope === "line"
+                everyVpn ? tr("checks.updatedVpn") : scope === "line"
                     ? tr("checks.updatedLine", { line: lineLabel })
                     : group === "domestic"
                       ? tr("checks.updatedDomestic")
@@ -255,13 +245,13 @@ function ChecksForm({
         <ResponsiveDialog
             open
             onOpenChange={onOpenChange}
-            title={tr("checks.title", { line: lineLabel })}
-            description={reachSentence(scope, lineLabel, siblings)}
+            title={everyVpn ? tr("vpn.checks.title") : tr("checks.title", { line: lineLabel })}
+            description={everyVpn ? tr("checks.reachVpn", { seconds: 5 }) : reachSentence(scope, lineLabel, siblings)}
             onSave={() => void commit()}
             saveDisabled={save.isPending || checked.length === 0}
         >
             <div className="space-y-6">
-                <div className="border-border/60 flex items-center justify-between gap-3 border-b pb-4">
+                {!everyVpn && <div className="border-border/60 flex items-center justify-between gap-3 border-b pb-4">
                     <span className="text-sm font-medium">{tr("checks.appliesTo")}</span>
                     <div
                         className="divide-border border-border flex w-fit divide-x overflow-hidden rounded-md border rtl:divide-x-reverse"
@@ -285,7 +275,7 @@ function ChecksForm({
                             </button>
                         ))}
                     </div>
-                </div>
+                </div>}
 
                 <div className="space-y-2.5">
                     <div className="flex items-center justify-between gap-3">
@@ -330,7 +320,7 @@ function ChecksForm({
                                             {protoLabel(t.proto)}
                                         </span>
                                         {!splitAddress(t.address).port && (
-                                            <span className="text-status-warning text-[12px]">
+                                            <span className="text-warning-text text-[12px]">
                                                 {tr("checks.noPort")}
                                             </span>
                                         )}
@@ -399,7 +389,6 @@ function ChecksForm({
                             className="w-[4.75rem] shrink-0 tabular-nums"
                         />
                         <Button
-                            variant="success"
                             size="icon"
                             className="shrink-0"
                             disabled={atCap}
@@ -410,9 +399,9 @@ function ChecksForm({
                         </Button>
                     </div>
                     {checked.length === 0 && (
-                        <p className="text-status-warning text-xs">{tr("checks.selectOne")}</p>
+                        <p className="text-warning-text text-xs">{tr("checks.selectOne")}</p>
                     )}
-                    {addError && <p className="text-status-danger text-xs">{addError}</p>}
+                    {addError && <p role="alert" className="text-destructive-text text-xs">{addError}</p>}
                 </div>
 
                 <div className="space-y-2.5">

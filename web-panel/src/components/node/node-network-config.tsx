@@ -27,7 +27,8 @@ import {
     HiOutlinePlus,
     HiOutlineArrowsExpand,
 } from "react-icons/hi"
-import { cn, formatBytes, copyToClipboard } from "@/lib/utils"
+import { cn, formatBytes } from "@/lib/utils"
+import { copyAndSay } from "@/lib/copy"
 import { toast } from "@/lib/toast"
 import { InboundSettingsDialog } from "@/components/inbound/inbound-settings-dialog"
 import { MigrateInboundDialog } from "@/components/inbound/migrate-inbound-dialog"
@@ -1123,7 +1124,7 @@ export function NodeNetworkConfig({
                                                     onToggleSelect={toggleInboundSelection}
                                                     onLongPress={(id) => { toggleInboundSelection(id) }}
                                                     onEdit={(inb) => setInboundDialog({ open: true, mode: "edit", inbound: inb })}
-                                                    onCopy={async (inb) => { await copyToClipboard(`${inb.tag}:${inb.port}`); toast.success(t("config.toast.copied")) }}
+                                                    onCopy={(inb) => void copyAndSay(`${inb.tag}:${inb.port}`, t("config.toast.copied"))}
                                                     onToggleDisabled={handleToggleInbound}
                                                     onDelete={handleDeleteInbound}
                                                     onMigrate={handleMigrateInbound}

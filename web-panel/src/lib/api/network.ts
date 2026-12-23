@@ -5,6 +5,7 @@ import type {
     LANConfig,
     LANDeviceList,
     LANView,
+    NasNetVPN,
     NetworkApply,
     NetworkInterfaceView,
     PortMapRule,
@@ -119,12 +120,6 @@ export function needsConfirm(err: unknown): boolean {
     return err instanceof ApiError && err.status === 409
 }
 
-/** Human summary of one forward. An empty uplink_key means every uplink. */
-export function portForwardSummary(pf: PortForward, labels: Record<string, string>): string {
-    const where = pf.uplink_key ? (labels[pf.uplink_key] ?? pf.uplink_key) : "any uplink"
-    return `${pf.proto.toUpperCase()}/${pf.dport} on ${where} → ${pf.to_addr}:${pf.to_port}`
-}
-
 /** Pre-check only; V27 on the server is the enforcement point. An empty
  *  uplink_key on either side means "any uplink", so it collides with everything. */
 export function collidesLocally(
@@ -149,10 +144,6 @@ export function verdictSeverity(level: VerdictLevel): number {
     return SEVERITY[level] ?? 0
 }
 
-export function isRejected(verdicts: Verdict[]): boolean {
-    return verdicts.some((v) => v.level === "reject")
-}
-
 /** Seconds left in the confirm window, floored at zero. */
 export function remainingSeconds(deadlineUnix: number): number {
     return Math.max(0, deadlineUnix - Math.floor(Date.now() / 1000))
@@ -169,6 +160,32 @@ export function confirmUrls(currentOrigin: string, altOrigin: string, basePath =
     return origins.map((o) => `${o.replace(/\/$/, "")}${path}`)
 }
 
+/** How long there is to keep a change, in seconds. */
+export const CONFIRM_SECONDS = 90
+
+type Waiting = Pick<NetworkApply, "confirm_deadline_unix" | "confirm_seconds_left">
+
+/** The router's own count. Its clock is only asked when an older one sends no count, and only believed when it makes sense. */
+export function secondsToConfirm({ confirm_seconds_left: seconds, confirm_deadline_unix: deadline }: Waiting): number {
+    if (typeof seconds === "number") return seconds
+    const left = remainingSeconds(deadline)
+    return left > 0 && left <= CONFIRM_SECONDS + 5 ? left : CONFIRM_SECONDS
+}
+
+/** How a change ended. "unknown" when the router doesn't say. */
+export type Ending = "kept" | "undone" | "unknown"
+
+/** Undefined while it still waits for a yes. */
+export function endingOf(state: NetworkState | null | undefined, planId: number): Ending | undefined {
+    if (!state || state.pending_plan_id === planId) return undefined
+    if (state.last_apply_id !== planId) return "unknown"
+    return state.last_apply_phase === "confirmed" ? "kept" : state.last_apply_phase === "rolled_back" ? "undone" : "unknown"
+}
+
+/** Asks how it ended, after an answer that got lost or a click in another tab. */
+export const askEnding = (planId: number): Promise<Ending | undefined> =>
+    getNetworkState().then((res) => endingOf(res.data, planId), () => undefined)
+
 /**
  * Retries confirm against every candidate origin until one succeeds or the
  * window closes. Per-origin errors are swallowed: an unreachable old address is
@@ -176,11 +193,13 @@ export function confirmUrls(currentOrigin: string, altOrigin: string, basePath =
  */
 export async function confirmWithFallback(
     planId: number,
-    deadlineUnix: number,
+    seconds: number,
     altOrigin: string,
-): Promise<boolean> {
+): Promise<Ending> {
     const urls = confirmUrls(window.location.origin, altOrigin)
-    while (remainingSeconds(deadlineUnix) > 0) {
+    // not the wall clock: that one jumps when somebody sets it
+    let end = performance.now() + seconds * 1000
+    while (performance.now() < end) {
         for (const url of urls) {
             try {
                 const res = await fetch(url, {
@@ -188,16 +207,24 @@ export async function confirmWithFallback(
                     credentials: "include",
                     headers: { "Content-Type": "application/json" },
                     body: JSON.stringify({ plan_id: planId }),
-                    signal: AbortSignal.timeout(Math.min(4000, Math.max(1, remainingSeconds(deadlineUnix) * 1000))),
+                    signal: AbortSignal.timeout(Math.min(4000, Math.max(1, Math.round(end - performance.now())))),
                 })
-                if (res.ok && (await res.json()).success === true) return true
+                if (res.ok && (await res.json()).success === true) return "kept"
+                // still working on it, and the time to keep it only starts after that
+                if (res.status === 409) end = Math.max(end, performance.now() + CONFIRM_SECONDS * 1000)
+                // kept or put back in another tab, unless the router is only busy
+                if (res.status === 400) {
+                    const state = await fetch(url.replace(/confirm$/, "state"), { credentials: "include", signal: AbortSignal.timeout(4000) })
+                    const ending = endingOf((await state.json()).data, planId)
+                    if (ending) return ending
+                }
             } catch {
                 // This origin is unreachable right now — try the other one.
             }
         }
         await new Promise((r) => setTimeout(r, 2000))
     }
-    return false
+    return "unknown"
 }
 
 export async function getVPNProfiles(): Promise<ApiResponse<VPNProfile[]>> {
@@ -230,9 +257,28 @@ export async function generateVPNKeypair(): Promise<
     return api.post<{ private_key: string; public_key: string }>("/api/v1/network/vpn/keypair")
 }
 
+export async function getNasNetVPN(): Promise<ApiResponse<NasNetVPN>> {
+    return api.get<NasNetVPN>("/api/v1/network/vpn/nasnet")
+}
+
+/** Returns at once; the VPN it brings is off until someone turns it on. */
+export async function claimNasNetVPN(): Promise<ApiResponse<NasNetVPN>> {
+    return api.post<NasNetVPN>("/api/v1/network/vpn/nasnet/claim")
+}
+
+/** Gives up on one that never came. A NasNet VPN that is there can't be deleted. */
+export async function stopNasNetVPN(): Promise<ApiResponse<null>> {
+    return api.delete<null>("/api/v1/network/vpn/nasnet")
+}
+
 /** Rewrites routes and the firewall, so it arms the dead-man. */
 export async function enableVPNProfile(id: number): Promise<ApiResponse<NetworkApply>> {
     return api.post<NetworkApply>(`/api/v1/network/vpn/profiles/${id}/enable`)
+}
+
+/** Turns this VPN on and all the others off, in one change. */
+export async function swapVPNProfile(id: number, confirmed: boolean): Promise<ApiResponse<NetworkApply>> {
+    return api.post<NetworkApply>(`/api/v1/network/vpn/profiles/${id}/use`, { confirmed })
 }
 
 export async function disableVPNProfile(id: number): Promise<ApiResponse<NetworkApply>> {
@@ -274,6 +320,11 @@ export async function enableAP(req: WifiAPRequest): Promise<ApiResponse<NetworkA
 
 export async function disableWifi(key: string): Promise<ApiResponse<NetworkApply>> {
     return api.delete<NetworkApply>(`/api/v1/network/wifi/${encodeURIComponent(key)}`)
+}
+
+/** For the join code. The backend writes each read to the audit log. */
+export async function getWifiPassword(key: string): Promise<ApiResponse<{ ssid: string; psk: string }>> {
+    return api.get<{ ssid: string; psk: string }>(`/api/v1/network/wifi/${encodeURIComponent(key)}/password`)
 }
 
 /** Read-only: iwd scans, nothing on the box changes. */

@@ -61,41 +61,23 @@
   "flow": {
     "idle": "idle",
     "verdict": {
-      "deliveredVpn": "Delivered through the VPN",
-      "deliveredDomestic": "Delivered over the domestic uplink",
-      "dropped": "Dropped — never leaves the box",
-      "unprotected": "Would leave unprotected"
+      "deliveredVpn": "Goes out through the VPN",
+      "deliveredDomestic": "Goes out over a domestic line",
+      "dropped": "Blocked, it never leaves the router",
+      "unprotected": "Would leave without protection"
     }
   },
   "vpn": {
-    "never": "never",
-    "handshake": {
-      "none": "No handshake yet",
-      "justNow": "Last handshake just now",
-      "minutes": "Last handshake {{n}} min ago",
-      "hours": "Last handshake {{n}} h ago"
-    },
     "strategy": {
       "spread": {
-        "label": "Share evenly",
-        "blurb": "Every VPN carries a share of the traffic. One connection stays on the VPN it started on."
+        "label": "Share evenly"
       },
       "order": {
-        "label": "In order",
-        "blurb": "The first VPN carries everything. If it stops answering the next one takes over, and hands it back when it returns."
+        "label": "In order"
       },
       "fastest": {
-        "label": "Fastest first",
-        "blurb": "The quickest VPN carries everything. The box keeps measuring and moves traffic when another is clearly faster."
+        "label": "Fastest first"
       }
-    },
-    "poolState": {
-      "carrying": "carrying",
-      "nextUp": "next up",
-      "standby": "standby",
-      "notAnswering": "not answering",
-      "checking": "checking",
-      "off": "off"
     }
   },
   "network": {
@@ -109,45 +91,28 @@
       "wifi_usb": "Wi-Fi (USB)",
       "tether_android": "Android tether",
       "tether_iphone": "iPhone tether",
-      "wwan_usb": "Cellular (USB)",
-      "wwan_pcie": "Cellular (PCIe)",
+      "wwan_usb": "SIM modem (USB)",
+      "wwan_pcie": "SIM modem (PCIe)",
       "virt_bridge": "Bridge",
       "virt_vlan": "VLAN",
       "virt_bond": "Bond",
       "virt_other": "Virtual",
-      "unknown": "Unrecognised"
+      "unknown": "Not recognised"
     },
     "role": {
-      "unassigned": "Unassigned",
-      "wan": "Uplink",
-      "lan": "LAN",
-      "lan_member": "LAN member",
-      "mgmt": "Management"
+      "unassigned": "Not used",
+      "wan": "Internet line",
+      "lan": "Home network",
+      "lan_member": "Home network",
+      "mgmt": "Managing this router"
     },
     "slot": {
-      "domestic": "Domestic {{n}}",
-      "secondary": "Secondary {{n}}"
+      "domestic": "Domestic line {{n}}",
+      "secondary": "Line for the VPN {{n}}"
     },
-    "link": {
-      "absent": "absent",
-      "up": "up",
-      "down": "down",
-      "degraded": "degraded",
-      "no-internet": "no internet",
-      "no-gateway": "no gateway",
-      "no-carrier": "no carrier",
-      "forced-up": "forced up",
-      "forced-down": "forced down"
-    },
-    "missingLan": "No LAN port yet — nothing can plug in. Give the port your switch or access point uses the LAN role.",
-    "provenance": {
-      "named": "You named this device.",
-      "claimed": "The device asked to be called this. Clients choose their own hostname.",
-      "vendor": "No name offered. This is who registered the MAC address prefix.",
-      "unknown": "No name and no registered vendor. A randomized MAC has no vendor."
-    },
+    "missingLan": "No home port yet, so nothing can plug in. Choose one under Ports.",
     "lastSeen": {
-      "never": "Not seen on the bridge",
+      "never": "Not seen yet",
       "seconds": "Seconds ago",
       "minutes_one": "{{count}} minute ago",
       "minutes_other": "{{count}} minutes ago",
@@ -288,42 +253,48 @@
     }
   },
   "routerChecks": {
-    "dnsLookup": "DNS lookup",
-    "tcpConn": "TCP Conn",
+    "dnsLookup": "DNS",
+    "tcpConn": "TCP",
     "enterAddress": "Enter an address",
-    "numericAddress": "Use a numeric address like 10.0.0.1",
-    "portRange": "Port must be 1 to 65535"
+    "numericAddress": "Use an address like 10.0.0.1",
+    "portRange": "Ports go from 1 to 65535"
   },
   "wifi": {
-    "siblingRole": "Another interface on radio {{phy}} already holds the {{role}} role. A radio is a station or an access point, never both.",
-    "oneRadio": "This box has one radio and one other port, so it can be either dual-WAN with no local network, or single-uplink with a Wi-Fi access point. Getting both needs a third interface — a USB ethernet or USB Wi-Fi adapter."
+    "siblingRole": "The Wi-Fi card {{phy}} already has another job ({{role}}). One card makes Wi-Fi or joins one, never both.",
+    "oneRadio": "This router has one Wi-Fi card and one other port, so it can have two internet lines, or one line and home Wi-Fi. A USB network adapter gives you both."
   },
   "wan": {
     "error": {
-      "unicastAddress": "Enter a unicast IPv4 address.",
-      "hostAddress": "Use a host address, not the network or broadcast address.",
-      "prefix": "Use a prefix length from 1 to 32.",
-      "unicastGateway": "Enter a unicast IPv4 gateway.",
-      "gatewayDiffers": "The gateway must differ from the WAN address.",
-      "gatewayNetwork": "The gateway cannot be the network or broadcast address.",
-      "gatewayOnLink": "Enable Gateway outside this subnet in Advanced addressing if your ISP requires it.",
-      "unicastDns": "Enter a unicast IPv4 DNS server.",
-      "differentDns": "Choose a different DNS server."
+      "unicastAddress": "Use an address like 192.168.1.10.",
+      "hostAddress": "The first and last address of a range belong to no device.",
+      "prefix": "Use a number from 1 to 32.",
+      "unicastGateway": "Use an address like 192.168.1.1.",
+      "gatewayDiffers": "The gateway can't be this router's own address.",
+      "gatewayNetwork": "The first and last address of a range belong to no device.",
+      "gatewayOnLink": "This gateway is outside the range. If your provider says so, tick the box below.",
+      "unicastDns": "Use an address like 1.1.1.1.",
+      "differentDns": "Use two different servers.",
+      "mtu": "Use a number from {{min}} to {{max}}, or leave it empty.",
+      "mac": "Use an address like 02:11:22:33:44:55.",
+      "macGroup": "This address can't belong to one card."
     },
     "describe": {
-      "connection": "Connection",
-      "static": "Static IPv4",
-      "cellular": "Cellular",
-      "dhcp": "Automatic (DHCP)",
-      "address": "Address",
+      "connection": "Address",
+      "static": "Manual IP",
+      "cellular": "From the SIM card",
+      "dhcp": "Automatic",
+      "address": "IP address",
       "gateway": "Gateway",
-      "automatic": "Assigned automatically",
-      "gatewayOutside": "Gateway outside subnet",
-      "onLinkEnabled": "Enabled · directly reachable",
-      "off": "Off",
-      "dns": "DNS",
-      "dnsVpn": "Managed through VPN",
-      "dnsDefault": "Router defaults"
+      "automatic": "Automatic",
+      "gatewayOutside": "Gateway outside the range",
+      "onLinkEnabled": "Allowed",
+      "off": "Not allowed",
+      "dns": "DNS servers",
+      "dnsVpn": "Through the VPN",
+      "dnsDefault": "The usual ones",
+      "mtu": "Packet size",
+      "mac": "MAC address",
+      "ownMac": "The card's own"
     }
   },
   "subAuth": {
@@ -613,56 +584,6 @@
       "newest": "{{version}} is the newest {{channel}} release."
     }
   },
-  "uplink": {
-    "rung": {
-      "cableSpeed": "Cable connected · {{speed}}",
-      "cable": "Cable connected",
-      "noCable": "No cable detected",
-      "notChecked": "Not checked yet",
-      "ipAnswers": "{{ip}} answers",
-      "upstreamAnswers": "The upstream router answers",
-      "ipNotAnswering": "{{ip}} is not answering",
-      "upstreamNotAnswering": "The upstream router is not answering",
-      "lookingForUpstream": "Looking for the upstream router",
-      "reachable": "Internet reachable · {{ok}} of {{total}} checks answered",
-      "nothingAnswered": "Not reachable · nothing answered",
-      "partlyAnswered": "Not reachable · only {{ok}} of {{total}} checks answered"
-    },
-    "upFor": "up for {{duration}}",
-    "downFor": "down for {{duration}}",
-    "duration": {
-      "seconds": "{{n}} seconds",
-      "minutes_one": "{{count}} minute",
-      "minutes_other": "{{count}} minutes",
-      "hours_one": "{{count}} hour",
-      "hours_other": "{{count}} hours",
-      "days_one": "{{count}} day",
-      "days_other": "{{count}} days"
-    },
-    "member": {
-      "selfViaVpn": "Sending its traffic through the VPN",
-      "selfVia": "Sending its traffic through {{carrier}}",
-      "carrying": "Carrying traffic now",
-      "noCarrier": "No cable or SIM detected",
-      "forcedDown": "Held down by you",
-      "usingVpn": "Using the VPN",
-      "usingOther": "Using another line",
-      "carryingIncluding": "Carrying traffic now, including {{name}}'s",
-      "ready": "Ready to take over",
-      "notUsable": "Not usable right now"
-    },
-    "domestic": "Domestic",
-    "foreign": "Foreign",
-    "subtitle": {
-      "foreign": "Foreign internet line · carries the VPN tunnels",
-      "single": "Internet line",
-      "usedFirst": "used first",
-      "usedSecond": "used second",
-      "usedNth": "used {{n}}th",
-      "main": "Main internet line · {{ordinal}}",
-      "backup": "Backup internet line · {{ordinal}}"
-    }
-  },
   "utils": {
     "unlimited": "Unlimited",
     "justNow": "just now",
@@ -750,5 +671,50 @@
     "wgSecretKeyOutbound": "Secret Key is required for WireGuard outbound",
     "wgPeers": "At least one peer is required",
     "wgPeerKey": "Peer #{{n}}: Public Key is required"
+  },
+  "uplink": {
+    "rung": {
+      "cableSpeed": "Cable connected, {{speed}}",
+      "cable": "Cable connected",
+      "noCable": "No cable",
+      "notChecked": "Not checked yet",
+      "ipAnswers": "{{ip}} answers",
+      "upstreamAnswers": "The box in front answers",
+      "ipNotAnswering": "{{ip}} doesn't answer",
+      "upstreamNotAnswering": "The box in front doesn't answer",
+      "lookingForUpstream": "Looking for the box in front",
+      "reachable": "{{ok}} of {{total}} checks answered",
+      "nothingAnswered": "Nothing answered",
+      "partlyAnswered": "Only {{ok}} of {{total}} checks answered"
+    },
+    "since": "For {{duration}}.",
+    "duration": {
+      "seconds_one": "{{count}} second",
+      "seconds_other": "{{count}} seconds",
+      "minutes_one": "{{count}} minute",
+      "minutes_other": "{{count}} minutes",
+      "hours_one": "{{count}} hour",
+      "hours_other": "{{count}} hours",
+      "days_one": "{{count}} day",
+      "days_other": "{{count}} days"
+    },
+    "member": {
+      "selfViaVpn": "Its sites go over the VPN",
+      "selfVia": "Its sites go over {{carrier}}",
+      "carrying": "In use",
+      "noCarrier": "No cable or SIM card",
+      "forcedDown": "You turned it off",
+      "usingVpn": "Its sites go over the VPN",
+      "usingOther": "Its sites go over another line",
+      "carryingIncluding": "In use, also for {{name}}",
+      "ready": "Ready to take over",
+      "notUsable": "Can't be used now"
+    },
+    "subtitle": {
+      "domestic": "Line for domestic sites",
+      "domesticNth": "Line for domestic sites, number {{n}} in the order",
+      "foreign": "Line for the VPN",
+      "foreignNth": "Line for the VPN, number {{n}} in the order"
+    }
   }
 }

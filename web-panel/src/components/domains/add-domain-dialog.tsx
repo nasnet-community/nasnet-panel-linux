@@ -135,7 +135,7 @@ export function AddDomainDialog() {
                     {t("addDomain.addDomain")}
                 </Button>
             </DialogTrigger>
-            <DialogContent className="sm:max-w-[600px] max-h-[90vh] overflow-y-auto">
+            <DialogContent className="sm:max-w-[600px] max-h-[90dvh] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>{t("addDomain.addDomain")}</DialogTitle>
                     <DialogDescription>

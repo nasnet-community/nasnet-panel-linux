@@ -134,22 +134,29 @@ export async function copyToClipboard(text: string): Promise<boolean> {
 
   // Synchronous fallback for HTTP — must run in the user-gesture call stack.
   // Append inside any open dialog to avoid Radix focus-trap blocking focus.
-  const container = document.activeElement?.closest('[role="dialog"]') || document.body
+  const before = document.activeElement
+  const container = before?.closest('[role="dialog"]') || document.body
   const textarea = document.createElement("textarea")
   textarea.value = text
+  // An iPhone opens its keyboard for a field that can be typed in.
+  textarea.readOnly = true
   textarea.style.position = "fixed"
   textarea.style.left = "-9999px"
   textarea.style.top = "-9999px"
   textarea.style.opacity = "0"
   container.appendChild(textarea)
-  textarea.focus()
+  textarea.focus({ preventScroll: true })
   textarea.select()
+  // An iPhone needs this one for a field that can't be typed in.
+  textarea.setSelectionRange(0, text.length)
   try {
     return document.execCommand("copy")
   } catch {
     return false
   } finally {
     container.removeChild(textarea)
+    // Or the next Tab starts at the top of the page.
+    if (before instanceof HTMLElement) before.focus({ preventScroll: true })
   }
 }
 

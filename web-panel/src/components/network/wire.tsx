@@ -71,28 +71,3 @@ export function PortSocket({
         </span>
     )
 }
-
-/** An unconnected path — the drawing for "nothing listens here yet". */
-export function WireEmpty({
-    from,
-    to,
-    title,
-    description,
-}: {
-    from: string
-    to: string
-    title: string
-    description: string
-}) {
-    return (
-        <div className="py-10 text-center">
-            <div className="text-text-tertiary mx-auto flex w-full max-w-72 items-center gap-2.5 font-mono text-xs select-none">
-                <span>{from}</span>
-                <Wire state="off" />
-                <span>{to}</span>
-            </div>
-            <p className="mt-5 text-sm font-medium">{title}</p>
-            <p className="text-text-secondary mx-auto mt-1 max-w-sm text-sm">{description}</p>
-        </div>
-    )
-}

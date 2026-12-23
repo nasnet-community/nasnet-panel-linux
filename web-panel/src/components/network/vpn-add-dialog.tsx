@@ -1,321 +1,261 @@
 import { useRef, useState } from "react"
-import { KeyRound, Upload } from "lucide-react"
-import { Alert, AlertDescription } from "@/components/ui/alert"
-import { Button } from "@/components/ui/button"
-import { CopyableText } from "@/components/ui/copyable-text"
-import { Input } from "@/components/ui/input"
-import { Label } from "@/components/ui/label"
-import { ResponsiveDialog } from "@/components/ui/responsive-dialog"
-import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs"
-import { Textarea } from "@/components/ui/textarea"
-import { useGenerateVPNKeypair, useParseVPNInput, useSaveVPNProfile } from "@/lib/queries/use-network"
-import { detectFormat } from "@/lib/vpn-labels"
-import type { Verdict, VPNProfile, WireGuardConfig } from "@/lib/types/network"
-import { toast } from "@/lib/toast"
 import { useTranslation } from "react-i18next"
-
-const FORMAT_LABEL: Record<"uri" | "conf", string> = {
-    uri: "vpnAdd.formatUri",
-    conf: "vpnAdd.formatConf",
-}
+import { KeyRound, Upload } from "lucide-react"
+import { Reveal, Swap } from "@/components/motion"
+import { Button } from "@/components/ui/button"
+import { useConfirm } from "@/components/ui/confirm-dialog"
+import { CopyableText } from "@/components/ui/copyable-text"
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
+import { Input } from "@/components/ui/input"
+import { Textarea } from "@/components/ui/textarea"
+import { useVpnText } from "@/components/network/use-vpn-text"
+import { Notes } from "@/components/router/change-flow"
+import { Field, Segment } from "@/components/router/parts"
+import { SecretInput } from "@/components/router/secret-input"
+import { useDeleteVPNProfile, useGenerateVPNKeypair, useSaveVPNProfile } from "@/lib/queries/use-network"
+import { toast } from "@/lib/toast"
+import { dayAtTime } from "@/lib/when"
+import { isNasNet } from "@/lib/vpn-rows"
+import type { NasNetVPN, VPNProfile, VPNProfileInput, WireGuardConfig } from "@/lib/types/network"
+import type { PanelMode } from "@/lib/types/setup"
 
 interface Props {
     open: boolean
     onOpenChange: (open: boolean) => void
-    /** Editing an existing profile; omitted when adding one. */
+    /** The VPN to change. Left out for a new one. */
     profile?: VPNProfile | null
+    mode?: PanelMode
+    nasnet?: NasNetVPN
+    /** One that is on can't be changed, so the dialog offers to turn it off. */
+    onTurnOff?: () => void
 }
 
-const EMPTY_MANUAL: WireGuardConfig = {
+const EMPTY: WireGuardConfig = {
     private_key: "",
     address: "",
     dns: "",
     peer: { public_key: "", preshared_key: "", allowed_ips: ["0.0.0.0/0"], endpoint: "" },
 }
 
-export function VpnAddDialog({ open, onOpenChange, profile }: Props) {
+/** A new VPN, or the settings of one. */
+export function VpnAddDialog({ open, onOpenChange, ...rest }: Props) {
+    return (
+        <Dialog open={open} onOpenChange={onOpenChange}>
+            {open && (
+                <DialogContent className="max-w-[560px] overflow-y-auto">
+                    <Form {...rest} onClose={() => onOpenChange(false)} />
+                </DialogContent>
+            )}
+        </Dialog>
+    )
+}
+
+type FormProps = Omit<Props, "open" | "onOpenChange"> & { onClose: () => void }
+
+function Form({ profile, mode = "advanced", nasnet, onTurnOff, onClose }: FormProps) {
     const { t } = useTranslation("router")
     const save = useSaveVPNProfile()
-    const parse = useParseVPNInput()
-    const keypair = useGenerateVPNKeypair()
-    const fileRef = useRef<HTMLInputElement>(null)
-
+    const remove = useDeleteVPNProfile()
+    const confirm = useConfirm()
+    const free = !!profile && isNasNet(profile)
+    const broken = !!profile?.unreadable
+    const on = !!profile?.enabled
     const [name, setName] = useState(profile?.name ?? "")
-    const [raw, setRaw] = useState("")
-    const [manual, setManual] = useState<WireGuardConfig>(profile?.config ?? EMPTY_MANUAL)
-    const [mode, setMode] = useState<"paste" | "manual">(profile ? "manual" : "paste")
-    const [preview, setPreview] = useState<WireGuardConfig | null>(null)
-    const [verdicts, setVerdicts] = useState<Verdict[]>([])
-    const [error, setError] = useState("")
+    const [config, setConfig] = useState<WireGuardConfig>(profile && !broken ? profile.config : EMPTY)
+    const [by, setBy] = useState<"text" | "hand">("text")
+    const [failed, setFailed] = useState("")
+    const text = useVpnText({ onRead: (read) => read.suggested_name && setName((n) => n || read.suggested_name!) })
+    const pasted = by === "text" && text.raw.trim() !== ""
 
-    const format = detectFormat(raw)
-
-    async function check(text: string) {
-        setError("")
-        setPreview(null)
-        if (!text.trim()) return
+    const submit = async () => {
+        setFailed("")
+        const called = name.trim()
+        if (!called) return setFailed(t("vpn.dialog.noName"))
+        if (!profile && by === "text" && !pasted) return setFailed(t("vpn.dialog.nothing"))
+        if (by === "hand" && (!config.private_key.trim() || !config.peer.public_key.trim() || !config.peer.endpoint.trim() || !config.address.trim())) {
+            return setFailed(t("vpn.dialog.missing"))
+        }
+        const input: VPNProfileInput = { name: called }
+        if (pasted) input.raw = text.raw
+        else if (!free) input.config = config
         try {
-            const res = await parse.mutateAsync(text)
-            setPreview(res.config)
-            // The backend's warnings about this config, dropped until now.
-            setVerdicts(res.verdicts ?? [])
-            if (!name && res.config.suggested_name) setName(res.config.suggested_name)
-        } catch (e) {
-            setError(e instanceof Error ? e.message : t("vpnAdd.notWireguard"))
+            await save.mutateAsync({ id: profile?.id, ...input })
+            toast.success(t(profile ? "vpn.dialog.saved" : "vpn.dialog.added", { name: called }))
+            onClose()
+        } catch (error) {
+            setFailed(error instanceof Error ? error.message : t("line.failed"))
         }
     }
 
-    async function readFile(file: File) {
-        const text = await file.text()
-        setRaw(text)
-        void check(text)
-    }
-
-    async function makeKeys() {
+    const del = async () => {
+        if (!profile) return
+        const sure = await confirm({
+            title: t("vpn.dialog.deleteTitle", { name: profile.name }),
+            description: t("vpn.dialog.deleteWhat"),
+            confirmLabel: t("vpn.dialog.delete"),
+            variant: "destructive",
+        })
+        if (!sure) return
         try {
-            const keys = await keypair.mutateAsync()
-            setManual({ ...manual, private_key: keys.private_key })
-            toast.success(t("vpnAdd.keyGenerated"))
-        } catch (e) {
-            toast.error(e instanceof Error ? e.message : t("vpnAdd.keyFailed"))
+            await remove.mutateAsync(profile.id)
+            toast.success(t("vpn.dialog.deleted", { name: profile.name }))
+            onClose()
+        } catch (error) {
+            toast.error(t("line.failed"), { description: error instanceof Error ? error.message : undefined })
         }
     }
 
-    async function submit() {
-        setError("")
-        try {
-            await save.mutateAsync({
-                id: profile?.id,
-                name: name.trim(),
-                ...(mode === "paste" ? { raw } : { config: manual }),
-            })
-            toast.success(profile ? t("vpnAdd.saved") : t("vpnAdd.added"))
-            onOpenChange(false)
-            setRaw("")
-            setPreview(null)
-            setName("")
-            setManual(EMPTY_MANUAL)
-        } catch (e) {
-            setError(e instanceof Error ? e.message : t("vpnAdd.saveFailed"))
-        }
-    }
-
-    const ready = name.trim() !== "" && (mode === "paste" ? raw.trim() !== "" : manual.private_key !== "")
-
+    const servers = free ? nasnet?.servers ?? profile.servers ?? [] : []
+    const server = nasnet?.server ?? profile?.server
     return (
-        <ResponsiveDialog
-            open={open}
-            onOpenChange={onOpenChange}
-            title={profile ? t("vpnAdd.editTitle") : t("pool.add")}
-            description={t("vpnAdd.description")}
-            onSave={() => void submit()}
-            saveLabel={profile ? t("vpnAdd.save") : t("vpnAdd.add")}
-            saveDisabled={!ready || save.isPending}
-            className="sm:max-w-2xl"
-        >
-            <div className="space-y-4">
-                <div className="space-y-1.5">
-                    <Label htmlFor="vpn-name">{t("vpnAdd.name")}</Label>
-                    <Input
-                        id="vpn-name"
-                        value={name}
-                        onChange={(e) => setName(e.target.value)}
-                        placeholder="Frankfurt"
-                    />
+        <form noValidate className="grid gap-5" onSubmit={(e) => { e.preventDefault(); void submit() }}>
+            <DialogHeader className="border-0 pb-0 pe-8 text-start">
+                <DialogTitle className="leading-6">{profile ? t("lines.changeName", { name: profile.name }) : t("vpn.add")}</DialogTitle>
+                <DialogDescription className="text-text-secondary">
+                    {t(broken ? "vpn.unreadable" : free ? "vpn.dialog.freeLead" : on ? "vpn.dialog.onLead" : profile ? "vpn.dialog.changeLead" : "vpn.dialog.addLead")}
+                </DialogDescription>
+            </DialogHeader>
+
+            {!broken && (
+                <fieldset disabled={on} className="grid gap-5 disabled:opacity-60">
+                    <Field label={t("vpn.dialog.name")} hint={free && on ? t("vpn.dialog.nameOff") : undefined}>
+                        {(c) => <Input {...c} className="h-11" autoComplete="off" maxLength={64} placeholder={profile ? undefined : t("vpn.dialog.nameExample")} value={name} onChange={(e) => setName(e.target.value)} />}
+                    </Field>
+                    {!free && mode === "advanced" && (
+                        <Segment size="lg" label={t("vpn.dialog.how")} value={by} disabled={on} options={[{ value: "text", label: t("vpn.dialog.text") }, { value: "hand", label: t("vpn.dialog.hand") }]} onChange={setBy} />
+                    )}
+                    {!free && (
+                        <Swap as="div" fit on={by}>
+                            {by === "text" ? <Paste text={text} replaces={!!profile} /> : <ByHand config={config} onChange={setConfig} />}
+                        </Swap>
+                    )}
+                </fieldset>
+            )}
+
+            {servers.length > 0 && (
+                <div>
+                    <p className="text-sm font-semibold">{t("vpn.dialog.servers")}</p>
+                    <ul className="mt-1.5 divide-y divide-border-subtle border-y border-border-subtle text-sm">
+                        {servers.map((s) => (
+                            <li key={s} className="flex min-h-9 items-center justify-between gap-3">
+                                <span className="truncate font-mono text-xs" dir="ltr">{s}</span>
+                                {s === server && <span className="text-text-secondary">{t("vpn.dialog.usedNow")}</span>}
+                            </li>
+                        ))}
+                    </ul>
+                    {nasnet?.refreshed_at && <p className="mt-2 text-sm text-text-secondary">{t("vpn.dialog.renewed", { when: dayAtTime(nasnet.refreshed_at) })}</p>}
                 </div>
+            )}
 
-                <Tabs value={mode} onValueChange={(v) => setMode(v as "paste" | "manual")}>
-                    <TabsList>
-                        <TabsTrigger value="paste">{t("vpnAdd.paste")}</TabsTrigger>
-                        <TabsTrigger value="manual">{t("vpnAdd.manual")}</TabsTrigger>
-                    </TabsList>
-
-                    <TabsContent value="paste" className="mt-4 space-y-3">
-                        <Textarea
-                            aria-label={t("vpnAdd.rawAria")}
-                            dir="ltr"
-                            value={raw}
-                            onChange={(e) => setRaw(e.target.value)}
-                            onBlur={() => void check(raw)}
-                            placeholder={t("vpnAdd.rawPlaceholder")}
-                            className="min-h-[10rem] font-mono text-xs"
-                        />
-                        <div className="flex flex-wrap items-center gap-2">
-                            <input
-                                ref={fileRef}
-                                type="file"
-                                accept=".conf,.txt,text/plain"
-                                className="hidden"
-                                onChange={(e) => {
-                                    const f = e.target.files?.[0]
-                                    if (f) void readFile(f)
-                                }}
-                            />
-                            <Button
-                                type="button"
-                                variant="outline"
-                                size="sm"
-                                onClick={() => fileRef.current?.click()}
-                            >
-                                <Upload className="me-1.5 h-3.5 w-3.5" />
-                                {t("vpnAdd.upload")}
-                            </Button>
-                            {format && (
-                                <span className="text-text-tertiary text-xs">
-                                    {t(FORMAT_LABEL[format])}
-                                </span>
-                            )}
-                        </div>
-
-                        {/* What the parser dropped or filled in, in its own words —
-                            finding out from behaviour is how a config looks broken. */}
-                        {preview?.notices?.map((n) => (
-                            <p key={n} className="text-text-tertiary text-xs">
-                                {n}
-                            </p>
-                        ))}
-                        {verdicts.map((v) => (
-                            <p key={v.rule} className="text-status-warning text-xs">
-                                {v.message}
-                            </p>
-                        ))}
-                        {preview && (
-                            <div className="border-border-subtle rounded-lg border p-3 text-xs">
-                                <p className="mb-1 font-medium">{t("vpnAdd.connectsTo")}</p>
-                                <p className="font-mono break-all" dir="ltr">{preview.peer.endpoint}</p>
-                                <p className="text-text-tertiary mt-1">
-                                    {t("vpnAdd.asCarries", {
-                                        address: preview.address,
-                                        ips: preview.peer.allowed_ips.join(", "),
-                                    })}
-                                </p>
-                            </div>
-                        )}
-                    </TabsContent>
-
-                    <TabsContent value="manual" className="mt-4 space-y-3">
-                        <div className="space-y-1.5">
-                            <Label htmlFor="vpn-priv">{t("vpnAdd.privateKey")}</Label>
-                            <div className="flex gap-2">
-                                <Input
-                                    id="vpn-priv"
-                                    dir="ltr"
-                                    value={manual.private_key}
-                                    onChange={(e) =>
-                                        setManual({ ...manual, private_key: e.target.value })
-                                    }
-                                    className="font-mono text-xs"
-                                />
-                                <Button
-                                    type="button"
-                                    variant="outline"
-                                    onClick={() => void makeKeys()}
-                                    disabled={keypair.isPending}
-                                >
-                                    <KeyRound className="me-1.5 h-3.5 w-3.5" />
-                                    {t("vpnAdd.generate")}
-                                </Button>
-                            </div>
-                            {/* Generating one is only useful if you can hand the other
-                                half to the server. */}
-                            {keypair.data && (
-                                <div className="space-y-1 pt-1">
-                                    <p className="text-text-tertiary text-xs">
-                                        {t("vpnAdd.givePublic")}
-                                    </p>
-                                    <CopyableText
-                                        text={keypair.data.public_key}
-                                        className="font-mono text-xs"
-                                    />
-                                </div>
-                            )}
-                        </div>
-
-                        <div className="grid gap-3 sm:grid-cols-2">
-                            <div className="space-y-1.5">
-                                <Label htmlFor="vpn-addr">{t("vpnAdd.address")}</Label>
-                                <Input
-                                    id="vpn-addr"
-                                    dir="ltr"
-                                    value={manual.address}
-                                    onChange={(e) =>
-                                        setManual({ ...manual, address: e.target.value })
-                                    }
-                                    placeholder="10.66.0.2/32"
-                                    className="font-mono text-xs"
-                                />
-                            </div>
-                            <div className="space-y-1.5">
-                                <Label htmlFor="vpn-endpoint">{t("vpnAdd.endpoint")}</Label>
-                                <Input
-                                    id="vpn-endpoint"
-                                    dir="ltr"
-                                    value={manual.peer.endpoint}
-                                    onChange={(e) =>
-                                        setManual({
-                                            ...manual,
-                                            peer: { ...manual.peer, endpoint: e.target.value },
-                                        })
-                                    }
-                                    placeholder="vpn.example.com:51820"
-                                    className="font-mono text-xs"
-                                />
-                            </div>
-                        </div>
-
-                        <div className="space-y-1.5">
-                            <Label htmlFor="vpn-pub">{t("vpnAdd.publicKey")}</Label>
-                            <Input
-                                id="vpn-pub"
-                                dir="ltr"
-                                value={manual.peer.public_key}
-                                onChange={(e) =>
-                                    setManual({
-                                        ...manual,
-                                        peer: { ...manual.peer, public_key: e.target.value },
-                                    })
-                                }
-                                className="font-mono text-xs"
-                            />
-                        </div>
-
-                        <div className="grid gap-3 sm:grid-cols-2">
-                            <div className="space-y-1.5">
-                                <Label htmlFor="vpn-psk">{t("vpnAdd.psk")}</Label>
-                                <Input
-                                    id="vpn-psk"
-                                    dir="ltr"
-                                    value={manual.peer.preshared_key ?? ""}
-                                    onChange={(e) =>
-                                        setManual({
-                                            ...manual,
-                                            peer: { ...manual.peer, preshared_key: e.target.value },
-                                        })
-                                    }
-                                    className="font-mono text-xs"
-                                />
-                            </div>
-                            <div className="space-y-1.5">
-                                <Label htmlFor="vpn-dns">{t("vpnAdd.dns")}</Label>
-                                <Input
-                                    id="vpn-dns"
-                                    dir="ltr"
-                                    value={manual.dns ?? ""}
-                                    onChange={(e) => setManual({ ...manual, dns: e.target.value })}
-                                    placeholder="1.1.1.1"
-                                    className="font-mono text-xs"
-                                />
-                            </div>
-                        </div>
-                    </TabsContent>
-                </Tabs>
-
-                {error && (
-                    <Alert variant="warning">
-                        <AlertDescription>{error}</AlertDescription>
-                    </Alert>
-                )}
+            <Reveal open={!!failed}><Notes verdicts={[{ rule: "", level: "reject", message: failed }]} /></Reveal>
+            <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border-subtle pt-4 [&>button]:max-md:h-11">
+                {profile && !free && !on && <Button type="button" variant="ghost" className="-ms-3 me-auto text-destructive-text hover:text-destructive-text" loading={remove.isPending} onClick={() => void del()}>{t("vpn.dialog.delete")}</Button>}
+                <Button type="button" variant="outline" onClick={onClose}>{t(on || broken ? "change.close" : "change.cancel")}</Button>
+                {on
+                    ? onTurnOff && <Button type="button" onClick={onTurnOff}>{t("lan.turnOff")}</Button>
+                    : !broken && <Button type="submit" loading={save.isPending}>{t(profile ? "line.save" : "vpn.dialog.addGo")}</Button>}
             </div>
-        </ResponsiveDialog>
+        </form>
+    )
+}
+
+/** One box for a config file and for a wireguard:// link. */
+function Paste({ text, replaces }: { text: ReturnType<typeof useVpnText>; replaces: boolean }) {
+    const { t } = useTranslation("router")
+    const file = useRef<HTMLInputElement>(null)
+    const { raw, setRaw, config, verdicts, error, reading, check, readFile, forget } = text
+    return (
+        <div className="grid grid-cols-1 gap-2.5">
+            <Field label={t("vpn.dialog.box")} hint={t(replaces ? "vpn.dialog.replaceHint" : "vpn.dialog.boxHint")} error={error || undefined}>
+                {(c) => (
+                    <Textarea
+                        {...c}
+                        dir="ltr"
+                        spellCheck={false}
+                        autoComplete="off"
+                        className="min-h-36 font-mono text-xs"
+                        placeholder={"[Interface]\nPrivateKey = ...\n\n[Peer]\nEndpoint = ..."}
+                        value={raw}
+                        onChange={(e) => { setRaw(e.target.value); forget() }}
+                        onPaste={(e) => {
+                            // read it at once: nobody should have to leave the box first
+                            const box = e.currentTarget
+                            setTimeout(() => void check(box.value), 0)
+                        }}
+                        onBlur={() => { if (!config && !error) void check(raw) }}
+                    />
+                )}
+            </Field>
+            <input
+                ref={file}
+                type="file"
+                accept=".conf,.txt,text/plain"
+                className="hidden"
+                aria-label={t("vpn.dialog.file")}
+                onChange={(e) => {
+                    const picked = e.target.files?.[0]
+                    e.target.value = ""
+                    if (picked) void readFile(picked)
+                }}
+            />
+            <Button type="button" variant="outline" size="sm" className="justify-self-start max-md:h-11" loading={reading} onClick={() => file.current?.click()}><Upload aria-hidden />{t("vpn.dialog.file")}</Button>
+            <Reveal open={!!config}>
+                {config && <dl className="grid grid-cols-[112px_minmax(0,1fr)] gap-x-3 gap-y-1 rounded-md bg-surface-alt p-3 text-sm">
+                    <dt className="text-text-secondary">{t("vpn.dialog.server")}</dt>
+                    <dd className="font-mono text-xs leading-5 break-all" dir="ltr">{config.peer.endpoint}</dd>
+                    <dt className="text-text-secondary">{t("vpn.dialog.address")}</dt>
+                    <dd className="font-mono text-xs leading-5 break-all" dir="ltr">{config.address}</dd>
+                </dl>}
+            </Reveal>
+            {config?.notices?.map((n) => <p key={n} className="text-sm text-text-secondary"><bdi>{n}</bdi></p>)}
+            <Reveal open={verdicts.length > 0}><Notes verdicts={verdicts} /></Reveal>
+        </div>
+    )
+}
+
+function ByHand({ config, onChange }: { config: WireGuardConfig; onChange: (config: WireGuardConfig) => void }) {
+    const { t } = useTranslation("router")
+    const keys = useGenerateVPNKeypair()
+    const peer = (patch: Partial<WireGuardConfig["peer"]>) => onChange({ ...config, peer: { ...config.peer, ...patch } })
+    const make = () => keys.mutate(undefined, {
+        onSuccess: (made) => {
+            onChange({ ...config, private_key: made.private_key })
+            toast.success(t("vpn.dialog.keyMade"))
+        },
+        onError: (error) => toast.error(t("line.failed"), { description: error.message }),
+    })
+    const plain = { dir: "ltr", autoComplete: "off", spellCheck: false, className: "h-11 font-mono text-sm" } as const
+    return (
+        <div className="grid gap-5">
+            <div className="grid grid-cols-1 gap-2">
+                <Field label={t("vpn.dialog.privateKey")}>
+                    {(c) => <SecretInput {...c} value={config.private_key} onChange={(e) => onChange({ ...config, private_key: e.target.value })} />}
+                </Field>
+                <Button type="button" variant="outline" size="sm" className="justify-self-start max-md:h-11" loading={keys.isPending} onClick={make}><KeyRound aria-hidden />{t("vpn.dialog.makeKey")}</Button>
+                <Reveal open={!!keys.data} className="text-sm">
+                    <p className="text-text-secondary">{t("vpn.dialog.givePublic")}</p>
+                    <CopyableText text={keys.data?.public_key ?? ""} className="font-mono text-xs" />
+                </Reveal>
+            </div>
+            <div className="grid items-start gap-5 sm:grid-cols-2 sm:gap-3">
+                <Field label={t("vpn.dialog.server")}>
+                    {(c) => <Input {...c} {...plain} placeholder="vpn.example.com:51820" value={config.peer.endpoint} onChange={(e) => peer({ endpoint: e.target.value })} />}
+                </Field>
+                <Field label={t("vpn.dialog.address")}>
+                    {(c) => <Input {...c} {...plain} placeholder="10.66.0.2/32" value={config.address} onChange={(e) => onChange({ ...config, address: e.target.value })} />}
+                </Field>
+            </div>
+            <Field label={t("vpn.dialog.publicKey")}>
+                {(c) => <Input {...c} {...plain} value={config.peer.public_key} onChange={(e) => peer({ public_key: e.target.value })} />}
+            </Field>
+            <div className="grid items-start gap-5 sm:grid-cols-2 sm:gap-3">
+                <Field label={t("vpn.dialog.psk")} hint={t("vpn.dialog.optional")}>
+                    {(c) => <SecretInput {...c} value={config.peer.preshared_key ?? ""} onChange={(e) => peer({ preshared_key: e.target.value })} />}
+                </Field>
+                <Field label={t("vpn.dialog.dns")} hint={t("vpn.dialog.optional")}>
+                    {(c) => <Input {...c} {...plain} placeholder="1.1.1.1" value={config.dns ?? ""} onChange={(e) => onChange({ ...config, dns: e.target.value })} />}
+                </Field>
+            </div>
+        </div>
     )
 }

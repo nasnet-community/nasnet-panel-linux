@@ -88,7 +88,8 @@ export function PasswordGate({ uuid, label, onAuthenticated }: PasswordGateProps
                                     animate={shake ? { x: [-8, 8, -6, 6, -3, 3, 0] } : {}}
                                     transition={{ duration: 0.4 }}
                                 >
-                                    <div className="relative">
+                                    {/* A password runs left to right in Persian too, so its button goes to that end. */}
+                                    <div className="relative" dir="ltr">
                                         <Input
                                             ref={inputRef}
                                             type={showPassword ? "text" : "password"}
@@ -106,7 +107,7 @@ export function PasswordGate({ uuid, label, onAuthenticated }: PasswordGateProps
                                         />
                                         <button
                                             type="button"
-                                            className="absolute end-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
+                                            className="absolute tap end-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground transition-colors"
                                             onClick={() => setShowPassword(!showPassword)}
                                             tabIndex={-1}
                                             aria-label={showPassword ? t("password.hide") : t("password.show")}

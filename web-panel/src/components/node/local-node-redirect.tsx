@@ -3,7 +3,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { useNodes } from "@/lib/queries"
 import { isLocalNode } from "@/lib/node-kind"
 
-/** `/server` is the built-in node's address; it keeps `?tab=` and bookmarks. */
+/** To the built-in node, keeping `?tab=` and bookmarks. */
 export function LocalNodeRedirect() {
     const { search } = useLocation()
     const { data: nodes, isLoading } = useNodes()

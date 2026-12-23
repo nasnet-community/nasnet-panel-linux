@@ -95,7 +95,7 @@ export function CertAutoRotate({ overview }: { overview: CertOverview }) {
                 onCheckedChange={toggle}
             />
             <Link
-                to="/settings#agent-certificates"
+                to="/settings/nodes#agent-certificates"
                 title={t("autoRotate.open")}
                 className={cn("text-sm underline-offset-4 hover:underline", enabled ? "text-foreground" : "text-muted-foreground")}
             >

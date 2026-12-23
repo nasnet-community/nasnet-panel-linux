@@ -9,7 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Disclosure } from "@/components/connection-dialog/section"
 import { RealitySettings, REALITY_FINGERPRINTS, REALITY_OK_FINGERPRINTS } from "@/lib/types"
 import { generateX25519Keys } from "@/lib/api/nodes"
-import { copyToClipboard } from "@/lib/utils"
+import { copyAndSay } from "@/lib/copy"
 import { toast } from "@/lib/toast"
 import { useTranslation } from "react-i18next"
 
@@ -22,11 +22,7 @@ function CopyButton({ value, label }: { value?: string; label: string }) {
             size="icon-sm"
             aria-label={t("reality.copyLabel", { label })}
             disabled={!value}
-            onClick={async () => {
-                if (!value) return
-                await copyToClipboard(value)
-                toast.success(t("reality.labelCopied", { label }))
-            }}
+            onClick={() => { if (value) void copyAndSay(value, t("reality.labelCopied", { label })) }}
         >
             <Copy className="h-3.5 w-3.5" />
         </Button>

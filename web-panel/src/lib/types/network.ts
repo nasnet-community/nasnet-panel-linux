@@ -1,3 +1,5 @@
+import type { SetupKind } from "./setup"
+
 export type InterfaceRole = "unassigned" | "wan" | "lan" | "lan_member" | "mgmt"
 export type UplinkSlot =
     | ""
@@ -15,6 +17,8 @@ export interface Verdict {
     rule: string
     level: VerdictLevel
     message: string
+    /** The input it is about, such as "home.cidr". Only setup plans name one. */
+    field?: string
 }
 
 export interface WANConfig {
@@ -24,6 +28,10 @@ export interface WANConfig {
     gateway_on_link: boolean
     dns_mode: "default" | "custom" | "vpn"
     dns_servers: string[]
+    /** 0 or missing: picked by the panel. */
+    mtu?: number
+    /** Empty or missing: the card's own. */
+    mac?: string
 }
 
 export interface NetworkInterfaceView {
@@ -78,8 +86,11 @@ export interface NetworkState {
     uplinks: UplinkView[]
     pending_plan_id: number
     confirm_deadline_unix: number
+    confirm_seconds_left?: number
     /** Never folded into uplink health — that's the link, this rides over it. */
     vpn: { active: boolean; connected: boolean }
+    /** Read from the roles, whatever way they were set. "" when nothing fits. */
+    setup?: SetupKind | ""
 }
 
 export interface NetworkPlan {
@@ -90,6 +101,7 @@ export interface NetworkPlan {
 export interface NetworkApply {
     plan_id: number
     confirm_deadline_unix: number
+    confirm_seconds_left?: number
     ops: string[]
 }
 
@@ -155,6 +167,11 @@ export interface LANDevice {
     online: boolean
     last_seen_seconds?: number
     lease_expiry?: string
+    /** "" while it is away. */
+    by?: "cable" | "wifi" | ""
+    /** Bits per second right now. */
+    rx_bps?: number
+    tx_bps?: number
 }
 
 /** Which sources answered, so an empty list is never unexplained. */
@@ -194,10 +211,32 @@ export interface WGPeerConfig {
     persistent_keepalive?: number
 }
 
+export type NasNetStatus = "none" | "getting" | "ready" | "failed"
+
+/** The free VPN the panel can add by itself. */
+export interface NasNetVPN {
+    status: NasNetStatus
+    /** False on a build that can't ask for one. */
+    supported: boolean
+    /** Comes with "ready" too, when only its last refresh failed. */
+    reason?: string
+    next_try_at?: string
+    refreshed_at?: string
+    profile_id?: number
+    enabled: boolean
+    server?: string
+    servers?: string[]
+}
+
 export interface VPNProfile {
     id: number
     name: string
     type: string
+    /** nasnet is the one the panel added by itself. */
+    source?: "nasnet" | "own"
+    /** The one in use out of `servers`. Only NasNet VPN has several. */
+    server?: string
+    servers?: string[]
     /** In the pool. Priority 0 is the best tier; weight splits a tier's flows. */
     enabled: boolean
     priority: number
@@ -298,6 +337,9 @@ export interface WifiConfigView {
     channel: number
     hidden: boolean
     enabled: boolean
+    both_bands?: boolean
+    /** The card whose name this one carries on the other band. */
+    follows_id?: number
 }
 
 export interface RadioView {
@@ -317,6 +359,8 @@ export interface RadioView {
     sae_supported: boolean
     /** A role another interface holds on this radio, "" when free. */
     sibling_role: string
+    /** 2.4 and 5 GHz at once, which takes two radios. */
+    can_both_bands?: boolean
     config?: WifiConfigView
 }
 
@@ -333,10 +377,12 @@ export interface WifiAPRequest {
     ssid: string
     /** Empty on an edit keeps the stored one. */
     psk: string
+    /** Empty, like channel 0, means the panel picks. */
     country_code: string
     band: WifiBand
     channel: number
     hidden: boolean
+    both_bands?: boolean
 }
 
 export interface PortMapRule {

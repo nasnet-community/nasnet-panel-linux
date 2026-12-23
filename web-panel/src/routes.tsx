@@ -3,14 +3,21 @@ import { lazy } from "react"
 import { getApiBaseUrl } from "@/lib/config"
 import { AuthGuard } from "@/components/guards/auth-guard"
 import { GuestGuard } from "@/components/guards/guest-guard"
+import { SetupGate } from "@/components/guards/setup-gate"
 import { DashboardLayout } from "@/components/layouts/dashboard-layout"
 import { LogsLayout } from "@/components/layouts/logs-layout"
 import { RouteErrorBoundary } from "@/components/ui/route-error-boundary"
-import { LocalNodeRedirect } from "@/components/node/local-node-redirect"
+import { ServerRoute } from "@/components/node/server-route"
+import { RouterRedirect } from "@/components/router/router-redirect"
 
 const Login = lazy(() => import("@/pages/login"))
 const Dashboard = lazy(() => import("@/pages/dashboard"))
-const Router = lazy(() => import("@/pages/router"))
+const Setup = lazy(() => import("@/pages/setup"))
+const SetupKeep = lazy(() => import("@/pages/setup/keep"))
+const WAN = lazy(() => import("@/pages/wan"))
+const LAN = lazy(() => import("@/pages/lan"))
+const WIFI = lazy(() => import("@/pages/wifi"))
+const VPN = lazy(() => import("@/pages/vpn"))
 const RouterFlow = lazy(() => import("@/pages/router/flow"))
 const Users = lazy(() => import("@/pages/users"))
 const UserDetail = lazy(() => import("@/pages/users/[id]"))
@@ -42,6 +49,9 @@ export const router = createBrowserRouter([
   // Public: subscription page
   { path: "/sub/:uuid", element: r(<SubPanel />) },
 
+  // Public: keeps a setup that moved the panel to a new address
+  { path: "/setup/keep", element: r(<SetupKeep />) },
+
   // Guest-only
   {
     element: <GuestGuard />,
@@ -53,20 +63,24 @@ export const router = createBrowserRouter([
   // Protected
   {
     element: <AuthGuard />,
-    children: [{
-      element: <DashboardLayout />,
-      children: [
+    children: [
+      // Full screen, without the tabs
+      { path: "/setup", element: r(<Setup />) },
+      { element: <SetupGate />, children: [{ element: <DashboardLayout />, children: [
         { path: "/dashboard", element: r(<Dashboard />) },
         { path: "/users", element: r(<Users />) },
         { path: "/users/:id", element: r(<UserDetail />) },
-        // The built-in node's address; keeps ?tab= and bookmarks.
-        { path: "/server", element: r(<LocalNodeRedirect />) },
+        { path: "/server", element: r(<ServerRoute />) },
         { path: "/nodes", element: r(<Nodes />) },
         { path: "/nodes/:id", element: r(<NodeDetail />) },
-        { path: "/router", element: r(<Router />) },
+        { path: "/wan", element: r(<WAN />) },
+        { path: "/lan", element: r(<LAN />) },
+        { path: "/wifi", element: r(<WIFI />) },
+        { path: "/vpn", element: r(<VPN />) },
         { path: "/router/flow", element: r(<RouterFlow />) },
-        // The old address; shared trace URLs must keep working.
-        { path: "/network", element: <RedirectWithSearch to="/router" /> },
+        // Old addresses; bookmarks and shared trace links must keep working.
+        { path: "/router", element: <RouterRedirect /> },
+        { path: "/network", element: <RouterRedirect /> },
         { path: "/network/flow", element: <RedirectWithSearch to="/router/flow" /> },
         { path: "/subscriptions", element: r(<Subscriptions />) },
         { path: "/accounts", element: <Navigate to="/subscriptions" replace /> },
@@ -89,8 +103,8 @@ export const router = createBrowserRouter([
         { path: "/access-history-search", element: <RedirectWithSearch to="/access-history" /> },
         { path: "/backup", element: r(<Backup />) },
         { path: "/alerts", element: r(<Alerts />) },
-      ],
-    }],
+      ] }] },
+    ],
   },
 
   { path: "/", element: <Navigate to="/dashboard" replace /> },

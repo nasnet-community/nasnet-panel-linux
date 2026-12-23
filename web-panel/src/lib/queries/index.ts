@@ -6,7 +6,6 @@ export {
     useDashboardStats,
     useOnlineUsers,
     useOnlineUsersWithIPs,
-    useNodesSummary,
 } from "./use-dashboard"
 
 // Node Queries & Mutations
@@ -178,12 +177,6 @@ export {
     useRestoreFromExisting,
 } from "./use-backup"
 
-// Dashboard Widget Queries (new)
-export {
-    useNodeAggregateStats,
-    useUserActivityHeatmap,
-} from "./use-dashboard-widgets"
-
 // Database Cleanup
 export { useDatabaseCleanup } from "./use-cleanup"
 
@@ -222,6 +215,36 @@ export {
     useRollbackNetworkApply,
     useVPNStatus,
 } from "./use-network"
+
+// Role, mode, setup wizards, overviews
+export {
+    useSetup,
+    useMode,
+    useSetMode,
+    useSetWizard,
+    useConfirmSetupByToken,
+    useDetect,
+    useStartDetect,
+    useSetupWifiScan,
+    useSetupWifiJoin,
+    useSetupWifiLeave,
+    useSetupRun,
+    useCurrentSetup,
+    useSetupPlan,
+    useApplySetup,
+    useConfirmSetup,
+    useUndoSetup,
+    useNetworkOverview,
+    useNetworkHistory,
+    useRetryVPN,
+    useServerOverview,
+    useServerAddress,
+    useDomainCheck,
+    useServerPlan,
+    useApplyServer,
+    useServerRun,
+    useFirstConnection,
+} from "./use-setup"
 
 // Tunnel (SSH, MTProto) Queries & Mutations
 export {

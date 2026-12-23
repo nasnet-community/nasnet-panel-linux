@@ -27,31 +27,6 @@ export interface HourlyUsagePoint {
     count: number
 }
 
-export interface PeakHourPoint {
-    hour: number
-    connections: number
-    rejected: number
-    unique_users: number
-    tcp_count: number
-    udp_count: number
-}
-
-export interface BlockedDomainStat {
-    domain: string
-    rejected_count: number
-    node_count: number
-    last_seen: string
-}
-
-export interface BlockedDomainSummary {
-    domains: BlockedDomainStat[]
-    total_rejected: number
-    total_accepted: number
-    rejection_rate: number
-    period_from: string
-    period_to: string
-}
-
 export interface ExhaustionPrediction {
     subscription_id: number
     label: string

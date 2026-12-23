@@ -12,8 +12,7 @@ import i18n from "@/i18n"
 import { isFarsi, intlLocale } from "@/i18n/format"
 import type { SettingsStatus } from "@/lib/api/settings"
 import { formatBytes } from "@/lib/utils"
-import { strategyLabel } from "@/lib/vpn-labels"
-import type { PoolStrategy } from "@/lib/types/network"
+import type { PanelRole } from "@/lib/types/setup"
 
 export type SectionId = "service" | "telegram" | "panel" | "updates" | "router" | "nodes" | "security" | "data"
 
@@ -26,10 +25,10 @@ export interface SectionDef {
 
 export const SECTIONS: SectionDef[] = [
     { id: "service", title: "Service", icon: Users, description: "Maintenance, the subscription page and how customers reach you" },
-    { id: "telegram", title: "Telegram & alerts", icon: Send, description: "The bot, and where admin alerts go" },
+    { id: "telegram", title: "Telegram", icon: Send, description: "The bot, and where admin alerts go" },
     { id: "panel", title: "Panel", icon: Server, description: "Addresses, HTTPS, reverse connections and the outbound proxy" },
     { id: "updates", title: "Updates", icon: CircleArrowUp, description: "This panel's version, and the parts that update with it" },
-    { id: "router", title: "Router", icon: Router, description: "Failover, and where uplink checks and the VPN pool are set" },
+    { id: "router", title: "Router", icon: Router, description: "Failover, and where lines and VPNs are set" },
     { id: "nodes", title: "Nodes", icon: Cpu, description: "How the panel talks to nodes and watches Xray" },
     { id: "security", title: "Security", icon: Shield, description: "The admin login and how long it lasts" },
     { id: "data", title: "Data", icon: Database, description: "Backups and how long history is kept" },
@@ -129,7 +128,7 @@ export const on = (v: string | undefined) => v === "true"
 export const isSet = (v: string | undefined) => !!v
 /** Text of the settings namespace's catalog part, read when it is shown. */
 export const L = (key: string, opts?: Record<string, unknown>): string => i18n.t(`settings:catalog.${key}`, opts ?? {}) as string
-/** The browser's locale in English, as before; Persian digits in Farsi. */
+/** The browser's locale in English, as before; Persian in Farsi. */
 export const displayLocale = () => (isFarsi() ? intlLocale() : undefined)
 
 /** "13 Oct, 16:43" in the browser's time zone. */
@@ -404,7 +403,7 @@ export const CARDS: CardDef[] = [
             : { text: L("effects.rightAway") },
     },
 
-    // ---------- Router ----------
+    // ---------- Updates ----------
     {
         id: "update-panel", section: "updates", title: "Panel version", icon: CloudDownload, kind: "update-panel",
         description: "Looks for new releases every 6 hours",
@@ -442,24 +441,17 @@ export const CARDS: CardDef[] = [
         id: "update-history", section: "updates", title: "History", icon: History, kind: "update-history",
         description: "Updates on this server", keywords: "updated rolled back failed",
     },
+
+    // ---------- Router ----------
     {
         id: "failover", section: "router", title: "Failover", icon: Split,
-        description: "What happens to domestic traffic when the domestic line is down.", keywords: "failover domestic vpn iran isp",
+        description: "What happens to domestic traffic when the domestic line is down.", keywords: "failover domestic vpn isp backup",
         fields: [
             { key: "router_failover_domestic_to_vpn", label: "Domestic over the VPN", type: "bool", onText: "While the domestic line is down", offText: "Never", hint: "Turn off if your domestic services refuse foreign addresses." },
         ],
         effect: (d, s) => !on(d.router_failover_domestic_to_vpn) && on(s.router_failover_domestic_to_vpn)
             ? { text: L("cards.failover.effectOff") }
             : { text: L("cards.failover.effect") },
-    },
-    {
-        id: "uplinks", section: "router", title: "Uplinks", icon: Router,
-        description: "Set on the Router page, next to each line.", keywords: "probe checks targets degraded rtt loss pool strategy port mapping upnp",
-        fields: [
-            { label: "Connection checks", type: "readonly", text: () => L("cards.uplinks.perLine"), link: { label: "Open Router", to: "/router" } },
-            { label: "VPN pool", type: "readonly", text: ({ values }) => strategyLabel((values.router_vpn_pool_strategy || "spread") as PoolStrategy), link: { label: "Open Router", to: "/router" } },
-            { label: "Port mapping", type: "readonly", text: ({ values }) => (on(values.router_portmap_enabled) ? L("on") : L("off")), link: { label: "Open Router", to: "/router" } },
-        ],
     },
 
     // ---------- Nodes ----------
@@ -556,6 +548,22 @@ export const CARDS: CardDef[] = [
 
 export const cardsIn = (section: SectionId) => CARDS.filter(c => c.section === section)
 export const cardById = (id: string) => CARDS.find(c => c.id === id)
+
+/** A VPN server has no router to set. */
+export const sectionsFor = (role: PanelRole) => SECTIONS.filter(s => role === "router" || s.id !== "router")
+
+export type EasyRow = "address" | "password" | "bot" | "alerts" | "updates"
+
+/** The cards Easy shows, and the row each one is behind. The rest is Advanced. */
+export const EASY_CARDS: Record<string, EasyRow | undefined> = {
+    urls: "address", https: "address", "panel-password": "password", bot: "bot", "update-panel": "updates",
+}
+
+/** How many settings Easy leaves out. */
+export function hiddenSettings(role: PanelRole, values: Values): number {
+    const sections = new Set(sectionsFor(role).map(s => s.id))
+    return new Set(CARDS.filter(c => sections.has(c.section) && !EASY_CARDS[c.id]).flatMap(c => cardKeys(c, values))).size
+}
 
 /** Every key a card saves. */
 export function cardKeys(card: CardDef, values?: Values): string[] {

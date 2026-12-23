@@ -1,11 +1,10 @@
 import { useState, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
 import i18n from "@/i18n"
-import { toast } from "@/lib/toast"
+import { copyAndSay } from "@/lib/copy"
 import { useConfirm } from "@/components/ui/confirm-dialog"
 import { NumberDialog } from "@/components/user/user-dialogs"
 import { useBanUser, useToggleAdmin, useUpdateTelegramID } from "@/lib/queries"
-import { copyToClipboard } from "@/lib/utils"
 import { useSubscriptionsStore } from "@/store/subscriptions-store"
 import type { UserListItem } from "@/lib/types"
 import { listName } from "./format"
@@ -25,11 +24,9 @@ export function useUserRowActions(): { actions: UserRowActions; dialogs: ReactNo
 
     const actions: UserRowActions = {
         busy: ban.isPending || toggleAdmin.isPending || updateTelegramId.isPending,
-        copyTelegramId: async (u) => {
-            if (await copyToClipboard(String(u.telegram_id))) toast.success(t("actions.telegramIdCopied"))
-        },
-        copyLink: async (s) => {
-            if (s.subscription_url && (await copyToClipboard(s.subscription_url))) toast.success(t("actions.linkCopied"))
+        copyTelegramId: (u) => void copyAndSay(String(u.telegram_id), t("actions.telegramIdCopied")),
+        copyLink: (s) => {
+            if (s.subscription_url) void copyAndSay(s.subscription_url, t("actions.linkCopied"))
         },
         newSubscription: (u) => openCreateManualDialog(u.id, u),
         linkTelegram: (u) => setTelegramUser(u),

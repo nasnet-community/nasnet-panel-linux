@@ -1,5 +1,5 @@
 import { useTranslation } from "react-i18next"
-import { cn, formatBytes, copyToClipboard } from "@/lib/utils"
+import { cn, formatBytes } from "@/lib/utils"
 import { Badge } from "@/components/ui/badge"
 import { Checkbox } from "@/components/ui/checkbox"
 import { Button } from "@/components/ui/button"
@@ -23,6 +23,7 @@ import {
 } from "react-icons/hi"
 import { protocolColors } from "@/components/node/protocol-badge"
 import type { Inbound } from "@/lib/types"
+import { copyAndSay } from "@/lib/copy"
 import { toast } from "@/lib/toast"
 import { INBOUND_GRID, EXPIRED_CELL } from "./inbound-grid"
 
@@ -194,10 +195,7 @@ export function DesktopInboundRow(props: DesktopInboundRowProps) {
                             {t("row.edit")}
                         </DropdownMenuItem>
                         <DropdownMenuItem
-                            onClick={async () => {
-                                await copyToClipboard(`${inbound.tag}:${inbound.port}`)
-                                toast.success(t("config.toast.copied"))
-                            }}
+                            onClick={() => void copyAndSay(`${inbound.tag}:${inbound.port}`, t("config.toast.copied"))}
                         >
                             <HiOutlineClipboardCopy className="w-4 h-4 me-2" />
                             {t("row.copyTagPort")}

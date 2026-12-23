@@ -1,7 +1,6 @@
 import { useQuery } from "@tanstack/react-query"
 import { getDashboardStats, getOnlineUsers, getOnlineUsersHistory } from "@/lib/api/dashboard"
 import { getOnlineUsersWithIPs } from "@/lib/api/users"
-import { listNodes } from "@/lib/api/nodes"
 import { queryKeys } from "./keys"
 import { useRefreshInterval } from "@/hooks/use-refresh-interval"
 
@@ -44,19 +43,6 @@ export function useOnlineUsersWithIPs() {
             return res.data || {}
         },
         staleTime: 10 * 1000,
-    })
-}
-
-// Nodes summary for dashboard widget
-export function useNodesSummary(limit = 4) {
-    return useQuery({
-        queryKey: queryKeys.nodeList(),
-        queryFn: async () => {
-            const res = await listNodes()
-            if (!res.success) throw new Error(res.error || "Failed to fetch nodes")
-            return res.data || []
-        },
-        select: (data) => data.slice(0, limit), // Only take first N nodes for summary
     })
 }
 

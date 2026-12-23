@@ -13,6 +13,7 @@ import enSubscriptions from "./locales/en/subscriptions.json"
 import enNodes from "./locales/en/nodes.json"
 import enNode from "./locales/en/node.json"
 import enRouter from "./locales/en/router.json"
+import enSetupRouter from "./locales/en/setupRouter.json"
 import enCertificates from "./locales/en/certificates.json"
 import enSettings from "./locales/en/settings.json"
 import enChats from "./locales/en/chats.json"
@@ -25,6 +26,7 @@ import faSubscriptions from "./locales/fa/subscriptions.json"
 import faNodes from "./locales/fa/nodes.json"
 import faNode from "./locales/fa/node.json"
 import faRouter from "./locales/fa/router.json"
+import faSetupRouter from "./locales/fa/setupRouter.json"
 import faCertificates from "./locales/fa/certificates.json"
 import faSettings from "./locales/fa/settings.json"
 import faChats from "./locales/fa/chats.json"
@@ -39,6 +41,16 @@ import enRouting from "./locales/en/routing.json"
 import faRouting from "./locales/fa/routing.json"
 import enLib from "./locales/en/lib.json"
 import faLib from "./locales/fa/lib.json"
+import enMachine from "./locales/en/machine.json"
+import faMachine from "./locales/fa/machine.json"
+import enFlag from "@/assets/flags/en.svg"
+import faFlag from "@/assets/flags/fa.svg"
+import enSetupServer from "./locales/en/setupServer.json"
+import faSetupServer from "./locales/fa/setupServer.json"
+import enServer from "./locales/en/server.json"
+import faServer from "./locales/fa/server.json"
+import enSays from "./locales/en/says.json"
+import faSays from "./locales/fa/says.json"
 
 export const LANGUAGE_STORAGE_KEY = "nasnet-panel.language"
 
@@ -53,13 +65,13 @@ export interface LanguageInfo {
 }
 
 export const LANGUAGES: LanguageInfo[] = [
-    { code: "en", nativeName: "English", dir: "ltr", flag: "/flags/en.svg" },
-    { code: "fa", nativeName: "فارسی", dir: "rtl", flag: "/flags/fa.svg" },
+    { code: "en", nativeName: "English", dir: "ltr", flag: enFlag },
+    { code: "fa", nativeName: "فارسی", dir: "rtl", flag: faFlag },
 ]
 
 export const resources = {
-    en: { layout: enLayout, login: enLogin, common: enCommon, dashboard: enDashboard, users: enUsers, logs: enLogs, subscriptions: enSubscriptions, nodes: enNodes, node: enNode, router: enRouter, certificates: enCertificates, settings: enSettings, chats: enChats, customer: enCustomer, nodeNet: enNodeNet, starlink: enStarlink, cores: enCores, routing: enRouting, lib: enLib },
-    fa: { layout: faLayout, login: faLogin, common: faCommon, dashboard: faDashboard, users: faUsers, logs: faLogs, subscriptions: faSubscriptions, nodes: faNodes, node: faNode, router: faRouter, certificates: faCertificates, settings: faSettings, chats: faChats, customer: faCustomer, nodeNet: faNodeNet, starlink: faStarlink, cores: faCores, routing: faRouting, lib: faLib },
+    en: { layout: enLayout, login: enLogin, common: enCommon, dashboard: enDashboard, users: enUsers, logs: enLogs, subscriptions: enSubscriptions, nodes: enNodes, node: enNode, router: enRouter, certificates: enCertificates, settings: enSettings, chats: enChats, customer: enCustomer, nodeNet: enNodeNet, starlink: enStarlink, cores: enCores, routing: enRouting, lib: enLib, machine: enMachine, setupServer: enSetupServer, server: enServer, setupRouter: enSetupRouter, says: enSays },
+    fa: { layout: faLayout, login: faLogin, common: faCommon, dashboard: faDashboard, users: faUsers, logs: faLogs, subscriptions: faSubscriptions, nodes: faNodes, node: faNode, router: faRouter, certificates: faCertificates, settings: faSettings, chats: faChats, customer: faCustomer, nodeNet: faNodeNet, starlink: faStarlink, cores: faCores, routing: faRouting, lib: faLib, machine: faMachine, setupServer: faSetupServer, server: faServer, setupRouter: faSetupRouter, says: faSays },
 } as const
 
 export function getLanguageInfo(code: string | undefined): LanguageInfo {
@@ -73,24 +85,8 @@ function applyDocumentLanguage(code: string) {
     document.documentElement.dir = info.dir
 }
 
-const PERSIAN_DIGITS = "۰۱۲۳۴۵۶۷۸۹"
-
-// Numbers put into Farsi text ({{count}}, {{seconds}}) are written in Persian digits.
-// Strings, such as versions, IPs and names, are left as they are. Same as nasnet-panel.
-const digitFormatter = {
-    type: "formatter" as const,
-    init: () => {},
-    add: () => {},
-    addCached: () => {},
-    format: (value: unknown, _format: string | undefined, lng: string | undefined) =>
-        typeof value === "number" && lng?.startsWith("fa")
-            ? String(value).replace(/\d/g, (d) => PERSIAN_DIGITS[Number(d)]).replace(".", "٫")
-            : value,
-}
-
 void i18n
     .use(LanguageDetector)
-    .use(digitFormatter)
     .use(initReactI18next)
     .init({
         resources,
@@ -106,7 +102,7 @@ void i18n
             // Only an explicit choice is stored, so the default keeps following the browser.
             caches: [],
         },
-        interpolation: { escapeValue: false, alwaysFormat: true },
+        interpolation: { escapeValue: false },
         returnNull: false,
         react: { useSuspense: false },
     })

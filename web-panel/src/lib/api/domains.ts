@@ -62,7 +62,7 @@ export async function getSNIUsage(id: number): Promise<ApiResponse<{ used_by: nu
 // --- ACME (Let's Encrypt) issuance ---
 
 export async function issueSNICertHTTP01(data: { name: string; domain: string }): Promise<ApiResponse<SNI>> {
-    return api.post<SNI>("/api/v1/sni/acme/http01", data)
+    return api.post<SNI>("/api/v1/sni/acme/http01", data, 120_000)
 }
 
 export async function startSNIDNS01(domain: string): Promise<ApiResponse<DNSChallengeResponse>> {

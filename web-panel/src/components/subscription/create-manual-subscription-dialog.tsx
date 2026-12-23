@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next"
 import i18n from "@/i18n"
 import { intlLocale } from "@/i18n/format"
 import { useQuery } from "@tanstack/react-query"
+import { QRCodeSVG } from "qrcode.react"
 import {
     Dialog,
     DialogContent,
@@ -28,6 +29,7 @@ import {
     ArrowLeft,
     ArrowRight,
     Check,
+    Copy,
     Loader2,
     AlertCircle,
     Globe,
@@ -49,6 +51,7 @@ import { useCreateManualSubscription } from "@/lib/queries/use-subscriptions"
 import { useSubscriptionsStore } from "@/store/subscriptions-store"
 import { UserSearchSelect } from "@/components/ui/user-search-select"
 import { cn } from "@/lib/utils"
+import { copyAndSay } from "@/lib/copy"
 import { toast } from "@/lib/toast"
 import type { Node, Inbound, User } from "@/lib/types"
 import { BANDWIDTH_OPTIONS } from "@/lib/types"
@@ -1155,6 +1158,8 @@ export function CreateManualSubscriptionDialog() {
     const [hasExpiry, setHasExpiry] = useState(false)
     const [endDate, setEndDate] = useState("")
     const [maxDevices, setMaxDevices] = useState("0")
+    /** What they just got, shown until the window is closed. */
+    const [made, setMade] = useState<{ name: string; url: string } | null>(null)
 
     // Fetch nodes
     const {
@@ -1285,6 +1290,7 @@ export function CreateManualSubscriptionDialog() {
             setHasExpiry(false)
             setEndDate("")
             setMaxDevices("0")
+            setMade(null)
         }, 200)
     }, [closeCreateManualDialog])
 
@@ -1327,8 +1333,9 @@ export function CreateManualSubscriptionDialog() {
                 user_id: userId ?? null,
             },
             {
-                onSuccess: () => {
-                    handleClose()
+                onSuccess: ({ subscription }) => {
+                    if (!subscription?.subscription_url) return handleClose()
+                    setMade({ name: label.trim(), url: subscription.subscription_url })
                 },
             }
         )
@@ -1358,9 +1365,33 @@ export function CreateManualSubscriptionDialog() {
     const canProceedStep2 = true
     const isLastStep = step === 3
 
+    if (made) {
+        const title = made.name ? t("create.ready", { name: made.name }) : t("create.readyNoName")
+        return (
+            <Dialog open={open} onOpenChange={(v) => !v && handleClose()}>
+                <DialogContent>
+                    <DialogHeader>
+                        <DialogTitle>{title}</DialogTitle>
+                        <DialogDescription>{t("create.readySub")}</DialogDescription>
+                    </DialogHeader>
+                    <div className="mx-auto rounded-xl border bg-white p-4">
+                        <QRCodeSVG value={made.url} size={220} level="M" className="block h-auto w-full max-w-[220px]" aria-label={t("create.readyCode")} />
+                    </div>
+                    <div className="grid grid-cols-2 gap-2 max-md:[&_button]:h-11">
+                        <Button variant="outline" onClick={() => void copyAndSay(made.url, t("toast.linkCopied"))}>
+                            <Copy className="w-4 h-4 me-2" />
+                            {t("identity.copyLinkShort")}
+                        </Button>
+                        <Button onClick={handleClose}>{t("create.done")}</Button>
+                    </div>
+                </DialogContent>
+            </Dialog>
+        )
+    }
+
     return (
         <Dialog open={open} onOpenChange={(v) => !v && handleClose()}>
-            <DialogContent className="left-0 top-0 translate-x-0 translate-y-0 md:left-[50%] md:top-[50%] md:translate-x-[-50%] md:translate-y-[-50%] w-full md:w-[calc(100%-2rem)] max-w-none md:max-w-2xl h-[100dvh] md:h-[600px] md:max-h-[95vh] rounded-none md:rounded-2xl border-0 md:border flex flex-col gap-0 p-0 overflow-hidden">
+            <DialogContent className="left-0 top-0 translate-x-0 translate-y-0 md:left-[50%] md:top-[50%] md:translate-x-[-50%] md:translate-y-[-50%] w-full md:w-[calc(100%-2rem)] max-w-none md:max-w-2xl h-[100dvh] md:h-[600px] md:max-h-[95dvh] rounded-none md:rounded-2xl border-0 md:border flex flex-col gap-0 p-0 overflow-hidden">
                 {/* Header */}
                 <div className="px-4 md:px-6 pt-5 md:pt-6 pb-2 md:pb-3 space-y-2">
                     <DialogHeader>

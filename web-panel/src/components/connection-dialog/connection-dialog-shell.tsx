@@ -1,5 +1,5 @@
 import { type KeyboardEvent, type ReactNode } from "react"
-import { AnimatePresence, motion } from "framer-motion"
+import { AnimatePresence, motion, MotionConfig } from "framer-motion"
 import { ArrowLeft } from "lucide-react"
 import { useTranslation } from "react-i18next"
 import { useIsMobile } from "@/hooks/use-is-mobile"
@@ -79,6 +79,7 @@ export function ConnectionDialogShell({
     }
 
     const body = (
+        <MotionConfig reducedMotion="user">
         <AnimatePresence mode="wait">
             <motion.div
                 key={activeTab}
@@ -90,6 +91,7 @@ export function ConnectionDialogShell({
                 {children}
             </motion.div>
         </AnimatePresence>
+        </MotionConfig>
     )
 
     if (isMobile) {

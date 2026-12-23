@@ -89,7 +89,7 @@ export function EditableField({
 
     const handleCopy = async () => {
         if (!draft) return
-        await copyToClipboard(draft)
+        if (!(await copyToClipboard(draft))) return void toast.error(t("copy.failed"))
         setCopied(true)
         toast.success(t("copy.copied"))
         setTimeout(() => setCopied(false), 1500)

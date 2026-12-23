@@ -6,6 +6,7 @@ import { Alert, Button, Card, Checkbox, Field, Input, Label, PasswordInput } fro
 import { useTranslation } from "react-i18next"
 import { ThemeLightButton } from "@/components/layouts/theme-switch"
 import { LanguageMenu } from "@/components/layouts/language-menu"
+import type { AfterLogin } from "@/components/guards/setup-gate"
 import { toast } from "@/lib/toast"
 import logo from "@/assets/nasnet-logo.png"
 
@@ -61,7 +62,7 @@ export default function LoginForm() {
             const success = await login(data.username, data.password, data.rememberMe)
             if (success) {
                 toast.success(t("welcome"))
-                navigate(callbackUrl)
+                navigate(callbackUrl, { state: { afterLogin: true } satisfies AfterLogin })
             } else {
                 setFormError(t("errors.invalid"))
             }
@@ -87,7 +88,7 @@ export default function LoginForm() {
 
     return (
         <main className="relative flex min-h-dvh items-center justify-center bg-background p-4">
-            <div className="absolute end-4 top-4 flex items-center gap-2">
+            <div className="absolute end-4 top-4 flex items-center gap-2 [&_button]:relative [&_button]:tap">
                 <LanguageMenu />
                 <ThemeLightButton />
             </div>

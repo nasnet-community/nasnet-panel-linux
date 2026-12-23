@@ -46,7 +46,7 @@ describe("deviceName", () => {
 
 describe("lastSeenLabel", () => {
     it("distinguishes never-seen from just-seen", () => {
-        expect(lastSeenLabel(undefined)).toBe("Not seen on the bridge")
+        expect(lastSeenLabel(undefined)).toBe("Not seen yet")
         expect(lastSeenLabel(0)).toBe("Seconds ago")
         expect(lastSeenLabel(59)).toBe("Seconds ago")
     })

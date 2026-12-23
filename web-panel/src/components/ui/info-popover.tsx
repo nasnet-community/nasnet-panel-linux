@@ -23,7 +23,7 @@ export function InfoPopover({ children, className, iconClassName, label }: InfoP
                     type="button"
                     aria-label={label ?? i18n.t("common:actions.moreInfo")}
                     className={cn(
-                        "inline-flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors",
+                        "relative tap inline-flex items-center justify-center text-muted-foreground hover:text-foreground transition-colors",
                         iconClassName
                     )}
                 >

@@ -3,7 +3,6 @@ import type {
     LANDevice,
     NetworkInterfaceView,
     UplinkSlot,
-    UplinkView,
 } from "@/lib/types/network"
 import i18n from "@/i18n"
 
@@ -80,39 +79,9 @@ export function groupAddresses(addrs: string[] | null | undefined): AddressGroup
     return { primary: sorted[0] ?? null, extra: sorted.slice(1) }
 }
 
-export type LinkTone = "up" | "warn" | "down" | "absent"
-
-// The verdict outranks the carrier bit: a green dot on a dead WAN is a lie.
-export function linkTone(iface: NetworkInterfaceView, uplink?: UplinkView): LinkTone {
-    if (!iface.present) return "absent"
-    if (uplink?.verdict) {
-        switch (uplink.verdict) {
-            case "up":
-                return "up"
-            case "degraded":
-            case "forced-up":
-                return "warn"
-            default:
-                return "down"
-        }
-    }
-    return iface.carrier ? "up" : "down"
-}
-
-export function linkLabel(iface: NetworkInterfaceView, uplink?: UplinkView): string {
-    if (!iface.present) return i18n.t("lib:network.link.absent")
-    if (uplink?.verdict)
-        return i18n.t(`lib:network.link.${uplink.verdict}`, { defaultValue: uplink.verdict.replace("-", " ") })
-    if (iface.carrier) return i18n.t("lib:network.link.up")
-    return iface.oper_state && iface.oper_state !== "down" ? iface.oper_state : i18n.t("lib:network.link.down")
-}
 
 export function isDomesticSlot(slot: UplinkSlot): boolean {
     return slot.startsWith("domestic")
-}
-
-export function isSecondarySlot(slot: UplinkSlot): boolean {
-    return slot.startsWith("secondary")
 }
 
 /** The one role a router is broken without. Management is optional, so it gets
@@ -137,13 +106,6 @@ export function uncoveredWarnings(warnings: string[] | null | undefined): string
  *  row is "is this what I think it is", and the answer is mostly provenance: a
  *  name you typed is worth more than one the device claims for itself. */
 export type NameProvenance = "named" | "claimed" | "vendor" | "unknown"
-
-export const NAME_PROVENANCE_NOTES: Record<NameProvenance, string> = {
-    get named() { return i18n.t("lib:network.provenance.named") },
-    get claimed() { return i18n.t("lib:network.provenance.claimed") },
-    get vendor() { return i18n.t("lib:network.provenance.vendor") },
-    get unknown() { return i18n.t("lib:network.provenance.unknown") },
-}
 
 export function deviceName(d: LANDevice): { name: string; from: NameProvenance } {
     if (d.label) return { name: d.label, from: "named" }

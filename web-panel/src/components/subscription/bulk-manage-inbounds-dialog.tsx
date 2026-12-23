@@ -230,7 +230,7 @@ export function BulkManageInboundsDialog({
 
     return (
         <Dialog open={open} onOpenChange={handleClose}>
-            <DialogContent className="max-w-2xl max-h-[90vh] flex flex-col">
+            <DialogContent className="max-w-2xl max-h-[90dvh] flex flex-col">
                 <DialogHeader>
                     <DialogTitle>{t("bulkInbounds.title")}</DialogTitle>
                     <DialogDescription>

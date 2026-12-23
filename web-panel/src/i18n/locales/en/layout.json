@@ -4,23 +4,24 @@
   "sectionsLabel": "Sections",
   "nav": {
     "dashboard": "Dashboard",
+    "wan": "WAN",
+    "lan": "LAN",
+    "wifi": "WIFI",
+    "vpn": "VPN",
     "users": "Users",
     "subscriptions": "Subscriptions",
-    "router": "Router",
-    "flow": "Flow",
+    "flow": "Traffic flow",
     "nodes": "Nodes",
     "hosts": "Hosts",
     "certificates": "Certificates",
-    "domains": "Domains",
     "logs": "Logs",
     "accessLogs": "Access Logs",
     "accessHistory": "Access History",
     "auditLog": "Audit Log",
     "alerts": "Alerts",
     "settings": "Settings",
-    "backup": "Database Backup",
-    "plans": "Plans",
-    "payments": "Payments"
+    "backup": "Backup",
+    "server": "Server"
   },
   "live": {
     "title": "Live updates",
@@ -43,11 +44,8 @@
   "menu": {
     "open": "Menu",
     "account": "Account menu, {{name}}",
-    "role": "Administrator",
-    "settings": "Settings",
     "logout": "Log out",
-    "updateAvailable": "{{version}} is available",
-    "backup": "Backup"
+    "updateAvailable": "{{version}} is available"
   },
   "theme": {
     "dark": "Dark",
@@ -76,5 +74,44 @@
   },
   "back": "Back to {{page}}",
   "userGuide": "Read the user guide",
-  "searchPlaceholder": "Search…"
+  "searchPlaceholder": "Search…",
+  "mode": {
+    "label": "Mode",
+    "easy": "Easy",
+    "advanced": "Advanced",
+    "easyHint": "Only what most people need is shown.",
+    "advancedHint": "Every page and setting is shown.",
+    "easyOn": "Easy is on",
+    "easyOnDetail": "Everything you set up keeps working.",
+    "advancedOn": "Advanced is on",
+    "advancedOnDetail": "Every page and setting is shown.",
+    "failed": "Couldn't change the mode",
+    "line": {
+      "text": "This is an Advanced page.",
+      "back": "Back to Dashboard",
+      "switch": "Switch to Advanced"
+    },
+    "inUse": {
+      "title_one": "{{count}} setting from Advanced stays on",
+      "title_other": "{{count}} settings from Advanced stay on",
+      "description": "They keep working in Easy, but you won’t see them there.",
+      "stay": "Stay in Advanced",
+      "go": "Switch to Easy",
+      "mtu": "{{line}} has its own packet size",
+      "mac": "{{line}} has its own MAC address",
+      "checks": "{{line}} has its own checks",
+      "checksDetail": "Servers or limits you picked",
+      "spare": "{{vpn}} stands by",
+      "spareDetail": "Used when {{vpn}} drops",
+      "together_one": "{{count}} VPN carries foreign sites",
+      "together_other": "{{count}} VPNs carry foreign sites",
+      "pinned": "{{vpn}} keeps to one line",
+      "pinnedDetail": "Always over {{line}}",
+      "failover": "Domestic sites never use the VPN",
+      "failoverDetail": "Not even while the domestic line is down",
+      "titleUnread": "Some settings couldn’t be checked",
+      "unread": "Couldn’t read: {{pages}}. What is set there stays on in Easy too.",
+      "comma": ", "
+    }
+  }
 }

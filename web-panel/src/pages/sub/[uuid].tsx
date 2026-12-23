@@ -1,5 +1,5 @@
 import { useEffect } from "react"
-import { motion, AnimatePresence, useReducedMotion } from "framer-motion"
+import { motion, AnimatePresence, MotionConfig, useReducedMotion } from "framer-motion"
 import { useParams } from "react-router"
 import { useTranslation } from "react-i18next"
 import i18n from "@/i18n"
@@ -423,7 +423,7 @@ function SubPanelContent({ uuid }: { uuid: string }) {
                                     <>
                                         <motion.span
                                             className="inline-block h-1.5 w-1.5 rounded-full bg-emerald-500"
-                                            animate={{ opacity: [0.4, 1, 0.4] }}
+                                            animate={reducedMotion ? undefined : { opacity: [0.4, 1, 0.4] }}
                                             transition={{ duration: 2, repeat: Infinity, ease: "easeInOut" }}
                                         />
                                         {t("footer.live")}
@@ -457,5 +457,10 @@ export default function SubPanelPage() {
         return <InvalidUuidView />
     }
 
-    return <SubPanelContent uuid={uuid} />
+    // The cards, the password form and the dialogs move by themselves; this keeps all of them still.
+    return (
+        <MotionConfig reducedMotion="user">
+            <SubPanelContent uuid={uuid} />
+        </MotionConfig>
+    )
 }

@@ -481,6 +481,11 @@
     "dangerHint": "غیرفعال کردن، دسترسی را موقتاً مسدود می کند. حذف، رکورد را برای همیشه پاک می کند."
   },
   "create": {
+    "ready": "{{name}} آماده است",
+    "readyNoName": "اشتراک آماده است",
+    "readySub": "با گوشی خودش اسکن کنید یا لینک را برایش بفرستید.",
+    "readyCode": "کد QR لینک",
+    "done": "تمام",
     "tunnelLabel": "{{name}} · پورت {{port}}",
     "tunnelCount_one": "{{count}} تونل",
     "tunnelCount_other": "{{count}} تونل",

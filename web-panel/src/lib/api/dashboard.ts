@@ -1,12 +1,11 @@
 import { api, type ApiResponse } from "@/lib/api"
 import { buildQueryString } from "./utils"
 import type {
+    BlockedDomainSummary,
     DashboardStats,
     XraySystemStats,
     OnlineUsersHistoryPoint,
     HourlyUsagePoint,
-    PeakHourPoint,
-    BlockedDomainSummary,
     ExhaustionPrediction,
 } from "@/lib/types"
 
@@ -30,16 +29,8 @@ export async function getOnlineUsersHistory(minutes: number = 15): Promise<ApiRe
 
 // ==================== Analytics ====================
 
-export async function getPeakHours(days: number = 7, nodeIds?: number[]): Promise<ApiResponse<PeakHourPoint[]>> {
-    return api.get<PeakHourPoint[]>(`/api/v1/admin/analytics/peak-hours${buildQueryString({ days, node_ids: nodeIds })}`)
-}
-
-export async function getBlockedDomainStats(
-    params: { days?: number; nodeIds?: number[]; top?: number } = {}
-): Promise<ApiResponse<BlockedDomainSummary>> {
-    return api.get<BlockedDomainSummary>(
-        `/api/v1/admin/analytics/blocked-domains${buildQueryString({ days: params.days, node_ids: params.nodeIds, top: params.top })}`
-    )
+export async function getBlockedDomainStats(params: { days: number; top: number }): Promise<ApiResponse<BlockedDomainSummary>> {
+    return api.get<BlockedDomainSummary>(`/api/v1/admin/analytics/blocked-domains${buildQueryString(params)}`)
 }
 
 export async function getUserUsagePattern(userId: number, days: number = 7): Promise<ApiResponse<HourlyUsagePoint[]>> {

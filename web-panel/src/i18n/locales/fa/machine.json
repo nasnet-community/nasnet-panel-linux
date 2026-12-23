@@ -1,0 +1,48 @@
+{
+  "thisRouter": "این روتر",
+  "thisServer": "این سرور",
+  "internet": "اینترنت",
+  "morePorts_one": "{{n}} پورت دیگر",
+  "morePorts_other": "{{n}} پورت دیگر",
+  "morePeople_one": "{{n}} نفر دیگر",
+  "morePeople_other": "{{n}} نفر دیگر",
+  "moreServers_one": "{{n}} سرور دیگر",
+  "moreServers_other": "{{n}} سرور دیگر",
+  "devices_one": "{{n}} دستگاه",
+  "devices_other": "{{n}} دستگاه",
+  "state": {
+    "idle": "هنوز وصل نیست",
+    "plain": "هنوز بررسی نشده",
+    "checking": "در حال بررسی",
+    "live": "کار می کند",
+    "down": "کار نمی کند"
+  },
+  "vpn": {
+    "outline": "هنوز وصل نیست",
+    "connecting": "در حال وصل شدن",
+    "working": "کار می کند",
+    "down": "کار نمی کند",
+    "spare": "آماده، در حال استفاده نیست"
+  },
+  "port": {
+    "works": "کار می کند",
+    "cable": "کابل وصل است",
+    "dark": "بدون کابل",
+    "checking": "در حال بررسی",
+    "unknown": "هنوز بررسی نشده"
+  },
+  "say": {
+    "title": "{{title}}.",
+    "router": "تصویر {{name}}.",
+    "server": "تصویر {{name}}.",
+    "item": "{{what}}: {{state}}.",
+    "onPort": "{{name}}، روی پورت {{port}}",
+    "overWifi": "{{name}}، با وای فای",
+    "vpnOver": "{{name}}، از راه {{line}}",
+    "ports": "پورت ها: {{list}}.",
+    "port": "{{name}} {{state}}",
+    "domain": "{{domain}} به {{server}} می رسد.",
+    "strip": "پورت های این روتر.",
+    "stripPort": "{{port}}: {{what}}، {{state}}."
+  }
+}

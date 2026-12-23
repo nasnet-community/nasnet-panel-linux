@@ -38,7 +38,7 @@ export function NodeProtocolsDialog({ nodeId, open, onOpenChange }: NodeProtocol
     if (isMobile) {
         return (
             <Sheet open={open} onOpenChange={onOpenChange}>
-                <SheetContent side="bottom" className="flex h-[92dvh] flex-col rounded-t-xl p-0">
+                <SheetContent side="bottom" className="flex h-[92dvh] flex-col rounded-t-xl p-0 pb-[env(safe-area-inset-bottom)]">
                     <div className="border-b p-4">
                         <SheetTitle className="sr-only">{TITLE}</SheetTitle>
                         <SheetDescription className="sr-only">{BLURB}</SheetDescription>
@@ -54,7 +54,7 @@ export function NodeProtocolsDialog({ nodeId, open, onOpenChange }: NodeProtocol
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="flex max-h-[92vh] max-w-2xl flex-col gap-0 p-0">
+            <DialogContent className="flex max-h-[92dvh] max-w-2xl flex-col gap-0 p-0">
                 <div className="border-b p-5">
                     <DialogTitle className="sr-only">{TITLE}</DialogTitle>
                     <DialogDescription className="sr-only">{BLURB}</DialogDescription>

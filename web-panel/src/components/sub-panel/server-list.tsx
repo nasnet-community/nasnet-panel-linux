@@ -137,7 +137,7 @@ function ServerNode({ server, isFirst }: { server: SubPanelServer; isFirst: bool
                 {/* Icon actions: 32px of ink, 44px of tap. Repeating a full-width
                     "Copy Link / QR Code" bar under every server tripled the card's
                     height for two secondary actions. */}
-                <div className="flex items-center gap-3 shrink-0">
+                {server.link && <div className="flex items-center gap-3 shrink-0">
                     <button
                         type="button"
                         onClick={handleCopy}
@@ -165,7 +165,7 @@ function ServerNode({ server, isFirst }: { server: SubPanelServer; isFirst: bool
                     >
                         <QrCode className="h-4 w-4" />
                     </motion.button>
-                </div>
+                </div>}
             </motion.li>
 
             <QRDialog open={qrOpen} onOpenChange={setQrOpen} value={server.link} />
@@ -200,14 +200,14 @@ export function ServerList({ servers, subscriptionUrl, label }: ServerListProps)
     const realServers = (servers ?? []).filter((s) => s.protocol !== "INFO" && s.protocol !== "WIREGUARD")
 
     const handleCopyAll = async () => {
-        const allLinks = realServers.map((s) => s.link).join("\n")
-        const ok = await copyToClipboard(allLinks)
+        const links = realServers.map((s) => s.link).filter(Boolean)
+        const ok = await copyToClipboard(links.join("\n"))
         if (!ok) {
             toast.error(t("ips.copyFailed"))
             return
         }
         setAllCopied(true)
-        toast.success(t("servers.copiedAll", { count: realServers.length }))
+        toast.success(t("servers.copiedAll", { count: links.length }))
         setTimeout(() => setAllCopied(false), 2000)
     }
 
@@ -238,7 +238,7 @@ export function ServerList({ servers, subscriptionUrl, label }: ServerListProps)
                         <h2 className="text-sm font-medium text-muted-foreground whitespace-nowrap">
                             {t("servers.title")} <span className="font-semibold text-foreground">{realServers.length}</span>
                         </h2>
-                        {realServers.length > 0 && (
+                        {realServers.some((s) => s.link) && (
                             <motion.div whileTap={{ scale: 0.95 }}>
                                 <Button
                                     variant="ghost"

@@ -90,7 +90,7 @@ export function EditDomainDialog({ domain, open, onOpenChange }: EditDomainDialo
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="sm:max-w-[550px] max-h-[90vh] overflow-y-auto">
+            <DialogContent className="sm:max-w-[550px] max-h-[90dvh] overflow-y-auto">
                 <DialogHeader>
                     <DialogTitle>{t("editDomain.title")}</DialogTitle>
                     <DialogDescription>

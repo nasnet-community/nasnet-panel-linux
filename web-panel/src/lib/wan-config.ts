@@ -9,6 +9,8 @@ export function defaultWAN(slot: UplinkSlot): WANConfig {
         gateway_on_link: false,
         dns_mode: slot.startsWith("secondary") ? "vpn" : "default",
         dns_servers: [],
+        mtu: 0,
+        mac: "",
     }
 }
 
@@ -31,10 +33,13 @@ export function normalizeWAN(config: WANConfig): WANConfig {
             config.dns_mode === "custom"
                 ? config.dns_servers.map((s) => s.trim()).filter(Boolean)
                 : [],
+        mtu: config.mtu || 0,
+        mac: config.mac?.trim() ?? "",
     }
 }
 
-function ipv4(value: string): number | null {
+/** The address as a number, null when it can't be one a device has. */
+export function ipv4(value: string): number | null {
     if (!/^(0|[1-9]\d{0,2})(\.(0|[1-9]\d{0,2})){3}$/.test(value)) return null
     const a = value.split(".").map(Number)
     if (
@@ -47,6 +52,10 @@ function ipv4(value: string): number | null {
         return null
     return ((a[0] << 24) | (a[1] << 16) | (a[2] << 8) | a[3]) >>> 0
 }
+
+// Below 1280 some sites stop working; above 9000 most cards refuse. Same limits as the backend.
+export const MIN_MTU = 1280
+export const MAX_MTU = 9000
 
 export function validateWAN(config: WANConfig): Record<string, string> {
     const errors: Record<string, string> = {}
@@ -84,6 +93,14 @@ export function validateWAN(config: WANConfig): Record<string, string> {
         )
             errors.dns2 = i18n.t("lib:wan.error.differentDns")
     }
+    if (config.mtu && !(Number.isInteger(config.mtu) && config.mtu >= MIN_MTU && config.mtu <= MAX_MTU))
+        errors.mtu = i18n.t("lib:wan.error.mtu", { min: MIN_MTU, max: MAX_MTU })
+    const mac = config.mac?.trim()
+    if (mac) {
+        if (!/^[0-9a-f]{2}([:-][0-9a-f]{2}){5}$/i.test(mac)) errors.mac = i18n.t("lib:wan.error.mac")
+        // an odd first byte, or all zeros, can't belong to one card
+        else if (parseInt(mac.slice(0, 2), 16) & 1 || /^[0:-]+$/.test(mac)) errors.mac = i18n.t("lib:wan.error.macGroup")
+    }
     return errors
 }
 
@@ -105,6 +122,8 @@ export function describeWAN(config: WANConfig): Record<string, string> {
                 : config.dns_mode === "custom"
                   ? config.dns_servers.join(", ")
                   : t("dnsDefault"),
+        [t("mtu")]: config.mtu ? String(config.mtu) : t("automatic"),
+        [t("mac")]: config.mac || t("ownMac"),
     }
 }
 

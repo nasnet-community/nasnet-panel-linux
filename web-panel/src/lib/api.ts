@@ -4,6 +4,12 @@ import { getApiBaseUrl } from './config'
 const API_BASE_URL = getApiBaseUrl()
 const BASE_PATH = getApiBaseUrl()
 
+/** Pages that work without a login, so a 401 there must not lead away. */
+function onPublicPage(): boolean {
+    const { pathname } = window.location
+    return pathname === `${BASE_PATH}/login` || pathname === `${BASE_PATH}/setup/keep` || pathname.startsWith(`${BASE_PATH}/sub/`)
+}
+
 export interface ApiResponse<T = unknown> {
     success: boolean
     data?: T
@@ -12,7 +18,7 @@ export interface ApiResponse<T = unknown> {
     warning?: string
     /** Beside the data, not inside it: a success can still carry warnings.
      *  Levels match domain.Verdict, so a consumer can switch on them. */
-    verdicts?: { rule: string; level: "reject" | "confirm" | "warn"; message: string }[]
+    verdicts?: { rule: string; level: "reject" | "confirm" | "warn"; message: string; field?: string }[]
 }
 
 export interface UserInfo {
@@ -118,7 +124,7 @@ class ApiClient {
                         return this.request<T>(endpoint, options, true, timeoutMs)
                     } else {
                         // Refresh failed, redirect to login (skip for public pages like /sub/)
-                        if (typeof window !== "undefined" && window.location.pathname !== `${BASE_PATH}/login` && !window.location.pathname.startsWith(`${BASE_PATH}/sub/`)) {
+                        if (typeof window !== "undefined" && !onPublicPage()) {
                             window.location.href = `${BASE_PATH}/login`
                             // Return a pending promise to prevent further errors while redirecting
                             return new Promise(() => { })
@@ -191,7 +197,7 @@ class ApiClient {
             if (!response.ok && response.status === 401 && !skipRefresh) {
                 const refreshed = await this.refreshToken()
                 if (refreshed) return doFetch(true)
-                if (typeof window !== "undefined" && window.location.pathname !== `${BASE_PATH}/login` && !window.location.pathname.startsWith(`${BASE_PATH}/sub/`)) {
+                if (typeof window !== "undefined" && !onPublicPage()) {
                     window.location.href = `${BASE_PATH}/login`
                     return new Promise(() => {})
                 }
@@ -242,7 +248,7 @@ class ApiClient {
                         return this.parseJson<ApiResponse<T>>(retryResponse)
                     } else {
                         // Refresh failed, redirect to login (skip for public pages like /sub/)
-                        if (typeof window !== "undefined" && window.location.pathname !== `${BASE_PATH}/login` && !window.location.pathname.startsWith(`${BASE_PATH}/sub/`)) {
+                        if (typeof window !== "undefined" && !onPublicPage()) {
                             window.location.href = `${BASE_PATH}/login`
                             // Return a pending promise to prevent further errors while redirecting
                             return new Promise(() => { })
@@ -278,7 +284,7 @@ class ApiClient {
             if (!response.ok && response.status === 401 && !skipRefresh) {
                 const refreshed = await this.refreshToken()
                 if (refreshed) return doFetch(true)
-                if (typeof window !== "undefined" && window.location.pathname !== `${BASE_PATH}/login` && !window.location.pathname.startsWith(`${BASE_PATH}/sub/`)) {
+                if (typeof window !== "undefined" && !onPublicPage()) {
                     window.location.href = `${BASE_PATH}/login`
                     return new Promise(() => {})
                 }
@@ -317,6 +323,7 @@ class ApiClient {
         return this.get<UserInfo>("/api/v1/auth/me")
     }
 
+    /** False when the panel says no. Throws when no answer came, which is no reason to log in again. */
     private async refreshToken(): Promise<boolean> {
         // If already refreshing, all callers wait on the same promise
         if (this.refreshPromise) {
@@ -333,9 +340,8 @@ class ApiClient {
                         "Content-Type": "application/json",
                     },
                 }, 10000)
+                if (!response.ok && response.status !== 401) throw new ApiError(`HTTP error ${response.status}`, undefined, response.status)
                 return response.ok
-            } catch {
-                return false
             } finally {
                 this.isRefreshing = false
                 this.refreshPromise = null

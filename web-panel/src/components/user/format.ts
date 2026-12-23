@@ -6,7 +6,7 @@ import { intlLocale, isFarsi } from "@/i18n/format"
 
 const GB = 1024 ** 3
 
-/** Locales for toLocale* calls: the browser's own in English, Persian digits and calendar in Farsi. */
+/** Locales for toLocale* calls: the browser's own in English, the Persian calendar in Farsi. */
 export function dateLocales(): string[] {
     return isFarsi() ? [intlLocale()] : []
 }

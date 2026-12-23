@@ -1,0 +1,95 @@
+/// <reference types="node" />
+import { readFileSync } from "node:fs"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import i18n from "@/i18n"
+import { commandIn, panelSays } from "@/lib/panel-says"
+
+const go = (path: string) => readFileSync(`../internal/${path}`, "utf8").replace(/^\s*\/\/.*$|`[^`\n]*`/gm, "")
+const all = (code: string, what: RegExp) => [...code.matchAll(what)].map((m) => m[1])
+/** What Go would make of it. */
+const filled = (text: string) => text.replaceAll("%s", "eth7").replaceAll("%q", '"eth7"').replaceAll("%d", "7")
+/** A sentence, also one that goes on after a name or before one. */
+const sentences = (code: string) => all(code, /"((?:[A-Z]|%s |%q | (?=[a-z]))[^"\\]*[.:] ?)"/g).map((text) =>
+    filled(`${text.startsWith(" ") ? "eth7" : ""}${text}${/[:] $/.test(text) ? "eth7" : ""}`).replace(/ Type CONFIRM to continue\.$/, ""))
+
+const body = (code: string, name: string) => new RegExp(`^func (?:\\(\\w+ \\*?\\w+\\) )?${name}\\([\\s\\S]*?^}`, "m").exec(code)![0]
+
+beforeEach(async () => void (await i18n.changeLanguage("fa")))
+afterEach(async () => void (await i18n.changeLanguage("en")))
+
+const unknown = (said: string[]) => [...new Set(said)].filter((text) => panelSays(text) === text)
+
+describe("what the panel says, in Persian", () => {
+    it.each([
+        "network/usecase/setup_draft.go", "network/usecase/setup_run.go", "network/usecase/setup_vpn.go", "network/usecase/setup_ops.go",
+        "network/usecase/nasnet.go", "network/usecase/flow_mismatch.go", "network/domain/wan.go",
+        "setup/usecase/run.go", "setup/usecase/certificate.go", "setup/usecase/open_port.go",
+    ])("has every sentence of %s", (path) => {
+        const said = sentences(go(path)).filter((text) => text !== "Nothing was changed. ")
+        expect(said.length).toBeGreaterThan(1)
+        expect(unknown(said)).toEqual([])
+    })
+
+    it("has what the setup asks other files for", () => {
+        const server = go("setup/usecase/server.go")
+        const said = [
+            ...["leadsHere", "portTaken"].flatMap((name) => sentences(body(server, name))),
+            ...sentences(body(go("setup/usecase/ports.go"), "PortFree")),
+            ...all(body(server, "leadsHere"), /c\.Domain\+"([^"]+)"/g).map((text) => `eth7${text}`),
+            filled(all(body(server, "cantRead"), /"([^"]+%s)"/g)[0]),
+            ...all(go("network/domain/validate.go"), /(?:reject|warn)\("WAN_\w+", "([^"]+)"/g).map(filled),
+            ...all(go("network/usecase/wifi_plan.go"), /bothBandsNeed = "([^"]+)"/g),
+            ...all(go("network/domain/wifi_name.go"), /return reject\("([^"]+)"\)/g),
+            ...[...new Set(all(go("network/domain/wifi_name.go"), /\{"\w+", "([^"]+)", \w+\}/g))].map((why) => `This name can’t contain “x”. Everyone nearby can read it and ${why}.`),
+            ...["network/domain/setup.go", "setup/domain/server.go"].flatMap((path) => all(go(path), /Err\w+\s*= errors\.New\("([^"]+)"\)/g)),
+            ...all(go("network/domain/vpn.go"), /(?:ErrMultiplePeers|ErrNoIPv4Address|ErrNotWireGuard|ErrBadKey|ErrBadEndpoint)\s*= errors\.New\("([^"]+)"\)/g),
+        ]
+        expect(said.length).toBeGreaterThan(25)
+        expect(unknown(said)).toEqual([])
+    })
+
+    it("has a text for every rule the network page can meet", () => {
+        const code = ["network/domain/validate.go", "network/domain/portmap.go", "network/usecase/vpn.go", "network/usecase/wifi_plan.go"].map(go).join("\n")
+        const rules = [
+            ...[...code.matchAll(/\b(reject|warn|confirm)\("((?:V\d+|WIFI_\w+))"/g)].map(([, level, rule]) => `${rule}_${level}`),
+            ...[...code.matchAll(/Rule: "(V\d+)", Level: domain\.Level(\w+)/g)].map(([, rule, level]) => `${rule}_${level.toLowerCase()}`),
+        ]
+        expect(rules.length).toBeGreaterThan(40)
+        expect([...new Set(rules)].filter((rule) => !i18n.exists(`router:change.rule.${rule}`))).toEqual([])
+    })
+
+    it("puts names in, and turns the ones it knows", () => {
+        expect(panelSays("eth0 is already used for the home Wi-Fi.")).toBe("\u200f\u2066eth0\u2069 از قبل برای وای فای خانه استفاده می شود.")
+        expect(panelSays("192.168.1.x can't be used here, Starlink already has it.")).toBe("\u200f\u2066192.168.1.x\u2069 را اینجا نمی شود استفاده کرد، استارلینک آن را دارد.")
+        expect(panelSays("خط من couldn't be set up, so everything is back as it was.")).toBe("خط من راه نیفتاد، برای همین همه چیز مثل قبل شد.")
+    })
+
+    it("leaves a name in quotes as it was typed", () => {
+        expect(panelSays("This name can’t contain “Starlink”. Everyone nearby can read it and guess what this home uses.")).toBe("در این نام نباید «\u2066Starlink\u2069» باشد. همه اطراف آن را می بینند.")
+        expect(panelSays("Couldn't join the Wi-Fi \"Starlink\" yet.")).toBe("هنوز به وای فای «\u2066Starlink\u2069» وصل نشد.")
+    })
+
+    it("turns a sentence inside another one", () => {
+        expect(panelSays("Nothing was changed. The router is busy with another change. Try again.")).toBe("چیزی تغییر نکرد. روتر مشغول تغییر دیگری است. دوباره امتحان کنید.")
+        expect(panelSays("The certificate for vpn.example.com couldn't be made. Let's Encrypt was asked too often. Try again in 3 hours. Some of it is still there; the panel removes it at its next start."))
+            .toBe("گواهی \u2066vpn.example.com\u2069 ساخته نشد. زیادی از Let's Encrypt درخواست شده است. 3 ساعت دیگر دوباره امتحان کنید. بخشی از آن هنوز مانده است و پنل دفعه بعد که روشن شود پاکش می کند.")
+    })
+
+    it("leaves what it doesn't know as it came", () => {
+        expect(panelSays("port 443 is in the way of something new")).toBe("port 443 is in the way of something new")
+        expect(panelSays("")).toBe("")
+    })
+
+    it("leaves English alone", async () => {
+        await i18n.changeLanguage("en")
+        expect(panelSays("eth0 is already used for the home Wi-Fi.")).toBe("eth0 is already used for the home Wi-Fi.")
+    })
+})
+
+describe("a command to run by hand", () => {
+    it("comes out of the sentence whole", () => {
+        expect(commandIn("ufw on this server couldn't be read, so the panel can't open the port. Open it by hand: sudo ufw allow 443/tcp && sudo ufw allow 443/udp")).toBe("sudo ufw allow 443/tcp && sudo ufw allow 443/udp")
+        expect(commandIn("ufw didn't accept the rule for port 443.")).toBeUndefined()
+        expect(commandIn(undefined)).toBeUndefined()
+    })
+})

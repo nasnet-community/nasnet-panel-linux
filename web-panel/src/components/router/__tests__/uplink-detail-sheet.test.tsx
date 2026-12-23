@@ -16,7 +16,6 @@ let flowEvents: { type: string; timestamp: string; payload: unknown }[] = []
 vi.mock("@/lib/queries/use-network", () => ({
     usePortForwards: () => ({ data: forwards }),
     usePortMapStatus: () => ({ data: portmap }),
-    useSetInterfaceLabel: () => ({ mutateAsync: vi.fn() }),
 }))
 
 vi.mock("@/lib/queries/use-flow", () => ({
@@ -118,33 +117,25 @@ describe("identity", () => {
         open()
         expect(screen.getByRole("dialog")).toHaveTextContent("Fiber")
         // One line on the box, so there is no order to describe.
-        expect(screen.getByText("Internet line")).toBeInTheDocument()
+        expect(screen.getByText("Line for domestic sites")).toBeInTheDocument()
     })
 
     it("says where the line sits in the order once there is one", () => {
         const a = up()
         const b = up({ if_name: "eth1", slot: "domestic2" })
         open({ up: a, group: [a, b] })
-        expect(screen.getByText("Main internet line · used first")).toBeInTheDocument()
+        expect(screen.getByText("Line for domestic sites, number 1 in the order")).toBeInTheDocument()
     })
 
     it("shows the verdict in plain words", () => {
         open({ up: up({ verdict: "degraded" }) })
-        expect(screen.getAllByText("slow").length).toBeGreaterThan(0)
+        expect(screen.getAllByText("Slow.").length).toBeGreaterThan(0)
     })
 
     // It sits beside the name, so it reads as part of the title.
     it("says how long the line has been this way, next to its name", () => {
         open()
-        expect(screen.getByText("(up for 1 hour)")).toBeInTheDocument()
-    })
-
-    it("keeps the readout free of the noise the sections already carry", () => {
-        open()
-        expect(screen.queryByText(/Quality good/)).toBeNull()
-        expect(screen.queryByText(/slow past/)).toBeNull()
-        expect(screen.queryByRole("link", { name: /Traffic flow/ })).toBeNull()
-        expect(screen.queryByText(/moves to the next working line/)).toBeNull()
+        expect(screen.getByText("For 1 hour.")).toBeInTheDocument()
     })
 
     // A virtio NIC reports -1 for its link speed.
@@ -152,7 +143,7 @@ describe("identity", () => {
         open({ up: up(), iface: { ...iface(), speed_mbit: -1 } })
         expect(screen.queryByText(/-1 Mbit/)).toBeNull()
         expect(screen.getByText("Cable connected")).toBeInTheDocument()
-        expect(screen.getByText("not reported")).toBeInTheDocument()
+        expect(screen.getByText("Not reported")).toBeInTheDocument()
     })
 
     // Without a name the row printed its address twice.
@@ -167,9 +158,9 @@ describe("ladder", () => {
     // nothing, so each one gets a sentence.
     it("explains every rung, and names the device the gateway dials", () => {
         open()
-        expect(screen.getByText("Cable connected · 1 Gbit/s")).toBeInTheDocument()
+        expect(screen.getByText("Cable connected, 1 Gbit/s")).toBeInTheDocument()
         expect(screen.getByText("10.20.0.1 answers")).toBeInTheDocument()
-        expect(screen.getByText(/Internet reachable · 1 of 2 checks answered/)).toBeInTheDocument()
+        expect(screen.getByText("1 of 2 checks answered")).toBeInTheDocument()
     })
 
     it("turns the failing rung red and says what did not answer", () => {
@@ -180,7 +171,7 @@ describe("ladder", () => {
                 targets: [{ address: "1.1.1.1:443", proto: "tcp", ok: false, rtt_ms: 0 }],
             }),
         })
-        expect(screen.getByText("Not reachable · nothing answered")).toBeInTheDocument()
+        expect(screen.getByText("Nothing answered")).toBeInTheDocument()
     })
 })
 
@@ -188,8 +179,7 @@ describe("failover", () => {
     it("tells you nothing needs doing while a sibling carries the line", () => {
         const self = up({ if_name: "eth1", slot: "domestic2", via: "eth0", verdict: "no-internet" })
         open({ up: self, group: [up(), self] })
-        expect(screen.getByText(/using Fiber/)).toBeInTheDocument()
-        expect(screen.getByText(/Nothing to do/)).toBeInTheDocument()
+        expect(screen.getByText(/its sites go over Fiber.*switches back by itself/)).toBeInTheDocument()
     })
 
     it("lists the backup order with a role for each line", () => {
@@ -198,9 +188,9 @@ describe("failover", () => {
         const c = up({ if_name: "wwan0", slot: "domestic3", verdict: "no-carrier", carrier: "down" })
         open({ up: a, group: [a, b, c] })
 
-        expect(within(member("eth0")).getByText(/Carrying traffic now/)).toBeInTheDocument()
+        expect(within(member("eth0")).getByText("In use")).toBeInTheDocument()
         expect(within(member("eth1")).getByText("Ready to take over")).toBeInTheDocument()
-        expect(within(member("wwan0")).getByText("No cable or SIM detected")).toBeInTheDocument()
+        expect(within(member("wwan0")).getByText("No cable or SIM card")).toBeInTheDocument()
     })
 
     it("shows the recovery count only while the damper holds it down", () => {
@@ -242,9 +232,9 @@ describe("failover", () => {
         }
         const self = up({ slot: "secondary", if_name: "enx0" })
         open({ up: self, group: [self], vpn })
-        expect(screen.getByText("VPN tunnels on this line")).toBeInTheDocument()
+        expect(screen.getByText("VPNs over this line")).toBeInTheDocument()
         expect(screen.getByText("Hetzner-FRA")).toBeInTheDocument()
-        expect(screen.queryByText("Backup order")).toBeNull()
+        expect(screen.queryByText("Order of lines")).toBeNull()
     })
 })
 
@@ -252,10 +242,8 @@ describe("address", () => {
     // The two labelled rows this replaced never said which address was which.
     it("draws the path out, naming both ends", () => {
         open()
-        // "internet" is also a rung label, so scope to the drawing.
-        expect(screen.getAllByText("internet").length).toBeGreaterThan(0)
-        expect(screen.getByText("upstream router")).toBeInTheDocument()
-        expect(screen.getByText("this box")).toBeInTheDocument()
+        expect(screen.getByText("Box in front")).toBeInTheDocument()
+        expect(screen.getByText("This router")).toBeInTheDocument()
         expect(screen.getByText("10.20.0.1")).toBeInTheDocument()
         expect(screen.getByText("10.20.0.15/24")).toBeInTheDocument()
     })
@@ -269,21 +257,20 @@ describe("address", () => {
 describe("facts", () => {
     it("reports the data used in units a person reads", () => {
         open()
-        expect(screen.getByText("412 MB")).toBeInTheDocument()
-        expect(screen.getByText("61 MB")).toBeInTheDocument()
+        expect(screen.getByText("0.4 GB down, 61 MB up")).toBeInTheDocument()
     })
 
     it("lists the checks with names, addresses and timings", () => {
         open()
         expect(screen.getByText("Iran DNS 1")).toBeInTheDocument()
         expect(screen.getByText("17 ms")).toBeInTheDocument()
-        expect(screen.getByText("no answer")).toBeInTheDocument()
+        expect(screen.getByText("No answer")).toBeInTheDocument()
     })
 
     it("says port mapping is off rather than implying a failure", () => {
         portmap = { enabled: false, wans: [] }
         open()
-        expect(screen.getByText(/Port mapping is turned off/)).toBeInTheDocument()
+        expect(screen.getByText(/doesn't ask the box in front/)).toBeInTheDocument()
     })
 
     it("reports this line's forwards and ignores another line's", () => {
@@ -302,8 +289,8 @@ describe("facts", () => {
             { type: "wan.down", timestamp: new Date().toISOString(), payload: { if_name: "eth9" } },
         ]
         open()
-        expect(screen.getByText("Back to normal")).toBeInTheDocument()
-        expect(screen.queryByText("Lost internet")).toBeNull()
+        expect(screen.getByText("Works again")).toBeInTheDocument()
+        expect(screen.queryByText("Lost the internet")).toBeNull()
     })
 })
 

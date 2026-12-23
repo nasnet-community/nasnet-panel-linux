@@ -14,6 +14,10 @@ const GUIDE_PAGES: [string, string][] = [
     ["/hosts", "server/hosts"],
     ["/nodes", "server"],
     ["/server", "server"],
+    ["/wan", "server"],
+    ["/lan", "server"],
+    ["/wifi", "server"],
+    ["/vpn", "server"],
     ["/router", "server"],
     ["/certificates", "certificates"],
     ["/access-logs", "server/access-logs"],
@@ -40,7 +44,7 @@ export function GuideLink() {
                 href={guideUrl(pathname, getLanguageInfo(i18n.resolvedLanguage).code)}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1 text-primary hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+                className="relative tap inline-flex items-center gap-1 text-primary hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
             >
                 <BookOpen className="size-4" aria-hidden />
                 {t("userGuide")}

@@ -1,7 +1,8 @@
 import { useEffect } from "react"
 import { useNavigate } from "react-router"
-import { GO_KEYS } from "@/components/layouts/nav-config"
+import { goKeys } from "@/components/layouts/nav-config"
 import { useCommandPalette } from "@/store/command-palette-store"
+import type { PanelRole } from "@/lib/types/setup"
 
 export function isTypingTarget(target: EventTarget | null): boolean {
     if (!(target instanceof HTMLElement)) return false
@@ -10,10 +11,11 @@ export function isTypingTarget(target: EventTarget | null): boolean {
     return !!target.closest(".xterm, .monaco-editor")
 }
 
-export function useGlobalShortcuts() {
+export function useGlobalShortcuts(role: PanelRole) {
     const navigate = useNavigate()
 
     useEffect(() => {
+        const pages = goKeys(role)
         let gPressedAt = 0
         const onKeyDown = (e: KeyboardEvent) => {
             if (e.defaultPrevented) return
@@ -30,15 +32,15 @@ export function useGlobalShortcuts() {
                 useCommandPalette.getState().setShortcutsOpen(true)
             } else if (e.key === "g") {
                 gPressedAt = Date.now()
-            } else if (gPressedAt && Date.now() - gPressedAt < 1000 && GO_KEYS[e.key]) {
+            } else if (gPressedAt && Date.now() - gPressedAt < 1000 && pages[e.key]) {
                 e.preventDefault()
                 gPressedAt = 0
-                navigate(GO_KEYS[e.key])
+                navigate(pages[e.key])
             } else {
                 gPressedAt = 0
             }
         }
         window.addEventListener("keydown", onKeyDown)
         return () => window.removeEventListener("keydown", onKeyDown)
-    }, [navigate])
+    }, [navigate, role])
 }

@@ -1,15 +1,4 @@
-import { describe, expect, it } from "vitest"
-import {
-    bytesLabel,
-    duration,
-    hasSpeed,
-    lineSubtitle,
-    memberRole,
-    rungMeaning,
-    sinceLabel,
-    slotPosition,
-    speedLabel,
-} from "@/lib/uplink-detail"
+import { duration, hasSpeed, lineSubtitle, memberRole, rungMeaning, sinceLabel, speedLabel } from "@/lib/uplink-detail"
 import type { HealthSample, UplinkHealth } from "@/lib/types/health"
 
 function samples(n: number): HealthSample[] {
@@ -40,44 +29,39 @@ function up(over: Partial<UplinkHealth> = {}): UplinkHealth {
 describe("rung meaning", () => {
     it("says what the carrier rung means, with the speed when known", () => {
         const ctx = { okTargets: 2, totalTargets: 2, speedMbit: 1000 }
-        expect(rungMeaning("carrier", "up", ctx)).toBe("Cable connected · 1 Gbit/s")
+        expect(rungMeaning("carrier", "up", ctx)).toBe("Cable connected, 1 Gbit/s")
         expect(rungMeaning("carrier", "up", { ...ctx, speedMbit: undefined })).toBe("Cable connected")
-        expect(rungMeaning("carrier", "down", ctx)).toBe("No cable detected")
+        expect(rungMeaning("carrier", "down", ctx)).toBe("No cable")
         expect(rungMeaning("carrier", "unknown", ctx)).toBe("Not checked yet")
     })
 
-    // The gateway rung is a rung, not an address, so the address has to be
-    // spelled out or the operator cannot tell what is being dialled.
-    it("names the device the gateway rung dials", () => {
+    // Without the address nobody can tell which box is meant.
+    it("names the box in front by its address", () => {
         const ctx = { gatewayIP: "10.20.0.1", okTargets: 2, totalTargets: 2 }
         expect(rungMeaning("gateway", "up", ctx)).toBe("10.20.0.1 answers")
-        expect(rungMeaning("gateway", "down", ctx)).toBe("10.20.0.1 is not answering")
+        expect(rungMeaning("gateway", "down", ctx)).toBe("10.20.0.1 doesn't answer")
         expect(rungMeaning("gateway", "up", { okTargets: 0, totalTargets: 0 })).toBe(
-            "The upstream router answers",
+            "The box in front answers",
         )
     })
 
     it("counts the checks on the internet rung", () => {
         expect(rungMeaning("internet", "up", { okTargets: 2, totalTargets: 2 })).toBe(
-            "Internet reachable · 2 of 2 checks answered",
+            "2 of 2 checks answered",
         )
         expect(rungMeaning("internet", "down", { okTargets: 1, totalTargets: 2 })).toBe(
-            "Not reachable · only 1 of 2 checks answered",
+            "Only 1 of 2 checks answered",
         )
         expect(rungMeaning("internet", "down", { okTargets: 0, totalTargets: 2 })).toBe(
-            "Not reachable · nothing answered",
+            "Nothing answered",
         )
     })
 })
 
 describe("since", () => {
-    it("counts up from the last change, and says which way", () => {
+    it("counts from the last change", () => {
         const now = 1_000_000_000_000
-        const secs = Math.round(now / 1000)
-        expect(sinceLabel(up({ since_unix: secs - 240 }), now)).toBe("up for 4 minutes")
-        expect(
-            sinceLabel(up({ verdict: "no-internet", since_unix: secs - 240 }), now),
-        ).toBe("down for 4 minutes")
+        expect(sinceLabel(up({ since_unix: now / 1000 - 240 }), now)).toBe("For 4 minutes.")
     })
 
     it("says nothing when the line has never changed", () => {
@@ -92,59 +76,40 @@ describe("since", () => {
     })
 })
 
-describe("bytes", () => {
-    it("scales a cumulative counter", () => {
-        expect(bytesLabel(0)).toBe("0 B")
-        expect(bytesLabel(512)).toBe("512 B")
-        expect(bytesLabel(1024 * 1024 * 412)).toBe("412 MB")
-        expect(bytesLabel(1024 ** 3 * 1.21)).toBe("1.21 GB")
-        // 61.0 MB reads like a measurement nobody took.
-        expect(bytesLabel(1024 * 1024 * 61)).toBe("61 MB")
-        expect(bytesLabel(1024 * 1024 * 10.5)).toBe("10.5 MB")
-    })
-})
-
-describe("group roles", () => {
+describe("the lines of one kind", () => {
+    const names: Record<string, string> = { eth0: "Fiber", eth1: "DSL" }
+    const nameOf = (ifName: string) => names[ifName] ?? ifName
     const self = up({ if_name: "eth1", slot: "domestic2", via: "eth0", verdict: "no-internet" })
 
-    it("says what this line is doing, in its own row", () => {
-        expect(memberRole(self, self, "Fiber")).toBe("Sending its traffic through Fiber")
-        expect(memberRole(self, { ...self, via: "pool" }, null)).toBe(
-            "Sending its traffic through the VPN",
-        )
+    it("says where this line's own sites go", () => {
+        expect(memberRole(self, self, nameOf)).toBe("Its sites go over Fiber")
+        expect(memberRole(self, { ...self, via: "pool" }, nameOf)).toBe("Its sites go over the VPN")
+        const fine = up({ if_name: "eth1" })
+        expect(memberRole(fine, fine, nameOf)).toBe("In use")
     })
 
-    it("says the carrier is carrying this line too", () => {
-        const carrier = up({ if_name: "eth0", slot: "domestic" })
-        expect(memberRole(self, carrier, null)).toBe("Carrying traffic now, including eth1's")
+    it("says which one helps out", () => {
+        expect(memberRole(self, up({ if_name: "eth0" }), nameOf)).toBe("In use, also for DSL")
     })
 
-    it("explains why a sibling cannot help", () => {
-        const dead = up({ if_name: "wwan0", slot: "domestic3", verdict: "no-carrier" })
-        expect(memberRole(self, dead, null)).toBe("No cable or SIM detected")
-        const held = up({ if_name: "wwan0", slot: "domestic3", verdict: "forced-down" })
-        expect(memberRole(self, held, null)).toBe("Held down by you")
+    it("explains why another one can't help", () => {
+        const other = (verdict: UplinkHealth["verdict"]) => memberRole(self, up({ if_name: "wwan0", slot: "domestic3", verdict }), nameOf)
+        expect(other("no-carrier")).toBe("No cable or SIM card")
+        expect(other("forced-down")).toBe("You turned it off")
+        expect(other("no-internet")).toBe("Can't be used now")
     })
 
-    it("calls an idle healthy sibling a standby", () => {
-        const healthy = up({ if_name: "eth2", slot: "domestic3" })
-        const alone = up({ if_name: "eth1", slot: "domestic2", verdict: "up" })
-        expect(memberRole(alone, healthy, null)).toBe("Ready to take over")
+    it("calls a working one that waits ready", () => {
+        expect(memberRole(up({ if_name: "eth1" }), up({ if_name: "eth2", slot: "domestic3" }), nameOf)).toBe("Ready to take over")
     })
 })
 
 describe("identity", () => {
-    it("reads priority off the slot number", () => {
-        expect(slotPosition("domestic")).toBe(1)
-        expect(slotPosition("domestic3")).toBe(3)
-        expect(slotPosition("secondary")).toBe(1)
-    })
-
-    it("subtitles a line by what it is for", () => {
-        expect(lineSubtitle("domestic", 2)).toBe("Main internet line · used first")
-        expect(lineSubtitle("domestic2", 2)).toBe("Backup internet line · used second")
-        expect(lineSubtitle("domestic", 0)).toBe("Internet line")
-        expect(lineSubtitle("secondary", 1)).toBe("Foreign internet line · carries the VPN tunnels")
+    it("says what a line is for, and its place only when there are more", () => {
+        expect(lineSubtitle("domestic", 1, 0)).toBe("Line for domestic sites")
+        expect(lineSubtitle("domestic2", 2, 1)).toBe("Line for domestic sites, number 2 in the order")
+        expect(lineSubtitle("secondary", 1, 0)).toBe("Line for the VPN")
+        expect(lineSubtitle("secondary2", 2, 2)).toBe("Line for the VPN, number 2 in the order")
     })
 
     it("scales the link speed label", () => {

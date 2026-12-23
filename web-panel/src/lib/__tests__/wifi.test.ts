@@ -64,7 +64,7 @@ describe("one radio, one role", () => {
     // The consequence has to be stated plainly, not implied by a greyed control
     it("explains the trade-off on a single-radio box", () => {
         const text = describeRadioTradeoff({ ...radio, sibling_role: "" }, 1, 1)
-        expect(text).toMatch(/either/i)
+        expect(text).toMatch(/two internet lines, or one line and home Wi-Fi/)
         expect(text).toMatch(/adapter/i)
     })
 
