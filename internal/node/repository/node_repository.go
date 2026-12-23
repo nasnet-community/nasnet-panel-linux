@@ -291,6 +291,7 @@ type AccessLogSummaryFilter struct {
 	SubscriptionIDs []uint
 	From            time.Time
 	To              time.Time
+	RejectedOnly    bool // hours in which something was blocked
 	Limit           int
 	Offset          int
 }
@@ -1552,6 +1553,9 @@ func applyAccessLogFilter(query *gorm.DB, filter AccessLogSummaryFilter) *gorm.D
 	}
 	if !filter.To.IsZero() {
 		query = query.Where("hour_time <= ?", filter.To)
+	}
+	if filter.RejectedOnly {
+		query = query.Where("rejected_count > 0")
 	}
 	return query
 }

@@ -36,7 +36,7 @@ func (u *nodeUsecase) EnsureLocalNode(ctx context.Context) (*domain.Node, error)
 		logger.GetLogger().Warnf("node %d (%q) was a second built-in node; demoted to an inactive direct node", n.ID, n.Name)
 	}
 	if local == nil {
-		local, err = u.CreateNode(ctx, "Local", "127.0.0.1", "", "", 10085, 0, domain.ConnectModeLocal, false, false)
+		local, err = u.CreateNode(ctx, domain.LocalNodeName, "127.0.0.1", "", "", 10085, 0, domain.ConnectModeLocal, false, false)
 		if err != nil {
 			return nil, err
 		}
@@ -423,8 +423,7 @@ func deriveCredentialsForInbound(target *domain.Inbound) (flow, encryption strin
 	protocol := strings.ToLower(target.Protocol)
 	switch protocol {
 	case "vless":
-		settings := target.GetVLESSSettingsOrDefault()
-		return settings.Flow, settings.Encryption
+		return target.UserFlow(), target.GetVLESSSettingsOrDefault().Encryption
 	case "vmess":
 		return "", "auto"
 	case "trojan":

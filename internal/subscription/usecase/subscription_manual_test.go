@@ -48,10 +48,12 @@ func (r *manualNodeRepo) FindInboundsByIDs(_ context.Context, ids []uint) ([]*no
 type manualAccountMgr struct {
 	*mockAccountMgr
 	created []uint // inbound ids
+	flows   []string
 }
 
-func (m *manualAccountMgr) CreateAccountForSubscription(_ context.Context, inboundID uint, _, _, _, _ string, _ uint, _ int64) error {
+func (m *manualAccountMgr) CreateAccountForSubscription(_ context.Context, inboundID uint, _, _, flow, _ string, _ uint, _ int64) error {
 	m.created = append(m.created, inboundID)
+	m.flows = append(m.flows, flow)
 	return nil
 }
 
@@ -218,6 +220,27 @@ func (f *manualFixture) assertNothingCreated(t *testing.T) {
 }
 
 // ─── CreateManual ──────────────────────────────────────────────────────────
+
+// The queue puts the person back with this flow; without it the server turned
+// away the very link the panel gave out.
+func TestCreateManual_KeepsTheFlow(t *testing.T) {
+	const vision = "xtls-rprx-vision"
+	for name, c := range map[string]struct{ flow, format, want string }{
+		"settings":         {vision, "", vision},
+		"template":         {"", "vless://{uuid}@{host}:{port}?flow=" + vision, vision},
+		"template without": {vision, "vless://{uuid}@{host}:{port}?type=tcp", ""},
+	} {
+		f := newManualFixture(t)
+		in := f.nodeRepo.inbounds[10]
+		in.VLESSSettings, in.LinkFormat = &nodeDomain.VLESSSettings{Flow: c.flow}, c.format
+		if _, _, err := f.uc.CreateManual(context.Background(), &ManualSubscriptionRequest{InboundIDs: []uint{10}}); err != nil {
+			t.Fatal(err)
+		}
+		if len(f.accounts.flows) != 1 || f.accounts.flows[0] != c.want || f.provider.generated[0][0].VLESSFlow != c.want {
+			t.Errorf("%s: the account has %q, the first add %q, want %q", name, f.accounts.flows, f.provider.generated[0][0].VLESSFlow, c.want)
+		}
+	}
+}
 
 func TestCreateManual_TunnelOnly(t *testing.T) {
 	f := newManualFixture(t)

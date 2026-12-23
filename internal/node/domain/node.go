@@ -4,6 +4,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/netip"
+	"regexp"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -17,6 +19,9 @@ const (
 	ConnectModeDirect  = "direct"  // the panel dials the node's agent
 	ConnectModeReverse = "reverse" // the agent dials the panel's hub port
 )
+
+// LocalNodeName is what the built-in node is called until somebody renames it.
+const LocalNodeName = "Local"
 
 // Node represents a physical server (VPS/Dedicated) running Xray-core
 type Node struct {
@@ -312,7 +317,7 @@ type Inbound struct {
 	SkipDestCheck bool `gorm:"-" json:"skip_dest_check,omitempty"`
 
 	// LinkFormat is the template for generating the client link.
-	// Placeholders: {uuid}, {email}, {host}, {port}, {name}
+	// Placeholders: {uuid}, {host}, {port}, {name}; {email} comes out empty
 	// Example: vless://{uuid}@{host}:{port}?security=reality&sni=google.com&fp=chrome&pbk=...&type=grpc&serviceName=grpc# {name}
 	LinkFormat string `gorm:"type:text" json:"link_format"`
 
@@ -673,6 +678,49 @@ func (i *Inbound) GetVLESSSettingsOrDefault() *VLESSSettings {
 	}
 	return i.VLESSSettings
 }
+
+var templateFlow = regexp.MustCompile(`[?&]flow=([\w-]+)`)
+
+// UserFlow is the VLESS flow of everyone on this connection, in their link and
+// on the server: Xray turns a person away when the two differ.
+func (i *Inbound) UserFlow() string {
+	if !strings.EqualFold(i.Protocol, "vless") {
+		return ""
+	}
+	flow := i.GetVLESSSettingsOrDefault().Flow
+	if i.LinkFormat != "" {
+		// A link made from a template has only what the template says.
+		flow = ""
+		if m := templateFlow.FindStringSubmatch(i.LinkFormat); m != nil {
+			flow = m[1]
+		}
+	}
+	if !i.fitsVision() {
+		return ""
+	}
+	// The app's own variant; a server knows only the plain one.
+	return strings.TrimSuffix(flow, VisionQUIC)
+}
+
+// VisionCantWork is a VLESS connection asking for the Vision flow where no app
+// can use it.
+func (i *Inbound) VisionCantWork() bool {
+	return strings.EqualFold(i.Protocol, "vless") && i.GetVLESSSettingsOrDefault().Flow != "" && !i.fitsVision()
+}
+
+// fitsVision: Vision works on the TLS or REALITY connection itself. XHTTP hides
+// that one, so there it needs VLESS encryption to work on instead.
+func (i *Inbound) fitsVision() bool {
+	if i.Network != "xhttp" && i.Network != "splithttp" {
+		return true
+	}
+	v := i.GetVLESSSettingsOrDefault()
+	none := func(s string) bool { s = strings.TrimSpace(s); return s == "" || s == "none" }
+	return !none(v.Encryption) || !none(v.Decryption)
+}
+
+// VisionQUIC ends the flow of an app that may send QUIC too.
+const VisionQUIC = "-udp443"
 
 // GetVMessSettingsOrDefault returns VMessSettings, creating empty struct if nil
 func (i *Inbound) GetVMessSettingsOrDefault() *VMessSettings {

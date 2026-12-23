@@ -146,9 +146,8 @@ func (u *subscriptionUsecase) RegenerateUUID(ctx context.Context, id uint) (*dom
 				if acc.Inbound == nil {
 					continue
 				}
-				flow := acc.Flow
 				encryption := acc.Encryption
-				if err := u.accountManager.CreateAccountForSubscription(ctx, acc.InboundID, configResult.ConfigEmail, configResult.ConfigID, flow, encryption, id, acc.DataLimit); err != nil {
+				if err := u.accountManager.CreateAccountForSubscription(ctx, acc.InboundID, configResult.ConfigEmail, configResult.ConfigID, acc.LinkFlow(), encryption, id, acc.DataLimit); err != nil {
 					log.WithError(err).Warnf("[RegenerateUUID] Failed to recreate account for inbound %d", acc.InboundID)
 				}
 			}
@@ -222,16 +221,8 @@ func (u *subscriptionUsecase) prepareManualSubscriptionInfo(ctx context.Context,
 			continue
 		}
 
-		activeHosts := acc.Inbound.GetActiveHosts()
-		if len(activeHosts) == 0 {
-			detail := u.buildInboundDetail(ctx, acc.Inbound)
-			inboundDetails = append(inboundDetails, detail)
-		} else {
-			for _, host := range activeHosts {
-				detail := u.buildInboundDetailFromHost(ctx, acc.Inbound, &host)
-				inboundDetails = append(inboundDetails, detail)
-			}
-		}
+		// Without the account's id: a new key is made from this.
+		inboundDetails = append(inboundDetails, product.PerHost(product.LinkDetail(acc.Inbound, acc.Inbound.Node), acc.Inbound)...)
 	}
 
 	if len(inboundDetails) == 0 {
@@ -241,7 +232,7 @@ func (u *subscriptionUsecase) prepareManualSubscriptionInfo(ctx context.Context,
 	return &product.SubscriptionInfo{
 		UserID:    sub.GetUserID(),
 		DataLimit: sub.GetEffectiveDataLimit(),
-		PlanName:  "Manual",
+		PlanName:  sub.Label,
 		Inbounds:  inboundDetails,
 	}, nil
 }
@@ -323,8 +314,7 @@ func (u *subscriptionUsecase) CreateManual(ctx context.Context, req *ManualSubsc
 	// Build inbound details
 	var inboundDetails []product.InboundDetail
 	for _, in := range inbounds {
-		detail := u.buildInboundDetail(ctx, in)
-		inboundDetails = append(inboundDetails, detail)
+		inboundDetails = append(inboundDetails, product.LinkDetail(in, in.Node))
 	}
 
 	// Build subscription info (no user, no plan)
@@ -332,7 +322,7 @@ func (u *subscriptionUsecase) CreateManual(ctx context.Context, req *ManualSubsc
 		UserID:         0,
 		DataLimit:      req.DataLimit,
 		BandwidthLimit: req.BandwidthLimit,
-		PlanName:       "Manual",
+		PlanName:       req.Label,
 		Inbounds:       inboundDetails,
 	}
 
@@ -393,16 +383,11 @@ func (u *subscriptionUsecase) CreateManual(ctx context.Context, req *ManualSubsc
 	// Create Account records per inbound
 	if u.accountManager != nil {
 		for _, in := range inbounds {
-			flow := ""
 			encryption := ""
 			if strings.ToLower(in.Protocol) == "vless" {
-				vless := in.GetVLESSSettingsOrDefault()
-				encryption = vless.Encryption
-				if strings.Contains(in.LinkFormat, "xtls-rprx-vision") {
-					flow = "xtls-rprx-vision"
-				}
+				encryption = in.GetVLESSSettingsOrDefault().Encryption
 			}
-			if err := u.accountManager.CreateAccountForSubscription(ctx, in.ID, configResult.ConfigEmail, configResult.ConfigID, flow, encryption, subscription.ID, 0); err != nil {
+			if err := u.accountManager.CreateAccountForSubscription(ctx, in.ID, configResult.ConfigEmail, configResult.ConfigID, in.UserFlow(), encryption, subscription.ID, 0); err != nil {
 				log.WithError(err).Warnf("[CreateManual] Failed to create account for inbound %d", in.ID)
 			}
 		}

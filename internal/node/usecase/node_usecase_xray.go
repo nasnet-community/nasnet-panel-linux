@@ -77,7 +77,8 @@ func (u *nodeUsecase) GenerateXrayConfig(ctx context.Context, nodeID uint) (stri
 				UUID:       acc.UUID,
 				Level:      bwTier.Level,
 				Protocol:   xray.Protocol(in.Protocol),
-				Flow:       acc.Flow,
+				Flow:       acc.LinkFlow(),
+				NoFlow:     acc.LinkFlow() == "",
 				Encryption: acc.Encryption,
 				AlterId:    0,
 			})

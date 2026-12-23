@@ -229,6 +229,8 @@ type NodeUsecase interface {
 
 	// Agent Management
 	PushConfigViaAgent(ctx context.Context, nodeID uint) error
+	// RewriteWrongFlows sends servers their config again if an older panel wrote wrong flows in it
+	RewriteWrongFlows(ctx context.Context, done map[uint]bool) (left, away int, err error)
 	PushFullConfig(ctx context.Context, nodeID uint) error
 	// RequestShapingPush pushes soon to the given nodes (all nodes when none
 	// are given) that shape bandwidth, so a speed limit applies within seconds
@@ -318,6 +320,7 @@ type NodeUsecase interface {
 	// SetPanelHTTPS tells the usecase how the panel's own port serves.
 	SetPanelHTTPS(p PanelHTTPS)
 	SetInboundsChangedHook(fn func(context.Context) error)
+	SetPortCheck(fn func(context.Context, *domain.Inbound) error)
 	SetCorePortLister(fn func(ctx context.Context, nodeID uint) ([]int, error))
 	SetTunnelSocksLister(fn func(ctx context.Context, nodeID uint) ([]xray.TunnelSocks, error))
 	SetCoreReconcileFn(fn func(ctx context.Context, client agent.NodeClient, nodeID uint) error)
@@ -564,6 +567,7 @@ type nodeUsecase struct {
 	// Re-derives filter_in and re-checks port mappings after an inbound edit.
 	onInboundsChanged func(context.Context) error
 
+	portCheck func(ctx context.Context, inbound *domain.Inbound) error
 	// corePorts lists the ports a node's tunnel inbounds hold, so an xray
 	// inbound cannot take one (SetCorePortLister); nil => no tunnels.
 	corePorts func(ctx context.Context, nodeID uint) ([]int, error)

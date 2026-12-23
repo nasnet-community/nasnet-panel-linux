@@ -19,6 +19,9 @@ func GenerateConfigLink(info *InboundInfo, uuid, host string, remark string) (st
 	}
 
 	port := fmt.Sprintf("%d", info.Port)
+	if !strings.EqualFold(info.Protocol, "vmess") { // its address is a field, not part of a URL
+		host = URLHost(host)
+	}
 
 	switch strings.ToLower(info.Protocol) {
 	case "vless":
@@ -31,9 +34,19 @@ func GenerateConfigLink(info *InboundInfo, uuid, host string, remark string) (st
 		return generateHysteria2Link(info, uuid, host, port, remark), nil
 	case "wireguard":
 		return generateWireGuardLink(info, host, port, remark), nil
+	case "shadowsocks":
+		return generateShadowsocksLink(info, uuid, host, port, remark), nil
 	default:
 		return "", fmt.Errorf("unsupported protocol: %s", info.Protocol)
 	}
+}
+
+// URLHost puts an IPv6 address in the brackets a port after it needs.
+func URLHost(host string) string {
+	if strings.Contains(host, ":") && !strings.HasPrefix(host, "[") {
+		return "[" + host + "]"
+	}
+	return host
 }
 
 // generateWireGuardLink builds a wireguard:// client URI
@@ -139,7 +152,7 @@ func applyRealityParams(params url.Values, info *InboundInfo) {
 // configured network transport. Identical wire format across VLESS/VMess/Trojan
 // URI variants, so factoring is safe.
 func applyTransportParams(params url.Values, info *InboundInfo) {
-	switch getNetworkType(info.Network) {
+	switch NetworkType(info.Network) {
 	case "ws":
 		if info.WSPath != "" {
 			params.Set("path", info.WSPath)
@@ -211,7 +224,7 @@ func generateVlessLink(info *InboundInfo, uuid, host, port, remark string) strin
 	params.Set("security", security)
 
 	// Network type
-	network := getNetworkType(info.Network)
+	network := NetworkType(info.Network)
 	params.Set("type", network)
 
 	// Encryption (use MLKEM/custom encryption if set, otherwise "none")
@@ -262,7 +275,7 @@ func generateVmessLink(info *InboundInfo, uuid, host, port, remark string) strin
 		"id":   uuid,
 		"aid":  alterID,
 		"scy":  scy,
-		"net":  getNetworkType(info.Network),
+		"net":  NetworkType(info.Network),
 		"type": "none",
 		"host": "",
 		"path": "",
@@ -273,7 +286,7 @@ func generateVmessLink(info *InboundInfo, uuid, host, port, remark string) strin
 	}
 
 	// Transport-specific settings
-	switch getNetworkType(info.Network) {
+	switch NetworkType(info.Network) {
 	case "ws":
 		if info.WSPath != "" {
 			cfg["path"] = info.WSPath
@@ -382,7 +395,7 @@ func generateTrojanLink(info *InboundInfo, uuid, host, port, remark string) stri
 	}
 
 	// Network type
-	network := getNetworkType(info.Network)
+	network := NetworkType(info.Network)
 	params.Set("type", network)
 
 	if security == "tls" {
@@ -404,7 +417,8 @@ func generateTrojanLink(info *InboundInfo, uuid, host, port, remark string) stri
 		uuid, host, port, queryStr, url.PathEscape(remark))
 }
 
-func getNetworkType(network string) string {
+// NetworkType is what a link calls a connection's transport.
+func NetworkType(network string) string {
 	if network == "" {
 		return "tcp"
 	}

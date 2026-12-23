@@ -1,14 +1,18 @@
 package xray
 
 import (
+	"cmp"
 	"context"
 	"encoding/base64"
 	"fmt"
+	"maps"
 	"net/url"
+	"slices"
 	"sort"
 	"strings"
 	"time"
 
+	nodeDomain "github.com/nasnet-community/nasnet-panel-linux/internal/node/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/bandwidth"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/logger"
@@ -31,7 +35,6 @@ type WGDeviceProvisioner interface {
 // Provider implements the product.Provider interface for Xray
 type Provider struct {
 	grpcClient    *xray.GRPCClient
-	linkBuilder   *LinkBuilder
 	getNodeClient NodeClientFunc
 	wgProvisioner WGDeviceProvisioner
 	shapingPush   func(nodeIDs ...uint)
@@ -40,8 +43,7 @@ type Provider struct {
 // NewProvider creates a new Xray provider
 func NewProvider(grpcClient *xray.GRPCClient) *Provider {
 	return &Provider{
-		grpcClient:  grpcClient,
-		linkBuilder: NewLinkBuilder(),
+		grpcClient: grpcClient,
 	}
 }
 
@@ -259,7 +261,13 @@ func (p *Provider) GenerateClientConfig(ctx context.Context, sub *product.Subscr
 
 	statusEmojiStr := product.StatusEmoji(sub.Status)
 
-	for _, inbound := range sortedInbounds {
+	names := make([]string, len(sortedInbounds))
+	for i, inbound := range sortedInbounds {
+		names[i] = product.LinkName(inbound, sub.PlanName)
+	}
+	names = product.TellApart(sortedInbounds, names)
+
+	for i, inbound := range sortedInbounds {
 		// Info-only hosts: generate placeholder VLESS link with rendered remark
 		if inbound.IsInfoOnly {
 			finalRemark := product.RenderRemark(inbound.Remark, product.RemarkContext{
@@ -280,7 +288,7 @@ func (p *Provider) GenerateClientConfig(ctx context.Context, sub *product.Subscr
 		flag := getFlagEmoji(inbound.CountryCode)
 
 		var finalRemark string
-		if inbound.RemarkIsTemplate {
+		if names[i] == "" {
 			// Render the host's remark template with available context
 			finalRemark = product.RenderRemark(inbound.Remark, product.RemarkContext{
 				Flag:         flag,
@@ -300,13 +308,13 @@ func (p *Provider) GenerateClientConfig(ctx context.Context, sub *product.Subscr
 				StatusEmoji:  statusEmojiStr,
 			})
 		} else {
-			// Default template for hosts without a custom remark template.
+			// Default template for connections and hosts nobody gave one.
 			// Uses the same rendering system for consistency and v2rayNG compatibility.
 			finalRemark = product.RenderRemark(product.DefaultRemarkTemplate, product.RemarkContext{
 				Flag:         flag,
 				Country:      inbound.CountryCode,
 				CountryCode:  inbound.CountryCode,
-				Node:         inbound.NodeName,
+				Node:         names[i],
 				Port:         inbound.PublicPort,
 				Protocol:     inbound.Protocol,
 				Network:      inbound.Network,
@@ -321,26 +329,10 @@ func (p *Provider) GenerateClientConfig(ctx context.Context, sub *product.Subscr
 			})
 		}
 
-		var link string
-
-		// Build InboundInfo for both cases (needed for custom link enrichment too)
-		inboundInfo := p.buildInboundInfo(&inbound)
-
-		if inbound.LinkFormat != "" {
-			// Use existing template link
-			rawLink := p.generateLink(inbound.LinkFormat, sub.ConfigID, sub.Email, inbound.NodeIP, inbound.PublicPort, finalRemark)
-
-			// fill in security/transport params the template might be missing
-			link = p.enrichLinkWithInboundInfo(rawLink, inboundInfo)
-		} else {
-			// Generate proper link from full settings using config_generator
-			generatedLink, err := xray.GenerateConfigLink(inboundInfo, sub.ConfigID, inbound.NodeIP, finalRemark)
-			if err == nil {
-				link = generatedLink
-			}
+		if inbound.ConfigID == "" {
+			inbound.ConfigID = sub.ConfigID
 		}
-
-		if link != "" {
+		if link, err := Link(inbound, finalRemark); err == nil && link != "" {
 			links = append(links, link)
 		}
 	}
@@ -348,38 +340,8 @@ func (p *Provider) GenerateClientConfig(ctx context.Context, sub *product.Subscr
 	return strings.Join(links, "\n"), nil
 }
 
-// buildInboundInfo converts product.InboundDetail to xray.InboundInfo for config generation
-func (p *Provider) buildInboundInfo(detail *product.InboundDetail) *xray.InboundInfo {
-	return BuildInboundInfo(detail)
-}
-
 // BuildInboundInfo: InboundDetail → InboundInfo for the URI generators.
 // Single mapping point; new fields on either side must be wired here.
-// ServerLink builds a client config link for one inbound, the same way the
-// panel and bot per-server views need it. LinkFormat templates win; otherwise
-// it generates from the inbound settings.
-func ServerLink(detail product.InboundDetail, configID, host string) string {
-	if detail.LinkFormat != "" {
-		return linkFromTemplate(detail.LinkFormat, configID, "", host, detail.PublicPort, detail.Remark)
-	}
-	link, err := xray.GenerateConfigLink(BuildInboundInfo(&detail), configID, host, detail.Remark)
-	if err != nil {
-		return ""
-	}
-	return link
-}
-
-func linkFromTemplate(format, uuid, email, host string, port int, remark string) string {
-	r := strings.NewReplacer(
-		"{uuid}", uuid,
-		"{email}", email,
-		"{host}", host,
-		"{port}", fmt.Sprintf("%d", port),
-		"{name}", remark,
-	)
-	return r.Replace(format)
-}
-
 func BuildInboundInfo(detail *product.InboundDetail) *xray.InboundInfo {
 	info := &xray.InboundInfo{
 		Tag:      detail.Tag,
@@ -391,7 +353,8 @@ func BuildInboundInfo(detail *product.InboundDetail) *xray.InboundInfo {
 
 	// TLS Settings — only populate when the inbound actually negotiates TLS.
 	// This prevents leaking SNI/ALPN/fp into a "none" or "reality" link.
-	if strings.EqualFold(detail.Security, "tls") {
+	// Hysteria2 always does, whatever was saved.
+	if strings.EqualFold(detail.Security, "tls") || strings.EqualFold(detail.Protocol, "hysteria2") {
 		if detail.TLSSni != "" || detail.TLSFingerprint != "" || len(detail.TLSALPN) > 0 || detail.AllowInsecure != nil {
 			info.TLSConfig = &xray.TLSInfoConfig{
 				SNI:         detail.TLSSni,
@@ -454,6 +417,8 @@ func BuildInboundInfo(detail *product.InboundDetail) *xray.InboundInfo {
 	// Fragment (anti-censorship) — surfaced into the URI as fragment=...
 	info.HysteriaObfsPassword = detail.HysteriaObfsPassword
 	info.PortRange = detail.PortRange
+	info.SSMethod = detail.SSMethod
+	info.SSPassword = detail.SSPassword
 	info.WGPrivateKey = detail.WGPrivateKey
 	info.WGServerPublicKey = detail.WGServerPublicKey
 	info.WGAddress = detail.WGAddress
@@ -469,11 +434,6 @@ func BuildInboundInfo(detail *product.InboundDetail) *xray.InboundInfo {
 	}
 
 	return info
-}
-
-// generateLink uses xray-knife to parse template and rebuild with new credentials
-func (p *Provider) generateLink(format, uuid, email, host string, port int, name string) string {
-	return p.linkBuilder.BuildLinkWithFallback(format, uuid, email, host, port, name)
 }
 
 // ActivateUser adds the user to Xray-core on ALL nodes (Idempotent)
@@ -634,137 +594,113 @@ func getFlagEmoji(countryCode string) string {
 	return string(rune(countryCode[0])+127397) + string(rune(countryCode[1])+127397)
 }
 
-// enrichLinkWithInboundInfo parses a generated link and ensures critical security/transport parameters
-// from InboundInfo are present, overriding if necessary. This handles cases where custom
-// LinkFormats are incomplete (e.g. missing security=tls).
-func (p *Provider) enrichLinkWithInboundInfo(link string, info *xray.InboundInfo) string {
+// enrichLinkWithInboundInfo adds what a template left out (say security=tls)
+// from the connection, and corrects what the server would turn away.
+func enrichLinkWithInboundInfo(link string, info *xray.InboundInfo) string {
 	u, err := url.Parse(link)
 	if err != nil {
 		return link // Return original if parsing fails
 	}
+	q := query(u.RawQuery)
 
-	// hysteria2 uses a different query (insecure, obfs, …)
-	if s := strings.ToLower(u.Scheme); s == "hysteria2" || s == "hysteria" {
+	switch strings.ToLower(u.Scheme) {
+	case "vmess": // all of it is in the payload, and a query breaks that
 		return link
+	case "hysteria2", "hysteria": // a different query (insecure, obfs, …)
+		made, err := xray.GenerateConfigLink(info, "", "", "")
+		if err != nil {
+			return link
+		}
+		own, err := url.Parse(made)
+		if err != nil {
+			return link
+		}
+		values := own.Query()
+		for _, key := range slices.Sorted(maps.Keys(values)) {
+			q.fill(key, values.Get(key))
+		}
+	case "vless":
+		// The server knows one flow per person, and turns a link with another away.
+		plain := func(flow string) string { return strings.TrimSuffix(flow, nodeDomain.VisionQUIC) }
+		if plain(q.get("flow")) != plain(info.Flow) {
+			q.set("flow", info.Flow)
+		}
+		if e := q.get("encryption"); e == "" || e == "none" {
+			q.set("encryption", cmp.Or(info.VLESSEncryption, "none"))
+		}
+		q.fill("type", xray.NetworkType(info.Network))
+		enrichQuery(&q, info)
+	case "trojan":
+		q.fill("type", xray.NetworkType(info.Network))
+		enrichQuery(&q, info)
+	default:
+		enrichQuery(&q, info)
 	}
 
-	q := u.Query()
-	changed := false
+	if string(q) == u.RawQuery {
+		return link
+	}
+	u.RawQuery = string(q)
+	return u.String()
+}
 
+func enrichQuery(q *query, info *xray.InboundInfo) {
 	// Enforce critical security params.
-
-	if info.Security == "tls" {
-		if q.Get("security") != "tls" {
-			q.Set("security", "tls")
-			changed = true
+	switch info.Security {
+	case "tls":
+		if q.get("security") != "tls" {
+			q.set("security", "tls")
 		}
-		if info.TLSConfig != nil {
-			if info.TLSConfig.SNI != "" && q.Get("sni") == "" {
-				q.Set("sni", info.TLSConfig.SNI)
-				changed = true
-			}
-			if len(info.TLSConfig.ALPN) > 0 && q.Get("alpn") == "" {
-				q.Set("alpn", strings.Join(info.TLSConfig.ALPN, ","))
-				changed = true
-			}
-			if info.TLSConfig.Fingerprint != "" && q.Get("fp") == "" {
-				q.Set("fp", info.TLSConfig.Fingerprint)
-				changed = true
-			}
-			if info.TLSConfig.AllowInsecure && q.Get("allowInsecure") == "" {
-				q.Set("allowInsecure", "1")
-				changed = true
+		if tls := info.TLSConfig; tls != nil {
+			q.fill("sni", tls.SNI)
+			q.fill("alpn", strings.Join(tls.ALPN, ","))
+			q.fill("fp", tls.Fingerprint)
+			if tls.AllowInsecure {
+				q.fill("allowInsecure", "1")
 			}
 		}
-	} else if info.Security == "reality" {
-		if q.Get("security") != "reality" {
-			q.Set("security", "reality")
-			changed = true
+	case "reality":
+		if q.get("security") != "reality" {
+			q.set("security", "reality")
 		}
-		if info.RealityConfig != nil {
-			if info.RealityConfig.ServerName != "" && q.Get("sni") == "" {
-				q.Set("sni", info.RealityConfig.ServerName)
-				changed = true
+		if r := info.RealityConfig; r != nil {
+			q.fill("sni", r.ServerName)
+			q.fill("pbk", r.PublicKey)
+			q.fill("sid", r.ShortID)
+			if r.Fingerprint != "" {
+				q.fill("fp", xray.RealityFingerprint(r.Fingerprint))
 			}
-			if info.RealityConfig.PublicKey != "" && q.Get("pbk") == "" {
-				q.Set("pbk", info.RealityConfig.PublicKey)
-				changed = true
+			if fp := q.get("fp"); fp != "" && !xray.RealityFingerprintOK(fp) {
+				q.set("fp", "chrome")
 			}
-			if info.RealityConfig.ShortID != "" && q.Get("sid") == "" {
-				q.Set("sid", info.RealityConfig.ShortID)
-				changed = true
-			}
-			if info.RealityConfig.Fingerprint != "" && q.Get("fp") == "" {
-				q.Set("fp", xray.RealityFingerprint(info.RealityConfig.Fingerprint))
-				changed = true
-			} else if fp := q.Get("fp"); fp != "" && !xray.RealityFingerprintOK(fp) {
-				q.Set("fp", "chrome")
-				changed = true
-			}
-			if info.RealityConfig.SpiderX != "" && q.Get("spx") == "" {
-				q.Set("spx", info.RealityConfig.SpiderX)
-				changed = true
-			}
+			q.fill("spx", r.SpiderX)
 		}
 	}
 
 	// Fragment (anti-censorship)
-	if info.Fragment != nil && q.Get("fragment") == "" {
-		parts := []string{info.Fragment.Packets, info.Fragment.Length, info.Fragment.Interval}
-		for _, p := range parts {
-			if p != "" {
-				q.Set("fragment", strings.Join(parts, ","))
-				changed = true
-				break
-			}
-		}
+	if f := info.Fragment; f != nil && *f != (xray.FragmentInfoConfig{}) {
+		q.fill("fragment", strings.Join([]string{f.Packets, f.Length, f.Interval}, ","))
 	}
 
 	// Transport (Path/Host for WS/XHTTP/HTTP Upgrade)
 	// We only inject if missing to allow overrides in template
-	switch info.Network {
+	switch xray.NetworkType(info.Network) {
+	case "tcp":
+		if info.HeaderType != "" && info.HeaderType != "none" && q.get("headerType") == "" {
+			q.set("headerType", info.HeaderType)
+			q.fill("path", info.HTTPPath)
+		}
 	case "ws":
-		if info.WSPath != "" && q.Get("path") == "" {
-			q.Set("path", info.WSPath)
-			changed = true
-		}
-		if info.WSHost != "" && q.Get("host") == "" {
-			q.Set("host", info.WSHost)
-			changed = true
-		}
+		q.fill("path", info.WSPath)
+		q.fill("host", info.WSHost)
 	case "xhttp", "splithttp":
-		if info.XHTTPPath != "" && q.Get("path") == "" {
-			q.Set("path", info.XHTTPPath)
-			changed = true
-		}
-		if info.XHTTPHost != "" && q.Get("host") == "" {
-			q.Set("host", info.XHTTPHost)
-			changed = true
-		}
-		if info.XHTTPMode != "" && q.Get("mode") == "" {
-			q.Set("mode", info.XHTTPMode)
-			changed = true
-		}
+		q.fill("path", info.XHTTPPath)
+		q.fill("host", info.XHTTPHost)
+		q.fill("mode", info.XHTTPMode)
 	case "httpupgrade":
-		if info.HTTPUpgradePath != "" && q.Get("path") == "" {
-			q.Set("path", info.HTTPUpgradePath)
-			changed = true
-		}
-		if info.HTTPUpgradeHost != "" && q.Get("host") == "" {
-			q.Set("host", info.HTTPUpgradeHost)
-			changed = true
-		}
+		q.fill("path", info.HTTPUpgradePath)
+		q.fill("host", info.HTTPUpgradeHost)
 	case "grpc":
-		if info.GRPCServiceName != "" && q.Get("serviceName") == "" {
-			q.Set("serviceName", info.GRPCServiceName)
-			changed = true
-		}
+		q.fill("serviceName", info.GRPCServiceName)
 	}
-
-	if changed {
-		u.RawQuery = q.Encode()
-		return u.String()
-	}
-
-	return link
 }

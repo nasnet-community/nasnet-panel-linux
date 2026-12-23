@@ -94,6 +94,8 @@ func (m *mockProvisioningRepo) MarkSuccess(_ context.Context, id uint) error {
 	return nil
 }
 
+func (m *mockProvisioningRepo) AddAgain(context.Context, *domain.ProvisioningTask) error { return nil }
+
 func (m *mockProvisioningRepo) MarkFailed(_ context.Context, id uint, errStr string, nextRetry time.Time, isDead bool) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -124,6 +126,20 @@ func (m *mockProvisioningRepo) CancelTasksForNode(_ context.Context, _ uint) err
 	return nil
 }
 
+func (m *mockProvisioningRepo) ToldAnotherFlow(context.Context, uint, string) ([]uint, int, error) {
+	return nil, 0, nil
+}
+
+func (m *mockProvisioningRepo) LastAdds(context.Context, []uint) ([]domain.TaskStatus, error) {
+	return nil, nil
+}
+
+func (m *mockProvisioningRepo) WaitingInbounds(context.Context) ([]uint, error) { return nil, nil }
+
+func (m *mockProvisioningRepo) CorrectWaiting(context.Context, uint, string) error { return nil }
+
+func (m *mockProvisioningRepo) HasUnfinished(context.Context, uint) (bool, error) { return false, nil }
+
 func (m *mockProvisioningRepo) CleanupCompletedTasks(_ context.Context, _ int) (int64, error) {
 	return 0, nil
 }
@@ -140,12 +156,29 @@ type mockNodeUsecase struct {
 	// AddUserViaAgent behaviour
 	addUserErr error
 
+	// PushConfigViaAgent behaviour
+	pushHangs bool // it answers when the caller gives up
+	limited   int  // adds and removes that came with a time limit
+	pushes    int
+
+	// Who the running Xray has, and how often it was restarted
+	running  []*pb.UserInfo
+	listErr  error
+	restarts int
+
 	// RemoveUserViaAgent behaviour
 	removeUserErr error
 
 	// Track calls
+	mu              sync.Mutex // the worker's own goroutine makes them
 	addUserCalls    []addUserCall
 	removeUserCalls []removeUserCall
+}
+
+func (m *mockNodeUsecase) adds() int {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	return len(m.addUserCalls)
 }
 
 type addUserCall struct {
@@ -181,7 +214,9 @@ func (m *mockNodeUsecase) GetNode(_ context.Context, id uint) (*nodeDomain.Node,
 	return node, nil
 }
 
-func (m *mockNodeUsecase) AddUserViaAgent(_ context.Context, node *nodeDomain.Node, inboundTag, email, uuid, protocol, flow, encryption string) error {
+func (m *mockNodeUsecase) AddUserViaAgent(ctx context.Context, node *nodeDomain.Node, inboundTag, email, uuid, protocol, flow, encryption string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.addUserCalls = append(m.addUserCalls, addUserCall{
 		NodeID:     node.ID,
 		InboundTag: inboundTag,
@@ -191,15 +226,23 @@ func (m *mockNodeUsecase) AddUserViaAgent(_ context.Context, node *nodeDomain.No
 		Flow:       flow,
 		Encryption: encryption,
 	})
+	if _, ok := ctx.Deadline(); ok {
+		m.limited++
+	}
 	return m.addUserErr
 }
 
-func (m *mockNodeUsecase) RemoveUserViaAgent(_ context.Context, node *nodeDomain.Node, inboundTag, email string) error {
+func (m *mockNodeUsecase) RemoveUserViaAgent(ctx context.Context, node *nodeDomain.Node, inboundTag, email string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
 	m.removeUserCalls = append(m.removeUserCalls, removeUserCall{
 		NodeID:     node.ID,
 		InboundTag: inboundTag,
 		Email:      email,
 	})
+	if _, ok := ctx.Deadline(); ok {
+		m.limited++
+	}
 	return m.removeUserErr
 }
 
@@ -375,9 +418,16 @@ func (m *mockNodeUsecase) ReverseTunnelPeerConfig(context.Context, uint) (*nodeU
 }
 
 // Agent Management
-func (m *mockNodeUsecase) PushConfigViaAgent(context.Context, uint) error { return nil }
-func (m *mockNodeUsecase) PushFullConfig(context.Context, uint) error     { return nil }
-func (m *mockNodeUsecase) RequestShapingPush(...uint)                     {}
+func (m *mockNodeUsecase) PushConfigViaAgent(ctx context.Context, _ uint) error {
+	m.pushes++
+	if m.pushHangs {
+		<-ctx.Done()
+		return ctx.Err()
+	}
+	return nil
+}
+func (m *mockNodeUsecase) PushFullConfig(context.Context, uint) error { return nil }
+func (m *mockNodeUsecase) RequestShapingPush(...uint)                 {}
 func (m *mockNodeUsecase) GetNodeSystemStats(context.Context, uint) (*agent.SystemStats, error) {
 	return nil, nil
 }
@@ -412,9 +462,12 @@ func (m *mockNodeUsecase) GetNodeUptimeEvents(context.Context, uint, int) ([]*no
 }
 
 // Agent Process Control
-func (m *mockNodeUsecase) StartXray(context.Context, uint) error   { return nil }
-func (m *mockNodeUsecase) StopXray(context.Context, uint) error    { return nil }
-func (m *mockNodeUsecase) RestartXray(context.Context, uint) error { return nil }
+func (m *mockNodeUsecase) StartXray(context.Context, uint) error { return nil }
+func (m *mockNodeUsecase) StopXray(context.Context, uint) error  { return nil }
+func (m *mockNodeUsecase) RestartXray(context.Context, uint) error {
+	m.restarts++
+	return nil
+}
 
 // Bulk Node Actions
 func (m *mockNodeUsecase) BulkRestartXray(context.Context, []uint) map[uint]*nodeUC.NodeBulkActionResult {
@@ -445,11 +498,12 @@ func (m *mockNodeUsecase) SetWGPeerSource(nodeUC.WGPeerSource)      {}
 func (m *mockNodeUsecase) SetRouterMode(bool)                       {}
 func (m *mockNodeUsecase) SetRouterWANSource(func(context.Context) []xray.RouterWAN) {
 }
-func (m *mockNodeUsecase) SetDomesticAddrSource(func(context.Context, netip.Addr) bool) {}
-func (m *mockNodeUsecase) SetIngressUplinkSource(func() string)                         {}
-func (m *mockNodeUsecase) SetPanelHTTPS(nodeUC.PanelHTTPS)                              {}
-func (m *mockNodeUsecase) SetInboundsChangedHook(func(context.Context) error)           {}
-func (m *mockNodeUsecase) SetCorePortLister(func(context.Context, uint) ([]int, error)) {}
+func (m *mockNodeUsecase) SetDomesticAddrSource(func(context.Context, netip.Addr) bool)  {}
+func (m *mockNodeUsecase) SetIngressUplinkSource(func() string)                          {}
+func (m *mockNodeUsecase) SetPanelHTTPS(nodeUC.PanelHTTPS)                               {}
+func (m *mockNodeUsecase) SetInboundsChangedHook(func(context.Context) error)            {}
+func (m *mockNodeUsecase) SetPortCheck(func(context.Context, *nodeDomain.Inbound) error) {}
+func (m *mockNodeUsecase) SetCorePortLister(func(context.Context, uint) ([]int, error))  {}
 func (m *mockNodeUsecase) SetTunnelSocksLister(func(context.Context, uint) ([]xray.TunnelSocks, error)) {
 }
 func (m *mockNodeUsecase) SetCoreReconcileFn(func(context.Context, agent.NodeClient, uint) error) {}
@@ -475,7 +529,18 @@ func (m *mockNodeUsecase) RestartNodeSSH(context.Context, uint) error           
 
 // GetNodeClient
 func (m *mockNodeUsecase) GetNodeClient(context.Context, uint) (agent.NodeClient, error) {
-	return nil, nil
+	return listingClient{m: m}, nil
+}
+
+type listingClient struct {
+	agent.NodeClient
+	m *mockNodeUsecase
+}
+
+func (listingClient) Close() error { return nil }
+
+func (c listingClient) ListUsers(context.Context, string) ([]*pb.UserInfo, error) {
+	return c.m.running, c.m.listErr
 }
 
 // Certificate Denylist
@@ -494,6 +559,9 @@ func (m *mockNodeUsecase) GetNodeXrayConfig(context.Context, uint) (string, erro
 func (m *mockNodeUsecase) UpdateNodeXrayConfig(context.Context, uint, string) error { return nil }
 func (m *mockNodeUsecase) ValidateNodeXrayConfig(context.Context, uint, string) (bool, []string, []string, error) {
 	return false, nil, nil, nil
+}
+func (m *mockNodeUsecase) RewriteWrongFlows(context.Context, map[uint]bool) (int, int, error) {
+	return 0, 0, nil
 }
 func (m *mockNodeUsecase) GetNodeXrayConfigDiff(context.Context, uint) (*nodeUC.XrayConfigDiff, error) {
 	return nil, nil

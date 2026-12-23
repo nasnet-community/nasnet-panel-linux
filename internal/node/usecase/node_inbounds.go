@@ -113,6 +113,9 @@ func validateInbound(inbound *domain.Inbound) error {
 			if !isTCPVision && !isXHTTPVision {
 				return errors.New("XTLS Vision flow requires TCP network with TLS/Reality security, or XHTTP network")
 			}
+			if inbound.VisionCantWork() {
+				return errors.New("Vision over XHTTP only works with VLESS encryption: set the flow to None or turn on encryption")
+			}
 		}
 		if err := validateVLESSDecryption(inbound.VLESSSettings); err != nil {
 			return err
@@ -219,6 +222,19 @@ func (u *nodeUsecase) ensureNoTunnelPort(ctx context.Context, inbound *domain.In
 		}
 	}
 	return nil
+}
+
+// ensurePortFree asks before anything changes. Xray restarts even for a port it
+// can't have, and everyone on this server loses their connection over it.
+func (u *nodeUsecase) ensurePortFree(ctx context.Context, in, prev *domain.Inbound) error {
+	if u.portCheck == nil || in.IsDisabled || in.NodeID != u.LocalNodeID() {
+		return nil
+	}
+	if prev != nil && !prev.IsDisabled && prev.Port == in.Port && prev.PortRange == in.PortRange &&
+		prev.Listen == in.Listen && prev.Protocol == in.Protocol && prev.Network == in.Network {
+		return nil
+	}
+	return u.portCheck(ctx, in)
 }
 
 // ensureUniqueTag rejects a tag already used by another inbound on the node;
@@ -501,6 +517,9 @@ func (u *nodeUsecase) AddInbound(ctx context.Context, inbound *domain.Inbound) e
 	if err := u.ensureNoTunnelPort(ctx, inbound); err != nil {
 		return err
 	}
+	if err := u.ensurePortFree(ctx, inbound, nil); err != nil {
+		return err
+	}
 	if err := u.guardRealityDest(ctx, inbound, nil); err != nil {
 		return err
 	}
@@ -576,6 +595,12 @@ func (u *nodeUsecase) ToggleInboundDisabled(ctx context.Context, id uint) (*doma
 			return nil, fmt.Errorf("cannot disable: inbound %q is referenced by reverse proxy %q", current.Tag, refs[0].Tag)
 		}
 		if err := u.rejectReverseTunnelInbound(ctx, current, "disable", false); err != nil {
+			return nil, err
+		}
+	} else {
+		on := *current
+		on.IsDisabled = false
+		if err := u.ensurePortFree(ctx, &on, current); err != nil {
 			return nil, err
 		}
 	}
@@ -692,6 +717,12 @@ func (u *nodeUsecase) UpdateInbound(ctx context.Context, inbound *domain.Inbound
 			return err
 		}
 	}
+	if prev.VisionCantWork() && inbound.VisionCantWork() {
+		// Saved before this was refused: drop the flow, so the rest can be edited.
+		vless := *inbound.VLESSSettings
+		vless.Flow = ""
+		inbound.VLESSSettings = &vless
+	}
 	if err := validateInbound(inbound); err != nil {
 		return err
 	}
@@ -699,6 +730,9 @@ func (u *nodeUsecase) UpdateInbound(ctx context.Context, inbound *domain.Inbound
 		return err
 	}
 	if err := u.ensureNoTunnelPort(ctx, inbound); err != nil {
+		return err
+	}
+	if err := u.ensurePortFree(ctx, inbound, prev); err != nil {
 		return err
 	}
 	if err := u.guardRealityDest(ctx, inbound, prev); err != nil {

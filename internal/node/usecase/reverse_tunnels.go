@@ -518,7 +518,8 @@ func (u *nodeUsecase) reverseTunnelLink(ctx context.Context, t *domain.ReverseTu
 			}
 		}
 	}
-	return productXray.TunnelLink(detail, t.UUID, t.Email(), t.Name)
+	detail.ConfigID = t.UUID
+	return productXray.Link(detail, t.Name)
 }
 
 // reverseBridgeOutbound is the bridge's outbound that dials the portal.

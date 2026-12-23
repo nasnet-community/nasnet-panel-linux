@@ -139,7 +139,7 @@ func (b *FullConfigBuilder) reverseClient(inboundTag, uuid, email, tag string) m
 	flow := ""
 	for _, in := range b.inbounds {
 		if in != nil && in.Tag == inboundTag {
-			flow = in.GetVLESSSettingsOrDefault().Flow
+			flow = in.UserFlow()
 		}
 	}
 	return map[string]interface{}{

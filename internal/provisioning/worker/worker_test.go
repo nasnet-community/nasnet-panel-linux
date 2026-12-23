@@ -1,14 +1,23 @@
 package worker
 
 import (
+	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"math"
+	"path/filepath"
 	"testing"
+	"testing/synctest"
 	"time"
 
+	"github.com/glebarez/sqlite"
+	accountDomain "github.com/nasnet-community/nasnet-panel-linux/internal/account/domain"
 	nodeDomain "github.com/nasnet-community/nasnet-panel-linux/internal/node/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/provisioning/domain"
+	"github.com/nasnet-community/nasnet-panel-linux/internal/provisioning/repository"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent/pb"
+	"gorm.io/gorm"
 )
 
 func newTestWorker(repo *mockProvisioningRepo, nodeUC *mockNodeUsecase) *Worker {
@@ -367,4 +376,168 @@ func TestProcessBatch_ProcessesMultipleTasks(t *testing.T) {
 			t.Errorf("task %d was not marked as success", task.ID)
 		}
 	}
+}
+
+// No flow is an answer too: somebody without a subscription has none in their
+// link, whatever the connection says.
+func TestProcessTask_AddUser_WithoutAFlow(t *testing.T) {
+	repo := newMockProvisioningRepo()
+	nuc := newMockNodeUsecase()
+	nuc.nodes[1] = &nodeDomain.Node{ID: 1, IsActive: true, Inbounds: []nodeDomain.Inbound{
+		{Tag: "vless-in", Protocol: "vless", VLESSSettings: &nodeDomain.VLESSSettings{Flow: "xtls-rprx-vision"}},
+	}}
+	task := &domain.ProvisioningTask{ID: 9, NodeID: 1, Type: domain.TypeAddUser, InboundTag: "vless-in", UserEmail: "friend", UserUUID: "u", Protocol: "vless"}
+	repo.tasks[task.ID] = task
+	w := newTestWorker(repo, nuc)
+	w.processTask(w.ctx, task)
+	if len(nuc.addUserCalls) != 1 || nuc.addUserCalls[0].Flow != "" {
+		t.Fatalf("%+v, want no flow", nuc.addUserCalls)
+	}
+}
+
+// Adds and removes have a short limit of their own, which a longer one here
+// would replace. Only a push, many calls in one, needs ours.
+func TestAPushHasATimeLimit(t *testing.T) {
+	for _, kind := range []domain.TaskType{domain.TypeAddUser, domain.TypeRemoveUser} {
+		synctest.Test(t, func(t *testing.T) {
+			repo, nuc := newMockProvisioningRepo(), newMockNodeUsecase()
+			nuc.pushHangs = true
+			nuc.addUserErr, nuc.removeUserErr = errors.New("unsupported protocol"), errors.New("unsupported protocol")
+			nuc.nodes[1] = &nodeDomain.Node{ID: 1, IsActive: true}
+			w := newTestWorker(repo, nuc)
+			defer w.cancel()
+			start := time.Now()
+			w.processTask(w.ctx, &domain.ProvisioningTask{ID: 9, NodeID: 1, Type: kind, Protocol: "hysteria2"})
+			if took := time.Since(start); took != time.Minute || len(repo.markFailedCalls) != 1 {
+				t.Errorf("%s: gave up after %v, failed %+v", kind, took, repo.markFailedCalls)
+			}
+			if nuc.limited != 0 || len(nuc.addUserCalls)+len(nuc.removeUserCalls) != 1 {
+				t.Errorf("%s: %d calls lost their own limit", kind, nuc.limited)
+			}
+		})
+	}
+}
+
+// Pausing takes a person out of the running Xray, not out of its config file. For
+// Shadowsocks the push that brings them back then changes nothing and is skipped.
+func TestAPausedShadowsocksPersonComesBack(t *testing.T) {
+	for _, c := range []struct {
+		name     string
+		running  []*pb.UserInfo
+		listErr  error
+		restarts int
+	}{
+		{"still out after the push", []*pb.UserInfo{{Email: "ali"}}, nil, 1},
+		{"in after the push", []*pb.UserInfo{{Email: "ali"}, {Email: "Sara"}}, nil, 0},
+		{"Xray is stopped", nil, errors.New("connection refused"), 0},
+	} {
+		repo, nuc := newMockProvisioningRepo(), newMockNodeUsecase()
+		nuc.nodes[1] = &nodeDomain.Node{ID: 1, IsActive: true}
+		nuc.addUserErr, nuc.running, nuc.listErr = errors.New("unsupported protocol: shadowsocks"), c.running, c.listErr
+		w := newTestWorker(repo, nuc)
+		w.processTask(w.ctx, &domain.ProvisioningTask{ID: 9, NodeID: 1, Type: domain.TypeAddUser, InboundTag: "ss-in", UserEmail: "sara", Protocol: "shadowsocks"})
+		w.cancel()
+		if nuc.pushes != 1 || nuc.restarts != c.restarts || len(repo.markFailedCalls) != 0 {
+			t.Errorf("%s: %d pushes, %d restarts, want 1 and %d; failed %+v", c.name, nuc.pushes, nuc.restarts, c.restarts, repo.markFailedCalls)
+		}
+	}
+}
+
+// Some Shadowsocks methods have one person only, whom Xray can't remove while it runs.
+func TestAPersonXrayCannotRemoveIsPushedOut(t *testing.T) {
+	repo, nuc := newMockProvisioningRepo(), newMockNodeUsecase()
+	nuc.nodes[1] = &nodeDomain.Node{ID: 1, IsActive: true}
+	nuc.removeUserErr = errors.New("remove user: proxy is not a UserManager")
+	w := newTestWorker(repo, nuc)
+	defer w.cancel()
+	w.processTask(w.ctx, &domain.ProvisioningTask{ID: 9, NodeID: 1, Type: domain.TypeRemoveUser, InboundTag: "ss-in", UserEmail: "sara", Protocol: "shadowsocks"})
+	if nuc.pushes != 1 || len(repo.markFailedCalls) != 0 {
+		t.Errorf("%d pushes, failed %+v", nuc.pushes, repo.markFailedCalls)
+	}
+}
+
+// A removal that failed for a while can come after the person is back. It still
+// has to run, the server may have an old key of theirs, but then they are added again.
+func TestALateRemovalTakesNobodyOff(t *testing.T) {
+	const active, expired = accountDomain.AccountStatusActive, accountDomain.AccountStatusExpired
+	add := func(account uint, tag string, status domain.TaskStatus) *domain.ProvisioningTask {
+		return &domain.ProvisioningTask{AccountID: account, NodeID: 1, Type: domain.TypeAddUser, Status: status, InboundTag: tag, UserEmail: "sara", UserUUID: "new", Protocol: "vless"}
+	}
+	for _, c := range []struct {
+		name     string
+		status   accountDomain.AccountStatus
+		later    []*domain.ProvisioningTask // than the removal
+		again    bool
+		protocol string
+	}{
+		{"nothing since", active, nil, false, ""},
+		{"back since", active, []*domain.ProvisioningTask{add(1, "in", domain.StatusCompleted)}, true, ""},
+		{"back as a new account", active, []*domain.ProvisioningTask{add(2, "in", domain.StatusCompleted)}, true, ""},
+		{"back on another connection", active, []*domain.ProvisioningTask{add(1, "other", domain.StatusCompleted)}, false, ""},
+		{"back, and out of time since", expired, []*domain.ProvisioningTask{add(1, "in", domain.StatusCompleted)}, false, ""},
+		{"an add that is still to come", active, []*domain.ProvisioningTask{add(1, "in", domain.StatusFailed)}, false, ""},
+		{"back since, on Shadowsocks", active, []*domain.ProvisioningTask{add(1, "in", domain.StatusCompleted)}, true, "shadowsocks"},
+	} {
+		db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "panel.db")), &gorm.Config{DisableForeignKeyConstraintWhenMigrating: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := db.AutoMigrate(&accountDomain.Account{}, &domain.ProvisioningTask{}); err != nil {
+			t.Fatal(err)
+		}
+		rows := []any{
+			&accountDomain.Account{InboundID: 1, Email: "sara", UUID: "new", Status: c.status}, &accountDomain.Account{InboundID: 2, Email: "sara", UUID: "new", Status: c.status},
+			&domain.ProvisioningTask{AccountID: 1, NodeID: 1, Type: domain.TypeRemoveUser, Status: domain.StatusFailed, InboundTag: "in", UserEmail: "sara", Protocol: cmp.Or(c.protocol, "vless"), RetryCount: 3},
+		}
+		for _, task := range c.later {
+			task.NextRetryAt = time.Now().Add(time.Hour)
+			rows = append(rows, task)
+		}
+		for _, row := range rows {
+			if err := db.Create(row).Error; err != nil {
+				t.Fatal(err)
+			}
+		}
+		nuc := newMockNodeUsecase()
+		nuc.nodes[1] = &nodeDomain.Node{ID: 1, IsActive: true}
+		w := NewWorker(repository.NewProvisioningRepository(db), nuc)
+		w.ctx, w.cancel = context.WithCancel(t.Context())
+		for range 3 {
+			w.processBatch()
+		}
+		w.cancel()
+		if len(nuc.removeUserCalls) != 1 {
+			t.Errorf("%s: %d removals", c.name, len(nuc.removeUserCalls))
+		}
+		if (len(nuc.addUserCalls) == 1) != c.again || len(nuc.addUserCalls) > 1 {
+			t.Errorf("%s: added %+v, want %v", c.name, nuc.addUserCalls, c.again)
+		}
+	}
+}
+
+// What an older panel left in the queue is put right before any of it runs.
+func TestTheQueueWaitsForWhatComesFirst(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		repo, nuc := newMockProvisioningRepo(), newMockNodeUsecase()
+		nuc.nodes[1] = &nodeDomain.Node{ID: 1, IsActive: true}
+		repo.fetchPendingResult = []*domain.ProvisioningTask{{ID: 9, NodeID: 1, Type: domain.TypeAddUser, Protocol: "vless"}}
+		w := NewWorker(repo, nuc)
+		w.Start(func(ctx context.Context) {
+			select {
+			case <-time.After(time.Minute):
+			case <-ctx.Done():
+			}
+		})
+		time.Sleep(time.Minute)
+		synctest.Wait()
+		if nuc.adds() != 0 {
+			t.Fatal("a task ran too early")
+		}
+		time.Sleep(DefaultTickerInterval)
+		synctest.Wait()
+		if n := nuc.adds(); n != 1 {
+			t.Fatalf("%d tasks ran", n)
+		}
+		w.Stop()
+	})
 }

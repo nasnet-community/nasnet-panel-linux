@@ -13,7 +13,8 @@ import (
 	"github.com/nasnet-community/nasnet-panel-linux/internal/provisioning"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/shared/contract"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/logger"
-	"github.com/nasnet-community/nasnet-panel-linux/pkg/xray"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/product"
+	productXray "github.com/nasnet-community/nasnet-panel-linux/pkg/product/xray"
 )
 
 var (
@@ -76,6 +77,10 @@ type AccountUsecase interface {
 	EnableAccountsBySubscription(ctx context.Context, subID uint) error
 	DeleteAccountsBySubscription(ctx context.Context, subID uint) error
 	ForceDeleteAccountsBySubscription(ctx context.Context, subID uint) error
+
+	// What an older panel got wrong about people's VLESS flow
+	CatchUpFlows(ctx context.Context, c *FlowCatchUp) (again time.Duration, away int, err error)
+	CorrectWaitingFlows(ctx context.Context) error
 
 	// Link generation
 	GenerateAccountLink(ctx context.Context, id uint) (string, error)
@@ -161,6 +166,10 @@ func (u *accountUsecase) CreateAccount(ctx context.Context, inboundID uint, emai
 		Status:         domain.AccountStatusActive,
 		Inbound:        inbound, // Attach loaded inbound for provisioning
 	}
+	if flow == "" {
+		account.Flow = inbound.UserFlow()
+	}
+	account.Flow = account.LinkFlow()
 
 	if err := u.accountRepo.Create(ctx, account); err != nil {
 		return nil, err
@@ -197,6 +206,12 @@ func (u *accountUsecase) CreateAccountForSubscription(ctx context.Context, inbou
 		_ = u.accountRepo.ForceDelete(ctx, zombie.ID)
 	}
 
+	// Get inbound details for the flow and node info (needed for provisioning)
+	inbound, inboundErr := u.nodeRepo.GetInboundWithNode(ctx, inboundID)
+	if inboundErr == nil {
+		flow = inbound.UserFlow()
+	}
+
 	account := &domain.Account{
 		InboundID:      inboundID,
 		Email:          email,
@@ -215,9 +230,7 @@ func (u *accountUsecase) CreateAccountForSubscription(ctx context.Context, inbou
 	}
 
 	// 2. Enqueue Task
-	// Get inbound details for node info (needed for provisioning)
-	inbound, err := u.nodeRepo.GetInboundWithNode(ctx, inboundID)
-	if err == nil && inbound.Node != nil {
+	if inboundErr == nil && inbound.Node != nil {
 		account.Inbound = inbound // Attach loaded inbound
 		target := fmt.Sprintf("%s:%d", inbound.Node.IP, inbound.Node.APIPort)
 		if err := u.provService.EnqueueAddUser(ctx, account, target); err != nil {
@@ -355,7 +368,7 @@ func (u *accountUsecase) ListActiveAccountInfos(ctx context.Context) ([]*contrac
 			InboundID:  acc.InboundID,
 			Email:      acc.Email,
 			UUID:       acc.UUID,
-			Flow:       acc.Flow,
+			Flow:       acc.LinkFlow(),
 			Encryption: acc.Encryption,
 		})
 	}
@@ -530,68 +543,8 @@ func (u *accountUsecase) GenerateAccountLink(ctx context.Context, id uint) (stri
 		return "", errors.New("account inbound/node not loaded")
 	}
 
-	inbound := account.Inbound
-
-	// Use inbound's custom Address if set, otherwise fall back to Node IP
-	nodeIP := inbound.Node.IP
-	if inbound.Address != "" {
-		nodeIP = inbound.Address
-	}
-
-	// Build InboundInfo for link generation
-	inboundInfo := &xray.InboundInfo{
-		Tag:      inbound.Tag,
-		Protocol: inbound.Protocol,
-		Port:     uint32(inbound.Port),
-		Network:  inbound.Network,
-		Security: inbound.Security,
-	}
-
-	// Populate TLS settings
-	if tlsSettings := inbound.GetTLSSettingsOrDefault(); tlsSettings != nil && tlsSettings.ServerName != "" {
-		inboundInfo.TLSConfig = &xray.TLSInfoConfig{
-			SNI:         tlsSettings.ServerName,
-			ALPN:        tlsSettings.ALPN,
-			Fingerprint: tlsSettings.Fingerprint,
-		}
-	}
-
-	// Populate Reality settings
-	if realitySettings := inbound.GetRealitySettingsOrDefault(); realitySettings != nil && realitySettings.PublicKey != "" {
-		sni := ""
-		if len(realitySettings.ServerNames) > 0 {
-			sni = realitySettings.ServerNames[0]
-		}
-		inboundInfo.RealityConfig = &xray.RealityInfoConfig{
-			PublicKey:   realitySettings.PublicKey,
-			ShortID:     realitySettings.ShortID,
-			ServerName:  sni,
-			Fingerprint: realitySettings.Fingerprint,
-			SpiderX:     realitySettings.SpiderX,
-		}
-	}
-
-	// Populate Transport settings
-	if transportSettings := inbound.GetTransportSettingsOrDefault(); transportSettings != nil {
-		switch inbound.Network {
-		case "ws":
-			inboundInfo.WSPath = transportSettings.Path
-			inboundInfo.WSHost = transportSettings.Host
-		case "grpc":
-			inboundInfo.GRPCServiceName = transportSettings.ServiceName
-		case "xhttp":
-			inboundInfo.XHTTPPath = transportSettings.Path
-			inboundInfo.XHTTPHost = transportSettings.Host
-			inboundInfo.XHTTPMode = transportSettings.Mode
-		case "tcp":
-			inboundInfo.HeaderType = transportSettings.HeaderType
-		}
-	}
-
-	// Generate remark
-	remark := fmt.Sprintf("%s - %s", inbound.Node.Name, inbound.Remark)
-
-	return xray.GenerateConfigLink(inboundInfo, account.UUID, nodeIP, remark)
+	// One link per account, so the first of several hosts.
+	return productXray.Link(account.LinkDetails()[0], product.ServerName(account.Inbound, account.Inbound.Node))
 }
 
 func (u *accountUsecase) MigrateAccount(ctx context.Context, id uint, targetInboundID uint) error {
@@ -722,6 +675,7 @@ func (u *accountUsecase) UpdateAccount(ctx context.Context, id uint, email, uuid
 	account.Email = email
 	account.UUID = uuid
 	account.Flow = flow
+	account.Flow = account.LinkFlow()
 	account.DataLimit = dataLimit
 	account.ExpiresAt = expiresAt
 	if enabled {

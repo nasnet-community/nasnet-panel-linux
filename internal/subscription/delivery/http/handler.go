@@ -17,6 +17,7 @@ import (
 	"github.com/nasnet-community/nasnet-panel-linux/internal/subscription/usecase"
 	wireguardUC "github.com/nasnet-community/nasnet-panel-linux/internal/wireguard/usecase"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/httputil"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/publicaddr"
 	httpMiddleware "github.com/nasnet-community/nasnet-panel-linux/transport/http/middleware"
 )
 
@@ -96,10 +97,10 @@ func (h *Handler) serveIndex(w http.ResponseWriter) {
 func (h *Handler) getBaseURL(ctx context.Context) string {
 	if h.settingUC != nil {
 		if v, err := h.settingUC.GetByKey(ctx, "app_base_url"); err == nil && v != "" {
-			return v
+			return publicaddr.BaseURL(v)
 		}
 	}
-	return h.baseURL
+	return publicaddr.BaseURL(h.baseURL)
 }
 
 // getSubPanelURL reads sub_panel_url from DB settings, falling back to the startup config value.

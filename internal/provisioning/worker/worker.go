@@ -20,6 +20,10 @@ const (
 	DefaultBaseBackoff    = 10 * time.Second
 	DefaultBatchSize      = 20
 	DefaultTickerInterval = 5 * time.Second
+
+	// pushTimeout is for a whole config push. Adds and removes have a shorter
+	// limit of their own in the agent client, which one set here would replace.
+	pushTimeout = time.Minute
 )
 
 type Config struct {
@@ -73,8 +77,8 @@ func NewWorker(repo repository.ProvisioningRepository, nodeUC nodeUC.NodeUsecase
 	}
 }
 
-// Start begins the polling loop
-func (w *Worker) Start() {
+// Start begins the polling loop. No task is taken before first is over.
+func (w *Worker) Start(first func(context.Context)) {
 	log := logger.GetLogger()
 	log.Info("[Provisioning Worker] Started")
 
@@ -82,6 +86,9 @@ func (w *Worker) Start() {
 	w.wg.Add(1)
 	go func() {
 		defer w.wg.Done()
+		if first != nil {
+			first(w.ctx)
+		}
 		ticker := time.NewTicker(w.cfg.TickerInterval)
 		defer ticker.Stop()
 
@@ -149,6 +156,11 @@ func (w *Worker) processTask(ctx context.Context, task *domain.ProvisioningTask)
 	if err == nil {
 		log.Infof("[Provisioning] Task %d (%s %s) COMPLETED", task.ID, task.Type, task.UserEmail)
 		w.repo.MarkSuccess(ctx, task.ID)
+		if task.Type == domain.TypeRemoveUser {
+			if err := w.repo.AddAgain(ctx, task); err != nil {
+				log.WithError(err).Warnf("[Provisioning] Couldn't check if %s was added again since", task.UserEmail)
+			}
+		}
 		if metrics.Registry != nil {
 			metrics.ProvisioningTasksProcessed.WithLabelValues(string(task.Type), "success").Inc()
 		}
@@ -193,7 +205,10 @@ func (w *Worker) addUserToXray(ctx context.Context, task *domain.ProvisioningTas
 		// Agent build can't hot-add this protocol (e.g. an old hysteria2 agent);
 		// fall back to a full config push, which includes every active account.
 		logger.GetLogger().Infof("[Worker] Hot-add unsupported for protocol %q on %s; falling back to full config push", protocol, task.InboundTag)
-		return w.nodeUC.PushConfigViaAgent(ctx, task.NodeID)
+		if err := w.pushConfig(ctx, task.NodeID); err != nil {
+			return err
+		}
+		return w.restartIfStillOut(ctx, task)
 	}
 	if err != nil && strings.Contains(err.Error(), "already exists") {
 		// AddUser won't overwrite an existing email, so a stale user keeps its old
@@ -235,12 +250,41 @@ func (w *Worker) removeUserFromXray(ctx context.Context, task *domain.Provisioni
 	if err != nil && strings.Contains(err.Error(), "not found") {
 		return nil
 	}
-	if err != nil && strings.Contains(err.Error(), "unsupported protocol") {
+	if err != nil && (strings.Contains(err.Error(), "unsupported protocol") || strings.Contains(err.Error(), "not a UserManager")) {
 		// Same fallback as add: a full config push drops the removed account.
 		logger.GetLogger().Infof("[Worker] Hot-remove unsupported for protocol %q on %s; falling back to full config push", task.Protocol, task.InboundTag)
-		return w.nodeUC.PushConfigViaAgent(ctx, task.NodeID)
+		return w.pushConfig(ctx, task.NodeID)
 	}
 	return err
+}
+
+func (w *Worker) pushConfig(ctx context.Context, nodeID uint) error {
+	ctx, cancel := context.WithTimeout(ctx, pushTimeout)
+	defer cancel()
+	return w.nodeUC.PushConfigViaAgent(ctx, nodeID)
+}
+
+// restartIfStillOut brings back a person who was only paused. The running Xray
+// let them go but its config file never did, so the push looks like no change
+// and is skipped. Reading the file again takes a restart.
+func (w *Worker) restartIfStillOut(ctx context.Context, task *domain.ProvisioningTask) error {
+	client, err := w.nodeUC.GetNodeClient(ctx, task.NodeID)
+	if err != nil {
+		return err
+	}
+	defer client.Close()
+	users, err := client.ListUsers(ctx, task.InboundTag)
+	if err != nil {
+		return nil // Xray is stopped or just starting: it reads the file anyway
+	}
+	for _, u := range users {
+		if strings.EqualFold(u.Email, task.UserEmail) {
+			return nil
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, pushTimeout)
+	defer cancel()
+	return w.nodeUC.RestartXray(ctx, task.NodeID)
 }
 
 func (w *Worker) handleFailure(ctx context.Context, task *domain.ProvisioningTask, err error) {

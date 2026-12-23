@@ -599,7 +599,11 @@ func runServe(cmd *cobra.Command, args []string) {
 		uc.Setting.SetOnRouterHealthChange(loadHealthCfg)
 	}
 
-	go uc.ProvWorker.Start()
+	uc.ProvWorker.Start(func(ctx context.Context) {
+		if err := uc.Account.CorrectWaitingFlows(ctx); err != nil {
+			log.WithError(err).Warn("Couldn't check the VLESS flows in the provisioning queue")
+		}
+	})
 	log.Info("Provisioning Worker started")
 
 	// Admin middleware & sync
@@ -1091,6 +1095,7 @@ func runServe(cmd *cobra.Command, args []string) {
 			log.WithError(err).Fatal("HTTP server failed")
 		}
 	}()
+	catchUpFlows(bgCtx, flowCatchUp{people: uc.Account.CatchUpFlows, files: uc.Node.RewriteWrongFlows, bus: eventBus, first: 5 * time.Second, every: 10 * time.Minute})
 
 	// Graceful shutdown
 	quit := make(chan os.Signal, 1)

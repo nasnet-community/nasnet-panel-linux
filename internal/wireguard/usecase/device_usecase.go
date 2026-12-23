@@ -4,6 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
+	"strconv"
 	"strings"
 
 	accountDomain "github.com/nasnet-community/nasnet-panel-linux/internal/account/domain"
@@ -105,19 +107,17 @@ func (u *deviceUsecase) resolveMaxDevices(sub *subDomain.Subscription) int {
 }
 
 // inboundAddress is the inbound's own public address — its override, else the
-// node IP it listens on.
+// address of the node it listens on.
 func inboundAddress(in *nodeDomain.Inbound) string {
-	if in.Address != "" {
-		return in.Address
-	}
-	if in.Node != nil {
-		return in.Node.IP
-	}
-	return ""
+	return product.LinkAddress(in, in.Node)
+}
+
+func endpoint(addr string, port int) string {
+	return net.JoinHostPort(strings.Trim(addr, "[]"), strconv.Itoa(port))
 }
 
 func clientEndpoint(in *nodeDomain.Inbound) string {
-	return fmt.Sprintf("%s:%d", inboundAddress(in), in.Port)
+	return endpoint(inboundAddress(in), in.Port)
 }
 
 // hostEndpoint applies a host's address/port override on top of the inbound.
@@ -130,7 +130,7 @@ func hostEndpoint(in *nodeDomain.Inbound, h *nodeDomain.Host) string {
 	if h.Port != nil && *h.Port > 0 {
 		port = *h.Port
 	}
-	return fmt.Sprintf("%s:%d", addr, port)
+	return endpoint(addr, port)
 }
 
 // activeHost finds an enabled host of this inbound by ID. Requires Hosts to be

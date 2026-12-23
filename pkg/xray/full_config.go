@@ -523,8 +523,8 @@ func (b *FullConfigBuilder) buildInboundSettings(inb *nodeDomain.Inbound) map[st
 			for _, u := range users {
 				// Per-user flow wins; falls back to the inbound default.
 				flow := u.Flow
-				if flow == "" {
-					flow = vlessSettings.Flow
+				if flow == "" && !u.NoFlow {
+					flow = inb.UserFlow()
 				}
 
 				clientMap := map[string]interface{}{
@@ -1659,7 +1659,9 @@ func (b *FullConfigBuilder) buildWireGuardOutboundSettings(out *nodeDomain.Outbo
 	if len(wg.RemoteDNS) > 0 {
 		settings["remoteDNS"] = wg.RemoteDNS
 	}
-	if wg.NoKernelTun {
+	// The built-in Xray of a VPN server may now touch the network, only to let
+	// the panel open ports; its WireGuard stays inside Xray as before.
+	if wg.NoKernelTun || b.node.IsLocal() && !b.routerMode {
 		settings["noKernelTun"] = true
 	}
 
@@ -2484,7 +2486,7 @@ func (b *FullConfigBuilder) buildShadowsocksSettings(inb *nodeDomain.Inbound) ma
 		clients := make([]interface{}, 0, len(users))
 		for _, u := range users {
 			c := map[string]interface{}{
-				"password": u.UUID,
+				"password": ShadowsocksUserKey(ss.Method, u.UUID),
 				"email":    u.Email,
 				"level":    u.Level,
 			}
@@ -2513,7 +2515,7 @@ func (b *FullConfigBuilder) buildShadowsocksSettings(inb *nodeDomain.Inbound) ma
 		// Single-user shape (single-user-only ciphers OR single user on
 		// any cipher).
 		u := users[0]
-		settings["password"] = u.UUID
+		settings["password"] = ShadowsocksUserKey(ss.Method, u.UUID)
 		settings["email"] = u.Email
 		settings["level"] = u.Level
 

@@ -1,10 +1,12 @@
 package domain
 
 import (
+	"strings"
 	"time"
 
 	nodeDomain "github.com/nasnet-community/nasnet-panel-linux/internal/node/domain"
 	subDomain "github.com/nasnet-community/nasnet-panel-linux/internal/subscription/domain"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/product"
 	"gorm.io/gorm"
 )
 
@@ -62,6 +64,28 @@ type Account struct {
 
 func (Account) TableName() string {
 	return "accounts"
+}
+
+// LinkFlow is the VLESS flow in this person's link, and so the one their server
+// has to be told.
+func (a *Account) LinkFlow() string {
+	if a.Inbound == nil {
+		return a.Flow
+	}
+	// An account without a subscription has its own. Empty means none: v1.4.0
+	// never put one in these links, whatever the connection said.
+	if a.SubscriptionID == nil && strings.EqualFold(a.Inbound.Protocol, "vless") {
+		return a.Flow
+	}
+	return a.Inbound.UserFlow()
+}
+
+// LinkDetails is what this person's links say, one for each host of their
+// connection. Whatever hands out a link starts here, so all of them agree.
+func (a *Account) LinkDetails() []product.InboundDetail {
+	detail := product.LinkDetail(a.Inbound, a.Inbound.Node)
+	detail.ConfigID, detail.VLESSFlow = a.UUID, a.LinkFlow()
+	return product.PerHost(detail, a.Inbound)
 }
 
 // IsExpired checks if the account has passed its expiration date

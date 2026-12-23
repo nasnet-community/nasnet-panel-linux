@@ -91,7 +91,8 @@ type User struct {
 	Level      uint32
 	Protocol   Protocol
 	AlterId    uint32 // for VMess
-	Flow       string // for VLESS XTLS
+	Flow       string // for VLESS XTLS; empty takes the connection's
+	NoFlow     bool   // empty means none
 	Encryption string // for VLESS
 	Decryption string // for VLESS
 
@@ -190,6 +191,9 @@ type InboundInfo struct {
 	// Hysteria2
 	HysteriaObfsPassword string // salamander obfs password (from finalmask); empty = no obfs
 	PortRange            string // listener port range -> hysteria2 "mport" (port hopping)
+	// Shadowsocks
+	SSMethod   string
+	SSPassword string // the server's own key, for the 2022 methods
 	// WireGuard
 	WGPrivateKey      string // client private key
 	WGServerPublicKey string // server public key

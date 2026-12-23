@@ -191,6 +191,25 @@ func TestValidateInbound(t *testing.T) {
 			wantErr: "headerType",
 		},
 		{
+			name: "vision over xhttp without encryption rejected",
+			build: func() *domain.Inbound {
+				i := base("vless")
+				i.Network = "xhttp"
+				i.VLESSSettings = &domain.VLESSSettings{Flow: "xtls-rprx-vision", Encryption: "none", Decryption: "none"}
+				return i
+			},
+			wantErr: "only works with VLESS encryption",
+		},
+		{
+			name: "vision over xhttp with encryption allowed",
+			build: func() *domain.Inbound {
+				i := base("vless")
+				i.Network = "xhttp"
+				i.VLESSSettings = &domain.VLESSSettings{Flow: "xtls-rprx-vision", Encryption: "mlkem768x25519plus.native.0rtt.key", Decryption: "mlkem768x25519plus.native.600s.key"}
+				return i
+			},
+		},
+		{
 			name: "invalid xhttp mode rejected",
 			build: func() *domain.Inbound {
 				i := base("vless")

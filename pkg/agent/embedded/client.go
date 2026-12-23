@@ -150,6 +150,8 @@ func (c *Client) PushConfigAndRestart(ctx context.Context, configJSON string, _ 
 // ===== User Management Methods =====
 
 func (c *Client) AddUser(ctx context.Context, inboundTag, email, uuid, protocol, flow, encryption string, level int32) error {
+	ctx, cancel := agent.WithRPCDeadline(ctx, "AddUser")
+	defer cancel()
 	resp, err := c.srv.AddUser(ctx, &pb.UserPayload{
 		InboundTag: inboundTag,
 		Email:      email,
@@ -169,6 +171,8 @@ func (c *Client) AddUser(ctx context.Context, inboundTag, email, uuid, protocol,
 }
 
 func (c *Client) RemoveUser(ctx context.Context, inboundTag, email string) error {
+	ctx, cancel := agent.WithRPCDeadline(ctx, "RemoveUser")
+	defer cancel()
 	resp, err := c.srv.RemoveUser(ctx, &pb.UserPayload{
 		InboundTag: inboundTag,
 		Email:      email,
@@ -183,6 +187,8 @@ func (c *Client) RemoveUser(ctx context.Context, inboundTag, email string) error
 }
 
 func (c *Client) ListUsers(ctx context.Context, inboundTag string) ([]*pb.UserInfo, error) {
+	ctx, cancel := agent.WithRPCDeadline(ctx, "ListUsers")
+	defer cancel()
 	resp, err := c.srv.ListUsers(ctx, &pb.InboundSelector{
 		InboundTag: inboundTag,
 	})
