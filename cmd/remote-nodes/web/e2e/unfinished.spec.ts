@@ -1,4 +1,4 @@
-import { card, dialog, expect, fillAddNode, openAddNode, reset, test, toast } from './fixtures'
+import { card, dialog, fillAddNode, nodeCards, toast, openAddNode, reset, test, expect } from './fixtures'
 
 // An install that fails cleans the server up and leaves no node. One whose cleanup failed too is kept as
 // an unfinished install: listed apart from the nodes, not counted, and taken out with Clean up or Forget.
@@ -27,7 +27,7 @@ test.describe('a refused server', () => {
     // nothing was made or changed, so there is no cleanup and no node that was forgotten
     await expect(failed.getByText('Clean up the server')).toHaveCount(0)
     await expect(failed.getByText('Discard the node')).toHaveCount(0)
-    await expect(page.getByText('2 of 3 nodes')).toBeVisible()
+    await expect(nodeCards(page)).toHaveCount(2)
   })
 
   test('one that runs another agent is refused the same way', async ({ page }) => {
@@ -62,7 +62,7 @@ test.describe('an install whose cleanup fails too', () => {
     await expect(page.getByRole('region', { name: UNFINISHED })).toContainText('Stuck')
     // it isn't a node: no card (a card's link says more than the name), and the count is the two nodes there are
     await expect(page.getByRole('link', { name: /^Stuck\s/ })).toHaveCount(0)
-    await expect(page.getByText('2 of 3 nodes')).toBeVisible()
+    await expect(nodeCards(page)).toHaveCount(2)
     await failed.getByRole('button', { name: 'Clean up or forget' }).click()
     await expect(page).toHaveURL(/#\/nodes\/3$/)
     await expect(page.getByRole('heading', { level: 1, name: "Stuck's install didn't finish" })).toBeVisible()
@@ -92,7 +92,7 @@ test.describe('an unfinished install', () => {
     await expect(list).toContainText('Old install')
     await expect(list).toContainText('192.0.2.77')
     await expect(list).toContainText('Stopped at Upload the agent')
-    await expect(page.getByText('3 of 3 nodes')).toBeVisible()
+    await expect(nodeCards(page)).toHaveCount(3)
     await expect(page.getByRole('link', { name: /^Old install\s/ })).toHaveCount(0)
     await expect(card(page, 'Node 1')).toBeVisible()
   })
@@ -104,7 +104,7 @@ test.describe('an unfinished install', () => {
     const clean = dialog(page, 'Clean up 192.0.2.77?')
     await expect(clean).toContainText('This removes what the install put on the server')
     // only the login: forgetting has its own button
-    await expect(clean.getByRole('button', { name: 'Forget without removing' })).toHaveCount(0)
+    await expect(clean.getByRole('button', { name: 'Forget only' })).toHaveCount(0)
     await clean.locator('input[type="password"]').fill('a-password')
     const sent = page.waitForRequest((r) => r.url().endsWith('/api/nodes/9/remove'))
     await clean.getByRole('button', { name: 'Log in and clean up' }).click()

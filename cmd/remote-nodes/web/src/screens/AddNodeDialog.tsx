@@ -249,7 +249,7 @@ function AddNode({ nodes, initial, onClose, onStarted, onInstalled, onOpenNode }
     stage === 'form' ? (
       <>
         <Button onClick={onClose}>{t('common.cancel')}</Button>
-        <Button variant="primary" type="submit" form="add-node" busy={busy}>
+        <Button variant="success" type="submit" form="add-node" busy={busy}>
           {t('add.submit')}
         </Button>
       </>
@@ -344,7 +344,7 @@ function AddNode({ nodes, initial, onClose, onStarted, onInstalled, onOpenNode }
           <Field label={t('add.name')} className="col-span-6">
             {(p) => <Input {...p} dir="auto" value={form.name} onChange={set('name')} placeholder={suggested} maxLength={MAX_NAME_LENGTH} />}
           </Field>
-          <Disclosure title={t('add.advanced')} className="col-span-6 border-t border-border pt-3">
+          <Disclosure title={t('add.advanced')} className="col-span-6">
             <div className="flex flex-col gap-4">
               <Field label={t('add.entryPort')} hint={t('add.entryPortHint')}>
                 {(p) => <Input {...p} dir="ltr" className="font-mono" inputMode="numeric" value={form.entryPort} onChange={set('entryPort')} />}

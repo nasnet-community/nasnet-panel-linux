@@ -1,8 +1,8 @@
-import { useId, type KeyboardEvent, type ReactNode } from 'react'
+import { useId, type ReactNode } from 'react'
 import { useLang, type MsgKey } from '../i18n'
 import type { Login, ProbeResult, RemoveRequest } from '../lib/api'
 import { KeyRound, TriangleAlert } from './icons'
-import { Field, Input, Textarea, cx } from './ui'
+import { Checkbox, Choice, Field, Input, Textarea, cx } from './ui'
 
 // Lives only in component state for one submission; never persisted.
 export interface LoginForm {
@@ -90,14 +90,6 @@ export function LoginFields({
   const { t } = useLang()
   const methodId = useId()
   const set = (k: keyof LoginForm) => (e: { target: { value: string } }) => onChange({ ...form, [k]: e.target.value })
-  // arrow keys move between the two choices, as in any radio group
-  const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
-    if (!['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown'].includes(e.key)) return
-    e.preventDefault()
-    const next = form.method === 'password' ? 1 : 0
-    onChange({ ...form, method: METHODS[next][0] })
-    e.currentTarget.querySelectorAll<HTMLElement>('[role="radio"]')[next]?.focus()
-  }
   // what is typed here is Latin (names, numbers, keys), so it reads left to right in a right-to-left page too
   return (
     <>
@@ -113,30 +105,12 @@ export function LoginFields({
         <span id={methodId} className="text-sm font-medium text-muted-foreground">
           {t('login.with')}
         </span>
-        <div
-          role="radiogroup"
-          aria-labelledby={methodId}
-          onKeyDown={onKey}
-          className="flex h-11 rounded-md border border-border-strong p-0.5 sm:h-9"
-        >
-          {METHODS.map(([m, label]) => (
-            <button
-              key={m}
-              type="button"
-              role="radio"
-              aria-checked={form.method === m}
-              tabIndex={form.method === m ? 0 : -1}
-              onClick={() => onChange({ ...form, method: m })}
-              className={cx(
-                'flex-1 whitespace-nowrap rounded-[6px] px-1 text-[12.5px] font-medium transition sm:px-2 sm:text-sm',
-                'focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
-                form.method === m ? 'bg-surface-alt text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-              )}
-            >
-              {t(label)}
-            </button>
-          ))}
-        </div>
+        <Choice
+          labelledBy={methodId}
+          value={form.method}
+          options={METHODS.map(([m, label]) => [m, t(label)])}
+          onChange={(m) => onChange({ ...form, method: m })}
+        />
       </div>
       {form.method === 'password' ? (
         <Field label={t('login.password')} className="col-span-6">
@@ -199,7 +173,7 @@ export function HostKeyCheck({
         {probe.fingerprint}
       </div>
       <label className="flex min-h-[44px] items-center gap-2 text-sm sm:min-h-0">
-        <input type="checkbox" className="h-4 w-4" checked={acked} onChange={(e) => onAck(e.target.checked)} />
+        <Checkbox checked={acked} onChange={onAck} />
         {t('hostkey.ack')}
       </label>
     </div>

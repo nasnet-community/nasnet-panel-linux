@@ -452,16 +452,15 @@ export function RemoveDialog({
           }}
         >
           <p className="col-span-6 text-sm text-muted-foreground">{t(cleanup ? 'cleanup.note' : 'remove.note')}</p>
-          {!cleanup && (
-            <div className="col-span-6">
-              <Notice>{t('remove.needsLogin')}</Notice>
-            </div>
-          )}
+          {/* two ways out: with the server's login, or forget it and leave the server as it is */}
+          {!cleanup && <h3 className="col-span-6 text-sm font-semibold">{t('remove.withLogin')}</h3>}
+          {!cleanup && <p className="col-span-6 -mt-1 text-xs text-muted-foreground">{t('remove.needsLogin')}</p>}
           <LoginFields form={login} onChange={setLogin} />
           {!cleanup && (
-            <div className="col-span-6 flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-sm text-muted-foreground">
-              <span>{t('remove.noLogin')}</span>
-              <Button size="sm" busy={busy === 'force'} disabled={!!busy} onClick={() => start('force')}>
+            <div className="col-span-6 flex flex-col gap-2 border-t border-border pt-3">
+              <h3 className="text-sm font-semibold">{t('remove.orForget')}</h3>
+              <p className="text-xs text-muted-foreground">{t('remove.noLogin', { name: node.name })}</p>
+              <Button size="sm" className="self-start" busy={busy === 'force'} disabled={!!busy} onClick={() => start('force')}>
                 {t('remove.forget')}
               </Button>
             </div>

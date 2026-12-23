@@ -8,7 +8,7 @@ import { useLang, type T } from '../i18n'
 import type { Format } from '../lib/format'
 import { api, type Entry, type Node } from '../lib/api'
 import { issues, unreachable } from '../lib/health'
-import { CERT_SOON_DAYS, agentMemory, agentUptime, eventLabel, renewLeadDays, roundTrip, settingsState } from '../lib/node'
+import { agentMemory, agentUptime, roundTrip, settingsState } from '../lib/node'
 import { entryChips } from './Entry'
 
 interface Chip {
@@ -42,7 +42,7 @@ export function nodeVerdict(
             ? t('status.title.warn', { n: warnings })
             : t('status.title.ok')
   const ago = a ? fmt.secondsAgo(a.reportedAt, now) : ''
-  const note = !a ? '' : unreachable(n) ? t('status.lastReportOld', { ago }) : t('status.lastReport', { ago })
+  const note = !a ? '' : unreachable(n) ? t('status.lastReportOld', { ago }) : ''
 
   const chip = (key: string, label: string, tone: VerdictTone, value: string): Chip => ({ key, label, tone, value })
   // what the router can't reach it for, or hasn't heard yet, it can't say
@@ -89,7 +89,7 @@ function tunnelHint(n: Node, t: T): string | false {
   return n.tunnel.state === 'down' && t('status.downHint')
 }
 
-/** What a node is doing: the verdict, 15 minutes of traffic, the agent, Xray, the tunnel and the certificate, and its events. */
+/** What a node is doing: the verdict, 15 minutes of traffic, the agent, Xray, the tunnel and the certificate */
 export function NodeStatusTab({ node }: { node: Node }) {
   const { t, fmt } = useLang()
   const config = useConfig()
@@ -97,14 +97,12 @@ export function NodeStatusTab({ node }: { node: Node }) {
   const now = useNow(1000)
   const traffic = usePoll(() => api.traffic(node.id), 15000, [node.id])
   const v = nodeVerdict(node, entry, t, fmt, now)
-  const { agent, tunnel, updates, usage, cert } = node
+  const { agent, tunnel, updates, usage } = node
   // the Xray the router uses, from the node's own update info or the config
   const pin = updates.xrayVersion || config?.xray || ''
   // the hub lists them in the order it keeps them; the page puts the newest first
-  const events = [...(node.events ?? [])].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
   const mismatch = tunnel.reason === 'xray_mismatch'
   const tone = tunnel.state === 'up' ? undefined : tunnel.state === 'down' ? 'danger' : 'warn'
-  const left = cert.validDays
   const rtt = roundTrip(tunnel)
   const agentUp = agent ? agentUptime(agent) : null
   const memory = agent ? agentMemory(agent) : null
@@ -116,19 +114,19 @@ export function NodeStatusTab({ node }: { node: Node }) {
         title={v.title}
         note={v.note}
         chips={v.chips.map((c) => (
-          <VerdictChip key={c.key} tone={c.tone} label={c.label} value={c.value} />
+          <VerdictChip small key={c.key} tone={c.tone} label={c.label} value={c.value} />
         ))}
       />
 
       <Card className="p-4">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
-          <h2 className="font-semibold">{t('traffic.title')}</h2>
+          <h2 className="font-semibold">{t('traffic.title.node')}</h2>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-0.5 w-3 rounded bg-info" /> {t('traffic.down')} <b className="tabular text-foreground">{usage.live ? fmt.rate(usage.rateDown) : '–'}</b>
+              <span aria-hidden="true" className="size-2.5 shrink-0 rounded-sm bg-success" /> {t('traffic.down')} <b className="tabular text-foreground">{usage.live ? fmt.rate(usage.rateDown) : '–'}</b>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-0.5 w-3 rounded bg-muted-foreground" /> {t('traffic.up')} <b className="tabular text-foreground">{usage.live ? fmt.rate(usage.rateUp) : '–'}</b>
+              <span aria-hidden="true" className="size-2.5 shrink-0 rounded-sm bg-warning" /> {t('traffic.up')} <b className="tabular text-foreground">{usage.live ? fmt.rate(usage.rateUp) : '–'}</b>
             </span>
           </div>
         </div>
@@ -175,7 +173,7 @@ export function NodeStatusTab({ node }: { node: Node }) {
           )}
         </Section>
 
-        <Section title={t('section.tunnel')} foot={t('status.totals')}>
+        <Section title={t('section.tunnel')}>
           <Item label={t('status.connections')} tone={tone} hint={tunnelHint(node, t)}>
             {t('status.connUp', { up: tunnel.state === 'up' ? 1 : 0, total: 1 })}
           </Item>
@@ -187,40 +185,7 @@ export function NodeStatusTab({ node }: { node: Node }) {
             {fmt.num(tunnel.dialFailures)}
           </Item>
         </Section>
-
-        <Section title={t('section.cert')}>
-          <Item label={t('status.validFor')} tone={left <= 3 ? 'danger' : left <= CERT_SOON_DAYS ? 'warn' : undefined}>
-            {left <= 0 ? t('node.reason.certExpired') : t('status.days', { n: left })}
-          </Item>
-          <Item label={t('status.validUntil')}>{fmt.date(cert.notAfter)}</Item>
-          <Item label={t('status.renews')}>{t('status.renewsLead', { n: renewLeadDays(cert) })}</Item>
-        </Section>
       </div>
-
-      <Card className="p-4">
-        <h2 className="font-semibold">{t('section.events')}</h2>
-        {events.length > 0 ? (
-          <ul className="mt-2 divide-y divide-border">
-            {events.map((e, i) => (
-              <li key={i} className="flex flex-col py-2 text-sm sm:flex-row sm:gap-4">
-                <span className="hidden w-32 shrink-0 text-xs text-muted-foreground sm:block" title={e.at}>
-                  {fmt.relative(e.at, now)}
-                </span>
-                <span className="font-medium">{eventLabel(t, e.kind)}</span>
-                <span className="min-w-0 break-words text-xs text-muted-foreground sm:text-sm">
-                  <span className="sm:hidden">
-                    {fmt.relative(e.at, now)}
-                    {e.detail && ' · '}
-                  </span>
-                  <span dir="auto">{e.detail}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-2 text-sm text-muted-foreground">{t('events.none')}</p>
-        )}
-      </Card>
     </div>
   )
 }

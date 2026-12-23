@@ -112,7 +112,6 @@ for (const theme of ['dark', 'light'] as const) {
         'a user': obRow(page, 'Frankfurt').getByText('Node 1', { exact: true }),
         'a traffic total': obRow(page, 'Frankfurt').getByText('7.6 GB'),
         'a test button': obRow(page, 'Frankfurt').getByRole('button', { name: 'Test Frankfurt' }),
-        'the legend': page.getByText("Traffic counts from the last start of the router's Xray."),
         'the check hint': page.getByText('Left empty, it is https://www.google.com/generate_204.'),
         'the add button': page.getByRole('button', { name: 'Add outbound' }),
         ...(isTable(page) && { 'a column heading': page.getByRole('columnheader', { name: 'Used by' }) }),

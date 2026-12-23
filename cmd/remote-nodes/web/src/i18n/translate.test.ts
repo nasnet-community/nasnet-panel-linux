@@ -13,7 +13,7 @@ const holes = (s: string) => [...s.matchAll(/\{(\w+)\}/g)].map((m) => m[1]).sort
 describe('translate', () => {
   it('fills in parameters', () => {
     expect(translate('en', 'attn.routerOS.title', { version: '7.9' })).toBe('RouterOS 7.9 is too old')
-    expect(translate('en', 'entry.checked', { ago: '2 minutes ago' })).toBe('Checked 2 minutes ago')
+    expect(translate('en', 'node.started', { ago: '2 minutes ago' })).toBe('started 2 minutes ago')
   })
 
   it('writes a number in the language\'s digits and leaves a string as it is', () => {
@@ -24,7 +24,7 @@ describe('translate', () => {
   })
 
   it('keeps a placeholder it has no value for', () => {
-    expect(translate('en', 'entry.checked')).toBe('Checked {ago}')
+    expect(translate('en', 'node.started')).toBe('started {ago}')
   })
 
   it('falls back to English, then to the key', () => {

@@ -151,7 +151,7 @@ describe('plot', () => {
 
   it('has nothing to draw without two samples, and says what it has', () => {
     const none = plot({ stepSec: 15, samples: [] }, NOW, 600, 140)
-    expect(none).toEqual({ top: 100_000, down: '', area: '', up: '', drawn: false, last: null, peak: 0 })
+    expect(none).toEqual({ top: 100_000, down: '', area: '', up: '', drawn: false, last: null, peak: 0, points: [] })
     const one = plot(traffic([0, 10, 20]), NOW, 600, 140)
     expect(one.drawn).toBe(false)
     expect(one.last).toEqual({ up: 10, down: 20 })

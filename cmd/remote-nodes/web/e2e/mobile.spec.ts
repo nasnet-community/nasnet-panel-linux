@@ -107,7 +107,7 @@ test('a toast sits at the bottom when no sheet is open', async ({ page, request 
 
 test('a tap on the disabled button shows why, in the width of the row', async ({ page }) => {
   await page.goto('/')
-  await expect(page.getByText('Limit reached')).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Add node' })).toHaveAttribute('aria-disabled', 'true')
   await page.getByRole('button', { name: 'Add node' }).tap({ force: true })
   const tip = page.getByRole('tooltip')
   await expect(tip).toBeVisible()

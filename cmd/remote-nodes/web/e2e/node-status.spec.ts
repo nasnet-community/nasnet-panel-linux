@@ -7,7 +7,7 @@ test.describe('the Status tab of a node that works', () => {
   test('says all is well, with the four things it rests on', async ({ page }) => {
     await openNode(page, 1, 'status')
     await title(page, 'Everything is working')
-    await expect(page.getByText(/^Last report \d+ s ago$/)).toBeVisible()
+    await expect(page.getByText(/^Last report/)).toHaveCount(0)
     await expect(verdictChip(page, 'Portal', 'listening')).toBeVisible()
     await expect(verdictChip(page, 'Tunnel', /^.*up 6d [34]h$/)).toBeVisible()
     await expect(verdictChip(page, "Router's Xray", 'running')).toBeVisible()
@@ -22,9 +22,9 @@ test.describe('the Status tab of a node that works', () => {
     expect(body.stepSec).toBe(15)
     expect(body.samples).toHaveLength(61)
 
-    await title(page, 'Traffic, last 15 minutes')
+    await title(page, "Subscriptions' speed on this node, last 15 minutes")
     // the legend has what is flowing now, both ways
-    const traffic = panel(page, 'Traffic, last 15 minutes')
+    const traffic = panel(page, "Subscriptions' speed on this node, last 15 minutes")
     await expect(traffic).toContainText(/Download\s*\d+(\.\d)? (KB|MB)\/s/)
     await expect(traffic).toContainText(/Upload\s*\d+(\.\d)? (KB|MB)\/s/)
 
@@ -77,7 +77,6 @@ test.describe('the Status tab of a node that works', () => {
     // a number that is off says what it means
     await expect(row(tunnel, "Couldn't reach the internet")).toContainText('3')
     await expect(row(tunnel, "Couldn't reach the internet")).toContainText('The router could not open a connection. A few now and then is normal.')
-    await expect(tunnel.getByText("Totals count from the plugin's last start.")).toBeVisible()
 
     const cert = panel(page, 'Certificate')
     await expect(row(cert, 'Valid for')).toContainText(/\d+ days/)
@@ -134,7 +133,7 @@ test.describe('the Status tab of a node in trouble', () => {
     await expect(row(tunnel, 'Connections')).toContainText('The portal answers, but the tunnel stays off until Xray matches.')
     await expect(row(tunnel, 'Round trip')).toContainText('–')
     // nothing flows through a tunnel that is off
-    await expect(panel(page, 'Traffic, last 15 minutes')).toContainText(/Download\s*0 B\/s/)
+    await expect(panel(page, "Subscriptions' speed on this node, last 15 minutes")).toContainText(/Download\s*0 B\/s/)
     const events = panel(page, 'Recent events').getByRole('listitem')
     await expect(events.nth(0)).toContainText("Tunnel off")
     await expect(events.nth(0)).toContainText("Xray 26.10.18 doesn't match 26.10.21")
@@ -149,7 +148,7 @@ test.describe('the Status tab of a node in trouble', () => {
     await expect(page.getByText("Last report 22 minutes ago. The router can't reach this node, so these numbers are old.")).toBeVisible()
     for (const label of ['Portal', 'Tunnel', "Router's Xray", 'VPN']) await expect(verdictChip(page, label, '–')).toBeVisible()
     await expect(page.getByText('No readings in the last 15 minutes.')).toBeVisible()
-    await expect(panel(page, 'Traffic, last 15 minutes')).toContainText(/Download\s*–/)
+    await expect(panel(page, "Subscriptions' speed on this node, last 15 minutes")).toContainText(/Download\s*–/)
     // what it last said is still there, with the update it is due
     await expect(row(panel(page, 'Agent'), 'Version')).toContainText('1.2.0')
     await expect(row(panel(page, 'Agent'), 'Version')).toContainText('1.3.0 available')

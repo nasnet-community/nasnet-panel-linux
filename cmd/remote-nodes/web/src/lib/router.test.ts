@@ -130,7 +130,7 @@ describe('routerVerdict', () => {
   it('says everything works, and when that was read', () => {
     const v = routerVerdict(local(), entry(), t, fmt, NOW)
     expect(v.title).toBe('Everything is working')
-    expect(v.note).toBe('Last report 4 s ago')
+    expect(v.note).toBe('')
     expect(chips(local())).toEqual({ port: 'online:open', target: 'online:set', xray: 'online:running' })
   })
 
@@ -141,13 +141,13 @@ describe('routerVerdict', () => {
   it('has no report time before the first report', () => {
     const quiet = local({ state: 'starting', reason: 'waiting_router', port: null, usage: { ...local().usage, live: false, updatedAt: null } })
     const v = routerVerdict(quiet, entry({ bridge: 'waiting' }), t, fmt, NOW)
-    expect(v.title).toBe('This router is starting')
+    expect(v.title).toBe('Local node is starting')
     expect(v.note).toBe('')
     expect(chips(quiet, entry({ bridge: 'waiting' }))).toEqual({ port: 'idle:waiting', target: 'online:set', xray: 'idle:waiting' })
   })
 
   it('shows which part is in the way', () => {
-    expect(routerVerdict(sick('entry_off'), entry({ on: false }), t, fmt, NOW).title).toBe('This router is paused')
+    expect(routerVerdict(sick('entry_off'), entry({ on: false }), t, fmt, NOW).title).toBe('Local node is paused')
     expect(chips(sick('entry_off'), entry({ on: false, bridge: 'stopped' }))).toMatchObject({ port: 'idle:open', xray: 'idle:stopped' })
     expect(routerVerdict(sick('no_port', { port: null }), entry(), t, fmt, NOW).title).toBe("Subscriptions can't connect right now")
     expect(chips(sick('no_port', { port: null })).port).toBe('danger:not open')

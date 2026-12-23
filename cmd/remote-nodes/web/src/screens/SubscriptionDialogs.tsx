@@ -1,7 +1,7 @@
 import { Fragment, useId, useRef, useState, type FormEvent, type ReactNode } from 'react'
 import { CalendarPopover, DatePicker } from '../components/DatePicker'
 import { CalendarDays, InfinityIcon, RotateCcw, Trash2, Undo2 } from '../components/icons'
-import { Button, Confirm, Dialog, ErrorBox, Field, Input, Notice, cx, useToast } from '../components/ui'
+import { Button, Checkbox, Confirm, Dialog, ErrorBox, Field, Input, Notice, Switch, cx, useToast } from '../components/ui'
 import { useErrorText, useLang, type MsgKey, type T } from '../i18n'
 import { ApiError, MAX_NAME_LENGTH, subscriptions, type PlaceId, type Subscription, type SubscriptionPatch } from '../lib/api'
 import {
@@ -30,7 +30,14 @@ export interface Named {
   name: string
 }
 
-type Modal = { kind: 'add' } | { kind: 'share'; target: ShareTarget } | { kind: 'edit'; sub: Editable }
+/** what the Edit dialog needs: the fields it edits, and where it is switched on when the list knows (a node's own list doesn't) */
+type EditTarget = Editable &
+  Partial<Pick<Subscription, 'nodes' | 'local'>> & {
+    /** opened from one place's list: only that place's switch, and whether it is on there */
+    here?: { place: Place; on: boolean }
+  }
+
+type Modal = { kind: 'add' } | { kind: 'share'; target: ShareTarget } | { kind: 'edit'; sub: EditTarget }
 
 /** The share dialog's target for a subscription the API returned: the places it is on, the router's own entry first. */
 export function shareTarget(s: Subscription, places: Place[]): ShareTarget {
@@ -228,7 +235,7 @@ function AddSubscription({
       footer={
         <>
           <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button variant="primary" type="submit" form="add-subscription" busy={busy}>
+          <Button variant="success" type="submit" form="add-subscription" busy={busy}>
             {/* with a place ticked its link is ready at once, and sharing it is the next thing */}
             {(nodes ?? []).some((n) => ticked.has(n.id) && !n.installing) ? t('subs.add.andShare') : t('subs.add')}
           </Button>
@@ -244,13 +251,7 @@ function AddSubscription({
               <legend className="mb-1 text-sm font-medium text-muted-foreground">{t(router ? 'subs.add.places' : 'subs.add.nodes')}</legend>
               {nodes.map((n) => (
                 <label key={n.id} className={cx('flex min-h-11 items-center gap-2.5 text-sm sm:min-h-8', n.installing && 'cursor-not-allowed text-muted-foreground')}>
-                  <input
-                    type="checkbox"
-                    className="h-4 w-4 shrink-0"
-                    checked={ticked.has(n.id) && !n.installing}
-                    disabled={n.installing}
-                    onChange={(e) => toggle(n.id, e.target.checked)}
-                  />
+                  <Checkbox checked={ticked.has(n.id) && !n.installing} disabled={n.installing} onChange={(on) => toggle(n.id, on)} />
                   <span>
                     <span dir="auto">{n.name}</span>
                     {n.id === 'router' && !n.unreachable && <span className="text-xs text-muted-foreground"> {t('subs.add.noServer')}</span>}
@@ -337,7 +338,7 @@ const ROW = 'flex flex-col gap-1.5 sm:flex-row sm:items-start sm:gap-2.5'
 const ROW_LABEL = 'flex items-center text-sm font-medium text-muted-foreground sm:min-h-9 sm:w-[72px] sm:shrink-0'
 // flex-1 is added where a field sits in a row: in a column it would set the height and undo h-[46px].
 // On a phone the border sits outside the 44 px the input or the day button inside gets to fill.
-const BOX = 'field-box flex h-[46px] min-w-0 items-center rounded-md border bg-surface text-foreground sm:h-9'
+const BOX = 'field-box flex h-[46px] min-w-0 items-center rounded-md border bg-surface-alt text-foreground transition-[border-color,box-shadow] hover:border-border-strong sm:h-9'
 const INPUT = 'h-full min-w-0 flex-1 rounded-md bg-transparent pe-1 ps-3 outline-none placeholder:text-muted-foreground'
 const CHIPS = 'flex gap-2 sm:ms-[82px]'
 const TERM = cx(
@@ -357,7 +358,7 @@ const TERMS = [{ days: 7 }, { days: 30 }, { days: 90 }, { years: 1 }] as const
  * and the line under its traffic or its end date says what starts it again. Deleting asks over the
  * dialog, and Cancel there comes back to the edit as it was.
  */
-function EditSubscription({ sub, onClose, onChanged }: { sub: Editable; onClose: () => void; onChanged: () => void }) {
+function EditSubscription({ sub, places, onClose, onChanged }: { sub: EditTarget; /** the places it can be switched on for */ places: Place[]; onClose: () => void; onChanged: () => void }) {
   const { t, fmt } = useLang()
   const toast = useToast()
   const errorText = useErrorText()
@@ -367,6 +368,9 @@ function EditSubscription({ sub, onClose, onChanged }: { sub: Editable; onClose:
   const [gb, setGb] = useState(limitText(sub.trafficLimit))
   const [day, setDay] = useState(dayOf(sub.expiresAt))
   const [reset, setReset] = useState(false)
+  // where it is switched on: what the hub holds, and what the switches say until Save
+  const [baseOn, setBaseOn] = useState(() => new Set(sub.here ? (sub.here.on ? [sub.here.place.id] : []) : sub.nodes && sub.local ? places.filter((p) => enabledAt({ nodes: sub.nodes!, local: sub.local! }, p.id)).map((p) => p.id) : []))
+  const [on, setOn] = useState(baseOn)
   const [calendar, setCalendar] = useState(false)
   const [askDelete, setAskDelete] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -447,7 +451,8 @@ function EditSubscription({ sub, onClose, onChanged }: { sub: Editable; onClose:
     if (limitChanged) patch.trafficLimit = read
     if (dayChanged) patch.expiresAt = day === '' ? null : endOfDay(day)
     const patching = Object.keys(patch).length > 0
-    if (!patching && !reset) return onClose()
+    const flips = places.filter((p) => on.has(p.id) !== baseOn.has(p.id))
+    if (!patching && !reset && flips.length === 0) return onClose()
     setBusy(true)
     let moved = false
     try {
@@ -458,10 +463,20 @@ function EditSubscription({ sub, onClose, onChanged }: { sub: Editable; onClose:
         setName(saved.name)
       }
       if (reset) await subscriptions.resetUsage(base.id)
+      for (const p of flips) {
+        await subscriptions.setPlace(base.id, p.id, on.has(p.id))
+        moved = true
+        setBaseOn((was) => {
+          const next = new Set(was)
+          if (on.has(p.id)) next.add(p.id)
+          else next.delete(p.id)
+          return next
+        })
+      }
       const shown = patch.name ?? base.name
       toast(
-        !patching ? t('subs.toast.reset', { name: shown })
-        : !reset && Object.keys(patch).length === 1 && patch.name !== undefined ? t('subs.toast.renamed', { name: shown })
+        !patching && flips.length === 0 ? t('subs.toast.reset', { name: shown })
+        : !reset && flips.length === 0 && Object.keys(patch).length === 1 && patch.name !== undefined ? t('subs.toast.renamed', { name: shown })
         : t('subs.toast.saved', { name: shown }),
       )
       onChanged()
@@ -539,6 +554,37 @@ function EditSubscription({ sub, onClose, onChanged }: { sub: Editable; onClose:
               </p>
             )}
           </div>
+
+          {places.length > 0 && (
+            <fieldset className="flex flex-col border-t border-border pt-4">
+              <legend className="float-start mb-1 w-full text-sm font-semibold">{t('subs.col.places')}</legend>
+              {places.map((p) => {
+                const checked = on.has(p.id)
+                return (
+                  <div key={p.id} className="flex min-h-11 items-center gap-3 text-sm sm:min-h-9">
+                    <Switch
+                      checked={checked}
+                      label={t('subs.switch', { name: trimmed || base.name, node: p.name })}
+                      onChange={(next) =>
+                        setOn((was) => {
+                          const set = new Set(was)
+                          if (next) set.add(p.id)
+                          else set.delete(p.id)
+                          return set
+                        })
+                      }
+                    />
+                    <span className="flex min-w-0 flex-wrap items-center gap-x-1.5">
+                      <span dir="auto">{p.name}</span>
+                      {p.unreachable && <span className="text-xs text-destructive-text">{t(p.id === 'router' ? 'subs.notWorking' : 'subs.unreachable')}</span>}
+                      {checked && p.unreachable && <span className="text-xs text-muted-foreground">· {t('subs.whenBack')}</span>}
+                      {checked !== baseOn.has(p.id) && <Edited />}
+                    </span>
+                  </div>
+                )
+              })}
+            </fieldset>
+          )}
 
           <section aria-labelledby={`${id}-traffic`} className="flex flex-col gap-2.5 border-t border-border pt-4">
             <div className="flex min-h-8 items-center justify-between gap-3">
@@ -780,7 +826,7 @@ export function useSubscriptionDialogs({ nodes, count, max, onChanged }: { nodes
         />
       )}
       {modal.kind === 'share' && <ShareDialog target={modal.target} onClose={close} />}
-      {modal.kind === 'edit' && <EditSubscription sub={modal.sub} onClose={close} onChanged={onChanged} />}
+      {modal.kind === 'edit' && <EditSubscription sub={modal.sub} places={modal.sub.here ? [modal.sub.here.place] : modal.sub.nodes && modal.sub.local ? (nodes ?? []).filter((n) => !n.installing) : []} onClose={close} onChanged={onChanged} />}
     </>
   )
 
@@ -788,6 +834,6 @@ export function useSubscriptionDialogs({ nodes, count, max, onChanged }: { nodes
     dialogs,
     add: () => setModal({ kind: 'add' }),
     share: (target: ShareTarget) => setModal({ kind: 'share', target }),
-    edit: (sub: Editable) => setModal({ kind: 'edit', sub }),
+    edit: (sub: EditTarget) => setModal({ kind: 'edit', sub }),
   }
 }

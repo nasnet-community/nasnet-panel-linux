@@ -158,7 +158,7 @@ test('at the limit the button is disabled with the same badge and tooltip, and t
   await expect(page.getByRole('tooltip')).toBeHidden()
   await add(page).focus()
   await expect(page.getByRole('tooltip')).toBeVisible()
-  await expect(page.getByRole('tooltip')).toContainText('This router holds at most 10 subscriptions.')
+  await expect(page.getByRole('tooltip')).toContainText('Local node holds at most 10 subscriptions.')
   await add(page).click({ force: true })
   await expect(page.getByRole('dialog')).toHaveCount(0)
   // the link to all of them stays

@@ -230,7 +230,7 @@ test.describe('at the limit', () => {
       await add(page).hover()
       await expect(page.getByRole('tooltip')).toBeVisible()
       await expect(page.getByRole('tooltip')).toContainText(
-        'This router holds at most 10 subscriptions. Each subscription is a client on every node it is on. Remove one to add another.',
+        'Local node holds at most 10 subscriptions. Each subscription is a client on every node it is on. Remove one to add another.',
       )
       await page.mouse.move(2, 2)
       await expect(page.getByRole('tooltip')).toBeHidden()
@@ -241,7 +241,7 @@ test.describe('at the limit', () => {
     await page.keyboard.press('Tab')
     await expect(add(page)).toBeFocused()
     await expect(page.getByRole('tooltip')).toBeVisible()
-    await expect(add(page)).toHaveAccessibleDescription(/This router holds at most 10 subscriptions/)
+    await expect(add(page)).toHaveAccessibleDescription(/Local node holds at most 10 subscriptions/)
 
     // pressing it opens nothing, and keeps the reason in view
     await add(page).click({ force: true })
@@ -273,7 +273,7 @@ test.describe('at the limit', () => {
     // somebody else takes the last place
     expect((await addViaApi(request, 'Taken')).ok()).toBe(true)
     await addButton(d).click()
-    await expect(d.getByRole('alert')).toHaveText('This router has reached its limit of subscriptions. Remove one to add another.')
+    await expect(d.getByRole('alert')).toHaveText('Local node has reached its limit of subscriptions. Remove one to add another.')
     // the name is kept, and nothing was added
     await expect(d.getByLabel('Name')).toHaveValue('Nika')
     await expect(toast(page, 'Nika added')).toHaveCount(0)
@@ -486,7 +486,7 @@ test.describe('before there is anything', () => {
     await page.goto('/#/subscriptions')
     await expect(page.getByRole('heading', { name: 'No subscriptions yet' })).toBeVisible()
     await expect(page.getByText('A subscription is a name with one link for each place it is on. Add one, then share its link.')).toBeVisible()
-    await expect(page.getByText('Turn on This router or add a node first: subscriptions connect through them.')).toBeVisible()
+    await expect(page.getByText('Turn on Local node or add a node first: subscriptions connect through them.')).toBeVisible()
     await expect(tile(page, 'Subscriptions')).toContainText('0 of 10')
     await expect(tile(page, 'Online now')).toContainText('no connections now')
     await page.getByRole('button', { name: 'Add your first subscription' }).click()

@@ -1,28 +1,27 @@
 import { useMemo, useState } from 'react'
-import { RouteLink } from '../components/link'
-import { Card, ErrorBox, Spinner, Switch, btn, cx, useToast } from '../components/ui'
+import { DataTable } from '@nasnet-community/ui'
+import { ErrorBox, Spinner, cx } from '../components/ui'
 import { useConfig, useConfigState } from '../hooks/useConfig'
 import { usePlaces } from '../hooks/usePlaces'
 import { usePoll } from '../hooks/usePoll'
 import { useErrorText, useLang } from '../i18n'
-import { api, local, subscriptions as subscriptionsApi, type Node, type NodeSubscription, type NodeUsage, type PlaceId } from '../lib/api'
+import { api, local, type Node, type NodeUsage, type PlaceId } from '../lib/api'
 import { unreachable } from '../lib/health'
-import { nodeSubscriptionStatus, sortByName, switchedText, trafficText, upDown } from '../lib/subscriptions'
+import { nodeSubscriptionStatus, sortByName, trafficText, upDown } from '../lib/subscriptions'
 import { useSubscriptionDialogs } from './SubscriptionDialogs'
 import {
   AddButton,
   DaysCell,
   EmptyState,
   LimitsCell,
-  Name,
-  PlaceSwitch,
+  matchName,
+  NameWithStatus,
+  NoMatch,
   QuotaSummary,
   RowButtons,
-  StatusLine,
+  SubscriptionsCard,
   Tile,
   Tiles,
-  Updated,
-  useLoadedAt,
   type RowActions,
 } from './SubscriptionParts'
 
@@ -44,14 +43,12 @@ export const NodeSubscriptionsTab = ({ node }: { node: Node }) => (
 export function PlaceSubscriptions({ place: node }: { place: ListPlace }) {
   const { t, fmt, lang } = useLang()
   const errorText = useErrorText()
-  const toast = useToast()
   const config = useConfig()
   const { reload: reloadConfig } = useConfigState()
   const router = node.id === 'router'
   const list = usePoll(() => (node.id === 'router' ? local.subscriptions() : api.nodeSubscriptions(node.id)), 10000, [node.id])
   const { places: nodes } = usePlaces()
-  const loadedAt = useLoadedAt(list.data)
-  const [pending, setPending] = useState<Set<number>>(() => new Set())
+  const [query, setQuery] = useState('')
 
   const rows = useMemo(() => sortByName(list.data ?? [], lang), [list.data, lang])
   const down = node.down
@@ -68,41 +65,20 @@ export function PlaceSubscriptions({ place: node }: { place: ListPlace }) {
     },
   })
 
-  const flip = async (s: NodeSubscription, on: boolean): Promise<void> => {
-    setPending((p) => new Set(p).add(s.id))
-    try {
-      await subscriptionsApi.setPlace(s.id, node.id, on)
-      // the hub keeps the choice for a place that isn't answering and applies it when it is back
-      toast(switchedText(t, on, down, s.name, node.name, router), 'ok', on ? undefined : { label: t('subs.toast.undo'), run: () => void flip(s, true) })
-      await list.reload()
-    } catch (e) {
-      toast(errorText(e), 'error')
-    } finally {
-      setPending((p) => {
-        const next = new Set(p)
-        next.delete(s.id)
-        return next
-      })
-    }
-  }
-
   const view = rows.map((s) => {
     const actions: RowActions = {
       share: () => dialogs.share({ id: s.id, name: s.name, places: [{ id: node.id, name: node.name, unreachable: down }] }),
-      edit: () => dialogs.edit(s),
+      edit: () => dialogs.edit({ ...s, here: { place: { id: node.id, name: node.name, unreachable: down, installing: false }, on: s.enabled } }),
     }
     return {
       s,
       status: nodeSubscriptionStatus(s, t, fmt, Date.now(), router),
       traffic: trafficText(t, fmt, s.todayUp + s.todayDown, s.monthUp + s.monthDown),
       actions,
-      switch: (
-        <PlaceSwitch online={s.enabled && !s.stopped && s.online === true} later={s.enabled && down && !s.stopped}>
-          <Switch checked={s.enabled} disabled={pending.has(s.id)} onChange={(on) => void flip(s, on)} label={t('subs.switch', { name: s.name, node: node.name })} />
-        </PlaceSwitch>
-      ),
     }
   })
+
+  const shown = matchName(view, query)
 
   // the numbers above the list
   const off = rows.filter((s) => !s.enabled)
@@ -114,6 +90,7 @@ export function PlaceSubscriptions({ place: node }: { place: ListPlace }) {
       {list.data && (
         <Tiles>
           <Tile
+            kind="count"
             label={t(router ? 'subs.tile.thisRouter' : 'subs.tile.thisNode')}
             value={fmt.num(rows.length - off.length)}
             unit={t('subs.tile.of', { total: rows.length })}
@@ -125,6 +102,7 @@ export function PlaceSubscriptions({ place: node }: { place: ListPlace }) {
             }
           />
           <Tile
+            kind="online"
             label={t('subs.tile.online')}
             value={u.live ? fmt.num(online.length) : '–'}
             sub={
@@ -133,111 +111,85 @@ export function PlaceSubscriptions({ place: node }: { place: ListPlace }) {
               : t('subs.tile.nobody')
             }
           />
-          <Tile label={t('subs.tile.today')} value={fmt.bytes(u.todayUp + u.todayDown)} sub={upDown(t, fmt, u.todayUp, u.todayDown)} />
-          <Tile label={t('subs.tile.month')} value={fmt.bytes(u.monthUp + u.monthDown)} sub={upDown(t, fmt, u.monthUp, u.monthDown)} />
+          <Tile kind="today" label={t('subs.tile.today')} value={fmt.bytes(u.todayUp + u.todayDown)} sub={upDown(t, fmt, u.todayUp, u.todayDown)} />
+          <Tile kind="month" label={t('subs.tile.month')} value={fmt.bytes(u.monthUp + u.monthDown)} sub={upDown(t, fmt, u.monthUp, u.monthDown)} />
         </Tiles>
       )}
 
-      <div className="relative flex flex-wrap items-center justify-between gap-3">
-        <Updated at={loadedAt} />
-        <div className="ms-auto flex flex-wrap items-center justify-end gap-3">
-          <RouteLink to={{ page: 'root', tab: 'subscriptions' }} className={btn('ghost', 'sm')}>
-            {t('subs.allSubscriptions')}
-          </RouteLink>
-          <AddButton count={count} max={max} onAdd={dialogs.add} showCount={false} />
-        </div>
-      </div>
+      <SubscriptionsCard query={query} onQuery={setQuery} searchable={rows.length > 0} add={<AddButton count={count} max={max} onAdd={dialogs.add} />}>
+        {list.error != null && <ErrorBox>{errorText(list.error)}</ErrorBox>}
+        {!list.data && list.error == null && <Spinner />}
 
-      {list.error != null && <ErrorBox>{errorText(list.error)}</ErrorBox>}
-      {!list.data && list.error == null && <Spinner />}
+        {list.data && rows.length === 0 && <EmptyState bare noNodes={false} onAdd={dialogs.add} />}
+        {rows.length > 0 && shown.length === 0 && <NoMatch query={query} />}
 
-      {list.data && rows.length === 0 && <EmptyState noNodes={false} onAdd={dialogs.add} />}
-
-      {rows.length > 0 && (
-        <>
-          {/* a table on wide screens */}
-          <Card className="hidden overflow-hidden md:block">
-            {/* relative, so the hidden text of a cell scrolls with the table instead of widening the page */}
-            <div className="relative overflow-x-auto">
-              <table aria-label={t('tabs.subscriptions')} className="w-full text-sm">
-                <thead className="border-b border-border text-xs text-muted-foreground">
-                  <tr>
-                    <th scope="col" className="py-2.5 pe-3 ps-4 text-start font-medium">
-                      {t('subs.col.subscription')}
-                    </th>
-                    <th scope="col" className="px-3 py-2.5 text-start font-medium">
-                      {t(router ? 'subs.col.onRouter' : 'subs.col.onNode')}
-                    </th>
-                    <th scope="col" className="px-3 py-2.5 text-start font-medium">
-                      {t('subs.col.traffic')}
-                    </th>
-                    <th scope="col" className="px-3 py-2.5 text-start font-medium">
-                      {t('subs.col.limits')}
-                    </th>
-                    <th scope="col" className="px-3 py-2.5 text-start font-medium">
-                      {t('subs.col.days')}
-                    </th>
-                    <th scope="col" className="px-3 py-2.5">
-                      <span className="sr-only">{t('subs.col.actions')}</span>
-                    </th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {view.map(({ s, status, traffic, actions, switch: toggle }) => (
-                    <tr key={s.id} className={cx('border-b border-border last:border-0', !s.enabled && 'text-muted-foreground')}>
-                      <th scope="row" className="py-3 pe-3 ps-4 text-start font-medium">
-                        <Name className="max-w-[260px]">{s.name}</Name>
-                        <StatusLine status={status} className="mt-0.5" />
-                      </th>
-                      <td className="px-3 py-3 align-top">{toggle}</td>
-                      <td className="tabular whitespace-nowrap px-3 py-3">
+        {shown.length > 0 && (
+          <>
+            {/* a table on wide screens: nasnet-ui's DataTable, as nasnet-panel's tables are */}
+            <div className="hidden md:block">
+              <DataTable
+                rows={shown}
+                rowKey={(r) => String(r.s.id)}
+                columns={[
+                  {
+                    key: 'name',
+                    header: t('subs.col.subscription'),
+                    sortValue: (r) => r.s.name,
+                    cell: ({ s, status }) => <NameWithStatus name={s.name} status={status} off={!s.enabled} className="max-w-[260px]" />,
+                  },
+                  {
+                    key: 'traffic',
+                    header: t('subs.col.traffic'),
+                    sortValue: (r) => r.s.todayUp + r.s.todayDown,
+                    className: 'tabular whitespace-nowrap',
+                    cell: ({ traffic }) => (
+                      <>
                         <div>
                           {traffic.today} <span className="text-xs text-muted-foreground">{t('time.today')}</span>
                         </div>
                         <div className="text-xs text-muted-foreground">{traffic.month}</div>
-                      </td>
-                      <td className="px-3 py-3">
-                        <LimitsCell s={s} />
-                      </td>
-                      <td className="px-3 py-3">
-                        <DaysCell s={s} />
-                      </td>
-                      <td className="px-3 py-3">
-                        {/* a link exists only while it is switched on here */}
-                        <RowButtons name={s.name} shareable={s.enabled} actions={actions} />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
+                      </>
+                    ),
+                  },
+                  {
+                    key: 'limit',
+                    header: t('subs.col.limits'),
+                    sortValue: (r) => (r.s.trafficLimit > 0 ? r.s.trafficLimit : null),
+                    cell: ({ s }) => <LimitsCell s={s} />,
+                  },
+                  {
+                    key: 'days',
+                    header: t('subs.col.days'),
+                    sortValue: (r) => (r.s.expiresAt ? Date.parse(r.s.expiresAt) : null),
+                    cell: ({ s }) => <DaysCell s={s} />,
+                  },
+                  {
+                    key: 'actions',
+                    header: <span className="sr-only">{t('subs.col.actions')}</span>,
+                    align: 'end',
+                    // a link exists only while it is switched on here
+                    cell: ({ s, actions }) => <RowButtons name={s.name} shareable={s.enabled} actions={actions} />,
+                  },
+                ]}
+              />
             </div>
-          </Card>
 
-          {/* cards on phones */}
-          <ul aria-label={t('tabs.subscriptions')} className="flex flex-col gap-3 md:hidden">
-            {view.map(({ s, status, traffic, actions, switch: toggle }) => (
-              <li key={s.id} className={cx('flex flex-col gap-2.5 rounded-lg border border-border bg-card p-4', !s.enabled && 'text-muted-foreground')}>
-                <div className="flex items-start gap-3">
-                  <div className="min-w-0 flex-1">
-                    <div className="font-medium">
-                      <Name>{s.name}</Name>
-                    </div>
-                    <StatusLine status={status} className="mt-0.5" />
+            {/* cards on phones */}
+            <ul aria-label={t('tabs.subscriptions')} className="flex flex-col gap-3 md:hidden">
+              {shown.map(({ s, status, traffic, actions }) => (
+                <li key={s.id} className={cx('flex flex-col gap-2.5 rounded-lg border border-border bg-card p-4', !s.enabled && 'text-muted-foreground')}>
+                  <NameWithStatus name={s.name} status={status} off={!s.enabled} />
+                  <QuotaSummary s={s} />
+                  <div className="flex items-end gap-2">
+                    <div className="tabular min-w-0 flex-1 text-xs text-muted-foreground">{traffic.line}</div>
+                    <RowButtons name={s.name} shareable={s.enabled} actions={actions} className="-my-1" />
                   </div>
-                  {toggle}
-                </div>
-                <QuotaSummary s={s} />
-                <div className="flex items-end gap-2">
-                  <div className="tabular min-w-0 flex-1 text-xs text-muted-foreground">{traffic.line}</div>
-                  <RowButtons name={s.name} shareable={s.enabled} actions={actions} className="-my-1" />
-                </div>
-              </li>
-            ))}
-          </ul>
-
-          <p className="text-xs text-muted-foreground">{t('subs.showing', { n: rows.length, total: rows.length })}</p>
-        </>
-      )}
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </SubscriptionsCard>
 
       {dialogs.dialogs}
     </div>

@@ -30,7 +30,7 @@ test.describe('the list', () => {
     const paris = obRow(page, 'Paris')
     await expect(paris.locator('[data-state="down"]')).toContainText(/^Down/)
     await expect(paris).toContainText('connect: connection refused')
-    await expect(paris).toContainText('This router')
+    await expect(paris).toContainText('Local node')
     await expect(paris).toContainText('fr.example.org:8443')
 
     // nothing leaves through these
@@ -44,7 +44,6 @@ test.describe('the list', () => {
       await expect(row).toContainText('None')
       await expect(row).toContainText('–')
     }
-    await expect(page.getByText("Traffic counts from the last start of the router's Xray.")).toBeVisible()
   })
 
   test('says an outbound in use is not checked yet while the bridge is not running', async ({ page, request }) => {
@@ -102,7 +101,7 @@ test.describe('the list', () => {
     await add.click({ force: true })
     await expect(page.getByRole('dialog')).toHaveCount(0)
     await add.focus()
-    await expect(page.getByRole('tooltip')).toContainText('This router keeps at most 5 outbounds.')
+    await expect(page.getByRole('tooltip')).toContainText('Local node keeps at most 5 outbounds.')
   })
 })
 
@@ -361,7 +360,7 @@ test.describe('removing', () => {
     await openOutbounds(page)
     await obRow(page, 'Paris').getByRole('button', { name: 'Remove Paris' }).click()
     const said = page.getByRole('alertdialog', { name: 'Paris is in use' })
-    await expect(said).toContainText('This router leaves through it. Choose another way out for it under Leaves through first.')
+    await expect(said).toContainText('Local node leaves through it. Choose another way out for it under Leaves through first.')
     await expect(said.getByRole('button', { name: 'Remove outbound' })).toHaveCount(0)
     await said.getByRole('button', { name: 'Close' }).last().click()
     await expect(said).toBeHidden()

@@ -1,11 +1,11 @@
 import { useState } from 'react'
 import { Check, Copy, KeyRound, Pencil, RefreshCw, Search } from '../components/icons'
 import { Head } from '../components/section'
-import { Badge, Button, Card, Disclosure, Field, Input, copyText } from '../components/ui'
+import { Badge, Button, Card, Checkbox, Field, Input, copyText } from '../components/ui'
 import { useLang } from '../i18n'
 import type { Node } from '../lib/api'
 import { unreachable } from '../lib/health'
-import { renewLeadDays, targetText, validServerName } from '../lib/node'
+import { CERT_SOON_DAYS, renewLeadDays, targetText, validServerName } from '../lib/node'
 import { LeavesThroughCard } from './LeavesThrough'
 
 /** A key shown in full, with a button to copy it. */
@@ -52,7 +52,7 @@ export function ServerName({ node, locked, onSave }: { node: Pick<Node, 'sni' | 
   return (
     <div className="flex flex-col gap-3 border-t border-border pt-3">
       <label className="flex min-h-[44px] items-start gap-2 text-sm sm:min-h-0">
-        <input type="checkbox" className="mt-1 h-4 w-4" checked={same} disabled={locked} onChange={(e) => setSame(e.target.checked)} />
+        <Checkbox className="mt-0.5" checked={same} disabled={locked} onChange={setSame} />
         <span>
           {t('sni.sameLabel')}
           <span dir="ltr" className="block text-start text-xs text-muted-foreground">
@@ -112,7 +112,10 @@ export function NodeSettingsTab({ node, onChangePort, onChangeTarget, onFindTarg
     <div className="flex flex-col gap-4">
       {down && <p className="text-xs text-muted-foreground">{t('settings.locked')}</p>}
 
-      <Card className="flex flex-col gap-2 p-4">
+      {/* one list: each setting is a row of the same card */}
+      <Card className="divide-y divide-border">
+
+      <section className="flex flex-col gap-2 p-4">
         <Head title={t('set.connection')} hint={t('set.connection.hint')}>
           <Button size="sm" disabled={down} title={why} onClick={onChangePort}>
             <Pencil className="h-3.5 w-3.5" /> {t('set.port.change')}
@@ -124,12 +127,12 @@ export function NodeSettingsTab({ node, onChangePort, onChangeTarget, onFindTarg
             {node.entryPort}
           </b>
         </div>
-      </Card>
+      </section>
 
       {/* where traffic goes out is the router's business, so it can change while the node can't be reached */}
-      <LeavesThroughCard outboundId={node.outboundId ?? 0} where="node" onSave={onRoute} />
+      <LeavesThroughCard bare outboundId={node.outboundId ?? 0} where="node" onSave={onRoute} />
 
-      <Card className="flex flex-col gap-2 p-4">
+      <section className="flex flex-col gap-2 p-4">
         <Head title={t('set.target')} hint={t('set.target.hint')}>
           <div className="flex flex-wrap gap-2">
             <Button size="sm" disabled={down} title={why} onClick={onFindTarget}>
@@ -151,27 +154,27 @@ export function NodeSettingsTab({ node, onChangePort, onChangeTarget, onFindTarg
         {(node.keptNames?.length ?? 0) > 0 && (
           <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
             <span>{t('set.kept', { names: (node.keptNames ?? []).join(', ') })}</span>
-            <Button size="sm" disabled={down} title={why} onClick={onForgetNames}>
+            <Button size="sm" variant="danger" disabled={down} title={why} onClick={onForgetNames}>
               {t('set.kept.forget')}
             </Button>
           </div>
         )}
-      </Card>
+      </section>
 
-      <Card className="flex flex-col gap-3 p-4">
+      <section className="flex flex-col gap-3 p-4">
         <Head title={t('set.keys')} hint={t('set.keys.hint')}>
           <Button size="sm" disabled={down} title={why} onClick={onRotate}>
             <KeyRound className="h-3.5 w-3.5" /> {t('set.keys.rotate')}
           </Button>
         </Head>
-        <div className="grid gap-2">
+        {/* side by side, half each, when there is room */}
+        <div className="grid gap-2 sm:grid-cols-2 sm:gap-3">
           <CopyField label={t('set.pubkey')} value={node.publicKey} copyLabel={t('set.copyPub')} />
           <CopyField label={t('set.shortid')} value={node.shortId} copyLabel={t('set.copyShort')} />
         </div>
-        <p className="text-xs text-muted-foreground">{t('set.keys.note')}</p>
-      </Card>
+      </section>
 
-      <Card className="flex flex-col gap-2 p-4">
+      <section className="flex flex-col gap-2 p-4">
         <Head title={t('set.cert')} hint={t('set.cert.hint')}>
           <Button size="sm" disabled={down} title={why} onClick={onRenew}>
             <RefreshCw className="h-3.5 w-3.5" /> {t('set.cert.renew')}
@@ -179,17 +182,21 @@ export function NodeSettingsTab({ node, onChangePort, onChangeTarget, onFindTarg
         </Head>
         <div className="flex flex-wrap items-center gap-2 text-sm">
           <span>
-            {t('status.validUntil')} <b>{fmt.date(node.cert.notAfter)}</b>
+            {t('status.validUntil')}{' '}
+            {/* green while it has time, amber when it is close, red when it is about to run out */}
+            <Badge tone={node.cert.validDays <= 3 ? 'danger' : node.cert.validDays <= CERT_SOON_DAYS ? 'warn' : 'online'} className="align-middle">
+              {fmt.date(node.cert.notAfter)}
+            </Badge>
             <span className="text-muted-foreground"> · {t('set.cert.renews', { n: renewLeadDays(node.cert) })}</span>
           </span>
         </div>
-      </Card>
+      </section>
 
-      <Card className="p-4">
-        <Disclosure title={t('set.advanced')} hint={t('set.advanced.hint')}>
-          {/* a new key when the node changes, so the form starts from what the node has */}
-          <ServerName key={`${node.sni}|${node.sniCustom}`} node={node} locked={down} onSave={onChangeName} />
-        </Disclosure>
+      <section className="flex flex-col gap-3 p-4">
+        <Head title={t('set.advanced')} hint={t('set.advanced.hint')} />
+        {/* a new key when the node changes, so the form starts from what the node has */}
+        <ServerName key={`${node.sni}|${node.sniCustom}`} node={node} locked={down} onSave={onChangeName} />
+      </section>
       </Card>
     </div>
   )

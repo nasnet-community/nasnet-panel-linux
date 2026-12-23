@@ -36,7 +36,7 @@ export function AttentionList({ list }: { list: AttentionItem[] }) {
                 x.href ? (
                   <a key={x.label} href={x.href} target="_blank" rel="noopener" className={btn(x.primary ? 'primary' : 'secondary', 'sm')}>
                     {x.label}
-                    <ExternalLink className="h-3.5 w-3.5 rtl:-scale-x-100" />
+                    <ExternalLink className="h-3.5 w-3.5 rtl-flip" />
                   </a>
                 ) : (
                   <Button key={x.label} size="sm" variant={x.primary ? 'primary' : 'secondary'} onClick={x.run}>

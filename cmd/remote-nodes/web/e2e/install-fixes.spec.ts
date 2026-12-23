@@ -1,5 +1,5 @@
 import type { Page, Request } from '@playwright/test'
-import { PAGE, dialog, expect, fillAddNode, heapHolds, leaks, openAddNode, reset, stateHolds, test, toast } from './fixtures'
+import { PAGE, dialog, fillAddNode, heapHolds, leaks, nodeCards, toast, openAddNode, reset, test, stateHolds, expect } from './fixtures'
 import { overflow } from './node-helpers'
 
 // An install that fails for a reason a person can fix offers the fix in the same dialog: a short
@@ -408,7 +408,7 @@ test.describe('a Reality target the node can not use', () => {
     // it failed after the agent and Xray were on the server: they were taken off again, and nothing was kept
     await expect(d.getByText('Clean up the server')).toBeVisible()
     await expect(d.getByText('The server was cleaned up, and nothing was kept.')).toBeVisible()
-    await expect(page.getByText('2 of 3 nodes')).toBeVisible()
+    await expect(nodeCards(page)).toHaveCount(2)
     // the two fixes, in one panel
     const fixes = d.getByRole('region', { name: 'What you can do' })
     await expect(fixes.getByText('Use another Reality target')).toBeVisible()
@@ -615,7 +615,7 @@ test.describe('a fix the hub will not take', () => {
     })
     expect(other.status()).toBe(202)
     await d.getByRole('button', { name: 'Try again' }).click()
-    await expect(d.getByRole('alert').filter({ hasText: 'This router has reached its limit of nodes. Remove one to add another.' })).toBeVisible()
+    await expect(d.getByRole('alert').filter({ hasText: 'Local node has reached its limit of nodes. Remove one to add another.' })).toBeVisible()
     // still the failure, still with its ways on
     await expect(d.getByRole('button', { name: 'Change details' })).toBeVisible()
     await expect(page.getByRole('dialog')).toHaveCount(1)
@@ -663,7 +663,7 @@ test('a refusal says so in the title in a toast too, and the node count is untou
   await send(page, 'hasagent.example.com')
   await expect(dialog(page, FAILED)).toBeVisible({ timeout: 20000 })
   await expect(toast(page, 'Installation failed')).toBeVisible()
-  await expect(page.getByText('2 of 3 nodes')).toBeVisible()
+  await expect(nodeCards(page)).toHaveCount(2)
 })
 
 // What the page's own heap holds, whatever holds it: the login is there while its dialog is open and its

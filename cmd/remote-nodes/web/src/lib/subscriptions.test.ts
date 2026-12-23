@@ -106,8 +106,8 @@ describe('node names in a sentence', () => {
     expect(onNodes(en.t, 'en', ['Node 1'])).toBe('on Node 1')
     expect(onNodes(en.t, 'en', ['Node 1', 'Node 2'])).toBe('on Node 1 and Node 2')
     expect(onNodes(en.t, 'en', ['Node 1', 'Node 2', 'Node 3'])).toBe('on 3 nodes')
-    expect(onNodes(en.t, 'en', ['This router', 'Node 1', 'Node 2'], true)).toBe('on 3 places')
-    expect(onNodes(en.t, 'en', ['This router', 'Node 1'], true)).toBe('on This router and Node 1')
+    expect(onNodes(en.t, 'en', ['Local node', 'Node 1', 'Node 2'], true)).toBe('on 3 places')
+    expect(onNodes(en.t, 'en', ['Local node', 'Node 1'], true)).toBe('on Local node and Node 1')
     expect(plain(onNodes(fa.t, 'fa', ['نود ۱']))).toBe('روی نود ۱')
     expect(plain(onNodes(fa.t, 'fa', ['a', 'b', 'c']))).toBe('روی ۳ نود')
   })
@@ -204,7 +204,7 @@ describe('a subscription across the nodes', () => {
 
   describe("with the router's own entry among the places", () => {
     const here = (o: Partial<SubscriptionLocal> = {}): SubscriptionLocal => ({ enabled: true, online: false, connections: 0, lastSeenAt: null, todayUp: 0, todayDown: 0, monthUp: 0, monthDown: 0, ...o })
-    const router: Place = { id: 'router', name: 'This router', unreachable: false, installing: false }
+    const router: Place = { id: 'router', name: 'Local node', unreachable: false, installing: false }
     const places = placesOf(router, infos)
     const at2 = (s: Subscription, c = en) => {
       const st = subscriptionStatus(s, places, c.t, c.fmt, c.lang, NOW)
@@ -213,7 +213,7 @@ describe('a subscription across the nodes', () => {
 
     it('is a place of its own, before the nodes, while it is switched on', () => {
       expect(routerPlace(en.t, { enabled: true, state: 'working' })).toEqual(router)
-      expect(routerPlace(fa.t, { enabled: true, state: 'attention' })).toEqual({ id: 'router', name: 'این روتر', unreachable: true, installing: false })
+      expect(routerPlace(fa.t, { enabled: true, state: 'attention' })).toEqual({ id: 'router', name: 'نود محلی', unreachable: true, installing: false })
       expect(routerPlace(en.t, { enabled: true, state: 'starting' })?.unreachable).toBe(true)
       for (const off of [{ enabled: false, state: 'off' } as const, null, undefined]) expect(routerPlace(en.t, off)).toBeNull()
       expect(places.map((p) => p.id)).toEqual(['router', 1, 2, 3])
@@ -235,8 +235,8 @@ describe('a subscription across the nodes', () => {
     })
 
     it('is online on the router, alone or beside a node', () => {
-      expect(at2(sub({ online: true, nodes: [on(1)], local: here({ online: true, connections: 2 }) }))).toEqual(['online', 'Online on This router · 2 connections'])
-      expect(at2(sub({ online: true, nodes: [on(1, { online: true, connections: 1 })], local: here({ online: true, connections: 2 }) }))).toEqual(['online', 'Online on This router and Node 1 · 3 connections'])
+      expect(at2(sub({ online: true, nodes: [on(1)], local: here({ online: true, connections: 2 }) }))).toEqual(['online', 'Online on Local node · 2 connections'])
+      expect(at2(sub({ online: true, nodes: [on(1, { online: true, connections: 1 })], local: here({ online: true, connections: 2 }) }))).toEqual(['online', 'Online on Local node and Node 1 · 3 connections'])
       // three of them are places, and not nodes
       expect(at2(sub({ online: true, nodes: [on(1, { online: true }), on(2, { online: true })], local: here({ online: true }) }))).toEqual(['online', 'Online on 3 places'])
       expect(at2(sub({ online: true, nodes: [on(1, { online: true }), on(2, { online: true })], local: here({ online: true }) }), fa)).toEqual(['online', 'آنلاین روی ۳ جا'])
@@ -291,8 +291,8 @@ describe('a subscription on one node', () => {
 
   it("words the router's own list for the router, and not for a node", () => {
     const here = (s: NodeSubscription, c = en) => plain(statusText(nodeSubscriptionStatus(s, c.t, c.fmt, NOW, true)))
-    expect(here(row({ online: null, lastSeenAt: at(-HOUR) }))).toBe('Unknown · this router is not working')
-    expect(here(row({ online: null, lastSeenAt: at(-HOUR) }), fa)).toBe('نامشخص · این روتر کار نمی‌کند')
+    expect(here(row({ online: null, lastSeenAt: at(-HOUR) }))).toBe('Unknown · Local node is not working')
+    expect(here(row({ online: null, lastSeenAt: at(-HOUR) }), fa)).toBe('نامشخص · نود محلی کار نمی‌کند')
     // what doesn't name the place reads the same
     expect(here(row({ enabled: false, online: null }))).toBe('Off')
     expect(here(row({ online: true, connections: 2 }))).toBe('Online · 2 connections')
@@ -316,10 +316,10 @@ describe('what a toast says after a switch', () => {
   })
 
   it("says the same of the router's own entry in its own words: it is not a node, and doesn't come back", () => {
-    expect(switchedText(en.t, true, false, 'Ali', 'This router', true)).toBe('Ali switched on for This router')
-    expect(switchedText(en.t, true, true, 'Ali', 'This router', true)).toBe('Ali switched on for This router. It takes effect when it is working again.')
-    expect(switchedText(en.t, false, true, 'Ali', 'This router', true)).toBe('Ali switched off on This router. It takes effect when it is working again.')
-    expect(switchedText(fa.t, true, true, 'Ali', 'این روتر', true)).toBe('Ali روی این روتر روشن شد. وقتی دوباره کار کند اعمال می‌شود.')
+    expect(switchedText(en.t, true, false, 'Ali', 'Local node', true)).toBe('Ali switched on for Local node')
+    expect(switchedText(en.t, true, true, 'Ali', 'Local node', true)).toBe('Ali switched on for Local node. It takes effect when it is working again.')
+    expect(switchedText(en.t, false, true, 'Ali', 'Local node', true)).toBe('Ali switched off on Local node. It takes effect when it is working again.')
+    expect(switchedText(fa.t, true, true, 'Ali', 'نود محلی', true)).toBe('Ali روی نود محلی روشن شد. وقتی دوباره کار کند اعمال می‌شود.')
   })
 })
 

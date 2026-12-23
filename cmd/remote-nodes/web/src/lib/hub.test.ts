@@ -191,7 +191,7 @@ describe("the router's own entry", () => {
   it('says when it last reported, and has its events in a list either way', () => {
     const v = routerVerdict(hub.local, hub.config.entry, en.t, en.fmt, NOW)
     expect(v.title).toBe('Everything is working')
-    expect(v.note).toBe('Last report 60 s ago')
+    expect(v.note).toBe('')
     expect(v.chips.map((c) => c.value)).toEqual(['open', 'set', 'running'])
     for (const l of [hub.local, hub.bareLocal]) expect(Array.isArray(l.events)).toBe(true)
   })

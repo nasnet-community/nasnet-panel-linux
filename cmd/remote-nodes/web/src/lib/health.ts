@@ -48,7 +48,7 @@ const sameDay = (iso: string, now: number) => new Date(iso).toDateString() === n
 /** A node's health for its card: a tone, a word, and the reason when it is not fine. Worst first. */
 export function health(n: Node, t: T, fmt: Format, now = Date.now()): { tone: HealthTone; label: string; reason: string } {
   const attention = (tone: HealthTone, reason: string) => ({ tone, label: t('node.attention'), reason })
-  if (n.installing) return { tone: 'idle', label: t('node.installingBadge'), reason: '' }
+  if (n.installing) return { tone: 'warn', label: t('node.installingBadge'), reason: '' }
   switch (issues(n).find((i) => i !== 'entryOff')) {
     case 'notFinished':
       return { tone: 'danger', label: t('node.notFinished'), reason: t('node.reason.notFinished') }
