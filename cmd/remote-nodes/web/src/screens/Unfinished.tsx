@@ -108,7 +108,7 @@ function Back() {
   const { t } = useLang()
   return (
     <RouteLink to={{ page: 'root', tab: 'nodes' }} className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-      <ChevronLeft className="h-4 w-4 rtl:-scale-x-100" />
+      <ChevronLeft className="h-4 w-4 rtl-flip" />
       {t('node.all')}
     </RouteLink>
   )

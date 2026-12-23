@@ -1,84 +1,115 @@
+// The page's building blocks, drawn by @nasnet-community/ui, the panel's design system. The
+// screens call these under the names and props they always had; each one hands the work to the
+// design system's component and adds only what the page needs on top: 44 px tap targets on
+// phones, the page's own words for close buttons, and errors that keep a dialog open.
+import { useId, useMemo, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import {
-  createContext,
-  useCallback,
-  useContext,
-  useId,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ButtonHTMLAttributes,
-  type InputHTMLAttributes,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type ReactNode,
-  type SelectHTMLAttributes,
-  type TextareaHTMLAttributes,
-} from 'react'
-import { createPortal } from 'react-dom'
+  Alert,
+  AlertDialog,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+  Badge as UIBadge,
+  Button as UIButton,
+  Card as UICard,
+  Checkbox as UICheckbox,
+  ConfirmDialog,
+  Dialog as UIDialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  Disclosure as UIDisclosure,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+  Input as UIInput,
+  Label,
+  Popover,
+  PopoverContent,
+  PopoverTrigger,
+  Progress,
+  Spinner as UISpinner,
+  StatusDot as UIStatusDot,
+  Switch as UISwitch,
+  Tabs as UITabs,
+  TabsList,
+  TabsTrigger,
+  Textarea as UITextarea,
+  ToggleGroup,
+  ToggleGroupItem,
+  ToastCard,
+  Toaster,
+  buttonVariants,
+  cn,
+  fieldClasses,
+  useAppliedTheme,
+  type ButtonProps as UIButtonProps,
+} from '@nasnet-community/ui'
 import qrcode from 'qrcode-generator'
+import { toast as sonner } from 'sonner'
 import { useLang } from '../i18n'
-import { Check, ChevronDown, Copy, Download, Info, Loader, TriangleAlert, X } from './icons'
+import { Check, Copy, Download, Info, Plus, TriangleAlert } from './icons'
 
-export function cx(...classes: (string | false | null | undefined)[]) {
-  return classes.filter(Boolean).join(' ')
+/** Joins class names; later ones win where two set the same thing. */
+export const cx = cn
+
+type Variant = 'primary' | 'secondary' | 'ghost' | 'danger' | 'success'
+type Size = 'md' | 'sm' | 'icon' | 'xs'
+
+const VARIANTS: Record<Variant, UIButtonProps['variant']> = {
+  primary: 'default',
+  secondary: 'secondary',
+  ghost: 'ghost',
+  danger: 'destructive',
+  // adds something: the panel's green
+  success: 'success',
 }
 
-type Variant = 'primary' | 'secondary' | 'ghost' | 'danger'
-
-// Mirrors nasnet-panel's Button.module.scss variants.
-const VARIANTS: Record<Variant, string> = {
-  primary: 'bg-primary text-primary-foreground border-primary hover:bg-primary-hover',
-  secondary: 'bg-surface-alt text-foreground border-border hover:bg-surface hover:border-border-strong',
-  ghost: 'bg-transparent text-foreground border-transparent hover:bg-surface-alt',
-  danger: 'bg-destructive text-white border-destructive hover:brightness-95',
+// the design system's sizes on desktops; phones get 44 px targets
+const SIZES: Record<Size, [UIButtonProps['size'], string]> = {
+  md: ['default', 'max-sm:h-11 max-sm:px-4'],
+  sm: ['sm', 'max-sm:h-11 max-sm:px-3'],
+  icon: ['icon-sm', 'max-sm:size-11'],
+  xs: ['xs', 'max-sm:h-8'],
 }
 
-// phones get 44 px targets; desktops keep the panel's compact sizes
-const SIZES = {
-  md: 'h-11 px-4 sm:h-9',
-  sm: 'h-11 px-3 text-sm sm:h-8',
-  icon: 'h-11 w-11 sm:h-8 sm:w-8',
-  xs: 'h-8 px-2 text-xs sm:h-6',
-}
-
-export type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
+export type ButtonProps = Omit<UIButtonProps, 'variant' | 'size'> & {
   variant?: Variant
-  size?: keyof typeof SIZES
+  size?: Size
+  /** shows a spinner and keeps it from being pressed again */
   busy?: boolean
 }
 
-/** A button's classes, for the few buttons that can't be a Button (a menu trigger needs a ref). */
-export const btn = (variant: Variant = 'secondary', size: keyof typeof SIZES = 'md', className?: string) =>
-  cx(
-    'inline-flex shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-md border font-medium transition',
-    'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-    'disabled:cursor-not-allowed disabled:opacity-50',
-    SIZES[size],
-    VARIANTS[variant],
-    className,
-  )
+/** A button's classes, for the few things that can't be a Button (a link that looks like one). */
+export const btn = (variant: Variant = 'secondary', size: Size = 'md', className?: string) =>
+  cn(buttonVariants({ variant: VARIANTS[variant], size: SIZES[size][0] }), SIZES[size][1], className)
 
-export function Button({ variant, size, busy = false, className, children, disabled, ...rest }: ButtonProps) {
-  return (
-    <button type="button" disabled={disabled || busy} className={btn(variant, size, className)} {...rest}>
-      {busy && <Loader className="h-4 w-4 animate-spin" />}
-      {children}
-    </button>
-  )
+export function Button({ variant = 'secondary', size = 'md', busy = false, className, ...rest }: ButtonProps) {
+  return <UIButton variant={VARIANTS[variant]} size={SIZES[size][0]} loading={busy} className={cn(SIZES[size][1], className)} {...rest} />
 }
 
-export const FIELD = 'w-full rounded-md border border-border-strong bg-surface text-foreground placeholder:text-muted-foreground focus:outline focus:outline-2 focus:outline-primary disabled:opacity-60'
+/** A field's look, for a control the design system doesn't have. */
+export const FIELD = fieldClasses
 
 export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
-  return <input className={cx(FIELD, 'h-11 px-3 sm:h-9', className)} {...rest} />
+  return <UIInput className={cn('max-sm:h-11', className)} {...rest} />
 }
 
 export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
-  return <textarea className={cx(FIELD, 'min-h-[88px] px-3 py-2 font-mono text-xs', className)} {...rest} />
+  return <UITextarea className={cn('min-h-[88px] font-mono text-xs', className)} {...rest} />
 }
 
+/** A native select in the design system's field look: on phones it opens the system's own picker. */
 export function Select({ className, ...rest }: SelectHTMLAttributes<HTMLSelectElement>) {
-  return <select className={cx(FIELD, 'h-11 px-3 sm:h-9', className)} {...rest} />
+  return <select className={cn(fieldClasses, 'h-9 px-3 max-sm:h-11', className)} {...rest} />
 }
 
 /** What a Field hands its control, so the label, hint and error are tied to it. */
@@ -105,13 +136,13 @@ export function Field({
   const id = useId()
   const note = error || hint
   return (
-    <div className={cx('flex flex-col gap-1.5', className)}>
-      <label htmlFor={id} className="text-sm font-medium text-muted-foreground">
+    <div data-slot="field" className={cn('flex flex-col gap-1.5', className)}>
+      <Label htmlFor={id} className="text-muted-foreground">
         {label}
-      </label>
+      </Label>
       {children({ id, 'aria-describedby': note ? `${id}-n` : undefined, 'aria-invalid': error ? true : undefined })}
       {note && (
-        <p id={`${id}-n`} className={cx('text-xs', error ? 'text-destructive-text' : 'text-muted-foreground')}>
+        <p id={`${id}-n`} className={cn('text-sm', error ? 'text-destructive-text' : 'text-muted-foreground')}>
           {note}
         </p>
       )}
@@ -119,44 +150,138 @@ export function Field({
   )
 }
 
+/** The design system's card: its border, radius, surface and shadow. What goes inside sets its own padding. */
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cx('rounded-lg border border-border bg-card shadow-sm', className)}>{children}</div>
+  return <UICard className={cn('block gap-0 p-0', className)}>{children}</UICard>
 }
 
 export type Tone = 'online' | 'warn' | 'danger' | 'idle' | 'active' | 'muted'
 
-const TONES: Record<Tone, [string, string]> = {
-  online: ['bg-success-soft text-success-text', 'bg-success'],
-  warn: ['bg-warning-soft text-warning-text', 'bg-warning'],
-  danger: ['bg-destructive-soft text-destructive-text', 'bg-destructive'],
-  idle: ['bg-neutral-soft text-muted-foreground', 'bg-muted-foreground'],
-  // a user who may connect but has no connection now
-  active: ['bg-neutral-soft text-foreground', 'bg-success opacity-50'],
-  muted: ['bg-neutral-soft text-muted-foreground', 'bg-muted-foreground'],
+const TONES: Record<Tone, 'success' | 'warning' | 'destructive' | 'neutral'> = {
+  online: 'success',
+  warn: 'warning',
+  danger: 'destructive',
+  idle: 'neutral',
+  // a user who may connect but has no connection now: plain text, a faded green dot
+  active: 'neutral',
+  muted: 'neutral',
 }
 
 export function Badge({ tone, icon, children, className }: { tone: Tone; /** stands in for the dot */ icon?: ReactNode; children: ReactNode; className?: string }) {
+  const dot = tone === 'active' ? <span aria-hidden="true" className="size-1.5 rounded-full bg-success opacity-60" /> : null
   return (
-    <span
-      className={cx(
-        'inline-flex w-fit items-center gap-1.5 whitespace-nowrap rounded-full px-2 py-0.5 text-xs font-medium',
-        TONES[tone][0],
-        className,
-      )}
-    >
-      {icon ?? <span className={cx('h-1.5 w-1.5 shrink-0 rounded-full', TONES[tone][1])} />}
+    <UIBadge variant={TONES[tone]} dot={!icon && !dot} className={cn('normal-case tracking-normal', tone === 'active' && 'text-foreground', className)}>
+      {icon ?? dot}
       {children}
-    </span>
+    </UIBadge>
+  )
+}
+
+// nasnet-ui's status names for our tones; a busy place (installing) shows as pending, amber
+const DOT_STATUS: Record<Tone, string> = {
+  online: 'online',
+  warn: 'degraded',
+  danger: 'offline',
+  idle: 'unknown',
+  active: 'online',
+  muted: 'unknown',
+}
+
+/**
+ * A place's status as nasnet-ui's blinking status dot (amber while it is busy). Hovering, focusing or tapping it opens a
+ * popover with the status and, when there is one, the reason. Keep it outside a link: it is a button.
+ */
+export function StatusDot({ tone, label, reason, busy, align = 'end', className }: { tone: Tone; label: string; reason?: string; busy?: boolean; /** which edge of the dot the popover lines up with: end for a card's corner, start for the start of a row */ align?: 'start' | 'end'; className?: string }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        onMouseEnter={() => setOpen(true)}
+        onMouseLeave={() => setOpen(false)}
+        className={cn('inline-flex size-8 cursor-help items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-info', className)}
+      >
+        {/* blinks like nasnet-panel's live dots, unless it is idle */}
+        <UIStatusDot status={busy ? 'pending' : DOT_STATUS[tone]} pulse={busy || tone !== 'idle'} className="size-2.5" />
+        {/* the details, for screen readers without opening the popover */}
+        <span className="sr-only">
+          {label}
+          {reason && `. ${reason}`}
+        </span>
+      </PopoverTrigger>
+      <PopoverContent align={align} className="w-auto max-w-72 p-3 text-sm" onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()}>
+        <div className="flex items-center gap-2 font-medium">
+          <UIStatusDot status={busy ? 'pending' : DOT_STATUS[tone]} />
+          {label}
+        </div>
+        {reason && (
+          <p dir="auto" className="mt-1 text-muted-foreground">
+            {reason}
+          </p>
+        )}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/**
+ * A green Add button with a limit. At the limit it looks disabled but stays focusable, and hovering,
+ * focusing or tapping it opens a popover that says why it can't add.
+ */
+export function CappedAddButton({ label, full, title, why, onAdd }: { label: string; full: boolean; title: string; why: string; onAdd: () => void }) {
+  const [open, setOpen] = useState(false)
+  const button = (
+    <button
+      type="button"
+      aria-disabled={full || undefined}
+      onClick={() => (full ? setOpen(true) : onAdd())}
+      onMouseEnter={() => full && setOpen(true)}
+      onMouseLeave={() => full && setOpen(false)}
+      className={btn('success', 'md', 'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-success')}
+    >
+      <Plus className="h-4 w-4" /> {label}
+    </button>
+  )
+  if (!full) return button
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger asChild>{button}</PopoverTrigger>
+      <PopoverContent align="end" className="w-[300px] p-3 text-sm leading-normal" onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()}>
+        <b>{title}</b> {why}
+      </PopoverContent>
+    </Popover>
+  )
+}
+
+/**
+ * Something small (a badge) that opens a popover with more about it on hover, focus or tap. The
+ * popover's text is also read with the trigger, so screen readers get it without opening it.
+ */
+export function Explained({ children, details }: { children: ReactNode; details: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  return (
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        onMouseEnter={() => setOpen(true)}
+        onMouseLeave={() => setOpen(false)}
+        className="inline-flex max-w-full cursor-help rounded-full text-start outline-none focus-visible:ring-2 focus-visible:ring-info"
+      >
+        {children}
+        <span className="sr-only">. {details}</span>
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-auto max-w-80 p-3 text-sm" onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()}>
+        {details}
+      </PopoverContent>
+    </Popover>
   )
 }
 
 /** A small chip that says an update is waiting. */
 export function UpdateChip({ children }: { children: ReactNode }) {
   return (
-    <span className="inline-flex items-center gap-1 whitespace-nowrap rounded-full border border-border-strong px-2 py-px text-[11.5px] font-medium text-foreground">
-      <Download className="h-3 w-3" />
+    <UIBadge variant="outline" className="normal-case tracking-normal text-foreground">
+      <Download />
       {children}
-    </span>
+    </UIBadge>
   )
 }
 
@@ -171,53 +296,29 @@ export function Switch({
   disabled?: boolean
   label: string
 }) {
+  // the hit area grows to 44 px on phones; the switch keeps its size
   return (
-    <button
-      type="button"
-      role="switch"
-      aria-checked={checked}
-      aria-label={label}
+    <UISwitch
+      checked={checked}
+      onCheckedChange={onChange}
       disabled={disabled}
-      onClick={() => onChange(!checked)}
-      className="group -my-3 flex h-11 shrink-0 items-center rounded-full focus-visible:outline-none disabled:opacity-50 sm:my-0 sm:h-5"
-    >
-      <span
-        className={cx(
-          'relative h-6 w-10 rounded-full transition sm:h-5 sm:w-9',
-          'group-focus-visible:outline group-focus-visible:outline-2 group-focus-visible:outline-offset-2 group-focus-visible:outline-primary',
-          checked ? 'bg-success' : 'bg-border-strong',
-        )}
-      >
-        <span
-          className={cx(
-            'absolute top-0.5 h-5 w-5 rounded-full bg-white shadow-sm transition-all sm:h-4 sm:w-4',
-            checked ? 'start-[18px]' : 'start-0.5',
-          )}
-        />
-      </span>
-    </button>
+      aria-label={label}
+      className="relative max-sm:after:absolute max-sm:after:-inset-3 max-sm:after:content-['']"
+    />
   )
 }
 
 export function Spinner({ className }: { className?: string }) {
-  // a colour passed in replaces the default; both on one element would leave the stylesheet's order to decide
-  return <Loader className={cx('h-4 w-4 animate-spin', className ?? 'text-muted-foreground')} />
+  // a colour passed in replaces the default
+  return <UISpinner size="sm" className={cn('size-4', className ?? 'text-muted-foreground')} />
 }
 
 /** A thin bar filled to `pct`. */
-export function Bar({ pct, className, fill = 'bg-info' }: { pct: number; className?: string; fill?: string }) {
-  return (
-    <span className={cx('relative block h-1.5 overflow-hidden rounded-full bg-neutral-soft', className)}>
-      <span className={cx('absolute inset-y-0 start-0 rounded-full', fill)} style={{ width: `${Math.max(2, Math.min(100, pct))}%` }} />
-    </span>
-  )
+export function Bar({ pct, className }: { pct: number; className?: string }) {
+  return <Progress aria-hidden="true" tone="success" value={Math.max(2, Math.min(100, pct))} className={cn('block h-1.5 bg-neutral-soft', className)} />
 }
 
 // --- dialogs -------------------------------------------------------------------
-
-const FOCUSABLE = 'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])'
-// open dialogs, innermost last: only it answers Escape and Tab
-const stack: object[] = []
 
 export function Dialog({
   open = true,
@@ -237,94 +338,42 @@ export function Dialog({
   children?: ReactNode
   footer?: ReactNode
   wide?: boolean
-  /** a confirmation: screen readers read it at once */
+  /** a question or a warning that needs an answer: screen readers read it at once */
   alert?: boolean
   closeLabel?: string
 }) {
   const { t } = useLang()
-  const panel = useRef<HTMLDivElement>(null)
-  // a new onClose every parent render must not re-run the focus effect
-  const close = useRef(onClose)
-  close.current = onClose
-  const titleId = useId()
-  // set up before the first paint, so a key pressed right away is not lost
-  useLayoutEffect(() => {
-    if (!open) return
-    const me = {}
-    stack.push(me)
-    const onKey = (e: KeyboardEvent) => {
-      if (stack[stack.length - 1] !== me) return
-      if (e.key === 'Escape') {
-        e.stopPropagation()
-        return close.current()
-      }
-      if (e.key !== 'Tab' || !panel.current) return
-      const items = [...panel.current.querySelectorAll<HTMLElement>(FOCUSABLE)].filter((el) => el.offsetParent !== null)
-      if (!items.length) return
-      const first = items[0]
-      const last = items[items.length - 1]
-      const at = document.activeElement
-      if (!panel.current.contains(at)) {
-        e.preventDefault()
-        first.focus()
-      } else if (e.shiftKey && at === first) {
-        e.preventDefault()
-        last.focus()
-      } else if (!e.shiftKey && at === last) {
-        e.preventDefault()
-        first.focus()
-      }
-    }
-    document.addEventListener('keydown', onKey)
-    const previous = document.activeElement as HTMLElement | null
-    const first = panel.current?.querySelector<HTMLElement>(
-      'input:not([disabled]),textarea,select,button:not([data-close]):not([disabled])',
+  if (alert) {
+    return (
+      <AlertDialog open={open} onOpenChange={(o) => !o && onClose()}>
+        <AlertDialogContent {...(description ? {} : { 'aria-describedby': undefined })}>
+          <AlertDialogHeader>
+            <AlertDialogTitle className="text-lg">{title}</AlertDialogTitle>
+            {description && <AlertDialogDescription>{description}</AlertDialogDescription>}
+          </AlertDialogHeader>
+          {children}
+          {footer && <AlertDialogFooter className="mt-0">{footer}</AlertDialogFooter>}
+        </AlertDialogContent>
+      </AlertDialog>
     )
-    ;(first ?? panel.current)?.focus()
-    return () => {
-      document.removeEventListener('keydown', onKey)
-      stack.splice(stack.indexOf(me), 1)
-      // a trigger that went away (a menu item) can't take it back
-      if (previous?.isConnected) previous.focus()
-    }
-  }, [open])
-
-  if (!open) return null
-  return createPortal(
-    <div className="fixed inset-0 z-40 flex items-end justify-center sm:items-center sm:p-4">
-      <div className="absolute inset-0" style={{ background: 'var(--overlay)' }} onClick={onClose} />
-      <div
-        ref={panel}
-        role={alert ? 'alertdialog' : 'dialog'}
-        aria-modal="true"
-        aria-labelledby={titleId}
-        tabIndex={-1}
-        className={cx(
-          'relative flex max-h-[92vh] w-full flex-col rounded-t-2xl border border-border bg-surface shadow-lg outline-none sm:rounded-lg',
-          wide ? 'sm:max-w-3xl' : 'sm:max-w-md',
-        )}
+  }
+  return (
+    <UIDialog open={open} onOpenChange={(o) => !o && onClose()}>
+      <DialogContent
+        size={wide ? 'lg' : 'md'}
+        closeLabel={closeLabel ?? t('common.close')}
+        className="gap-0 p-0"
+        // without a description there is nothing to point at
+        {...(description ? {} : { 'aria-describedby': undefined })}
       >
-        <span className="mx-auto mt-2 h-1 w-10 rounded-full bg-border-strong sm:hidden" />
-        <div className="flex items-start justify-between gap-4 px-5 pb-3 pt-3 sm:border-b sm:border-border sm:py-4">
-          <div className="min-w-0">
-            <h2 id={titleId} className="text-lg font-semibold leading-snug sm:text-base">
-              {title}
-            </h2>
-            {description && <p className="mt-1 text-sm text-muted-foreground">{description}</p>}
-          </div>
-          <Button variant="ghost" size="icon" onClick={onClose} aria-label={closeLabel ?? t('common.close')} data-close className="-me-2 -mt-1">
-            <X className="h-4 w-4" />
-          </Button>
-        </div>
-        {children && <div className="overflow-y-auto px-5 pb-4 sm:pt-4">{children}</div>}
-        {footer && (
-          <div className="pb-safe grid grid-flow-col auto-cols-fr gap-2 border-t border-border px-5 pt-3 sm:flex sm:justify-end sm:pb-3">
-            {footer}
-          </div>
-        )}
-      </div>
-    </div>,
-    document.body,
+        <DialogHeader className="border-b border-border px-5 py-4">
+          <DialogTitle className="text-lg">{title}</DialogTitle>
+          {description && <DialogDescription>{description}</DialogDescription>}
+        </DialogHeader>
+        {children && <div className="px-5 py-4">{children}</div>}
+        {footer && <DialogFooter className="pb-safe mt-0 border-t border-border px-5 pt-3 sm:pb-3">{footer}</DialogFooter>}
+      </DialogContent>
+    </UIDialog>
   )
 }
 
@@ -346,50 +395,32 @@ export function Confirm({
   onClose: () => void
 }) {
   const { t } = useLang()
-  const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   return (
-    <Dialog
-      alert
-      onClose={onClose}
+    <ConfirmDialog
+      open
+      onOpenChange={(o) => !o && onClose()}
       title={title}
-      footer={
-        <>
-          <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button
-            variant={danger ? 'danger' : 'primary'}
-            busy={busy}
-            onClick={async () => {
-              setBusy(true)
-              try {
-                await onConfirm()
-                onClose()
-              } catch (e) {
-                setError(e instanceof Error ? e.message : String(e))
-                setBusy(false)
-              }
-            }}
-          >
-            {action}
-          </Button>
-        </>
-      }
+      destructive={danger}
+      confirmLabel={action}
+      cancelLabel={t('common.cancel')}
+      onConfirm={async () => {
+        setError(null)
+        try {
+          await onConfirm()
+        } catch (e) {
+          setError(e instanceof Error ? e.message : String(e))
+          throw e
+        }
+      }}
     >
-      <div className="flex flex-col gap-3 text-sm text-muted-foreground">
-        {children}
-        {error && <ErrorBox>{error}</ErrorBox>}
-      </div>
-    </Dialog>
-  )
-}
-
-/** The number a confirmation turns on, big, with what it means. */
-export function Impact({ n, children }: { n: number; children: ReactNode }) {
-  return (
-    <div className={cx('flex items-center gap-3 rounded-md p-3 text-sm text-foreground', n ? 'bg-warning-soft' : 'bg-surface-alt')}>
-      <span className={cx('tabular text-2xl font-semibold', n ? 'text-warning-text' : 'text-muted-foreground')}>{n}</span>
-      <span>{children}</span>
-    </div>
+      {(children || error) && (
+        <div className="flex flex-col gap-3 text-sm text-muted-foreground">
+          {children}
+          {error && <ErrorBox>{error}</ErrorBox>}
+        </div>
+      )}
+    </ConfirmDialog>
   )
 }
 
@@ -409,6 +440,15 @@ export interface MenuItem {
   onSelect: () => void
 }
 
+function ItemText({ item }: { item: MenuItem }) {
+  return (
+    <span className="flex min-w-0 flex-col">
+      {item.label}
+      {item.hint && <span className="text-xs text-muted-foreground">{item.hint}</span>}
+    </span>
+  )
+}
+
 export function Menu({
   label,
   children,
@@ -423,218 +463,93 @@ export function Menu({
   items: MenuItem[]
   className?: string
   variant?: Variant
-  size?: keyof typeof SIZES
+  size?: Size
 }) {
-  const [pos, setPos] = useState<{ top: number; left: number; up: boolean; anchorTop: number; anchorLeft: number } | null>(null)
-  const anchor = useRef<HTMLButtonElement>(null)
-  const panel = useRef<HTMLDivElement>(null)
-  const open = pos !== null
   const radio = items.some((i) => i.checked !== undefined)
-  const close = useCallback((refocus = false) => {
-    setPos(null)
-    if (refocus) anchor.current?.focus()
-  }, [])
-
-  // The menu is portalled to <body> with fixed coordinates, so no card or
-  // table with overflow hidden can clip it.
-  const toggle = () => {
-    if (open) return close()
-    const r = anchor.current!.getBoundingClientRect()
-    const height = items.reduce((h, i) => h + (i.hint ? 56 : 40) + (i.divide ? 9 : 0), 10)
-    const up = r.bottom + height + 8 > window.innerHeight && r.top > height + 8
-    const width = 248
-    // lined up with the trigger's end edge: its right edge, or its left one when the page runs right to left
-    const rtl = document.documentElement.dir === 'rtl'
-    setPos({
-      top: up ? r.top - 4 : r.bottom + 4,
-      left: Math.max(8, Math.min(rtl ? r.left : r.right - width, window.innerWidth - width - 8)),
-      up,
-      anchorTop: r.top,
-      anchorLeft: r.left,
-    })
-  }
-
-  useLayoutEffect(() => {
-    if (!pos) return
-    // Scroll events arrive a frame late, so one from just before the click can
-    // land after the menu opened. Close only if the trigger really moved.
-    const onScroll = () => {
-      const r = anchor.current?.getBoundingClientRect()
-      if (!r || Math.abs(r.top - pos.anchorTop) > 2 || Math.abs(r.left - pos.anchorLeft) > 2) close()
-    }
-    const onDown = (e: MouseEvent) => {
-      const t = e.target as Node
-      if (!anchor.current?.contains(t) && !panel.current?.contains(t)) close()
-    }
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') close(true)
-      else if (e.key === 'Tab') close()
-    }
-    const onResize = () => close()
-    document.addEventListener('mousedown', onDown)
-    document.addEventListener('keydown', onKey)
-    window.addEventListener('scroll', onScroll, true)
-    window.addEventListener('resize', onResize)
-    const enabled = panel.current?.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([aria-disabled="true"])')
-    ;(panel.current?.querySelector<HTMLElement>('[aria-checked="true"]') ?? enabled?.[0])?.focus({ preventScroll: true })
-    return () => {
-      document.removeEventListener('mousedown', onDown)
-      document.removeEventListener('keydown', onKey)
-      window.removeEventListener('scroll', onScroll, true)
-      window.removeEventListener('resize', onResize)
-    }
-  }, [pos, close])
-
-  const onMenuKey = (e: ReactKeyboardEvent) => {
-    const all = [...panel.current!.querySelectorAll<HTMLElement>('[role^="menuitem"]:not([aria-disabled="true"])')]
-    const i = all.indexOf(document.activeElement as HTMLElement)
-    const next =
-      e.key === 'ArrowDown' ? (i + 1) % all.length
-      : e.key === 'ArrowUp' ? (i - 1 + all.length) % all.length
-      : e.key === 'Home' ? 0
-      : e.key === 'End' ? all.length - 1
-      : -1
-    if (next < 0) return
-    e.preventDefault()
-    all[next]?.focus()
-  }
-
+  const current = items.find((i) => i.checked)?.label ?? ''
   return (
-    <>
-      <button
-        ref={anchor}
-        type="button"
-        aria-label={label}
-        aria-haspopup="menu"
-        aria-expanded={open}
-        onClick={toggle}
-        onKeyDown={(e) => {
-          if (e.key === 'ArrowDown' && !open) {
-            e.preventDefault()
-            toggle()
-          }
-        }}
-        className={btn(variant, size, className)}
-      >
-        {children}
-      </button>
-      {pos &&
-        createPortal(
-          <div
-            ref={panel}
-            role="menu"
-            aria-label={label}
-            onKeyDown={onMenuKey}
-            style={{ position: 'fixed', left: pos.left, top: pos.top, transform: pos.up ? 'translateY(-100%)' : undefined }}
-            className="z-50 w-[248px] overflow-hidden rounded-md border border-border bg-surface p-1 shadow-lg"
-          >
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger asChild>
+        <Button variant={variant} size={size} aria-label={label} className={className}>
+          {children}
+        </Button>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" aria-label={label} className="w-62 max-w-[calc(100vw-16px)]">
+        {radio ? (
+          <DropdownMenuRadioGroup value={current} onValueChange={(v) => items.find((i) => i.label === v)?.onSelect()}>
             {items.map((item) => (
               <div key={item.label}>
-                {item.divide && <div className="mx-2 my-1 border-t border-border" />}
-                <button
-                  role={radio ? 'menuitemradio' : 'menuitem'}
-                  aria-checked={radio ? !!item.checked : undefined}
-                  aria-disabled={item.disabled || undefined}
-                  tabIndex={-1}
-                  type="button"
-                  onClick={() => {
-                    if (item.disabled) return
-                    close(true)
-                    item.onSelect()
-                  }}
-                  className={cx(
-                    'flex min-h-[40px] w-full items-start gap-2.5 rounded-[6px] px-2.5 py-2 text-start text-sm focus:bg-neutral-soft focus:outline-none',
-                    item.disabled ? 'cursor-not-allowed text-muted-foreground' : 'hover:bg-neutral-soft',
-                    !item.disabled && (item.danger ? 'text-destructive-text' : 'text-foreground'),
-                  )}
-                >
-                  <span className="mt-0.5 shrink-0 text-muted-foreground [&>svg]:h-4 [&>svg]:w-4">
-                    {radio ? item.checked ? <Check /> : <span className="block h-4 w-4" /> : item.icon}
-                  </span>
-                  <span className="flex min-w-0 flex-col">
-                    {item.label}
-                    {item.hint && <span className="text-xs text-muted-foreground">{item.hint}</span>}
-                  </span>
-                </button>
+                {item.divide && <DropdownMenuSeparator />}
+                <DropdownMenuRadioItem value={item.label} disabled={item.disabled} className="items-start max-sm:min-h-11">
+                  <ItemText item={item} />
+                </DropdownMenuRadioItem>
               </div>
             ))}
-          </div>,
-          document.body,
+          </DropdownMenuRadioGroup>
+        ) : (
+          items.map((item) => (
+            <div key={item.label}>
+              {item.divide && <DropdownMenuSeparator />}
+              <DropdownMenuItem
+                variant={item.danger ? 'destructive' : 'default'}
+                disabled={item.disabled}
+                onSelect={item.onSelect}
+                className="items-start max-sm:min-h-11 [&>svg]:mt-0.5"
+              >
+                {item.icon}
+                <ItemText item={item} />
+              </DropdownMenuItem>
+            </div>
+          ))
         )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+// --- toasts ------------------------------------------------------------------
+
+type Push = (text: string, tone?: 'ok' | 'error', action?: { label: string; run: () => void }) => void
+
+/** The design system's toasts, at the bottom on the end side; errors stay until closed. */
+export function ToastProvider({ children }: { children: ReactNode }) {
+  const { dir } = useLang()
+  const theme = useAppliedTheme()
+  return (
+    <>
+      {children}
+      <Toaster theme={theme} dir={dir} visibleToasts={4} />
     </>
   )
 }
 
-/** A trigger's caption with the arrow that says it opens a list. */
-export const Caret = () => <ChevronDown className="h-3.5 w-3.5 text-muted-foreground" />
-
-// --- toasts ------------------------------------------------------------------
-
-interface Toast {
-  id: number
-  text: string
-  tone: 'ok' | 'error'
-  action?: { label: string; run: () => void }
-}
-
-type Push = (text: string, tone?: Toast['tone'], action?: Toast['action']) => void
-
-const ToastContext = createContext<Push>(() => {})
-
-/** Toasts sit top right under the header on desktops, above the bottom edge on phones; errors stay until closed. */
-export function ToastProvider({ children }: { children: ReactNode }) {
+/**
+ * Shows a toast in the page's words: what happened, and an action when it can be undone. The
+ * design system's toast() takes no words for its close button, so this hands sonner the
+ * design system's own card with the page's.
+ */
+export function useToast(): Push {
   const { t } = useLang()
-  const [toasts, setToasts] = useState<Toast[]>([])
-  const drop = useCallback((id: number) => setToasts((list) => list.filter((x) => x.id !== id)), [])
-  const push = useCallback<Push>(
-    (text, tone = 'ok', action) => {
-      const id = Date.now() + Math.random()
-      setToasts((list) => [...list.slice(-3), { id, text, tone, action }])
-      if (tone === 'ok') setTimeout(() => drop(id), 3500)
+  return useMemo<Push>(
+    () => (text, tone = 'ok', action) => {
+      const error = tone === 'error'
+      sonner.custom(
+        (id) => (
+          <ToastCard
+            kind={error ? 'error' : 'success'}
+            title={text}
+            action={action && { label: action.label, onClick: () => action.run() }}
+            closeButton={error ? 'always' : 'none'}
+            labels={{ close: t('common.dismiss') }}
+            onDismiss={() => sonner.dismiss(id)}
+          />
+        ),
+        { duration: error ? Infinity : 3500 },
+      )
     },
-    [drop],
-  )
-  return (
-    <ToastContext.Provider value={push}>
-      {children}
-      <div data-toasts className="pointer-events-none fixed inset-x-4 bottom-[calc(16px+env(safe-area-inset-bottom)+var(--toast-lift,0px))] z-50 flex flex-col gap-2 sm:bottom-auto sm:end-4 sm:start-auto sm:top-[68px] sm:w-[380px]">
-        {toasts.map((toast) => (
-          <div
-            key={toast.id}
-            data-toast
-            role={toast.tone === 'error' ? 'alert' : 'status'}
-            className={cx(
-              'pointer-events-auto flex items-start gap-3 rounded-md border bg-surface px-4 py-3 text-sm shadow-lg',
-              toast.tone === 'error' ? 'border-destructive text-foreground' : 'border-border-strong text-foreground',
-            )}
-          >
-            {toast.tone === 'error' && <TriangleAlert className="mt-0.5 h-4 w-4 shrink-0 text-destructive-text" />}
-            <span className="min-w-0 flex-1 break-words">{toast.text}</span>
-            {toast.action && (
-              <button
-                type="button"
-                className="-my-1 shrink-0 rounded px-1.5 py-1 font-medium underline underline-offset-2"
-                onClick={() => {
-                  drop(toast.id)
-                  toast.action!.run()
-                }}
-              >
-                {toast.action.label}
-              </button>
-            )}
-            {toast.tone === 'error' && (
-              <button type="button" aria-label={t('common.dismiss')} onClick={() => drop(toast.id)} className="-m-1 shrink-0 rounded p-1 text-muted-foreground hover:text-foreground">
-                <X className="h-4 w-4" />
-              </button>
-            )}
-          </div>
-        ))}
-      </div>
-    </ToastContext.Provider>
+    [t],
   )
 }
-
-export const useToast = () => useContext(ToastContext)
 
 export async function copyText(text: string) {
   try {
@@ -663,7 +578,7 @@ export function CopyButton({
   /** a fuller name for screen readers, when the label alone is ambiguous */
   name?: string
   variant?: Variant
-  size?: keyof typeof SIZES
+  size?: Size
   className?: string
 }) {
   const { t } = useLang()
@@ -680,7 +595,7 @@ export function CopyButton({
         setTimeout(() => setCopied(false), 1500)
       }}
     >
-      {copied ? <Check className="h-4 w-4 text-success-text" /> : <Copy className="h-4 w-4" />}
+      {copied ? <Check className="text-success-text" /> : <Copy />}
       {copied ? t('common.copied') : (label ?? t('common.copy'))}
       <span className="sr-only" aria-live="polite">
         {copied ? t('common.copied') : ''}
@@ -689,6 +604,7 @@ export function CopyButton({
   )
 }
 
+/** The QR code, drawn with the same library that makes the PNG to download (lib/qr.ts), so the two always match. */
 export function QrCode({ text, label, size = 200 }: { text: string; /** what the code holds, for screen readers */ label: string; size?: number }) {
   const svg = useMemo(() => {
     const qr = qrcode(0, 'M')
@@ -708,84 +624,78 @@ export function QrCode({ text, label, size = 200 }: { text: string; /** what the
   )
 }
 
-const NOTICE = {
-  info: 'border-border-strong bg-surface-alt [&>svg]:text-muted-foreground',
-  warn: 'border-warning bg-warning-soft [&>svg]:text-warning-text',
-  danger: 'border-destructive bg-destructive-soft [&>svg]:text-destructive-text',
-}
+const NOTICE = { info: 'neutral', warn: 'warning', danger: 'destructive' } as const
 
+/** A note in the flow of the page. Not announced: it is there from the start. */
 export function Notice({ tone = 'info', children, className }: { tone?: keyof typeof NOTICE; children: ReactNode; className?: string }) {
   const Icon = tone === 'info' ? Info : TriangleAlert
   return (
-    <div className={cx('flex gap-3 rounded-md border p-3 text-sm', NOTICE[tone], className)}>
-      <Icon className="mt-0.5 h-4 w-4 shrink-0" />
-      <div className="min-w-0 break-words">{children}</div>
-    </div>
+    <Alert role={undefined} variant={NOTICE[tone]} className={cn('px-3 text-sm', tone === 'info' && 'bg-surface-alt', className)}>
+      <Icon />
+      <div className="col-start-2 min-w-0 break-words">{children}</div>
+    </Alert>
   )
 }
 
 export function ErrorBox({ children }: { children: ReactNode }) {
   return (
     // the text often comes from the server in English, so each box reads in its own direction
-    <div role="alert" dir="auto" className="whitespace-pre-wrap break-words rounded-md border border-destructive bg-destructive-soft px-3 py-2 text-sm text-destructive-text">
+    <Alert variant="destructive" dir="auto" className="block whitespace-pre-wrap break-words px-3 py-2 text-sm text-destructive-text">
       {children}
-    </div>
+    </Alert>
   )
 }
 
 // --- choices -------------------------------------------------------------------
 
-/** A filter chip that stays pressed while it is the one in use. */
-export function Chip({ on, count, children, onClick }: { on: boolean; count?: number; children: ReactNode; onClick: () => void }) {
-  return (
-    <button
-      type="button"
-      aria-pressed={on}
-      onClick={onClick}
-      className={cx(
-        'inline-flex h-11 shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3.5 text-sm transition sm:h-[30px] sm:px-3',
-        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary',
-        on ? 'border-primary bg-primary text-primary-foreground' : 'border-border bg-card text-foreground hover:border-border-strong',
-      )}
-    >
-      {children}
-      {count !== undefined && <span className="tabular opacity-70">{count}</span>}
-    </button>
-  )
+/** A tick box; the label around it names it. */
+export function Checkbox({
+  checked,
+  onChange,
+  disabled,
+  className,
+}: {
+  checked: boolean
+  onChange: (checked: boolean) => void
+  disabled?: boolean
+  className?: string
+}) {
+  return <UICheckbox checked={checked} disabled={disabled} onCheckedChange={(c) => onChange(c === true)} className={className} />
 }
 
-/** One of a few options, side by side. */
-export function Segmented<T extends string | number>({
-  label,
+/** One of two or three options, side by side, as a radio group: arrow keys move the choice. */
+export function Choice<T extends string>({
   value,
   options,
   onChange,
+  label,
+  labelledBy,
   className,
 }: {
-  label: string
   value: T
   options: [T, string][]
   onChange: (v: T) => void
+  label?: string
+  labelledBy?: string
   className?: string
 }) {
   return (
-    <div role="group" aria-label={label} className={cx('flex rounded-md border border-border bg-surface-alt p-0.5', className)}>
+    <ToggleGroup
+      type="single"
+      role="radiogroup"
+      aria-label={label}
+      aria-labelledby={labelledBy}
+      value={value}
+      // pressing the chosen one again keeps it: one is always chosen
+      onValueChange={(v) => v && onChange(v as T)}
+      className={cn('flex w-full', className)}
+    >
       {options.map(([v, text]) => (
-        <button
-          key={String(v)}
-          type="button"
-          aria-pressed={v === value}
-          onClick={() => onChange(v)}
-          className={cx(
-            'h-10 flex-1 whitespace-nowrap rounded-[6px] px-3 text-sm font-medium transition sm:h-7',
-            'focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
-            v === value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
-          )}
-        >
+        <ToggleGroupItem key={v} value={v} onFocus={() => v !== value && onChange(v)} className="h-8 min-w-0 flex-1 px-2 text-sm max-sm:h-10">
           {text}
-        </button>
+        </ToggleGroupItem>
       ))}
-    </div>
+    </ToggleGroup>
   )
 }
 
@@ -803,33 +713,23 @@ export function Disclosure({
   className?: string
   defaultOpen?: boolean
 }) {
-  const [open, setOpen] = useState(defaultOpen)
-  const id = useId()
   return (
-    <div className={className}>
-      <button
-        type="button"
-        aria-expanded={open}
-        aria-controls={id}
-        onClick={() => setOpen(!open)}
-        className="flex min-h-[44px] w-full items-center justify-between gap-3 text-start focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary sm:min-h-0"
-      >
+    <UIDisclosure
+      defaultOpen={defaultOpen}
+      className={className}
+      title={
         <span className="flex flex-col">
           <span className="font-semibold">{title}</span>
-          {hint && <span className="text-sm text-muted-foreground">{hint}</span>}
+          {hint && <span className="text-sm font-normal text-muted-foreground">{hint}</span>}
         </span>
-        <ChevronDown className={cx('h-4 w-4 shrink-0 text-muted-foreground transition', open && 'rotate-180')} />
-      </button>
-      {open && (
-        <div id={id} className="mt-3">
-          {children}
-        </div>
-      )}
-    </div>
+      }
+    >
+      {children}
+    </UIDisclosure>
   )
 }
 
-/** Tabs with arrow keys that move between them, as screen readers expect. */
+/** The page's tabs, with arrow keys that move between them. The panel below is the caller's. */
 export function Tabs<T extends string>({
   label,
   tabs,
@@ -837,62 +737,44 @@ export function Tabs<T extends string>({
   onChange,
   idBase,
   tight = false,
+  vertical = false,
+  children,
 }: {
   label: string
-  tabs: [T, string][]
+  /** each tab: its value, its name and, if it has one, its icon */
+  tabs: [T, string, ReactNode?][]
   value: T
   onChange: (t: T) => void
   idBase: string
   /** narrower padding below 400 px, so four tabs fit a 320 px phone without scrolling */
   tight?: boolean
+  /** a column on the left from md up, as nasnet-ui's vertical tabs; a row above on phones */
+  vertical?: boolean
+  /** the panel, beside the column when vertical */
+  children?: ReactNode
 }) {
-  const list = useRef<HTMLDivElement>(null)
-  const onKey = (e: ReactKeyboardEvent) => {
-    // from the tab that has focus: a fast second key can beat the re-render
-    const all = [...list.current!.querySelectorAll<HTMLElement>('[role="tab"]')]
-    const at = all.indexOf(document.activeElement as HTMLElement)
-    const i = at >= 0 ? at : tabs.findIndex(([t]) => t === value)
-    // the next tab is on the left when the page runs right to left
-    const [forward, back] = document.documentElement.dir === 'rtl' ? ['ArrowLeft', 'ArrowRight'] : ['ArrowRight', 'ArrowLeft']
-    const next =
-      e.key === forward ? (i + 1) % tabs.length
-      : e.key === back ? (i - 1 + tabs.length) % tabs.length
-      : e.key === 'Home' ? 0
-      : e.key === 'End' ? tabs.length - 1
-      : -1
-    if (next < 0) return
-    e.preventDefault()
-    onChange(tabs[next][0])
-    all[next]?.focus()
-  }
   return (
-    <div
-      ref={list}
-      role="tablist"
-      aria-label={label}
-      onKeyDown={onKey}
-      className={cx('no-scrollbar flex overflow-x-auto border-b border-border', tight ? 'gap-0.5 min-[400px]:gap-1' : 'gap-1')}
-    >
-      {tabs.map(([t, text]) => (
-        <button
-          key={t}
-          id={`${idBase}-${t}`}
-          type="button"
-          role="tab"
-          aria-selected={t === value}
-          aria-controls={`${idBase}-panel`}
-          tabIndex={t === value ? 0 : -1}
-          onClick={() => onChange(t)}
-          className={cx(
-            '-mb-px h-11 shrink-0 border-b-2 text-sm font-medium sm:h-auto sm:py-2',
-            tight ? 'px-1 min-[400px]:px-3' : 'px-3',
-            'focus-visible:outline focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-primary',
-            t === value ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground',
-          )}
-        >
-          {text}
-        </button>
-      ))}
-    </div>
+    <UITabs value={value} onValueChange={(v) => onChange(v as T)} orientation={vertical ? 'vertical' : 'horizontal'}>
+      <div className={cn('flex flex-col gap-3', vertical && 'md:sticky md:top-20 md:w-55 md:shrink-0')}>
+      <TabsList aria-label={label} className={cn(tight ? 'gap-0.5 min-[400px]:gap-1' : 'gap-1')}>
+        {tabs.map(([t, text, icon]) => (
+          <TabsTrigger
+            key={t}
+            value={t}
+            id={`${idBase}-${t}`}
+            aria-controls={`${idBase}-panel`}
+            className={cn('max-sm:h-11', tight && 'px-1 min-[400px]:px-3')}
+            // Radix focuses the tab from code on mousedown, which browsers mark as keyboard focus and ring;
+            // focusing it first without the ring keeps the ring for the keyboard only
+            onMouseDown={(e) => e.button === 0 && (e.currentTarget as HTMLElement).focus({ focusVisible: false } as FocusOptions)}
+          >
+            {icon}
+            {text}
+          </TabsTrigger>
+        ))}
+      </TabsList>
+      </div>
+      {children && <div className="min-w-0 flex-1">{children}</div>}
+    </UITabs>
   )
 }

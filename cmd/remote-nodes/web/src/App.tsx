@@ -1,50 +1,88 @@
-import { useEffect, useState } from 'react'
-import { Moon, RemoteNodesLogo, Sun } from './components/icons'
+import { useEffect, type MouseEvent } from 'react'
+import { AppHeader, LanguageSwitcher, PageShell, ThemeToggle, useAppliedTheme } from '@nasnet-community/ui'
+import enFlag from './assets/flags/en.svg'
+import faFlag from './assets/flags/fa.svg'
 import { JobTray } from './components/jobs'
-import { RouteLink } from './components/link'
-import { Button, ErrorBox } from './components/ui'
+import { BookOpen, GitCommit, RemoteNodesLogo } from './components/icons'
+import { Badge, ErrorBox } from './components/ui'
 import { useConfigState } from './hooks/useConfig'
-import { useRoute } from './hooks/useRoute'
+import { navigate, routeHash, useRoute } from './hooks/useRoute'
 import { LANGS, useErrorText, useLang } from './i18n'
 import { NodeScreen } from './screens/NodeScreen'
 import { RootScreen } from './screens/RootScreen'
 import { RouterScreen } from './screens/RouterScreen'
 
-function ThemeToggle() {
+const HOME = { page: 'root', tab: 'nodes' } as const
+
+function Theme() {
   const { t } = useLang()
-  const [theme, setTheme] = useState(() => document.documentElement.dataset.theme ?? 'dark')
-  const toggle = () => {
-    const next = theme === 'dark' ? 'light' : 'dark'
+  const theme = useAppliedTheme()
+  const set = (next: 'light' | 'dark' | 'system') => {
     document.documentElement.dataset.theme = next
     try {
       localStorage.setItem('theme', next)
     } catch {
       // Storage may be blocked; the choice then lasts for this page view.
     }
-    setTheme(next)
   }
   return (
-    <Button variant="ghost" size="icon" onClick={toggle} aria-label={theme === 'dark' ? t('app.themeToLight') : t('app.themeToDark')}>
-      {theme === 'dark' ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
-    </Button>
+    <ThemeToggle
+      variant="button"
+      value={theme}
+      onValueChange={set}
+      labels={{ toggle: theme === 'dark' ? t('app.themeToLight') : t('app.themeToDark') }}
+    />
   )
 }
 
-/** Switches to the other language, named in its own script. */
-function LanguageButton() {
-  const { lang, setLang } = useLang()
-  const other = lang === 'en' ? 'fa' : 'en'
-  const { name, short } = LANGS[other]
+// the same flags as nasnet-panel's language menu
+const FLAGS = { en: enFlag, fa: faFlag }
+
+/** nasnet-ui's flag menu, each language named in its own script. */
+function LanguageMenu() {
+  const { t, lang, setLang } = useLang()
+  const options = (Object.keys(LANGS) as (keyof typeof LANGS)[]).map((code) => ({
+    value: code,
+    label: <span lang={code}>{LANGS[code].name}</span>,
+    flag: FLAGS[code],
+  }))
+  return <LanguageSwitcher options={options} value={lang} onValueChange={(v) => setLang(v as keyof typeof LANGS)} label={t('app.language')} />
+}
+
+// The plugin is set up from the panel, so its guide is the panel guide's page on plugins (English or Farsi).
+const GUIDE = (lang: string) => `https://www.joinnasnet.com/${lang === 'fa' ? 'fa' : 'en'}/guides/nasnet-panel/plugins/`
+
+/** "Read the user guide" at the bottom of every page, above the footer, however short the page. */
+function GuideLink() {
+  const { t, lang } = useLang()
   return (
-    <Button variant="ghost" size="icon" lang={other} aria-label={name} title={name} className={other === 'fa' ? 'text-sm font-semibold' : 'text-xs font-semibold'} onClick={() => setLang(other)}>
-      {short}
-    </Button>
+    <div className="mt-auto px-6 pt-12 pb-6 text-center text-sm">
+      <a
+        href={GUIDE(lang)}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="inline-flex items-center gap-1 text-primary hover:underline focus-visible:rounded-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
+        <BookOpen className="h-4 w-4" />
+        {t('app.userGuide')}
+      </a>
+    </div>
   )
+}
+
+/**
+ * The header's own link to the first page is a plain "#/": under the hub's <base href> it can reload
+ * the page, so a plain click on it navigates here instead, as RouteLink does.
+ */
+function homeClick(e: MouseEvent<HTMLElement>) {
+  const link = (e.target as HTMLElement).closest('a[data-home], [data-slot="app-header"] > div > a:first-child')
+  if (!link || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return
+  e.preventDefault()
+  navigate(HOME)
 }
 
 export function App() {
   const route = useRoute()
-  const { t } = useLang()
   const errorText = useErrorText()
   const config = useConfigState()
 
@@ -53,36 +91,46 @@ export function App() {
   useEffect(() => window.scrollTo(0, 0), [page])
 
   return (
-    <div className="min-h-screen">
-      <header className="sticky top-0 z-20 border-b border-border bg-surface">
-        <div className="mx-auto flex h-14 max-w-6xl items-center gap-3 px-4">
-          <RouteLink to={{ page: 'root', tab: 'nodes' }} className="flex shrink-0 items-center gap-2.5 font-semibold">
-            <RemoteNodesLogo size={30} />
-            <span dir="ltr">V2ray/Xray</span>
-          </RouteLink>
-          <span className="hidden truncate text-xs text-muted-foreground md:inline">{t('app.subtitle')}</span>
-          <div className="ms-auto flex items-center gap-1 sm:gap-2">
+    <div className="flex min-h-screen flex-col">
+      <AppHeader
+        sticky
+        onClick={homeClick}
+        homeHref={routeHash(HOME)}
+        logo={<RemoteNodesLogo size={30} />}
+        title={<span dir="ltr">V2ray/Xray</span>}
+        // its row is padded 32 px from sm up, PageShell's 24: this lines the two up
+        className="sm:[&>div]:px-6"
+        actions={
+          <div className="flex items-center gap-1 sm:gap-2">
             <JobTray />
-            {config.data && (
-              <span dir="ltr" className="hidden text-xs text-muted-foreground sm:inline">
-                v{config.data.version}
-              </span>
-            )}
-            <LanguageButton />
-            <ThemeToggle />
+            <LanguageMenu />
+            <Theme />
           </div>
-        </div>
-      </header>
-      <main className="mx-auto max-w-6xl px-4 py-6">
-        {config.error != null && !config.data && <ErrorBox>{errorText(config.error)}</ErrorBox>}
-        {route.page === 'root' ? (
-          <RootScreen tab={route.tab} config={config.data} onConfigChanged={config.reload} />
-        ) : route.page === 'router' ? (
-          <RouterScreen tab={route.tab} />
-        ) : (
-          <NodeScreen key={route.id} id={route.id} tab={route.tab} />
-        )}
+        }
+      />
+      <main className="flex flex-1 flex-col">
+        <PageShell>
+          {config.error != null && !config.data && <ErrorBox>{errorText(config.error)}</ErrorBox>}
+          {route.page === 'root' ? (
+            <RootScreen tab={route.tab} config={config.data} onConfigChanged={config.reload} />
+          ) : route.page === 'router' ? (
+            <RouterScreen tab={route.tab} />
+          ) : (
+            <NodeScreen key={route.id} id={route.id} tab={route.tab} />
+          )}
+        </PageShell>
+        <GuideLink />
       </main>
+      <footer className="border-t border-border bg-surface px-6 py-4 text-center text-xs text-muted-foreground">
+        {config.data && (
+          <span dir="ltr">
+            V2ray/Xray v{config.data.version}{' '}
+            <Badge tone="idle" icon={<GitCommit className="h-3.5 w-3.5" />} className="ms-1 font-mono">
+              {config.data.commit}
+            </Badge>
+          </span>
+        )}
+      </footer>
     </div>
   )
 }

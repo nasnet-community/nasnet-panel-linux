@@ -24,6 +24,15 @@ export default defineConfig({
     // `go run ./cmd/remote-nodes` serves the API on :8080 while `npm run dev` serves the page.
     proxy: { '/api': 'http://localhost:8080' },
   },
-  build: { target: 'es2020', chunkSizeWarningLimit: 1024 },
+  build: {
+    target: 'es2020',
+    chunkSizeWarningLimit: 1024,
+    rollupOptions: {
+      // Radix, sonner and lucide mark their modules "use client" for React Server Components, which a single page has nothing to do with
+      onwarn(w, warn) {
+        if (w.code !== 'MODULE_LEVEL_DIRECTIVE') warn(w)
+      },
+    },
+  },
   test: { include: ['src/**/*.test.ts', 'scripts/**/*.test.mjs'] },
 })

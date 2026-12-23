@@ -1,7 +1,6 @@
 import { useState, type FormEvent } from 'react'
-import { Activity, Info, Pencil, Plus, Trash2, Waypoints } from '../components/icons'
-import { Head } from '../components/section'
-import { Badge, Button, Card, ErrorBox, Field, Input, Spinner, btn, cx, useToast } from '../components/ui'
+import { Activity, CircleCheck, CircleX, Pencil, Plus, Trash2, Waypoints } from '../components/icons'
+import { Badge, Button, CappedAddButton, Card, Dialog, Explained, ErrorBox, Field, Input, Spinner, cx, useToast } from '../components/ui'
 import { usePoll } from '../hooks/usePoll'
 import { useErrorText, useLang } from '../i18n'
 import { api, outbounds as outboundsApi, type Outbound, type OutboundCheck, type TestResult } from '../lib/api'
@@ -15,52 +14,38 @@ type Modal = { kind: 'add' } | { kind: 'edit' | 'remove'; id: number }
 /** A row's test: running, or what came back. */
 type RowTest = { busy: true } | { busy: false; result: TestResult } | { busy: false; error: string }
 
-/** Add outbound; at the limit it stays focusable and says why, as Add node does. Hangs its tooltip from a `relative` toolbar. */
+/** Add outbound; at the limit a popover on it says why. */
 function AddButton({ count, max, onAdd }: { count: number; max: number; onAdd: () => void }) {
   const { t } = useLang()
-  const full = max > 0 && count >= max
-  return (
-    <div className="group ms-auto flex flex-wrap items-center justify-end gap-3">
-      {max > 0 && <span className="text-xs text-muted-foreground">{t('ob.count', { n: count, max })}</span>}
-      {full && (
-        <Badge tone="idle" icon={<Info className="h-3.5 w-3.5" />}>
-          {t('nodes.limitReached')}
-        </Badge>
-      )}
-      <button
-        type="button"
-        aria-disabled={full || undefined}
-        aria-describedby={full ? 'ob-cap-tip' : undefined}
-        onClick={() => !full && onAdd()}
-        className={btn('primary', 'md', 'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-primary')}
-      >
-        <Plus className="h-4 w-4" /> {t('ob.add')}
-      </button>
-      {full && (
-        <div
-          id="ob-cap-tip"
-          role="tooltip"
-          className="absolute inset-x-0 top-full z-30 mt-1.5 hidden rounded-md border border-border-strong bg-surface px-3 py-2.5 text-sm leading-normal shadow-lg group-focus-within:block group-hover:block sm:inset-x-auto sm:end-0 sm:w-[300px]"
-        >
-          <b>{t('ob.limit.title', { max })}</b> {t('ob.limit.why')}
-        </div>
-      )}
-    </div>
-  )
+  return <CappedAddButton label={t('ob.add')} full={max > 0 && count >= max} title={t('ob.limit.title', { max })} why={t('ob.limit.why')} onAdd={onAdd} />
 }
 
-/** How an outbound is doing: a badge, and under it why it is down in the core's words. `full`: on a card, with room to say what the fallback does. */
-function StateCell({ o, full = false }: { o: Outbound; full?: boolean }) {
+/** How an outbound is doing: a badge; why it is down (in the core's words) and what the fallback does open from it in a popover. */
+function StateCell({ o, test }: { o: Outbound; test?: RowTest }) {
   const { t } = useLang()
   const s = stateOf(o, t)
+  const badge = <Badge tone={s.tone}>{s.label}</Badge>
+  const note = s.key === 'fallback' ? t('ob.state.fallbackNote') : ''
   return (
-    <div data-state={s.key} className="flex min-w-0 flex-col gap-1">
-      <Badge tone={s.tone}>{s.label}</Badge>
-      {full && s.key === 'fallback' && <span className="text-xs text-muted-foreground">{t('ob.state.fallbackNote')}</span>}
-      {s.detail && (
-        <span dir="auto" title={s.detail} className={cx('line-clamp-2 break-words text-xs', s.key === 'down' ? 'text-destructive-text' : 'text-warning-text', !full && 'max-w-[16rem]')}>
-          {s.detail}
-        </span>
+    <div data-state={s.key} className="flex min-w-0 items-center gap-1.5">
+      <TestMark test={test} />
+      {s.detail || note ? (
+        <Explained
+          details={
+            <span className="flex flex-col gap-1">
+              {note && <span className="text-muted-foreground">{note}</span>}
+              {s.detail && (
+                <span dir="auto" className={cx('break-words', s.key === 'down' ? 'text-destructive-text' : 'text-warning-text')}>
+                  {s.detail}
+                </span>
+              )}
+            </span>
+          }
+        >
+          {badge}
+        </Explained>
+      ) : (
+        badge
       )}
     </div>
   )
@@ -80,11 +65,23 @@ const Server = ({ o }: { o: Outbound }) => (
 )
 
 /** What came back from a row's Test, read out when it arrives. */
-function TestLine({ test }: { test: RowTest | undefined }) {
+/** The last test's answer, as a tick or a cross in front of the state; what came back opens from it. */
+function TestMark({ test }: { test: RowTest | undefined }) {
+  const { t } = useLang()
+  if (!test || test.busy) return null
+  const ok = 'result' in test && test.result.ok
+  const answer = 'result' in test ? <TestAnswer result={test.result} /> : <span dir="auto" className="break-words text-xs text-destructive-text">{test.error}</span>
   return (
-    <div role="status" className="min-w-0">
-      {test && !test.busy && ('result' in test ? <TestAnswer result={test.result} /> : <span dir="auto" className="break-words text-xs text-destructive-text">{test.error}</span>)}
-    </div>
+    <>
+      <Explained details={answer}>
+        {ok ? <CircleCheck className="h-4 w-4 text-success-text" /> : <CircleX className="h-4 w-4 text-destructive-text" />}
+        <span className="sr-only">{t('ob.test')}</span>
+      </Explained>
+      {/* read out when the answer comes */}
+      <span role="status" className="sr-only">
+        {'result' in test ? (test.result.ok ? t('ob.test.ok', { delay: t('unit.ms', { n: test.result.delayMs ?? 0 }) }) : t('ob.test.failed')) : test.error}
+      </span>
+    </>
   )
 }
 
@@ -110,7 +107,8 @@ function RowActions({ o, test, onTest, onEdit, onRemove, className }: { o: Outbo
 }
 
 /** The address the health check fetches through each outbound in use. Empty is the hub's default, which the field shows. */
-function CheckCard({ check, onSaved }: { check: OutboundCheck; onSaved: (c: OutboundCheck) => void }) {
+/** The health check's address, in a dialog the sidebar's button opens. */
+function CheckDialog({ check, onSaved, onClose }: { check: OutboundCheck; onSaved: (c: OutboundCheck) => void; onClose: () => void }) {
   const { t } = useLang()
   const errorText = useErrorText()
   const toast = useToast()
@@ -129,6 +127,7 @@ function CheckCard({ check, onSaved }: { check: OutboundCheck; onSaved: (c: Outb
       setUrl(fresh.url)
       toast(fresh.url ? t('ob.check.saved', { url: fresh.url }) : t('ob.check.reset'))
       onSaved(fresh)
+      onClose()
     } catch (e) {
       setError(errorText(e))
     } finally {
@@ -137,8 +136,7 @@ function CheckCard({ check, onSaved }: { check: OutboundCheck; onSaved: (c: Outb
   }
 
   return (
-    <Card className="flex flex-col gap-3 p-4">
-      <Head title={t('ob.check.title')} hint={t('ob.check.hint')} />
+    <Dialog onClose={onClose} title={t('ob.check.title')} description={t('ob.check.hint')}>
       <form
         className="flex flex-col gap-2 sm:flex-row sm:items-start"
         noValidate
@@ -177,7 +175,21 @@ function CheckCard({ check, onSaved }: { check: OutboundCheck; onSaved: (c: Outb
       </form>
       <p className="text-xs text-muted-foreground">{t('ob.check.every', { n: check.seconds })}</p>
       {error && <ErrorBox>{error}</ErrorBox>}
-    </Card>
+    </Dialog>
+  )
+}
+
+/** The toolbar's Health check button, and its dialog. */
+function CheckButton({ check, onSaved }: { check: OutboundCheck; onSaved: (c: OutboundCheck) => void }) {
+  const { t } = useLang()
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <Button aria-haspopup="dialog" onClick={() => setOpen(true)}>
+        <Activity className="h-4 w-4" /> {t('ob.check.title')}
+      </Button>
+      {open && <CheckDialog key={check.url} check={check} onSaved={onSaved} onClose={() => setOpen(false)} />}
+    </>
   )
 }
 
@@ -229,7 +241,10 @@ export function OutboundsScreen() {
     <div className="flex flex-col gap-4">
       <div className="relative flex flex-wrap items-center justify-between gap-3">
         <p className="text-sm text-muted-foreground">{t('ob.intro')}</p>
-        <AddButton count={count} max={max} onAdd={add} />
+        <div className="ms-auto flex flex-wrap items-center gap-3">
+          {data && <CheckButton check={data.check} onSaved={(check) => list.setData((d) => (d ? { ...d, check } : d))} />}
+          <AddButton count={count} max={max} onAdd={add} />
+        </div>
       </div>
 
       {list.error != null && <ErrorBox>{errorText(list.error)}</ErrorBox>}
@@ -240,7 +255,7 @@ export function OutboundsScreen() {
           <Waypoints className="h-6 w-6 text-muted-foreground" />
           <h2 className="text-base font-semibold">{t('ob.empty.title')}</h2>
           <p className="max-w-md text-sm text-muted-foreground">{t('ob.empty.text')}</p>
-          <Button variant="primary" className="mt-1" onClick={add}>
+          <Button variant="success" className="mt-1" onClick={add}>
             <Plus className="h-4 w-4" /> {t('ob.addFirst')}
           </Button>
         </Card>
@@ -286,8 +301,7 @@ export function OutboundsScreen() {
                         <Server o={o} />
                       </td>
                       <td className="px-3 py-3">
-                        <StateCell o={o} />
-                        <TestLine test={tests[o.id]} />
+                        <StateCell o={o} test={tests[o.id]} />
                       </td>
                       <td className="tabular whitespace-nowrap px-3 py-3">
                         <div>{trafficText(fmt, o)}</div>
@@ -316,7 +330,7 @@ export function OutboundsScreen() {
                     <KindLine o={o} />
                   </div>
                 </div>
-                <StateCell o={o} full />
+                <StateCell o={o} test={tests[o.id]} />
                 <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-1 text-sm">
                   <dt className="text-muted-foreground">{t('ob.col.server')}</dt>
                   <dd className="min-w-0">
@@ -330,19 +344,15 @@ export function OutboundsScreen() {
                   </dd>
                 </dl>
                 <div className="mt-auto flex flex-wrap items-end justify-between gap-2">
-                  <TestLine test={tests[o.id]} />
                   {actions(o, '-my-1 ms-auto')}
                 </div>
               </li>
             ))}
           </ul>
-
-          <p className="text-xs text-muted-foreground">{t('ob.legend')}</p>
         </>
       )}
 
       {/* a new key when the hub's address changes, so the field starts from it */}
-      {data && <CheckCard key={data.check.url} check={data.check} onSaved={(check) => list.setData((d) => (d ? { ...d, check } : d))} />}
 
       {modal?.kind === 'add' && <AddOutboundDialog onClose={close} onAdded={changed} />}
       {modal?.kind === 'edit' && open && (

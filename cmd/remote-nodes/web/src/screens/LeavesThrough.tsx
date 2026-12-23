@@ -8,10 +8,11 @@ import { outbounds as outboundsApi } from '../lib/api'
 import { routeChoices, routeName, serverText, stateOf } from '../lib/outbounds'
 
 /**
- * "Leaves through" on a node's or This router's Settings tab: the router's VPN or one of the outbounds,
+ * "Leaves through" on a node's or Local node's Settings tab: the router's VPN or one of the outbounds,
  * with how the chosen one is doing. Saving goes through a confirmation (`onSave`), as the bridge restarts.
  */
-export function LeavesThroughCard({ outboundId, where, onSave }: { outboundId: number; where: 'node' | 'router'; onSave: (outboundId: number, target: string) => void }) {
+export function LeavesThroughCard({ outboundId, where, onSave, bare = false }: { outboundId: number; where: 'node' | 'router'; onSave: (outboundId: number, target: string) => void; /** a row of a list that is already a card */ bare?: boolean }) {
+  const Box = bare ? 'div' : Card
   const { t, lang } = useLang()
   const errorText = useErrorText()
   const list = usePoll(outboundsApi.list, 10000)
@@ -33,7 +34,7 @@ export function LeavesThroughCard({ outboundId, where, onSave }: { outboundId: n
   const state = current ? stateOf(current, t) : null
 
   return (
-    <Card className="flex flex-col gap-3 p-4">
+    <Box className="flex flex-col gap-3 p-4">
       <Head title={t('via.title')} hint={t(where === 'node' ? 'via.hint.node' : 'via.hint.router')} />
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
         <Select aria-label={t('via.title')} className="min-w-0 sm:max-w-sm" value={choice} disabled={!outs} onChange={(e) => setChoice(Number(e.target.value))}>
@@ -67,7 +68,7 @@ export function LeavesThroughCard({ outboundId, where, onSave }: { outboundId: n
         </p>
       )}
       {list.error != null && !outs && <ErrorBox>{errorText(list.error)}</ErrorBox>}
-    </Card>
+    </Box>
   )
 }
 

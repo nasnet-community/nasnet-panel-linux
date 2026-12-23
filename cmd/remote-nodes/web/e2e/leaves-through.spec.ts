@@ -8,7 +8,7 @@ const choice = (page: Page) => card(page).getByRole('combobox', { name: 'Leaves 
 
 async function openRouterSettings(page: Page) {
   await page.goto('/#/router/settings')
-  await expect(page.getByRole('heading', { level: 1, name: 'This router' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Local node' })).toBeVisible()
 }
 
 test.describe("a node's Settings tab", () => {
@@ -104,25 +104,25 @@ test.describe("a node's Settings tab", () => {
   })
 })
 
-test.describe("This router's Settings tab", () => {
+test.describe("Local node's Settings tab", () => {
   test.beforeEach(async ({ request }) => {
     await reset(request, { local: 'on' })
   })
 
-  test('changes where This router leaves through, after asking', async ({ page }) => {
+  test('changes where Local node leaves through, after asking', async ({ page }) => {
     await openRouterSettings(page)
-    await expect(card(page)).toContainText('Where traffic from This router goes out to the internet.')
+    await expect(card(page)).toContainText('Where traffic from Local node goes out to the internet.')
     await expect(choice(page)).toHaveValue('3')
     await expect(card(page)).toContainText("Paris doesn't answer, so this traffic stops until it does.")
     await choice(page).selectOption({ label: 'Frankfurt · VLESS · TCP · REALITY' })
     await card(page).getByRole('button', { name: 'Save…' }).click()
-    const ask = confirmDialog(page, 'Change where This router leaves through?')
+    const ask = confirmDialog(page, 'Change where Local node leaves through?')
     await expect(ask).toContainText('Its traffic will leave through Frankfurt.')
     await expect(ask).toContainText('Open connections drop for a few seconds')
     const sent = page.waitForRequest((r) => r.url().endsWith('/api/local/route') && r.method() === 'PUT')
     await ask.getByRole('button', { name: 'Change' }).click()
     expect((await sent).postDataJSON()).toEqual({ outboundId: 1 })
-    await expect(toast(page, 'This router now leaves through Frankfurt')).toBeVisible()
+    await expect(toast(page, 'Local node now leaves through Frankfurt')).toBeVisible()
     await expect(choice(page)).toHaveValue('1')
 
     // its Status tab says it too
@@ -135,8 +135,8 @@ test.describe("This router's Settings tab", () => {
     await openRouterSettings(page)
     await choice(page).selectOption('0')
     await card(page).getByRole('button', { name: 'Save…' }).click()
-    await confirmDialog(page, 'Change where This router leaves through?').getByRole('button', { name: 'Change' }).click()
-    await expect(toast(page, "This router now leaves through Router's VPN")).toBeVisible()
+    await confirmDialog(page, 'Change where Local node leaves through?').getByRole('button', { name: 'Change' }).click()
+    await expect(toast(page, "Local node now leaves through Router's VPN")).toBeVisible()
     await page.getByRole('tab', { name: 'Status' }).click()
     await expect(page.locator('dt').filter({ hasText: /^Leaves through$/ }).locator('xpath=..')).toContainText("the router's VPN")
     await page.getByRole('button', { name: 'فارسی' }).click()

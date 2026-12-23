@@ -1,22 +1,22 @@
 import type { Page } from '@playwright/test'
-import { PAGE, attention, card, chip, dialog, expect, reset, test, toast } from './fixtures'
+import { PAGE, attention, card, chip, dialog, nodeCards, toast, reset, test, expect } from './fixtures'
 import { confirmDialog, menuItem, openMenu, overflow, panel, row as statusRow, verdictChip } from './node-helpers'
 import { addButton, flipper, isTable, linkText, openSubscriptions, placeTabs, qrPath, row, shownQrPath } from './subs'
 
-// This router: the router's own entry, which subscriptions connect to with no node. The fixture resets
+// Local node: the router's own entry, which subscriptions connect to with no node. The fixture resets
 // with it off, so each test here asks for the state it is about.
 
 const CLOUD = 'a1b2c3d4e5f6.sn.mynetname.net'
 const KEY = 'Hq3vT9mXb2KdR7wLpN5sYc8ZfA1eJ4uG6oQ0iVtBnMk'
 
 /** The card of the entry while it is off: no link, a heading and a button. */
-const offCard = (page: Page) => page.getByRole('heading', { level: 2, name: 'This router' }).locator('xpath=ancestor::div[contains(@class, "rounded-lg")][1]')
+const offCard = (page: Page) => page.getByRole('heading', { level: 2, name: 'Local node' }).locator('xpath=ancestor::div[contains(@class, "rounded-lg")][1]')
 
 type Tab = 'subscriptions' | 'status' | 'settings'
 
 async function openRouter(page: Page, tab: Tab = 'subscriptions') {
   await page.goto(`/#/router${tab === 'subscriptions' ? '' : `/${tab}`}`)
-  await expect(page.getByRole('heading', { level: 1, name: 'This router' })).toBeVisible()
+  await expect(page.getByRole('heading', { level: 1, name: 'Local node' })).toBeVisible()
 }
 
 /** The port in the page's header, once there is one. */
@@ -29,23 +29,22 @@ async function headerPort(page: Page): Promise<string> {
 test.describe('the card on the Nodes tab', () => {
   test('is first, off until it is switched on, and then waits for the router to open the port', async ({ page }) => {
     await page.goto('/')
-    await expect(page.getByText('Places subscriptions connect to: this router and your nodes.')).toBeVisible()
     const off = offCard(page)
     await expect(off).toContainText('Off')
     await expect(off).toContainText('Run Xray on this router.')
     // with nodes beside it, it keeps to the size of a card
     await expect(off).not.toContainText('Add a subscription.')
-    await expect(card(page, 'This router')).toHaveCount(0)
+    await expect(card(page, 'Local node')).toHaveCount(0)
     // it comes before the nodes
-    await expect(page.locator('main .grid > *').first()).toContainText('This router')
+    await expect(page.locator('main .grid > *').first()).toContainText('Local node')
 
     await off.getByRole('button', { name: 'Turn on' }).click()
-    const d = confirmDialog(page, 'Turn on This router?')
+    const d = confirmDialog(page, 'Turn on Local node?')
     await expect(d).toContainText('The router opens one port on the Domestic link')
     await d.getByRole('button', { name: 'Turn on' }).click()
-    await expect(toast(page, 'This router is turning on')).toBeVisible()
+    await expect(toast(page, 'Local node is turning on')).toBeVisible()
 
-    const on = card(page, 'This router')
+    const on = card(page, 'Local node')
     await expect(on).toContainText('Starting')
     await expect(on).toContainText('Waiting for the router to open the port. This takes up to a minute.')
     // the router picks the port, and the card has it once it is open
@@ -69,17 +68,17 @@ test.describe('the card on the Nodes tab', () => {
   test('says who is online and what it moved while it works, and opens its page', async ({ page, request }) => {
     await reset(request, { local: 'on' })
     await page.goto('/')
-    const c = card(page, 'This router')
+    const c = card(page, 'Local node')
     await expect(c).toContainText(`${CLOUD}:41873`)
     await expect(c).toContainText('Working')
     await expect(c).toContainText('2 of 5 online')
     await expect(c).toContainText(/1\.\d GB today/)
     await expect(c).toContainText('Xray 26.10.21 · no server needed')
     // it is not a node: the count of nodes stays what it was
-    await expect(page.getByText('3 of 3 nodes')).toBeVisible()
+    await expect(nodeCards(page)).toHaveCount(3)
     await c.click()
     await expect(page).toHaveURL(/#\/router$/)
-    await expect(page.getByRole('heading', { level: 1, name: 'This router' })).toBeVisible()
+    await expect(page.getByRole('heading', { level: 1, name: 'Local node' })).toBeVisible()
   })
 
   test('says what is in the way in each state', async ({ page, request }) => {
@@ -87,7 +86,7 @@ test.describe('the card on the Nodes tab', () => {
       await reset(request, state)
       await page.goto('/')
       await page.reload()
-      const c = card(page, 'This router')
+      const c = card(page, 'Local node')
       await expect(c).toContainText(badge)
       await expect(c).toContainText(reason)
     }
@@ -124,25 +123,25 @@ test.describe("the router's page", () => {
 
   test('lists every subscription with its switch for the router', async ({ page }) => {
     await openRouter(page)
-    await expect(flipper(page, 'Sara', 'This router')).toHaveAttribute('aria-checked', 'true')
-    await expect(page.locator('main')).toContainText('On this router')
+    await expect(flipper(page, 'Sara', 'Local node')).toHaveAttribute('aria-checked', 'true')
+    await expect(page.locator('main')).toContainText('On Local node')
     await expect(page.locator('main')).toContainText('5 of 7')
     await expect(row(page, 'Mina')).toContainText('Online')
     await expect(row(page, 'Mina')).toContainText('2 connections')
     await expect(row(page, 'Kian').locator('[data-status]')).toHaveText('Off')
-    if (isTable(page)) await expect(page.getByRole('columnheader')).toHaveText(['Subscription', 'On this router', 'Traffic', 'Traffic limit', 'Days left', 'Actions'])
+    if (isTable(page)) await expect(page.getByRole('columnheader')).toHaveText(['Subscription', 'On Local node', 'Traffic', 'Traffic limit', 'Days left', 'Actions'])
 
-    await flipper(page, 'Kian', 'This router').click()
-    await expect(toast(page, 'Kian switched on for This router')).toBeVisible()
-    await expect(flipper(page, 'Kian', 'This router')).toHaveAttribute('aria-checked', 'true')
+    await flipper(page, 'Kian', 'Local node').click()
+    await expect(toast(page, 'Kian switched on for Local node')).toBeVisible()
+    await expect(flipper(page, 'Kian', 'Local node')).toHaveAttribute('aria-checked', 'true')
     await expect(page.locator('main')).toContainText('6 of 7')
 
     // off again, with a way back
-    await flipper(page, 'Kian', 'This router').click()
-    const off = toast(page, 'Kian switched off on This router')
+    await flipper(page, 'Kian', 'Local node').click()
+    const off = toast(page, 'Kian switched off on Local node')
     await expect(off).toBeVisible()
     await off.getByRole('button', { name: 'Undo' }).click()
-    await expect(flipper(page, 'Kian', 'This router')).toHaveAttribute('aria-checked', 'true')
+    await expect(flipper(page, 'Kian', 'Local node')).toHaveAttribute('aria-checked', 'true')
   })
 
   test("shares a link that carries the router's name and port, and replaces it", async ({ page }) => {
@@ -164,7 +163,7 @@ test.describe("the router's page", () => {
   test('says how it is doing on the Status tab', async ({ page }) => {
     await openRouter(page, 'status')
     await expect(page.getByRole('heading', { name: 'Everything is working' })).toBeVisible()
-    await expect(page.getByText(/Last report \d+ s ago/)).toBeVisible()
+    await expect(page.getByText(/Last report/)).toHaveCount(0)
     await expect(verdictChip(page, 'Port', 'open')).toBeVisible()
     await expect(verdictChip(page, 'Reality target', 'set')).toBeVisible()
     await expect(verdictChip(page, "Router's Xray", 'running')).toBeVisible()
@@ -200,13 +199,13 @@ test.describe("the router's page", () => {
     await expect(address).toContainText('from IP Cloud')
     await expect(address.getByRole('button', { name: 'Use my own name…' })).toBeEnabled()
     await expect(panel(page, 'Port')).toContainText('Port 41873')
-    await expect(panel(page, 'Port')).toContainText('The port on the Domestic link that every link for This router carries.')
+    await expect(panel(page, 'Port')).toContainText('The port on the Domestic link that every link for Local node carries.')
     await expect(panel(page, 'Reality target')).toContainText('www.example.com:443')
     const keys = panel(page, 'Keys')
     await expect(keys.getByText(KEY, { exact: true })).toBeVisible()
     await expect(keys.getByText('9f3a1c7e', { exact: true })).toBeVisible()
-    await expect(panel(page, 'Turn off This router')).toContainText('Subscriptions keep their switches and keys')
-    await expect(page.getByRole('button', { name: /^Advanced/ })).toHaveAttribute('aria-expanded', 'false')
+    await expect(panel(page, 'Turn off Local node')).toContainText('Subscriptions keep their switches and keys')
+    await expect(page.getByRole('heading', { name: 'Server name' })).toBeVisible()
   })
 
   test('takes a name of its own for the links, and goes back to the IP Cloud name', async ({ page }) => {
@@ -214,7 +213,7 @@ test.describe("the router's page", () => {
     await panel(page, 'Address').getByRole('button', { name: 'Use my own name…' }).click()
     const d = dialog(page, 'Name in links')
     await expect(d).toContainText("It must point at this router's address on the Domestic link, 198.51.100.24.")
-    await expect(d).toContainText('This changes every link for This router.')
+    await expect(d).toContainText('This changes every link for Local node.')
     const save = d.getByRole('button', { name: 'Save and apply' })
     await expect(save).toBeDisabled()
     await d.getByLabel('Name', { exact: true }).fill('not a name')
@@ -247,15 +246,15 @@ test.describe("the router's page", () => {
     await openRouter(page, 'settings')
     await panel(page, 'Port').getByRole('button', { name: 'Change port…' }).click()
     const d = dialog(page, 'Change the port')
-    await expect(d).toContainText('This router takes subscriptions on port 41873 of the Domestic link now.')
+    await expect(d).toContainText('Local node takes subscriptions on port 41873 of the Domestic link now.')
     // five subscriptions are on it, and each gets a new link
     await expect(d).toContainText('5')
     await expect(d).toContainText('subscriptions get new links. Each needs its new link shared again.')
     await d.getByRole('button', { name: 'Pick at random' }).click()
     await expect(toast(page, 'The router is opening a new port')).toBeVisible()
     await expect(d).toBeHidden()
-    await expect(attention(page)).toContainText('This router is starting')
-    await expect(page.getByText('This router is starting')).toHaveCount(0, { timeout: 15000 })
+    await expect(attention(page)).toContainText('Local node is starting')
+    await expect(page.getByText('Local node is starting')).toHaveCount(0, { timeout: 15000 })
     const port = await headerPort(page)
     expect(port).not.toBe('41873')
     await expect(panel(page, 'Port')).toContainText(`Port ${port}`)
@@ -286,7 +285,7 @@ test.describe("the router's page", () => {
     await apply.click()
     await expect(toast(page, 'The router is moving to port 443')).toBeVisible()
     await expect(d).toBeHidden()
-    await expect(page.getByText('This router is starting')).toHaveCount(0, { timeout: 15000 })
+    await expect(page.getByText('Local node is starting')).toHaveCount(0, { timeout: 15000 })
     expect(await headerPort(page)).toBe('443')
     await expect(panel(page, 'Port')).toContainText('Port 443')
     await page.getByRole('tab', { name: 'Subscriptions' }).click()
@@ -302,7 +301,7 @@ test.describe("the router's page", () => {
     await d.getByLabel('Port', { exact: true }).fill('8080')
     await d.getByRole('button', { name: 'Save and apply' }).click()
     await expect(toast(page, 'The router is moving to port 8080')).toBeVisible()
-    await expect(page.getByText('This router is starting')).toHaveCount(0, { timeout: 15000 })
+    await expect(page.getByText('Local node is starting')).toHaveCount(0, { timeout: 15000 })
     const port = panel(page, 'Port')
     await expect(port).toContainText('Port 41873')
     await expect(port).toContainText('The router kept this port: port 8080 is already forwarded to something else on it.')
@@ -312,7 +311,7 @@ test.describe("the router's page", () => {
     await page.getByRole('tab', { name: 'Settings' }).click()
     await panel(page, 'Port').getByRole('button', { name: 'Change port…' }).click()
     await dialog(page, 'Change the port').getByRole('button', { name: 'Pick at random' }).click()
-    await expect(page.getByText('This router is starting')).toHaveCount(0, { timeout: 15000 })
+    await expect(page.getByText('Local node is starting')).toHaveCount(0, { timeout: 15000 })
     await expect(panel(page, 'Port')).not.toContainText('already forwarded')
   })
 
@@ -359,23 +358,22 @@ test.describe("the router's page", () => {
     await openRouter(page, 'settings')
     await openMenu(page)
     await menuItem(page, 'Rotate keys').click()
-    const d = confirmDialog(page, 'Rotate the keys on This router?')
+    const d = confirmDialog(page, 'Rotate the keys on Local node?')
     await expect(d).toContainText('subscriptions get new links.')
     await d.getByRole('button', { name: 'Rotate keys' }).click()
-    await expect(toast(page, 'Keys rotated on This router')).toBeVisible()
+    await expect(toast(page, 'Keys rotated on Local node')).toBeVisible()
     await expect(panel(page, 'Keys').getByText(KEY, { exact: true })).toHaveCount(0)
   })
 
   test('takes a server name of its own, after a confirmation', async ({ page }) => {
     await openRouter(page, 'settings')
-    await page.getByRole('button', { name: /^Advanced/ }).click()
     await page.getByLabel('Same as the Reality target').uncheck()
     await page.getByLabel('Server name', { exact: true }).fill('cdn.example.com')
     await page.getByRole('button', { name: 'Save server name…' }).click()
-    const d = confirmDialog(page, 'Change the server name on This router?')
+    const d = confirmDialog(page, 'Change the server name on Local node?')
     await expect(d).toContainText('The server name becomes cdn.example.com.')
     await d.getByRole('button', { name: 'Change server name' }).click()
-    await expect(toast(page, 'Server name changed on This router')).toBeVisible()
+    await expect(toast(page, 'Server name changed on Local node')).toBeVisible()
     // the form starts again from what the entry has now
     await expect(page.getByLabel('Same as the Reality target')).not.toBeChecked()
     await expect(page.getByLabel('Server name', { exact: true })).toHaveValue('cdn.example.com')
@@ -383,23 +381,23 @@ test.describe("the router's page", () => {
 
   test('turns off and on again with the same port, keys and switches', async ({ page }) => {
     await openRouter(page, 'settings')
-    await panel(page, 'Turn off This router').getByRole('button', { name: 'Turn off…' }).click()
-    const d = confirmDialog(page, 'Turn off This router?')
-    await expect(d).toContainText('subscriptions lose their links here until This router is on again.')
+    await page.getByRole('button', { name: 'Turn off', exact: true }).click()
+    const d = confirmDialog(page, 'Turn off Local node?')
+    await expect(d).toContainText('subscriptions lose their links here until Local node is on again.')
     await expect(d).toContainText('turning it on again brings back the same links')
     await d.getByRole('button', { name: 'Turn off' }).click()
-    await expect(toast(page, 'This router is off')).toBeVisible()
+    await expect(toast(page, 'Local node is off')).toBeVisible()
 
     // off, it has no tabs: only what it is and the way to turn it on
     await expect(page.getByRole('tab')).toHaveCount(0)
     await expect(page.locator('main')).toContainText('Run Xray on this router.')
     await page.getByRole('button', { name: 'Turn on' }).click()
-    await confirmDialog(page, 'Turn on This router?').getByRole('button', { name: 'Turn on' }).click()
+    await confirmDialog(page, 'Turn on Local node?').getByRole('button', { name: 'Turn on' }).click()
     await expect(page.getByRole('tab', { name: 'Subscriptions' })).toBeVisible()
     expect(await headerPort(page)).toBe('41873')
     await page.getByRole('tab', { name: 'Subscriptions' }).click()
-    await expect(flipper(page, 'Sara', 'This router')).toHaveAttribute('aria-checked', 'true')
-    await expect(flipper(page, 'Kian', 'This router')).toHaveAttribute('aria-checked', 'false')
+    await expect(flipper(page, 'Sara', 'Local node')).toHaveAttribute('aria-checked', 'true')
+    await expect(flipper(page, 'Kian', 'Local node')).toHaveAttribute('aria-checked', 'false')
     await page.getByRole('tab', { name: 'Settings' }).click()
     await expect(panel(page, 'Keys').getByText(KEY, { exact: true })).toBeVisible()
   })
@@ -441,10 +439,10 @@ test.describe('what is in the way', () => {
     await reset(request, { local: 'on', entry: 'vpn-offline' })
     await openRouter(page)
     const note = attention(page)
-    await expect(note).toContainText('This router is paused')
+    await expect(note).toContainText('Local node is paused')
     await expect(note).toContainText('The VPN is down.')
     // who is online isn't known while nothing gets through
-    await expect(row(page, 'Mina')).toContainText('this router is not working')
+    await expect(row(page, 'Mina')).toContainText('Local node is not working')
     await note.getByRole('button', { name: 'Open Settings' }).click()
     await expect(page).toHaveURL(/#\/settings$/)
   })
@@ -456,19 +454,19 @@ test.describe('what is in the way', () => {
     await expect(attention(page)).toContainText("Check that the Domestic link is up and that this plugin's script is still on the router.")
     // a switch that is on waits for the router, and says so
     await expect(row(page, 'Sara')).toContainText('when it is back')
-    await flipper(page, 'Kian', 'This router').click()
-    await expect(toast(page, 'Kian switched on for This router. It takes effect when it is working again.')).toBeVisible()
+    await flipper(page, 'Kian', 'Local node').click()
+    await expect(toast(page, 'Kian switched on for Local node. It takes effect when it is working again.')).toBeVisible()
     await expect(row(page, 'Kian')).toContainText('when it is back')
     await row(page, 'Sara').getByRole('button', { name: 'Share' }).click()
     const d = dialog(page, "Share Sara's link")
-    await expect(d.getByRole('alert')).toContainText('This router has no port or no name to put in a link yet.')
+    await expect(d.getByRole('alert')).toContainText('Local node has no port or no name to put in a link yet.')
     await expect(d.getByRole('button', { name: 'Copy link' })).toBeDisabled()
   })
 
   test('behind another router it works, and says which port to forward', async ({ page, request }) => {
     await reset(request, { local: 'nat' })
     await openRouter(page, 'status')
-    await expect(attention(page)).toContainText('This router sits behind another one')
+    await expect(attention(page)).toContainText('Local node sits behind another one')
     await expect(page.getByRole('heading', { name: 'Working, with 1 warning' })).toBeVisible()
     await expect(statusRow(panel(page, 'Address'), 'In front of it')).toContainText('another router')
     await expect(statusRow(panel(page, 'Address'), 'On the Domestic link')).toContainText('192.168.1.20')
@@ -482,16 +480,16 @@ test.describe('the Subscriptions tab', () => {
 
   test('has a switch for the router before the nodes, and counts who is online on it', async ({ page }) => {
     await openSubscriptions(page)
-    await expect(flipper(page, 'Sara', 'This router')).toHaveAttribute('aria-checked', 'true')
-    await expect(flipper(page, 'Kian', 'This router')).toHaveAttribute('aria-checked', 'false')
+    await expect(flipper(page, 'Sara', 'Local node')).toHaveAttribute('aria-checked', 'true')
+    await expect(flipper(page, 'Kian', 'Local node')).toHaveAttribute('aria-checked', 'false')
     // under the one heading for the places, the router comes first
-    if (isTable(page)) await expect(page.getByRole('columnheader')).toHaveText(['Subscription', 'Switched on for', 'Traffic', 'Traffic limit', 'Days left', 'Actions', 'This router', 'Node 1', /^Node 2/])
-    await expect(page.locator('main')).toContainText('on This router and Node 1')
-    await expect(row(page, 'Mina')).toContainText('on This router')
+    if (isTable(page)) await expect(page.getByRole('columnheader')).toHaveText(['Subscription', 'Switched on for', 'Traffic', 'Traffic limit', 'Days left', 'Actions', 'Local node', 'Node 1', /^Node 2/])
+    await expect(page.locator('main')).toContainText('on Local node and Node 1')
+    await expect(row(page, 'Mina')).toContainText('on Local node')
 
-    await flipper(page, 'Kian', 'This router').click()
-    await expect(toast(page, 'Kian switched on for This router')).toBeVisible()
-    await expect(flipper(page, 'Kian', 'This router')).toHaveAttribute('aria-checked', 'true')
+    await flipper(page, 'Kian', 'Local node').click()
+    await expect(toast(page, 'Kian switched on for Local node')).toBeVisible()
+    await expect(flipper(page, 'Kian', 'Local node')).toHaveAttribute('aria-checked', 'true')
     // the node's switch beside it is as it was
     await expect(flipper(page, 'Kian', 'Node 1')).toHaveAttribute('aria-checked', 'false')
   })
@@ -501,7 +499,7 @@ test.describe('the Subscriptions tab', () => {
     await row(page, 'Sara').getByRole('button', { name: 'Share' }).click()
     const d = dialog(page, "Share Sara's links")
     const places = placeTabs(d)
-    await expect(places).toHaveText(['This router', /^Node 1/, /^Node 2/])
+    await expect(places).toHaveText(['Local node', /^Node 1/, /^Node 2/])
     await expect(places.first()).toHaveAttribute('aria-selected', 'true')
     await expect(d.locator('[data-link]')).toBeVisible()
     expect(await linkText(page)).toContain(`@${CLOUD}:41873?`)
@@ -515,12 +513,12 @@ test.describe('the Subscriptions tab', () => {
 
   test('shows where each subscription is connected, in its line and beside the switch of that place', async ({ page }) => {
     await openSubscriptions(page)
-    await expect(row(page, 'Mina').locator('[data-status]')).toHaveText('Online on This router · 2 connections')
+    await expect(row(page, 'Mina').locator('[data-status]')).toHaveText('Online on Local node · 2 connections')
     await expect(row(page, 'Sara').locator('[data-status]')).toHaveText('Online on Node 1 · 3 connections')
     // one green dot each, beside the switch of the place it is connected at
     for (const name of ['Mina', 'Sara']) await expect(row(page, name).getByText('connected here')).toHaveCount(1)
     if (isTable(page)) {
-      await expect(page.getByRole('columnheader')).toHaveText(['Subscription', 'Switched on for', 'Traffic', 'Traffic limit', 'Days left', 'Actions', 'This router', 'Node 1', /^Node 2/])
+      await expect(page.getByRole('columnheader')).toHaveText(['Subscription', 'Switched on for', 'Traffic', 'Traffic limit', 'Days left', 'Actions', 'Local node', 'Node 1', /^Node 2/])
       const cells = row(page, 'Mina').getByRole('cell')
       await expect(cells.nth(0).getByText('connected here')).toHaveCount(1)
       await expect(cells.nth(1).getByText('connected here')).toHaveCount(0)
@@ -538,7 +536,7 @@ test.describe('the Subscriptions tab', () => {
     await page.getByRole('button', { name: 'Add subscription' }).click()
     const d = dialog(page, 'Add a subscription')
     const through = d.getByRole('group', { name: 'Connects through' })
-    await expect(through.getByLabel(/^This router/)).toBeChecked()
+    await expect(through.getByLabel(/^Local node/)).toBeChecked()
     await expect(through).toContainText('no server needed')
     await expect(through).toContainText('Each place gives it its own link.')
     // only the router: the nodes are left out
@@ -562,8 +560,8 @@ test.describe('the Subscriptions tab', () => {
     await openSubscriptions(page)
     await page.getByRole('button', { name: 'Add subscription' }).click()
     const through = dialog(page, 'Add a subscription').getByRole('group', { name: 'Connects through' })
-    await expect(through.getByLabel(/^This router/)).not.toBeChecked()
-    await expect(through).toContainText('This router not working')
+    await expect(through.getByLabel(/^Local node/)).not.toBeChecked()
+    await expect(through).toContainText('Local node not working')
     await expect(through.getByLabel(/^Node 1/)).toBeChecked()
   })
 
@@ -571,17 +569,17 @@ test.describe('the Subscriptions tab', () => {
     await page.goto('/#/nodes/1')
     await expect(flipper(page, 'Sara', 'Node 1')).toBeVisible()
     await page.getByRole('button', { name: 'Add subscription' }).click()
-    await expect(dialog(page, 'Add a subscription').getByRole('group', { name: 'Connects through' }).getByLabel(/^This router/)).toBeChecked()
+    await expect(dialog(page, 'Add a subscription').getByRole('group', { name: 'Connects through' }).getByLabel(/^Local node/)).toBeChecked()
   })
 
   test('has no column and no choice for a router that is switched off', async ({ page, request }) => {
     await reset(request)
     await openSubscriptions(page)
-    await expect(page.getByRole('switch', { name: /on This router$/ })).toHaveCount(0)
+    await expect(page.getByRole('switch', { name: /on Local node$/ })).toHaveCount(0)
     await page.getByRole('button', { name: 'Add subscription' }).click()
     const d = dialog(page, 'Add a subscription')
     await expect(d.getByRole('group', { name: 'On these nodes' })).toBeVisible()
-    await expect(d).not.toContainText('This router')
+    await expect(d).not.toContainText('Local node')
   })
 })
 
@@ -615,7 +613,7 @@ test.describe('the rest of the page', () => {
       expect(await overflow(page), tab).toBe(0)
     }
     await page.goto('/')
-    await expect(card(page, 'This router')).toBeVisible()
+    await expect(card(page, 'Local node')).toBeVisible()
     expect(await overflow(page)).toBe(0)
   })
 
@@ -630,7 +628,7 @@ test.describe('an old foreign Reality target', () => {
     await reset(request, { local: 'legacy' })
     await openRouter(page, 'settings')
     await expect(page.getByText('An old default, abroad', { exact: true })).toBeVisible()
-    await expect(page.getByText(/^It's abroad, so This router's links stop working when international traffic is cut\./)).toBeVisible()
+    await expect(page.getByText(/^It's abroad, so Local node's links stop working when international traffic is cut\./)).toBeVisible()
   })
 
   test('says why it hasn\'t been replaced when nothing keeps the links', async ({ page, request }) => {
@@ -646,10 +644,10 @@ test.describe('an old foreign Reality target', () => {
     const kept = page.getByText('Links shared before the target changed still use www.google.com.', { exact: true })
     await expect(kept).toBeVisible()
     await page.getByRole('button', { name: 'Stop accepting it' }).click()
-    const d = confirmDialog(page, 'Stop accepting www.google.com on This router?')
+    const d = confirmDialog(page, 'Stop accepting www.google.com on Local node?')
     await expect(d).toContainText('Share the new links first.')
     await d.getByRole('button', { name: 'Stop accepting' }).click()
-    await expect(toast(page, 'This router no longer accepts the old server names')).toBeVisible()
+    await expect(toast(page, 'Local node no longer accepts the old server names')).toBeVisible()
     await expect(kept).toHaveCount(0)
   })
 })

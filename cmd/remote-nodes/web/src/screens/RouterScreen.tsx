@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react'
-import { ChevronLeft, Ellipsis, KeyRound, RefreshCw, Trash2 } from '../components/icons'
+import { useRef, useState, type ReactNode } from 'react'
+import { Activity, History, ChevronLeft, KeyRound, Power, RefreshCw, SettingsIcon, Users } from '../components/icons'
+import { EventsTab } from './EventsTab'
 import { RouteLink } from '../components/link'
-import { Badge, Button, Card, ErrorBox, Menu, Spinner, Tabs, type MenuItem } from '../components/ui'
+import { Badge, Button, Card, ErrorBox, Spinner, Tabs } from '../components/ui'
 import { useConfigState } from '../hooks/useConfig'
 import { usePoll } from '../hooks/usePoll'
 import { navigate, type NodeTab } from '../hooks/useRoute'
@@ -17,7 +18,7 @@ import { RouterStatusTab } from './RouterStatusTab'
 
 type Modal = { kind: 'on' | 'off' | 'port' | 'rotate' | 'forget' | 'name' | 'target' } | { kind: 'sni'; sni: string } | { kind: 'route'; outboundId: number; target: string }
 
-/** What This router is, for a router that has it switched off, with the way to switch it on. */
+/** What Local node is, for a router that has it switched off, with the way to switch it on. */
 export function RouterIntro({ onTurnOn, steps = false }: { onTurnOn: () => void; steps?: boolean }) {
   const { t } = useLang()
   return (
@@ -67,7 +68,7 @@ export function RouterScreen({ tab }: { tab: NodeTab }) {
 
   const back = (
     <RouteLink to={{ page: 'root', tab: 'nodes' }} className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-      <ChevronLeft className="h-4 w-4 rtl:-scale-x-100" />
+      <ChevronLeft className="h-4 w-4 rtl-flip" />
       {t('node.all')}
     </RouteLink>
   )
@@ -82,15 +83,12 @@ export function RouterScreen({ tab }: { tab: NodeTab }) {
 
   const entry = config.data?.entry ?? null
   const h = routerHealth(local, entry, t)
-  const tabs: [NodeTab, string][] = [
-    ['subscriptions', t('tabs.subscriptions')],
-    ['status', t('tabs.status')],
-    ['settings', t('tabs.settings')],
-  ]
-  const menu: MenuItem[] = [
-    { label: t('router.menu.port'), icon: <RefreshCw />, hint: t('router.menu.linksHint'), onSelect: () => setModal({ kind: 'port' }) },
-    { label: t('menu.rotateKeys'), icon: <KeyRound />, hint: t('router.menu.linksHint'), onSelect: () => setModal({ kind: 'rotate' }) },
-    { label: t('router.set.off.action'), icon: <Trash2 />, danger: true, divide: true, onSelect: () => setModal({ kind: 'off' }) },
+  const tabIcon = 'h-4 w-4 shrink-0'
+  const tabs: [NodeTab, string, ReactNode][] = [
+    ['status', t('tabs.status'), <Activity className={tabIcon} />],
+    ['subscriptions', t('tabs.subscriptions'), <Users className={tabIcon} />],
+    ['events', t('tabs.events'), <History className={tabIcon} />],
+    ['settings', t('tabs.settings'), <SettingsIcon className={tabIcon} />],
   ]
   const acts: Record<RouterAct, () => void> = {
     setName: () => setModal({ kind: 'name' }),
@@ -128,10 +126,16 @@ export function RouterScreen({ tab }: { tab: NodeTab }) {
           )}
         </div>
         {local.enabled && (
-          <div role="group" aria-label={t('router.actions')} className="flex justify-end">
-            <Menu label={t('node.moreActions')} items={menu}>
-              <Ellipsis className="h-4 w-4" />
-            </Menu>
+          <div role="group" aria-label={t('router.actions')} className="flex flex-wrap gap-2">
+            <Button size="sm" title={t('router.menu.linksHint')} onClick={() => setModal({ kind: 'port' })}>
+              <RefreshCw className="h-3.5 w-3.5" /> {t('router.menu.port')}
+            </Button>
+            <Button size="sm" title={t('router.menu.linksHint')} onClick={() => setModal({ kind: 'rotate' })}>
+              <KeyRound className="h-3.5 w-3.5" /> {t('menu.rotateKeys')}
+            </Button>
+            <Button size="sm" variant="danger" onClick={() => setModal({ kind: 'off' })}>
+              <Power className="h-3.5 w-3.5" /> {t('router.set.off.action')}
+            </Button>
           </div>
         )}
       </Card>
@@ -146,12 +150,12 @@ export function RouterScreen({ tab }: { tab: NodeTab }) {
         <>
           <AttentionList list={notes} />
 
-          <Tabs label={t('router.tabs')} idBase="router" tabs={tabs} value={tab} onChange={(next) => navigate({ page: 'router', tab: next })} />
-
+          <Tabs vertical label={t('router.tabs')} idBase="router" tabs={tabs} value={tab} onChange={(next) => navigate({ page: 'router', tab: next })}>
           <div role="tabpanel" id="router-panel" aria-labelledby={`router-${tab}`}>
             {tab === 'subscriptions' && <PlaceSubscriptions place={{ id: 'router', name: t('router.name'), down: routerDown(local), usage: local.usage }} />}
             {tab === 'status' && <RouterStatusTab local={local} />}
-            {tab === 'settings' && (
+            {tab === 'events' && <EventsTab events={local.events} />}
+        {tab === 'settings' && (
               <RouterSettingsTab
                 local={local}
                 onChangeName={() => setModal({ kind: 'name' })}
@@ -160,11 +164,11 @@ export function RouterScreen({ tab }: { tab: NodeTab }) {
                 onRotate={() => setModal({ kind: 'rotate' })}
                 onForgetNames={() => setModal({ kind: 'forget' })}
                 onChangeSni={(sni) => setModal({ kind: 'sni', sni })}
-                onTurnOff={() => setModal({ kind: 'off' })}
                 onRoute={(outboundId, target) => setModal({ kind: 'route', outboundId, target })}
               />
             )}
           </div>
+          </Tabs>
         </>
       )}
 

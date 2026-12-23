@@ -49,7 +49,6 @@ for (const theme of ['dark', 'light'] as const) {
       const tunnel = panel(page, 'Tunnel to this router')
       await readable(theme, {
         'the verdict': page.getByRole('heading', { level: 2, name: 'Everything is working' }),
-        'when it reported': page.getByText(/^Last report/),
         'a chip label': verdictChip(page, 'Portal', 'listening').locator('span').first(),
         'a chip value': { el: verdictChip(page, 'Portal', 'listening').locator('b'), light: GREEN },
         'a card title': panel(page, 'Agent').getByRole('heading'),
@@ -58,8 +57,7 @@ for (const theme of ['dark', 'light'] as const) {
         'a badge': { el: row(panel(page, 'Agent'), 'Settings').getByText('applied'), light: GREEN },
         'a number that is off': row(tunnel, "Couldn't reach the internet").locator('dd'),
         'the hint under it': tunnel.getByText('The router could not open a connection.'),
-        'the small print': tunnel.getByText("Totals count from the plugin's last start."),
-        'the legend': panel(page, 'Traffic, last 15 minutes').getByText('Download').first(),
+        'the legend': panel(page, "Subscriptions' speed on this node, last 15 minutes").getByText('Download').first(),
         'an axis label': page.getByRole('img', { name: /^Download/ }).locator(':scope > div').first().locator('span').first(),
         'when an event was': panel(page, 'Recent events').getByRole('listitem').first().getByText('2 hours ago'),
         'an event': panel(page, 'Recent events').getByRole('listitem').first().getByText('Tunnel up'),
@@ -78,8 +76,7 @@ for (const theme of ['dark', 'light'] as const) {
         'when it was checked': target.getByText(/^checked/),
         'a button': panel(page, 'Connection').getByRole('button', { name: 'Change port…' }),
         'a key': panel(page, 'Keys').locator('code').first(),
-        'the note under the keys': panel(page, 'Keys').getByText(/^Rotating keys/),
-        'the Advanced title': page.getByRole('button', { name: /^Advanced/ }).getByText('Advanced', { exact: true }),
+        'the Server name title': page.getByRole('heading', { name: 'Server name' }),
       })
       await page.goto('/#/settings')
       await expect(panel(page, 'Backup')).toBeVisible()

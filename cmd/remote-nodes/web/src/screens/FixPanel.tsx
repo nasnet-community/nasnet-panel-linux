@@ -1,7 +1,7 @@
 import { useState, type FormEvent, type ReactNode } from 'react'
 import { KeyRound } from '../components/icons'
 import { clearSecrets } from '../components/login'
-import { Button, ErrorBox, Field, Input, Notice, Textarea, cx } from '../components/ui'
+import { Button, Checkbox, Choice, ErrorBox, Field, Input, Notice, Textarea } from '../components/ui'
 import { useConfig } from '../hooks/useConfig'
 import { useLang } from '../i18n'
 import type { ErrorInfo, InstallRequest, Job, Login } from '../lib/api'
@@ -283,22 +283,6 @@ function LoginAgain({ sent, busy, onGo }: { sent: Sent; busy: boolean; onGo: (lo
     clearSecrets(e.currentTarget)
     onGo(login)
   }
-  const pick = (m: 'password' | 'key') => (
-    <button
-      type="button"
-      role="radio"
-      aria-checked={method === m}
-      tabIndex={method === m ? 0 : -1}
-      onClick={() => setMethod(m)}
-      className={cx(
-        'flex-1 whitespace-nowrap rounded-[6px] px-1 text-[12.5px] font-medium transition sm:px-2 sm:text-sm',
-        'focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary',
-        method === m ? 'bg-surface-alt text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground',
-      )}
-    >
-      {t(m === 'password' ? 'login.password' : 'login.privateKey')}
-    </button>
-  )
   return (
     <form onSubmit={submit} className="flex flex-col gap-3" autoComplete="off">
       <h3 className="text-sm font-semibold">{t('fix.login.title')}</h3>
@@ -311,10 +295,15 @@ function LoginAgain({ sent, busy, onGo }: { sent: Sent; busy: boolean; onGo: (lo
         </Field>
         <div className="col-span-6 flex flex-col gap-1.5">
           <span className="text-sm font-medium text-muted-foreground">{t('login.with')}</span>
-          <div role="radiogroup" aria-label={t('login.with')} className="flex h-11 rounded-md border border-border-strong p-0.5 sm:h-9">
-            {pick('password')}
-            {pick('key')}
-          </div>
+          <Choice
+            label={t('login.with')}
+            value={method}
+            options={[
+              ['password', t('login.password')],
+              ['key', t('login.privateKey')],
+            ]}
+            onChange={setMethod}
+          />
         </div>
         {method === 'password' ? (
           <Field label={t('login.password')} className="col-span-6">
@@ -361,7 +350,7 @@ function HostKey({ fix, busy, onGo }: { fix: Extract<Fix, { kind: 'hostkey' }>; 
       {onGo && (
         <>
           <label className="flex min-h-[44px] items-center gap-2 text-sm sm:min-h-0">
-            <input type="checkbox" className="h-4 w-4" checked={acked} onChange={(e) => setAcked(e.currentTarget.checked)} />
+            <Checkbox checked={acked} onChange={setAcked} />
             {t('hostkey.ack')}
           </label>
           <div>

@@ -1,4 +1,4 @@
-import { card, dialog, expect, reset, stateHolds, test, toast, type Reset } from './fixtures'
+import { card, dialog, nodeCards, toast, reset, type Reset, test, stateHolds, expect } from './fixtures'
 import { panel, row } from './node-helpers'
 
 const PASS = 'correct horse battery staple'
@@ -270,7 +270,7 @@ test.describe('importing a backup', () => {
     for (const name of ['Node 1', 'Node 2']) await expect(card(page, name)).toBeVisible()
     // Node 3 was being installed when the backup was made: no job brings it back, so it is an unfinished install
     await expect(page.getByRole('region', { name: "Installs that didn't finish" })).toContainText('Node 3')
-    await expect(page.getByText('2 of 3 nodes')).toBeVisible()
+    await expect(nodeCards(page)).toHaveCount(2)
     // and they came back working, since they trust this router already
     await expect(card(page, 'Node 1')).toContainText('Working')
   })

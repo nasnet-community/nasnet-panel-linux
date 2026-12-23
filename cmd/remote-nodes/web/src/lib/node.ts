@@ -145,6 +145,8 @@ export interface Plot {
   /** the newest sample, and the highest download in view */
   last: { up: number; down: number } | null
   peak: number
+  /** every sample in view, where it sits as a share of the width and height (0 at the left and top), for a hover readout */
+  points: { at: string; up: number; down: number; x: number; yUp: number; yDown: number }[]
 }
 
 /**
@@ -173,5 +175,6 @@ export function plot(traffic: Traffic, now: number, w: number, h: number): Plot 
     drawn: samples.length > 1,
     last: last ? { up: last.up, down: last.down } : null,
     peak: Math.max(0, ...samples.map((s) => s.down)),
+    points: samples.map((s) => ({ at: s.at, up: s.up, down: s.down, x: x(s.ms) / w, yUp: y(s.up) / h, yDown: y(s.down) / h })),
   }
 }

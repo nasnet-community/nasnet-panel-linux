@@ -1,4 +1,4 @@
-import { VerdictCard, VerdictChip, type VerdictTone } from '../components/verdict'
+import { VerdictChip, type VerdictTone } from '../components/verdict'
 import { useLang, type T } from '../i18n'
 import type { Entry } from '../lib/api'
 import type { AttentionItem } from './Attention'
@@ -50,18 +50,14 @@ export function entryAttention(e: Entry, t: T): AttentionItem[] {
   return out
 }
 
-/** "Entry is on" or "Entry is off", and the Domestic link, VPN and bridge behind it. */
+/** The Domestic link, VPN and Router's Xray that entry rests on, as a row of chips with no card around them. */
 export function EntryCard({ entry }: { entry: Entry }) {
-  const { t, fmt } = useLang()
-  const ago = entry.checkedAt ? fmt.relative(entry.checkedAt, Date.now(), true) : ''
+  const { t } = useLang()
   return (
-    <VerdictCard
-      title={entry.on ? t('entry.on') : t('entry.off')}
-      note={!entry.checkedAt ? t('entry.notChecked') : t(entry.stale ? 'entry.stale' : 'entry.checked', { ago })}
-      noteTone={entry.stale ? 'warn' : undefined}
-      chips={entryChips(entry, t).map((c) => (
-        <VerdictChip key={c.key} tone={c.tone} label={c.label} value={c.value} />
+    <ul aria-label={entry.on ? t('entry.on') : t('entry.off')} className="flex flex-wrap gap-2">
+      {entryChips(entry, t).map((c) => (
+        <VerdictChip small key={c.key} tone={c.tone} label={c.label} value={c.value} />
       ))}
-    />
+    </ul>
   )
 }

@@ -92,15 +92,15 @@ export interface RouterChip {
 }
 
 type Seen = Sick & Pick<Local, 'handshakeTarget' | 'usage'>
-
+/** The Status tab's one-line answer, and the three things of its own it rests on. The note is kept for a reason to show one; when it was read is no longer said. */
 /** The Status tab's one-line answer, when its numbers were read, and the three things of its own it rests on. */
-export function routerVerdict(l: Seen, entry: Entry | null, t: T, fmt: Format, now = Date.now()): { title: string; note: string; chips: RouterChip[] } {
+export function routerVerdict(l: Seen, entry: Entry | null, t: T, _fmt: Format, _now = Date.now()): { title: string; note: string; chips: RouterChip[] } {
   const title =
     l.state === 'working' ? (l.behindNat ? t('status.title.warn', { n: 1 }) : t('status.title.ok'))
     : l.state === 'starting' ? t('router.note.starting')
     : l.reason === 'entry_off' ? t('router.note.paused')
     : t('status.title.blocked')
-  const note = l.usage.updatedAt ? t('status.lastReport', { ago: fmt.secondsAgo(l.usage.updatedAt, now) }) : ''
+  const note = ''
 
   const chip = (key: string, label: string, tone: RouterChip['tone'], value: string): RouterChip => ({ key, label, tone, value })
   const port =

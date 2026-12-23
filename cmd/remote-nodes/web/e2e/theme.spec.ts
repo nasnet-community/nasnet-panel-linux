@@ -72,11 +72,11 @@ test.describe('a browser that prefers light', () => {
   })
 })
 
-// Three pairs of the panel's colours fall a little short of 4.5 in light mode: the green on its
-// tint (4.45, the chip value and the Working badge) and the muted grey on the page (4.32, the
-// Limit reached badge). They are the tokens nasnet-panel and the MTProto page share, so a change
-// belongs to all of them; until then these stay at what they are, and may not get worse.
-const SHORT_IN_LIGHT: Record<string, number> = { 'a chip value': 4.4, 'working badge': 4.4, 'limit badge': 4.3 }
+// Two pairs of the panel's colours fall a little short of 4.5 in light mode: the green on its
+// tint (4.45, the chip value and the Working badge). They are the tokens nasnet-panel and the
+// MTProto page share, so a change belongs to all of them; until then these stay at what they
+// are, and may not get worse.
+const SHORT_IN_LIGHT: Record<string, number> = { 'a chip value': 4.4, 'working badge': 4.4 }
 
 for (const theme of ['dark', 'light'] as const) {
   test(`the text on the Nodes tab is readable in ${theme} (contrast of at least 4.5)`, async ({ page }) => {
@@ -89,7 +89,7 @@ for (const theme of ['dark', 'light'] as const) {
     const texts = {
       'page text': page.getByRole('heading', { name: 'Entry is on' }),
       'faint note': page.getByText('Checked 2 min ago'),
-      'muted line': page.getByText('Places subscriptions connect to: this router and your nodes.'),
+      'muted line': one.getByText(/online|subscriptions?$/).first(),
       'a chip label': page.getByRole('listitem').filter({ hasText: 'Domestic link' }).locator('span').first(),
       'a chip value': page.getByRole('listitem').filter({ hasText: 'Domestic link' }).locator('b'),
       'selected tab': page.getByRole('tab', { name: 'Nodes' }),
@@ -101,7 +101,6 @@ for (const theme of ['dark', 'light'] as const) {
       'card address': one.getByText('203.0.113.24'),
       'card versions': one.getByText(/agent 1\.3\.0/),
       'update chip': two.getByText('Update available'),
-      'limit badge': page.getByText('Limit reached'),
       'job chip': page.getByRole('button', { name: 'Installing Node 3' }),
     }
     for (const [what, el] of Object.entries(texts)) {

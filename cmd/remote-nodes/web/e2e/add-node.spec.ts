@@ -1,4 +1,4 @@
-import { card, dialog, expect, fillAddNode, leaks, liftLimit, openAddNode, reset, stateHolds, test, toast } from './fixtures'
+import { card, dialog, fillAddNode, leaks, liftLimit, nodeCards, toast, openAddNode, reset, test, stateHolds, expect } from './fixtures'
 
 // the fifteen steps of an install, as the hub names them, with the Xray version the page adds
 const STEPS = [
@@ -49,9 +49,8 @@ test('adds a node: the form, then the install job with its steps, then the finis
   await expect(job).toContainText(/Step \d+ of 15 · \d+:\d\d so far/)
   // the upload reports how far it has got (a short window, so look often)
   await expect.poll(() => job.innerText(), { intervals: [40], timeout: 15000 }).toMatch(/\d+% · [\d.]+ of 18\.0 MB/)
-  await expect(job).toContainText("You can close this. The install keeps going, and the job tray at the top shows it until it's done.")
-  // the header has it too, and the list shows the node as installing
-  await expect(page.getByRole('button', { name: 'Installing Node 3' })).toBeVisible()
+  // the header has it too, and the list shows the node as installing (behind the dialog, so hidden from the accessibility tree)
+  await expect(page.getByRole('button', { name: 'Installing Node 3', includeHidden: true })).toBeVisible()
   await expect(card(page, 'Node 3')).toContainText('Installing')
 
   const done = dialog(page, 'Node added')
@@ -63,8 +62,8 @@ test('adds a node: the form, then the install job with its steps, then the finis
   await expect(done).toContainText('www.example.com:443')
   await expect(toast(page, 'Node 3 added')).toBeVisible()
   // the list and the cap follow
-  await expect(page.getByText('3 of 3 nodes')).toBeVisible()
-  await expect(page.getByText('Limit reached')).toBeVisible()
+  await expect(nodeCards(page)).toHaveCount(3)
+  await expect(page.getByRole('button', { name: 'Add node' })).toHaveAttribute('aria-disabled', 'true')
   await expect(card(page, 'Node 3')).toContainText('Working')
 
   await done.getByRole('button', { name: 'Open node' }).click()
@@ -152,11 +151,11 @@ test('an install that fails after changing the server cleans it up, keeps no nod
   await expect(failed.getByText('Clean up the server')).toBeVisible()
   await expect(failed.getByText('Discard the node')).toBeVisible()
   await expect(failed).toContainText('The server was cleaned up, and nothing was kept.')
-  await expect(failed).toContainText('This router reaches the node over its Domestic link, so the address must be on the domestic list.')
+  await expect(failed).toContainText('Local node reaches the node over its Domestic link, so the address must be on the domestic list.')
   await expect(toast(page, 'Installation failed')).toBeVisible()
   // no node is left behind: the list and the cap are as they were
   await expect(failed.getByRole('button', { name: 'Open node' })).toHaveCount(0)
-  await expect(page.getByText('2 of 3 nodes')).toBeVisible()
+  await expect(nodeCards(page)).toHaveCount(2)
   await expect(card(page, 'Frankfurt')).toHaveCount(0)
   await expect(page.getByText("Installs that didn't finish")).toHaveCount(0)
 
@@ -185,7 +184,7 @@ test('an install that fails late fails there, cleans up, and has no hint about t
   // the domestic hint belongs to the steps where the router reaches the node
   await expect(failed).not.toContainText('Domestic link')
   await expect(failed.getByRole('button', { name: 'Try again' })).toBeVisible()
-  await expect(page.getByText('2 of 3 nodes')).toBeVisible()
+  await expect(nodeCards(page)).toHaveCount(2)
 })
 
 test('a job whose stream is refused is followed by polling', async ({ page }) => {

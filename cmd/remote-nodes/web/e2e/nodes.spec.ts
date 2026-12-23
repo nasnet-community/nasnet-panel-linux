@@ -1,11 +1,10 @@
-import { attention, card, chip, expect, reset, test } from './fixtures'
+import { attention, card, chip, nodeCards, reset, test, expect } from './fixtures'
 
 const tooltip = (page: import('@playwright/test').Page) => page.getByRole('tooltip')
 
 test('the Nodes tab shows a node that works, one that is down and one being installed', async ({ page }) => {
   await page.goto('/')
   await expect(page.getByRole('tab', { name: 'Nodes' })).toHaveAttribute('aria-selected', 'true')
-  await expect(page.getByText('Places subscriptions connect to: this router and your nodes.')).toBeVisible()
 
   const one = card(page, 'Node 1')
   await expect(one).toContainText('203.0.113.24')
@@ -54,7 +53,6 @@ test('the header shows the version, and the install running in the job tray', as
   const d = page.getByRole('dialog', { name: 'Installing Node 3' })
   await expect(d).toContainText('Check the server')
   await expect(d).toContainText('62% · 8.4 of 13.6 MB')
-  await expect(d).toContainText('You can close this. It keeps going')
 })
 
 test('the entry card says the entry is on, with what it rests on', async ({ page }) => {
@@ -67,11 +65,15 @@ test('the entry card says the entry is on, with what it rests on', async ({ page
   await expect(attention(page)).toHaveCount(0)
 })
 
-test('at the limit, the count, a badge and a tooltip on the disabled button say why', async ({ page, isMobile }) => {
+test('at the limit, the dashed Add node box is disabled and its popover says why', async ({ page, isMobile }) => {
   await page.goto('/')
-  await expect(page.getByText('3 of 3 nodes')).toBeVisible()
-  await expect(page.getByText('Limit reached')).toBeVisible()
+  await expect(nodeCards(page)).toHaveCount(3)
+  // no count and no badge: the box after the last card says it all
+  await expect(page.getByText('3 of 3 nodes')).toHaveCount(0)
+  await expect(page.getByText('Limit reached')).toHaveCount(0)
   const add = page.getByRole('button', { name: 'Add node' })
+  // the last thing in the grid, after the cards
+  expect(await add.evaluate((b) => b.parentElement!.parentElement!.lastElementChild === b.parentElement)).toBe(true)
   // aria-disabled, not disabled: it can take focus, so keyboards and touch can reach the reason
   await expect(add).toHaveAttribute('aria-disabled', 'true')
   await expect(add).toHaveAttribute('aria-describedby', 'cap-tip')
@@ -80,7 +82,7 @@ test('at the limit, the count, a badge and a tooltip on the disabled button say 
   if (!isMobile) {
     await add.hover()
     await expect(tooltip(page)).toBeVisible()
-    await expect(tooltip(page)).toContainText("This router runs at most 3 nodes. Each node's tunnel uses router memory. Remove one to add another.")
+    await expect(tooltip(page)).toContainText("Local node runs at most 3 nodes. Each node's tunnel uses router memory. Remove one to add another.")
     await page.mouse.move(2, 2)
     await expect(tooltip(page)).toBeHidden()
   }
@@ -90,7 +92,7 @@ test('at the limit, the count, a badge and a tooltip on the disabled button say 
   await page.keyboard.press('Tab')
   await expect(add).toBeFocused()
   await expect(tooltip(page)).toBeVisible()
-  await expect(add).toHaveAccessibleDescription(/This router runs at most 3 nodes/)
+  await expect(add).toHaveAccessibleDescription(/Local node runs at most 3 nodes/)
   await page.keyboard.press('Tab')
   await expect(tooltip(page)).toBeHidden()
 
@@ -99,19 +101,20 @@ test('at the limit, the count, a badge and a tooltip on the disabled button say 
   await expect(page.getByRole('dialog')).toHaveCount(0)
   await expect(tooltip(page)).toBeVisible()
 
-  // the tooltip stays on the screen, whatever the width
-  const box = (await tooltip(page).boundingBox())!
+  // the popover stays on the screen, whatever the width
+  const tip = (await tooltip(page).boundingBox())!
   const width = page.viewportSize()!.width
-  expect(box.x).toBeGreaterThanOrEqual(0)
-  expect(box.x + box.width).toBeLessThanOrEqual(width)
+  expect(tip.x).toBeGreaterThanOrEqual(0)
+  expect(tip.x + tip.width).toBeLessThanOrEqual(width)
 })
 
-test('with room left the button is live and the badge is gone', async ({ page, request }) => {
+test('with room left the Add node box is live', async ({ page, request }) => {
   await reset(request, { nodes: 2 })
   await page.goto('/')
-  await expect(page.getByText('2 of 3 nodes')).toBeVisible()
-  await expect(page.getByText('Limit reached')).toHaveCount(0)
-  await expect(page.getByRole('button', { name: 'Add node' })).not.toHaveAttribute('aria-disabled', 'true')
+  await expect(nodeCards(page)).toHaveCount(2)
+  const add = page.getByRole('button', { name: 'Add node' })
+  await expect(add).not.toHaveAttribute('aria-disabled', 'true')
+  await expect(add).not.toHaveAttribute('aria-describedby', /.+/)
 })
 
 test('a router capped at one node says so in the singular', async ({ page, request }) => {
@@ -119,7 +122,7 @@ test('a router capped at one node says so in the singular', async ({ page, reque
   await page.goto('/')
   await expect(page.getByText('1 of 1 node', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: 'Add node' }).focus()
-  await expect(tooltip(page)).toContainText('This router runs at most 1 node.')
+  await expect(tooltip(page)).toContainText('Local node runs at most 1 node.')
 })
 
 test('opens a node from its card, switches its tabs and comes back', async ({ page }) => {
@@ -172,4 +175,14 @@ test('arrow keys move between the tabs', async ({ page }) => {
   await expect(page).toHaveURL(/#\/settings$/)
   await page.keyboard.press('ArrowRight')
   await expect(page.getByRole('tab', { name: 'Nodes' })).toHaveAttribute('aria-selected', 'true')
+})
+
+test('the user guide link sits at the bottom, just above the footer, with room above it', async ({ page }) => {
+  await page.goto('/')
+  await expect(nodeCards(page)).toHaveCount(3)
+  const guide = (await page.getByRole('link', { name: 'Read the user guide' }).boundingBox())!
+  const footer = (await page.locator('footer').boundingBox())!
+  const grid = (await page.getByRole('button', { name: 'Add node' }).boundingBox())!
+  expect(footer.y - (guide.y + guide.height)).toBeLessThanOrEqual(32)
+  expect(guide.y - (grid.y + grid.height)).toBeGreaterThanOrEqual(48)
 })

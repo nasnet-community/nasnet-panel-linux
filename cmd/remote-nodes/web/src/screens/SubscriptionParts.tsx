@@ -1,22 +1,21 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { Info, Pencil, Plus, QrCode as QrIcon, Users } from '../components/icons'
-import { Badge, Button, Card, btn, cx } from '../components/ui'
+import { Activity, ArrowDownUp, CalendarDays, Pencil, Plus, QrCode as QrIcon, SearchX, Users } from '../components/icons'
+import { Button, CappedAddButton, Card, StatusDot, cx } from '../components/ui'
+import { SearchInput, StatCard } from '@nasnet-community/ui'
 import { useNow } from '../hooks/usePoll'
 import { useLang } from '../i18n'
-import { daysLeftOf, limitsOf, quotaTone, statusText, type Editable, type Place, type Status, type StatusKey } from '../lib/subscriptions'
+import { daysLeftOf, limitsOf, quotaTone, type Editable, type Place, type Status, type StatusKey } from '../lib/subscriptions'
 
-/** One number of the row above a list, with what it is and a small line under it. */
-export function Tile({ label, value, unit, sub }: { label: string; value: ReactNode; unit?: string; sub: string }) {
-  return (
-    <Card className="min-w-0 px-4 py-3">
-      <div className="truncate text-xs text-muted-foreground">{label}</div>
-      <div className="tabular mt-0.5 truncate">
-        <span className="text-xl font-semibold">{value}</span>
-        {unit && <span className="text-sm text-muted-foreground"> {unit}</span>}
-      </div>
-      <div className="h-4 truncate text-xs text-muted-foreground">{sub}</div>
-    </Card>
-  )
+const TILE = {
+  count: { icon: Users, tone: 'warning' },
+  online: { icon: Activity, tone: 'success' },
+  today: { icon: ArrowDownUp, tone: 'info' },
+  month: { icon: CalendarDays, tone: 'neutral' },
+} as const
+
+/** One number of the row above a list, with what it is and a small line under it: nasnet-ui's StatCard, as nasnet-panel's stat strips are. */
+export function Tile({ kind, label, value, unit, sub }: { kind: keyof typeof TILE; label: string; value: ReactNode; unit?: string; sub: string }) {
+  return <StatCard className="min-w-0" icon={TILE[kind].icon} tone={TILE[kind].tone} label={label} value={<span className="tabular">{value}</span>} aside={unit} hint={sub || undefined} />
 }
 
 /** The four tiles, two by two on a phone. */
@@ -40,41 +39,18 @@ export function Updated({ at }: { at: number | null }) {
 
 // the dot before a status: green while connected, hollow while switched on with nobody connected,
 // amber when the hub stopped it, faint when it is off or nothing is known
-const DOT: Record<StatusKey, string> = {
-  online: 'bg-success',
-  active: 'border border-border-strong',
-  off: 'bg-border-strong',
-  unknown: 'bg-border-strong',
-  limit: 'bg-warning',
-  expired: 'bg-warning',
-}
+const DOT_TONE: Record<StatusKey, 'online' | 'warn' | 'idle'> = { online: 'online', active: 'idle', off: 'idle', unknown: 'idle', limit: 'warn', expired: 'warn' }
 
-/** Where a subscription stands, in one line under its name: a dot, the word, and what there is to add. */
-export function StatusLine({ status, className }: { status: Status; className?: string }) {
-  const stopped = status.key === 'limit' || status.key === 'expired'
+/** A subscription's name with a dot in front for how it is doing; the words (Online, where, connections) open from the dot. */
+export function NameWithStatus({ name, status, off = false, className }: { name: string; status: Status; /** switched off here: the name reads dimmed */ off?: boolean; className?: string }) {
+  const more = [status.where, status.sub].filter(Boolean).join(' · ')
   return (
-    <span data-status={status.key} className={cx('flex items-center gap-1.5 text-xs font-normal', stopped ? 'text-warning-text' : status.key === 'online' ? 'text-success-text' : 'text-muted-foreground', className)}>
-      <span aria-hidden="true" className={cx('h-1.5 w-1.5 shrink-0 rounded-full', DOT[status.key])} />
-      <span className="min-w-0">{statusText(status)}</span>
-    </span>
-  )
-}
-
-/**
- * A switch with what goes beside it: a green dot while the subscription is connected at that place,
- * and "when it is back" under one that is switched on for a place that isn't answering.
- */
-export function PlaceSwitch({ children, online, later }: { children: ReactNode; /** connected there now */ online: boolean; /** on, and waiting for the place */ later: boolean }) {
-  const { t } = useLang()
-  return (
-    <span className="inline-flex flex-col gap-0.5">
-      <span className="inline-flex items-center gap-1.5">
-        {children}
-        <span aria-hidden="true" className={cx('h-1.5 w-1.5 shrink-0 rounded-full', online ? 'bg-success' : 'bg-transparent')} />
-        {online && <span className="sr-only">{t('subs.connectedHere')}</span>}
+    <div data-status={status.key} className="flex min-w-0 items-center gap-1">
+      <StatusDot tone={DOT_TONE[status.key]} label={status.label} reason={more || undefined} align="start" className="-ms-2 shrink-0" />
+      <span className={cx('min-w-0 font-medium', off && 'text-muted-foreground')}>
+        <Name className={className}>{name}</Name>
       </span>
-      {later && <span className="whitespace-nowrap text-[11px] leading-tight text-muted-foreground">{t('subs.whenBack')}</span>}
-    </span>
+    </div>
   )
 }
 
@@ -144,57 +120,63 @@ export function RowButtons({ name, shareable, actions, className }: { name: stri
   )
 }
 
-/**
- * Add subscription. At the limit it stays focusable but does nothing, with a badge and a tooltip that
- * say why (the same as Add node), so keyboards and touch can reach the reason as well as the mouse.
- * The tooltip hangs from the toolbar around it, which must be `relative`.
- */
-export function AddButton({ count, max, onAdd, showCount = true }: { count: number; max: number; onAdd: () => void; showCount?: boolean }) {
+/** Keeps the subscriptions whose name holds the query, case ignored. */
+export function matchName<T extends { s: { name: string } }>(rows: T[], query: string): T[] {
+  const q = query.trim().toLocaleLowerCase()
+  return q ? rows.filter((r) => r.s.name.toLocaleLowerCase().includes(q)) : rows
+}
+
+/** The card a subscriptions list sits in, as nasnet-panel's tables do: title, search and Add on top. */
+export function SubscriptionsCard({ query, onQuery, searchable, add, children }: { query: string; onQuery: (q: string) => void; /** there is something to search */ searchable: boolean; add: ReactNode; children: ReactNode }) {
   const { t } = useLang()
-  const full = max > 0 && count >= max
   return (
-    <div className="group ms-auto flex flex-wrap items-center justify-end gap-3">
-      {showCount && max > 0 && <span className="text-xs text-muted-foreground">{t('subs.count', { n: count, max })}</span>}
-      {full && (
-        <Badge tone="idle" icon={<Info className="h-3.5 w-3.5" />}>
-          {t('subs.limitReached')}
-        </Badge>
-      )}
-      <button
-        type="button"
-        aria-disabled={full || undefined}
-        aria-describedby={full ? 'sub-cap-tip' : undefined}
-        onClick={() => !full && onAdd()}
-        className={btn('primary', 'md', 'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-primary')}
-      >
-        <Plus className="h-4 w-4" /> {t('subs.add')}
-      </button>
-      {full && (
-        <div
-          id="sub-cap-tip"
-          role="tooltip"
-          className="absolute inset-x-0 top-full z-30 mt-1.5 hidden rounded-md border border-border-strong bg-surface px-3 py-2.5 text-sm leading-normal shadow-lg group-focus-within:block group-hover:block sm:inset-x-auto sm:end-0 sm:w-[300px]"
-        >
-          <b>{t('subs.limit.title', { max })}</b> {t('subs.limit.why')}
-        </div>
-      )}
+    <section aria-labelledby="subs-title" className="flex flex-col gap-4 rounded-lg border border-border bg-card p-6 text-card-foreground shadow-sm max-sm:p-4">
+      <div className="flex flex-wrap items-center gap-3">
+        <h2 id="subs-title" className="me-auto flex items-center gap-2 text-base font-semibold">
+          <Users className="h-4 w-4" />
+          {t('tabs.subscriptions')}
+        </h2>
+        {searchable && (
+          <SearchInput size="sm" value={query} onValueChange={onQuery} placeholder={t('subs.search')} aria-label={t('subs.search')} clearLabel={t('subs.searchClear')} className="w-full sm:w-56" />
+        )}
+        {add}
+      </div>
+      {children}
+    </section>
+  )
+}
+
+/** Said in place of the list when the search keeps nothing. */
+export function NoMatch({ query }: { query: string }) {
+  const { t } = useLang()
+  return (
+    <div className="flex flex-col items-center gap-2 p-6 text-center text-sm text-muted-foreground">
+      <SearchX className="h-7 w-7 opacity-70" />
+      <p dir="auto">{t('subs.noMatch', { q: query.trim() })}</p>
     </div>
   )
 }
 
-/** What a list shows before the first subscription. `noNodes`: there is nothing for one to be switched on for yet, no node and not the router. */
-export function EmptyState({ noNodes, onAdd }: { noNodes: boolean; onAdd: () => void }) {
+/** Add subscription; at the limit a popover on it says why. */
+export function AddButton({ count, max, onAdd }: { count: number; max: number; onAdd: () => void }) {
   const { t } = useLang()
+  return <CappedAddButton label={t('subs.add')} full={max > 0 && count >= max} title={t('subs.limit.title', { max })} why={t('subs.limit.why')} onAdd={onAdd} />
+}
+
+/** What a list shows before the first subscription. `noNodes`: there is nothing for one to be switched on for yet, no node and not the router. */
+export function EmptyState({ noNodes, onAdd, bare = false }: { noNodes: boolean; onAdd: () => void; /** already in a card: no card of its own */ bare?: boolean }) {
+  const { t } = useLang()
+  const Box = bare ? 'div' : Card
   return (
-    <Card className="flex flex-col items-center gap-2 px-6 py-10 text-center">
+    <Box className="flex flex-col items-center gap-2 px-6 py-10 text-center">
       <Users className="h-6 w-6 text-muted-foreground" />
       <h2 className="text-base font-semibold">{t('subs.empty.title')}</h2>
       <p className="max-w-md text-sm text-muted-foreground">{t('subs.empty.text')}</p>
       {noNodes && <p className="max-w-md text-sm text-muted-foreground">{t('subs.empty.noNodes')}</p>}
-      <Button variant="primary" className="mt-1" onClick={onAdd}>
+      <Button variant="success" className="mt-1" onClick={onAdd}>
         <Plus className="h-4 w-4" /> {t('subs.addFirst')}
       </Button>
-    </Card>
+    </Box>
   )
 }
 

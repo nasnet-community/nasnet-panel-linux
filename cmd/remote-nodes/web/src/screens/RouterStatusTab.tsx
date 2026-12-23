@@ -6,12 +6,11 @@ import { useConfig } from '../hooks/useConfig'
 import { useNow, usePoll } from '../hooks/usePoll'
 import { useLang } from '../i18n'
 import { local as localApi, outbounds as outboundsApi, type Local } from '../lib/api'
-import { eventLabel } from '../lib/node'
 import { routeName } from '../lib/outbounds'
 import { routerVerdict } from '../lib/router'
 import { entryChips } from './Entry'
 
-/** What the router's own entry is doing: the verdict, 15 minutes of traffic, its address, Xray, who is on it, and its events. */
+/** What the router's own entry is doing: the verdict, 15 minutes of traffic, its address, Xray, who is on it */
 export function RouterStatusTab({ local }: { local: Local }) {
   const { t, fmt } = useLang()
   const config = useConfig()
@@ -25,7 +24,6 @@ export function RouterStatusTab({ local }: { local: Local }) {
   const vpn = entry ? entryChips(entry, t).find((c) => c.key === 'vpn') : undefined
   const { usage } = local
   // the hub lists them in the order it keeps them; the page puts the newest first
-  const events = [...(local.events ?? [])].sort((a, b) => Date.parse(b.at) - Date.parse(a.at))
   const working = local.state === 'working'
   const source = local.hostSource === 'own' ? t('router.source.ownShort') : local.hostSource === 'cloud' ? t('router.source.cloudShort') : '–'
 
@@ -37,22 +35,22 @@ export function RouterStatusTab({ local }: { local: Local }) {
         chips={
           <>
             {v.chips.map((c) => (
-              <VerdictChip key={c.key} tone={c.tone} label={c.label} value={c.value} />
+              <VerdictChip small key={c.key} tone={c.tone} label={c.label} value={c.value} />
             ))}
-            <VerdictChip tone={vpn?.tone ?? 'idle'} label={t('entry.vpn')} value={vpn?.value ?? '–'} />
+            <VerdictChip small tone={vpn?.tone ?? 'idle'} label={t('entry.vpn')} value={vpn?.value ?? '–'} />
           </>
         }
       />
 
       <Card className="p-4">
         <div className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between">
-          <h2 className="font-semibold">{t('traffic.title')}</h2>
+          <h2 className="font-semibold">{t('traffic.title.router')}</h2>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-0.5 w-3 rounded bg-info" /> {t('traffic.down')} <b className="tabular text-foreground">{usage.live ? fmt.rate(usage.rateDown) : '–'}</b>
+              <span aria-hidden="true" className="size-2.5 shrink-0 rounded-sm bg-success" /> {t('traffic.down')} <b className="tabular text-foreground">{usage.live ? fmt.rate(usage.rateDown) : '–'}</b>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="h-0.5 w-3 rounded bg-muted-foreground" /> {t('traffic.up')} <b className="tabular text-foreground">{usage.live ? fmt.rate(usage.rateUp) : '–'}</b>
+              <span aria-hidden="true" className="size-2.5 shrink-0 rounded-sm bg-warning" /> {t('traffic.up')} <b className="tabular text-foreground">{usage.live ? fmt.rate(usage.rateUp) : '–'}</b>
             </span>
           </div>
         </div>
@@ -95,31 +93,6 @@ export function RouterStatusTab({ local }: { local: Local }) {
           <Item label={t('subs.tile.month')}>{fmt.bytes(usage.monthUp + usage.monthDown)}</Item>
         </Section>
       </div>
-
-      <Card className="p-4">
-        <h2 className="font-semibold">{t('section.events')}</h2>
-        {events.length > 0 ? (
-          <ul className="mt-2 divide-y divide-border">
-            {events.map((e, i) => (
-              <li key={i} className="flex flex-col py-2 text-sm sm:flex-row sm:gap-4">
-                <span className="hidden w-32 shrink-0 text-xs text-muted-foreground sm:block" title={e.at}>
-                  {fmt.relative(e.at, now)}
-                </span>
-                <span className="font-medium">{eventLabel(t, e.kind)}</span>
-                <span className="min-w-0 break-words text-xs text-muted-foreground sm:text-sm">
-                  <span className="sm:hidden">
-                    {fmt.relative(e.at, now)}
-                    {e.detail && ' · '}
-                  </span>
-                  <span dir="auto">{e.detail}</span>
-                </span>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="mt-2 text-sm text-muted-foreground">{t('events.none')}</p>
-        )}
-      </Card>
     </div>
   )
 }

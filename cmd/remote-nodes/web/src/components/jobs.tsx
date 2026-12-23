@@ -166,7 +166,6 @@ function JobDialog({ job, target, onClose }: { job: Job; target: string; onClose
         {/* no login is held here: the install was sent from a dialog that is closed by now */}
         <FixPanel job={job} sent={null} />
       </div>
-      {running && <p className="mt-4 border-t border-border pt-3 text-sm text-muted-foreground">{t('job.keepsGoing')}</p>}
     </Dialog>
   )
 }

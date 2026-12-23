@@ -4,6 +4,8 @@ import { useId } from 'react'
 import type { LucideIcon, LucideProps } from 'lucide-react'
 import {
   Activity as LActivity,
+  ArrowDownUp as LArrowDownUp,
+  BookOpen as LBookOpen,
   CalendarDays as LCalendarDays,
   Check as LCheck,
   ChevronDown as LChevronDown,
@@ -16,18 +18,26 @@ import {
   Download as LDownload,
   Ellipsis as LEllipsis,
   ExternalLink as LExternalLink,
+  GitCommitHorizontal as LGitCommit,
+  Globe as LGlobe,
   History as LHistory,
   Infinity as LInfinity,
   Info as LInfo,
   KeyRound as LKeyRound,
+  Languages as LLanguages,
   Loader2 as LLoader2,
   Moon as LMoon,
   Pencil as LPencil,
   Plus as LPlus,
+  Power as LPower,
   QrCode as LQrCode,
   RefreshCw as LRefreshCw,
   RotateCcw as LRotateCcw,
+  Router as LRouter,
   Search as LSearch,
+  SearchX as LSearchX,
+  Settings as LSettings,
+  Server as LServer,
   Sun as LSun,
   Trash2 as LTrash2,
   TriangleAlert as LTriangleAlert,
@@ -45,6 +55,8 @@ const panel = (Icon: LucideIcon) => {
 }
 
 export const Activity = panel(LActivity)
+export const ArrowDownUp = panel(LArrowDownUp)
+export const BookOpen = panel(LBookOpen)
 export const CalendarDays = panel(LCalendarDays)
 export const Check = panel(LCheck)
 export const ChevronDown = panel(LChevronDown)
@@ -57,19 +69,27 @@ export const Copy = panel(LCopy)
 export const Download = panel(LDownload)
 export const Ellipsis = panel(LEllipsis)
 export const ExternalLink = panel(LExternalLink)
+export const GitCommit = panel(LGitCommit)
+export const Globe = panel(LGlobe)
 export const History = panel(LHistory)
 /** "No limit", "no end date": the infinity sign (named so as not to hide the global Infinity) */
 export const InfinityIcon = panel(LInfinity)
 export const Info = panel(LInfo)
 export const KeyRound = panel(LKeyRound)
+export const LanguagesIcon = panel(LLanguages)
 export const Loader = panel(LLoader2)
 export const Moon = panel(LMoon)
 export const Pencil = panel(LPencil)
 export const Plus = panel(LPlus)
+export const Power = panel(LPower)
 export const QrCode = panel(LQrCode)
 export const RefreshCw = panel(LRefreshCw)
 export const RotateCcw = panel(LRotateCcw)
+export const RouterIcon = panel(LRouter)
 export const Search = panel(LSearch)
+export const SearchX = panel(LSearchX)
+export const SettingsIcon = panel(LSettings)
+export const Server = panel(LServer)
 export const Sun = panel(LSun)
 export const Trash2 = panel(LTrash2)
 export const TriangleAlert = panel(LTriangleAlert)
@@ -96,5 +116,15 @@ export function RemoteNodesLogo({ size = 32 }: { size?: number }) {
       <rect x="0.5" y="0.5" width="63" height="63" rx="13.5" fill="none" stroke="#ffffff" strokeOpacity="0.12" />
       <path d="M20 19h7.3l4.7 7.3 4.7-7.3H44L36.7 32 44 45h-7.3L32 37.7 27.3 45H20l7.3-13L20 19Z" fill="#ffffff" />
     </svg>
+  )
+}
+
+/** The square tile beside a place's name, as on nasnet-panel's router cards: violet for this router, blue for a node. */
+export function PlaceIcon({ router }: { router?: boolean }) {
+  const Icon = router ? RouterIcon : Server
+  return (
+    <div aria-hidden="true" className={`inline-flex size-10 shrink-0 items-center justify-center rounded-md ${router ? 'bg-chart-6/15 text-chart-6' : 'bg-info-soft text-info'}`}>
+      <Icon className="h-[22px] w-[22px]" />
+    </div>
   )
 }

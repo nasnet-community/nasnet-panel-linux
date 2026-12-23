@@ -1,4 +1,4 @@
-import { attention, card, chip, dialog, expect, fillAddNode, reset, test, toast, type Reset } from './fixtures'
+import { attention, card, chip, dialog, fillAddNode, nodeCards, toast, reset, type Reset, test, expect } from './fixtures'
 
 test('before setup the entry is off, the page says what is missing, and nodes can still be added', async ({ page, request }) => {
   await reset(request, { fresh: true })
@@ -11,9 +11,9 @@ test('before setup the entry is off, the page says what is missing, and nodes ca
 
   // one item for each thing that is missing, each with a way to the setup
   const items = attention(page)
-  await expect(items).toContainText('This router has no Domestic link')
+  await expect(items).toContainText('Local node has no Domestic link')
   await expect(items).toContainText("Subscriptions can't reach their exit until it's set up. You can still add and update nodes. Add a Domestic link in NasNet Panel's setup.")
-  await expect(items).toContainText('This router has no VPN')
+  await expect(items).toContainText('Local node has no VPN')
   await expect(items).toContainText("Traffic from subscriptions leaves through the VPN. Add one in NasNet Panel's setup.")
   const setup = items.getByRole('link', { name: 'Open setup' })
   await expect(setup).toHaveCount(2)
@@ -22,12 +22,11 @@ test('before setup the entry is off, the page says what is missing, and nodes ca
     await expect(link).toHaveAttribute('rel', /noopener/)
   }
 
-  // the empty state, with the count and a button that works
-  await expect(page.getByText('0 of 3 nodes')).toBeVisible()
-  await expect(page.getByText('Limit reached')).toHaveCount(0)
+  // the empty state, with a button that works; the dashed Add node box comes with the first node
+  await expect(nodeCards(page)).toHaveCount(0)
+  await expect(page.getByRole('button', { name: 'Add node', exact: true })).toHaveCount(0)
   await expect(page.getByRole('heading', { name: 'No nodes yet' })).toBeVisible()
   await expect(page.getByText('Add a Linux server over SSH. The login is used once, never stored.')).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Add node' })).not.toHaveAttribute('aria-disabled', 'true')
   await page.getByRole('button', { name: 'Add your first node' }).click()
   const form = dialog(page, 'Add a node')
   await expect(form.getByLabel('Name', { exact: true })).toHaveAttribute('placeholder', 'Node 1')
@@ -41,7 +40,8 @@ test('before setup the entry is off, the page says what is missing, and nodes ca
   await expect(toast(page, 'Node 1 added')).toBeVisible()
   await expect(card(page, 'Node 1')).toContainText('Working')
   await expect(page.getByRole('heading', { name: 'No nodes yet' })).toHaveCount(0)
-  await expect(page.getByText('1 of 3 nodes')).toBeVisible()
+  await expect(nodeCards(page)).toHaveCount(1)
+  await expect(page.getByRole('button', { name: 'Add node', exact: true })).not.toHaveAttribute('aria-disabled', 'true')
 })
 
 const CASES: [string, Reset['entry'], { heading: string; chips: [string, string][]; items?: string[]; note?: string }][] = [

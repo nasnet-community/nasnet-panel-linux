@@ -1,6 +1,6 @@
 import { useMemo, useState, type FormEvent, type ReactNode } from 'react'
 import { Info } from '../components/icons'
-import { Button, Dialog, ErrorBox, Field, Input, Notice, Switch, Textarea, useToast } from '../components/ui'
+import { Button, Checkbox, Dialog, ErrorBox, Field, Input, Notice, Switch, Textarea, useToast } from '../components/ui'
 import { useErrorText, useLang } from '../i18n'
 import { ApiError, MAX_OUTBOUND_NAME, outbounds as outboundsApi, type Outbound, type OutboundPatch, type OutboundSettings, type TestResult } from '../lib/api'
 import { isWebAddress, parseOutbound, type Parsed } from '../lib/link-parser'
@@ -52,7 +52,7 @@ function PasteField({
       </Field>
       {isWebAddress(text) && (
         <label className="flex min-h-[44px] items-center gap-2 text-sm sm:min-h-0">
-          <input type="checkbox" className="h-4 w-4" checked={httpProxy} onChange={(e) => onHttpProxy(e.target.checked)} />
+          <Checkbox checked={httpProxy} onChange={onHttpProxy} />
           {t('ob.form.httpProxy')}
         </label>
       )}
@@ -252,7 +252,7 @@ export function AddOutboundDialog({ onClose, onAdded }: { onClose: () => void; o
       footer={
         <>
           <Button onClick={onClose}>{t('common.cancel')}</Button>
-          <Button variant="primary" type="submit" form="add-outbound" busy={busy} disabled={!parsed.ok}>
+          <Button variant="success" type="submit" form="add-outbound" busy={busy} disabled={!parsed.ok}>
             {t('ob.add')}
           </Button>
         </>

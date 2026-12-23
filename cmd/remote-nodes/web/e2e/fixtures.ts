@@ -37,7 +37,7 @@ export interface Reset {
   pace?: number
   /** an install that didn't finish beside the nodes: "Old install", 192.0.2.77, id 9 */
   unfinished?: boolean
-  /** This router: "on" is the sample data's working entry; left out here, it is off */
+  /** Local node: "on" is the sample data's working entry; left out here, it is off */
   local?: 'off' | 'on' | 'starting' | 'no-port' | 'no-address' | 'bridge-down' | 'target' | 'nat' | 'random-only' | 'legacy' | 'kept' | 'unkept'
   /** false: no outbounds (the sample has five, see mock-outbounds.ts) */
   outbounds?: boolean
@@ -47,7 +47,7 @@ export interface Reset {
 
 /**
  * Puts the mock back to its sample data, or to the state asked for; installs run at twice the usual speed.
- * This router is off unless a test asks for it, so the nodes' tests see the nodes alone.
+ * Local node is off unless a test asks for it, so the nodes' tests see the nodes alone.
  */
 export const reset = (request: APIRequestContext, state: Reset = {}) => request.post('/api/__reset', { data: { pace: 0.5, local: 'off', ...state } })
 
@@ -59,10 +59,15 @@ export const liftLimit = (field: Locator) => field.evaluate((el) => el.removeAtt
 
 export const dialog = (page: Page, name: string | RegExp) => page.getByRole('dialog', { name })
 
-export const toast = (page: Page, text: string | RegExp) => page.locator('[data-toast]').filter({ hasText: text })
+export const toast = (page: Page, text: string | RegExp) => page.locator('[data-slot="toast"]').filter({ hasText: text })
+
+/** The node cards on the Nodes tab: each links to its node's page. */
+export const nodeCards = (page: Page) => page.locator('main a[href^="#/nodes/"]')
 
 /** A node's card on the Nodes tab. */
-export const card = (page: Page, name: string) => page.getByRole('link', { name: new RegExp(`^${name}(?=\\s|$)`) })
+// includeHidden: an open dialog marks the page behind it aria-hidden, and some checks look past it
+/** A place's card: its link and, beside it, its status dot. */
+export const card = (page: Page, name: string) => page.getByRole('link', { name: new RegExp(`^${name}(?=\\s|$)`), includeHidden: true }).locator('..')
 
 /** One of the entry card's chips: what it is about and how it is doing. */
 export const chip = (page: Page, label: string, value: string) =>
@@ -73,7 +78,6 @@ export const attention = (page: Page) => page.getByRole('region', { name: /Needs
 /** Opens the Add node dialog once the page has loaded the list (the button works before, but the name needs it). */
 export async function openAddNode(page: Page, name: string | RegExp = 'Add node') {
   await page.goto('/')
-  await expect(page.getByText(/\d+ of \d+ nodes?|[۰-۹]+ از [۰-۹]+ نود/)).toBeVisible()
   await page.getByRole('button', { name }).click()
 }
 

@@ -98,12 +98,12 @@ describe('who uses it', () => {
     { id: 4, name: 'Berlin' },
   ]
 
-  it('names This router first, then the nodes, and a node it does not know by its number', () => {
+  it('names Local node first, then the nodes, and a node it does not know by its number', () => {
     const o = outbound({ usedBy: { nodes: [4, 1, 9], router: true } })
     expect(inUse(o)).toBe(true)
-    expect(usersOf(o, nodes, en.t)).toEqual(['This router', 'Berlin', 'Node 1', 'Node 9'])
-    expect(plain(usersText(en.t, 'en', usersOf(o, nodes, en.t)))).toBe('This router, Berlin, Node 1 and Node 9')
-    expect(plain(usersText(fa.t, 'fa', usersOf(outbound({ usedBy: { nodes: [1], router: true } }), nodes, fa.t)))).toBe('این روتر و Node 1')
+    expect(usersOf(o, nodes, en.t)).toEqual(['Local node', 'Berlin', 'Node 1', 'Node 9'])
+    expect(plain(usersText(en.t, 'en', usersOf(o, nodes, en.t)))).toBe('Local node, Berlin, Node 1 and Node 9')
+    expect(plain(usersText(fa.t, 'fa', usersOf(outbound({ usedBy: { nodes: [1], router: true } }), nodes, fa.t)))).toBe('نود محلی و Node 1')
   })
 
   it('says nobody when nothing leaves through it', () => {
@@ -115,7 +115,7 @@ describe('who uses it', () => {
 
   it('says who uses one that is in use, with the verb that fits the number', () => {
     expect(en.t('ob.inUse.text', { users: 'Node 1', n: 1 })).toMatch(/^Node 1 leaves through it\./)
-    expect(en.t('ob.inUse.text', { users: 'Node 1 and This router', n: 2 })).toMatch(/^Node 1 and This router leave through it\./)
+    expect(en.t('ob.inUse.text', { users: 'Node 1 and Local node', n: 2 })).toMatch(/^Node 1 and Local node leave through it\./)
     expect(fa.t('ob.inUse.text', { users: 'Node 1', n: 1 })).toContain('Node 1')
   })
 })

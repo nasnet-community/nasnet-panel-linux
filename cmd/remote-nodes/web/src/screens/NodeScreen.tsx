@@ -1,8 +1,9 @@
 import { useRef, useState, type ReactNode } from 'react'
-import { ChevronLeft, Download, Ellipsis, KeyRound, Pencil, RefreshCw, Trash2 } from '../components/icons'
+import { Activity, History, ChevronLeft, Download, Pencil, RefreshCw, SettingsIcon, Trash2, Users } from '../components/icons'
+import { EventsTab } from './EventsTab'
 import { useJobs } from '../components/jobs'
 import { RouteLink } from '../components/link'
-import { Badge, Button, Card, ErrorBox, Menu, Spinner, Tabs, useToast, type MenuItem } from '../components/ui'
+import { Badge, Button, Card, ErrorBox, Spinner, Tabs, useToast } from '../components/ui'
 import { useConfigState } from '../hooks/useConfig'
 import { usePoll } from '../hooks/usePoll'
 import { navigate, parseRoute, type NodeTab } from '../hooks/useRoute'
@@ -135,15 +136,17 @@ export function NodeScreen({ id, tab }: { id: string; tab: NodeTab }) {
     }
   }
 
-  const tabs: [NodeTab, string][] = [
-    ['subscriptions', t('tabs.subscriptions')],
-    ['status', t('tabs.status')],
-    ['settings', t('tabs.settings')],
+  const tabIcon = 'h-4 w-4 shrink-0'
+  const tabs: [NodeTab, string, ReactNode][] = [
+    ['status', t('tabs.status'), <Activity className={tabIcon} />],
+    ['subscriptions', t('tabs.subscriptions'), <Users className={tabIcon} />],
+    ['events', t('tabs.events'), <History className={tabIcon} />],
+    ['settings', t('tabs.settings'), <SettingsIcon className={tabIcon} />],
   ]
 
   const back = (
     <RouteLink to={{ page: 'root', tab: 'nodes' }} className="inline-flex w-fit items-center gap-1.5 text-sm text-muted-foreground hover:text-foreground">
-      <ChevronLeft className="h-4 w-4 rtl:-scale-x-100" />
+      <ChevronLeft className="h-4 w-4 rtl-flip" />
       {t('node.all')}
     </RouteLink>
   )
@@ -192,27 +195,6 @@ export function NodeScreen({ id, tab }: { id: string; tab: NodeTab }) {
   const close = () => setModal(null)
   const open = (what: 'agent' | 'xray') => setModal({ kind: 'update', what })
 
-  const updateItem = (what: 'agent' | 'xray'): MenuItem => {
-    const due = what === 'agent' ? updates.agent : xrayDue
-    const next = what === 'agent' ? updates.agentVersion : pin
-    const label = what === 'agent' ? 'menu.updateAgent' : 'menu.updateXray'
-    return {
-      label: due && next ? t(`${label}To` as MsgKey, { version: next }) : t(label),
-      icon: <Download />,
-      disabled: !canAct || !due,
-      hint: why ?? (due ? undefined : t('menu.upToDate')),
-      onSelect: () => open(what),
-    }
-  }
-  const menu: MenuItem[] = [
-    updateItem('agent'),
-    updateItem('xray'),
-    { label: t('menu.renewCert'), icon: <RefreshCw />, disabled: !canAct, hint: why, onSelect: () => setModal({ kind: 'renew' }) },
-    { label: t('menu.rotateKeys'), icon: <KeyRound />, disabled: !canAct, hint: why ?? t('menu.keysHint'), onSelect: () => setModal({ kind: 'rotate' }) },
-    { label: t('menu.rename'), icon: <Pencil />, onSelect: () => setModal({ kind: 'rename' }) },
-    { label: t('menu.remove'), icon: <Trash2 />, danger: true, divide: true, onSelect: () => setModal({ kind: 'remove' }) },
-  ]
-
   const chip = (what: 'agent' | 'xray') => {
     const next = what === 'agent' ? updates.agentVersion : pin
     const have = what === 'agent' ? node.agentVersion : node.xrayVersion
@@ -248,7 +230,12 @@ export function NodeScreen({ id, tab }: { id: string; tab: NodeTab }) {
             <h1 dir="auto" className="min-w-0 max-w-full truncate text-lg font-semibold">
               {node.name}
             </h1>
-            <Badge tone={h.tone}>{h.label}</Badge>
+            <Button size="sm" variant="ghost" className="-ms-1 size-7 p-0" aria-label={t('rename.title')} title={t('rename.title')} onClick={() => setModal({ kind: 'rename' })}>
+              <Pencil className="h-3.5 w-3.5" />
+            </Button>
+            <Badge tone={h.tone} icon={node.installing ? <Spinner className="size-3 text-current" /> : undefined}>
+              {h.label}
+            </Badge>
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <span dir="ltr" className="font-mono">
@@ -270,24 +257,24 @@ export function NodeScreen({ id, tab }: { id: string; tab: NodeTab }) {
             {agent && !down && agentUptime(agent) !== null && <span>{t('node.up', { time: fmt.duration(agent.uptimeSec) })}</span>}
           </div>
         </div>
-        <div role="group" aria-label={t('node.actions')} className="grid grid-cols-[1fr_auto] gap-2 sm:flex">
+        <div role="group" aria-label={t('node.actions')} className="flex flex-wrap gap-2">
           <Button size="sm" busy={checking} disabled={!canAct} title={why} onClick={check}>
             {!checking && <RefreshCw className="h-3.5 w-3.5" />} {t('node.checkUpdates')}
           </Button>
-          <Menu label={t('node.moreActions')} items={menu}>
-            <Ellipsis className="h-4 w-4" />
-          </Menu>
+          <Button size="sm" variant="danger" onClick={() => setModal({ kind: 'remove' })}>
+            <Trash2 className="h-3.5 w-3.5" /> {t('menu.remove')}
+          </Button>
         </div>
       </Card>
 
       {detail.error != null && <ErrorBox>{errorText(detail.error)}</ErrorBox>}
       <AttentionList list={notes} />
 
-      <Tabs label={t('tabs.node')} idBase="node" tabs={tabs} value={tab} onChange={(next) => navigate({ page: 'node', id, tab: next })} />
-
+      <Tabs vertical label={t('tabs.node')} idBase="node" tabs={tabs} value={tab} onChange={(next) => navigate({ page: 'node', id, tab: next })}>
       <div role="tabpanel" id="node-panel" aria-labelledby={`node-${tab}`}>
         {tab === 'subscriptions' && <NodeSubscriptionsTab node={node} />}
         {tab === 'status' && (node.installing || !node.registered ? <Waiting node={node} /> : <NodeStatusTab node={node} />)}
+        {tab === 'events' && <EventsTab events={node.events} />}
         {tab === 'settings' &&
           (node.installing || !node.registered ? (
             <Waiting node={node} />
@@ -305,6 +292,7 @@ export function NodeScreen({ id, tab }: { id: string; tab: NodeTab }) {
             />
           ))}
       </div>
+      </Tabs>
 
       {modal?.kind === 'rename' && <RenameDialog node={node} onClose={close} onRenamed={take} />}
       {modal?.kind === 'remove' && <RemoveDialog node={node} onClose={close} onStarted={(jobId) => void start(async () => ({ jobId }))} />}

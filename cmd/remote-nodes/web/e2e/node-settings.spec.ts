@@ -27,7 +27,6 @@ test.describe('the Settings tab', () => {
     await expect(keys).toContainText('Every link for this node carries these.')
     await expect(keys.getByText(KEY, { exact: true })).toBeVisible()
     await expect(keys.getByText('a1b2c3d4', { exact: true })).toBeVisible()
-    await expect(keys).toContainText('Rotating keys changes every link for this node. Each subscription needs its new link.')
     await expect(keys.getByRole('button', { name: 'Rotate keys…' })).toBeEnabled()
 
     const cert = panel(page, 'Certificate')

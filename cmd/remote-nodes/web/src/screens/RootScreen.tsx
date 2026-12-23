@@ -1,3 +1,5 @@
+import type { ReactNode } from 'react'
+import { Globe, Server, SettingsIcon, Users } from '../components/icons'
 import { Tabs } from '../components/ui'
 import { navigate, type RootTab } from '../hooks/useRoute'
 import { useLang } from '../i18n'
@@ -12,17 +14,18 @@ import { SubscriptionsScreen } from './SubscriptionsScreen'
 /** The first page: whether entry works, what needs attention, then the Nodes, Subscriptions, Outbounds and Settings tabs. */
 export function RootScreen({ tab, config, onConfigChanged }: { tab: RootTab; config: AppConfig | null; onConfigChanged: () => void }) {
   const { t } = useLang()
-  const tabs: [RootTab, string][] = [
-    ['nodes', t('tabs.nodes')],
-    ['subscriptions', t('tabs.subscriptions')],
-    ['outbounds', t('tabs.outbounds')],
-    ['settings', t('tabs.settings')],
+  const icon = 'h-4 w-4 shrink-0'
+  const tabs: [RootTab, string, ReactNode][] = [
+    ['nodes', t('tabs.nodes'), <Server className={icon} />],
+    ['subscriptions', t('tabs.subscriptions'), <Users className={icon} />],
+    ['outbounds', t('tabs.outbounds'), <Globe className={icon} />],
+    ['settings', t('tabs.settings'), <SettingsIcon className={icon} />],
   ]
   return (
     <div className="flex flex-col gap-5">
       {config && <EntryCard entry={config.entry} />}
       {config && <AttentionList list={entryAttention(config.entry, t)} />}
-      <Tabs tight label={t('tabs.sections')} idBase="root" tabs={tabs} value={tab} onChange={(next) => navigate({ page: 'root', tab: next })} />
+      <Tabs vertical tight label={t('tabs.sections')} idBase="root" tabs={tabs} value={tab} onChange={(next) => navigate({ page: 'root', tab: next })}>
       <div role="tabpanel" id="root-panel" aria-labelledby={`root-${tab}`}>
         {tab === 'nodes' ? (
           <NodesScreen config={config} onChanged={onConfigChanged} />
@@ -34,6 +37,7 @@ export function RootScreen({ tab, config, onConfigChanged }: { tab: RootTab; con
           <RootSettingsTab config={config} onChanged={onConfigChanged} />
         )}
       </div>
+      </Tabs>
     </div>
   )
 }

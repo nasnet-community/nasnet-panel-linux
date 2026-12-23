@@ -1,4 +1,4 @@
-import { attention, card, dialog, expect, liftLimit, reset, stateHolds, test, toast } from './fixtures'
+import { attention, card, dialog, liftLimit, nodeCards, toast, reset, test, stateHolds, expect } from './fixtures'
 import { confirmDialog, finishJob, menuItem, openMenu, openNode, setNode, verdictChip } from './node-helpers'
 
 const chipButton = (page: import('@playwright/test').Page, name: string) => page.getByRole('button', { name, exact: true })
@@ -342,10 +342,10 @@ test.describe('naming and removing', () => {
     const d = dialog(page, 'Remove Node 1?')
     // the login form is the first thing there is: what removal does, why a login is needed, and no call yet
     await expect(d).toContainText("The agent and Xray are removed from the node, and every subscription's link to it stops working.")
-    await expect(d.getByText('Removing the agent and Xray from the server needs SSH access. Log in to do it.')).toBeVisible()
+    await expect(d.getByText(/^Updates go through the agent/)).toBeVisible()
     await expect(d.getByLabel('SSH port')).toHaveValue('22')
     await expect(d.getByLabel('Username')).toHaveValue('root')
-    await expect(d.getByText('No login? Remove the agent by hand later.')).toBeVisible()
+    await expect(d.getByText(/^Server gone, or no login/)).toBeVisible()
     await expect(d.getByRole('button', { name: 'Remove node', exact: true })).toHaveCount(0)
     expect(calls).toEqual([])
 
@@ -364,7 +364,7 @@ test.describe('naming and removing', () => {
     expect(calls[0]).not.toHaveProperty('force')
     // the node page is gone, and the list has two
     await expect(page).toHaveURL(/#\/$/)
-    await expect(page.getByText('2 of 3 nodes')).toBeVisible()
+    await expect(nodeCards(page)).toHaveCount(2)
     await expect(card(page, 'Node 1')).toHaveCount(0)
     await expect(card(page, 'Node 2')).toBeVisible()
   })
@@ -375,10 +375,10 @@ test.describe('naming and removing', () => {
     await openMenu(page)
     await menuItem(page, 'Remove node…').click()
     const d = dialog(page, 'Remove Node 2?')
-    await expect(d.getByText('Removing the agent and Xray from the server needs SSH access. Log in to do it.')).toBeVisible()
+    await expect(d.getByText(/^Updates go through the agent/)).toBeVisible()
     await expect(d.getByLabel('SSH port')).toHaveValue('22')
     await expect(d.getByLabel('Username')).toHaveValue('root')
-    await expect(d.getByText('No login? Remove the agent by hand later.')).toBeVisible()
+    await expect(d.getByText(/^Server gone, or no login/)).toBeVisible()
     // a login can't be sent without a password: the browser stops it at the field
     await d.getByRole('button', { name: 'Log in and remove' }).click()
     await expect(d.locator('input[type="password"]')).toBeFocused()
@@ -413,7 +413,7 @@ test.describe('naming and removing', () => {
     await menuItem(page, 'Remove node…').click()
     const d = dialog(page, 'Remove Node 2?')
     const sent = page.waitForRequest((r) => r.url().endsWith('/api/nodes/2/remove') && r.method() === 'POST')
-    await d.getByRole('button', { name: 'Forget without removing' }).click()
+    await d.getByRole('button', { name: 'Forget only' }).click()
     expect((await sent).postDataJSON()).toEqual({ force: true })
     // one step, so short that the job may be over before its dialog is up
     const job = dialog(page, /^(Removing the node|Node removed)/)

@@ -67,7 +67,7 @@ describe('the status verdict of a node', () => {
   it('says all is well, and what that rests on', () => {
     const v = verdict(node())
     expect(v.title).toBe('Everything is working')
-    expect(v.note).toBe('Last report 2 s ago')
+    expect(v.note).toBe('')
     expect(chips(v)).toEqual([
       ['Portal', 'online', 'listening'],
       ['Tunnel', 'online', 'up 6d 4h'],
@@ -156,7 +156,7 @@ describe('the status verdict of a node', () => {
   it('reads in Persian, in Persian digits', () => {
     const v = verdict(node(), entry(), 'fa')
     expect(v.title).toBe('همه‌چیز کار می‌کند')
-    expect(plain(v.note)).toBe('آخرین گزارش ۲ ثانیه پیش')
+    expect(v.note).toBe('')
     expect(chips(v).map((c) => plain(String(c[2])))).toEqual(['در حال گوش دادن', '۶ روز و ۴ ساعت برقرار', 'در حال اجرا', 'وایرگارد'])
     expect(verdict(node({ agent: { ...node().agent!, settingsApplied: false, lastPushError: 'bad' }, cert: { ...node().cert, validDays: 5 } }), entry(), 'fa').title).toBe('کار می‌کند، با ۲ هشدار')
     const down = verdict(node({ tunnel: tunnel({ state: 'off', reason: 'agent_down' }), agent: { ...node().agent!, reportedAt: ago(22 * 60) } }), entry(), 'fa')
