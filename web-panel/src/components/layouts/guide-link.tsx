@@ -18,6 +18,7 @@ const GUIDE_PAGES: [string, string][] = [
     ["/lan", "server"],
     ["/wifi", "server"],
     ["/vpn", "server"],
+    ["/vpn-server", "server"],
     ["/router", "server"],
     ["/certificates", "certificates"],
     ["/access-logs", "server/access-logs"],

@@ -1,5 +1,6 @@
 import { Globe, Link as LinkIcon, Smartphone, Users } from "lucide-react"
 import { clamp, curve, SERVERS, type Picture, type Rect } from "./geometry"
+import { placeRack, type RackInput } from "./rack"
 import { COMPACT_BELOW, known } from "./router-scene"
 import { toneOf, type Art, type Mark, type Scene } from "./scene"
 import type {
@@ -58,20 +59,12 @@ class ServerDraft {
     readonly marks: Mark[] = []
 
     /** A server with its body's middle at cx. */
-    rack(o: { id: string; size: ServerSize; cx: number; y: number; name: string; address?: string; running: boolean; unknown?: boolean; busy?: boolean }): Rack {
-        const a = SERVERS[o.size]
-        const x = Math.round(o.cx - a.body.w / 2)
-        const dx = x - a.body.x
-        const dy = o.y - a.body.y
-        this.pictures.push({ id: `rack:${o.id}`, name: `server-${o.size}`, x: dx, y: dy, w: a.img.w, h: a.img.h })
-        const [power, work] = a.leds as { x: number; y: number }[]
-        if (o.running || o.unknown) this.lights.push({ id: `power:${o.id}`, kind: "light", x: dx + power.x, y: dy + power.y, r: 2.6, state: o.running ? "works" : "cable" })
-        if (o.busy && work) this.lights.push({ id: `work:${o.id}`, kind: "light", x: dx + work.x, y: dy + work.y, r: 2.6, state: "works" })
-        this.marks.push({
-            id: `name:${o.id}`, kind: "label", look: "server", side: "right", code: true, max: a.name.w,
-            x: dx + a.name.x, y: dy + a.name.y + (a.name.h - (o.address ? 36 : 20)) / 2, name: o.name, detail: o.address,
-        })
-        return { body: { x, y: o.y, w: a.body.w, h: a.body.h }, bottom: o.y + a.body.h }
+    rack(o: RackInput): Rack {
+        const { body, picture, lights, name } = placeRack(o)
+        this.pictures.push(picture)
+        this.lights.push(...lights)
+        this.marks.push(name)
+        return { body, bottom: body.y + body.h }
     }
 
     wire(id: string, d: string, state: LineState, after?: string) { this.wires.push({ id, after, kind: "wire", d, state }) }

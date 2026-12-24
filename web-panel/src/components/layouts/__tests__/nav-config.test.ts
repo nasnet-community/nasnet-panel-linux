@@ -16,6 +16,13 @@ describe("the tabs", () => {
         expect(labels(navFor("server", "advanced"))).toEqual(["Dashboard", "Subscriptions", "Nodes", "Hosts", "Certificates", "Logs"])
     })
 
+    it("have the VPN server behind VPN once it is set up, on a router only", () => {
+        expect(labels(navFor("router", "easy", true))).toEqual(["Dashboard", "WAN", "LAN", "WIFI", "VPN", "VPN server"])
+        expect(labels(navFor("router", "advanced", true)).slice(4, 7)).toEqual(["VPN", "VPN server", "Subscriptions"])
+        expect(navFor("server", "easy", true)).toEqual(navFor("server", "easy"))
+        expect(activeNavHref(navFor("router", "easy", true), "/vpn-server")).toBe("/vpn-server")
+    })
+
     it("mark the tab a page belongs to", () => {
         const tabs = navFor("router", "advanced")
         expect(activeNavHref(tabs, "/nodes/3")).toBe("/nodes")
@@ -33,7 +40,7 @@ describe("the Advanced pages", () => {
         expect(advancedPage("router", href)?.label).toBe(label)
     })
 
-    it.each(["/dashboard", "/wan", "/lan", "/wifi", "/vpn", "/users", "/users/4", "/backup", "/alerts", "/settings"])("never include %s", (href) => {
+    it.each(["/dashboard", "/wan", "/lan", "/wifi", "/vpn", "/vpn-server", "/users", "/users/4", "/backup", "/alerts", "/settings"])("never include %s", (href) => {
         expect(advancedPage("router", href)).toBeUndefined()
     })
 
@@ -57,12 +64,12 @@ describe("the search", () => {
     it("finds every tab, Easy or not", () => {
         for (const role of ["router", "server"] as const) {
             const hrefs = palettePages(role, "easy").map((p) => p.href)
-            for (const tab of [...navFor(role, "easy"), ...navFor(role, "advanced")]) expect(hrefs).toContain(tab.href)
+            for (const tab of [...navFor(role, "easy", true), ...navFor(role, "advanced", true)]) expect(hrefs).toContain(tab.href)
         }
     })
 
     it("has no router pages on a VPN server", () => {
         const hrefs = palettePages("server", "advanced").map((p) => p.href)
-        for (const href of ["/wan", "/lan", "/wifi", "/vpn", "/router/flow"]) expect(hrefs).not.toContain(href)
+        for (const href of ["/wan", "/lan", "/wifi", "/vpn", "/vpn-server", "/router/flow"]) expect(hrefs).not.toContain(href)
     })
 })

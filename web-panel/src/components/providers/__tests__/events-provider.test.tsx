@@ -4,6 +4,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { MemoryRouter } from "react-router"
 import { EventsProvider } from "../events-provider"
 import { queryKeys } from "@/lib/queries/keys"
+import { toast } from "@/lib/toast"
+import type { HomeVPNView } from "@/lib/types/home-vpn"
+import { viewNotSetUp, viewOn, viewOwnDomain, viewSwitchedOff, viewVPS } from "@/test/fixtures/home-vpn"
 
 vi.mock("@/lib/toast", () => ({ toast: { success: vi.fn(), error: vi.fn(), warning: vi.fn(), dismiss: vi.fn(), custom: vi.fn() } }))
 
@@ -109,6 +112,31 @@ describe("telemetry event freshness", () => {
         expect(dashboard).toHaveBeenCalledTimes(2)
     })
 
+    it("keeps servers out of the messages in Easy mode of a router", async () => {
+        mount()
+        const stream = MockEventSource.instances[0]
+        const comeAndGo = () => act(async () => {
+            stream.emit("node.offline", { node_id: 2, node_name: "VPS in Iran" })
+            stream.emit("node.online", { node_id: 2, node_name: "VPS in Iran" })
+            stream.emit("system.alert", { level: "warning", title: "Reverse tunnel down", message: "" })
+        })
+        vi.mocked(toast.success).mockClear()
+        vi.mocked(toast.error).mockClear()
+        vi.mocked(toast.warning).mockClear()
+        client.setQueryData(queryKeys.setupView(), { role: "router", mode: "easy" })
+        await comeAndGo()
+        expect(toast.success).not.toHaveBeenCalled()
+        expect(toast.error).not.toHaveBeenCalled()
+        expect(toast.warning).not.toHaveBeenCalled()
+        for (const view of [{ role: "router", mode: "advanced" }, { role: "server", mode: "easy" }]) {
+            client.setQueryData(queryKeys.setupView(), view)
+            await comeAndGo()
+        }
+        expect(toast.success).toHaveBeenCalledTimes(2)
+        expect(toast.error).toHaveBeenCalledTimes(2)
+        expect(toast.warning).toHaveBeenCalledTimes(2)
+    })
+
     it("tells the dashboard of people and nodes, once for many at a time", async () => {
         const overview = observe(queryKeys.serverOverview())
         const events = observe([...queryKeys.setup, "events-feed", 10])
@@ -134,6 +162,104 @@ describe("telemetry event freshness", () => {
         expect(network).not.toHaveBeenCalled()
         await act(async () => stream.emit("vpn.nasnet", {}))
         expect(network).toHaveBeenCalledOnce()
+    })
+
+    it("says when the public address changed, and reads the ports and the VPN server again", async () => {
+        const ports = observe(queryKeys.networkPortMapStatus())
+        const vpnServer = observe(queryKeys.homeVPNView())
+        mount()
+        await act(async () => MockEventSource.instances[0].emit("portmap.outside_changed", { if_name: "enp1s0", old: "203.0.113.57", external: "203.0.113.91" }))
+        expect(toast.warning).toHaveBeenCalledWith("Your public address is now 203.0.113.91", expect.objectContaining({ description: "Links with the old address stop working." }))
+        expect(ports).toHaveBeenCalledOnce()
+        expect(vpnServer).toHaveBeenCalledOnce()
+    })
+
+    it("asks for new codes when the home got a new address, unless a domain follows it", async () => {
+        const view = observe(queryKeys.homeVPNView())
+        const run = observe(queryKeys.homeVPNRun())
+        mount()
+        const change = { from: "203.0.113.57", to: "203.0.113.91" }
+        vi.mocked(toast.warning).mockClear()
+        await act(async () => MockEventSource.instances[0].emit("home_vpn.address_changed", { ...change, own_domain: true }))
+        expect(toast.warning).not.toHaveBeenCalled()
+        expect(view).toHaveBeenCalledOnce()
+        await act(async () => MockEventSource.instances[0].emit("home_vpn.address_changed", { ...change, own_domain: false }))
+        expect(toast.warning).toHaveBeenCalledExactlyOnceWith("Your home got a new address", expect.objectContaining({ description: "Everyone needs a new QR code." }))
+        expect(view).toHaveBeenCalledTimes(2)
+        expect(run).toHaveBeenCalledTimes(2)
+    })
+
+    describe("one change of address, told twice", () => {
+        const modem = { if_name: "enp1s0", old: "203.0.113.57", external: "203.0.113.91" }
+        const home = { from: modem.old, to: modem.external, own_domain: false }
+        const HOME = "Your home got a new address"
+        const MODEM = "Your public address is now 203.0.113.91"
+        const said = () => vi.mocked(toast.warning).mock.calls.map(([text]) => text)
+        const emit = (type: string, payload: unknown) => act(async () => MockEventSource.instances[0].emit(type, payload))
+        const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms) })
+        const open = (view: HomeVPNView = viewOn) => {
+            vi.mocked(toast.warning).mockClear()
+            vi.mocked(toast.dismiss).mockClear()
+            client.setQueryData(queryKeys.homeVPNView(), view)
+            return mount()
+        }
+
+        it("only the VPN server says it, though it looks twice first", async () => {
+            open()
+            await emit("portmap.outside_changed", modem)
+            expect(said()).toEqual([])
+            await wait(15_000)
+            await emit("home_vpn.address_changed", home)
+            await wait(120_000)
+            expect(said()).toEqual([HOME])
+        })
+
+        it("only the VPN server says it when it was first", async () => {
+            open()
+            await emit("home_vpn.address_changed", home)
+            await wait(100_000)
+            await emit("portmap.outside_changed", modem)
+            await wait(120_000)
+            expect(said()).toEqual([HOME])
+        })
+
+        it("takes the other one back when the page didn't know of the VPN server", async () => {
+            open(viewNotSetUp)
+            await emit("portmap.outside_changed", modem)
+            expect(said()).toEqual([MODEM])
+            await emit("home_vpn.address_changed", home)
+            expect(toast.dismiss).toHaveBeenCalledWith("portmap-outside-enp1s0")
+        })
+
+        it("still tells it when the VPN server has nothing to say", async () => {
+            open()
+            await emit("portmap.outside_changed", modem)
+            await wait(45_000)
+            expect(said()).toEqual([MODEM])
+        })
+
+        it.each<[string, HomeVPNView]>([["an own domain", viewOwnDomain], ["a VPS", viewVPS], ["one that is off", viewSwitchedOff], ["another line", { ...viewOn, line: { label: "Office", if_name: "enp2s0" } }]])(
+            "tells it at once with %s", async (_, view) => {
+                open(view)
+                await emit("portmap.outside_changed", modem)
+                expect(said()).toEqual([MODEM])
+            })
+
+        it("tells the next change, also back to the old address", async () => {
+            open()
+            await emit("home_vpn.address_changed", home)
+            await emit("portmap.outside_changed", { ...modem, old: modem.external, external: modem.old })
+            await wait(45_000)
+            expect(said()).toEqual([HOME, "Your public address is now 203.0.113.57"])
+        })
+
+        it("says nothing any more after the page is closed", async () => {
+            const page = open()
+            await emit("portmap.outside_changed", modem)
+            page.unmount()
+            await wait(120_000)
+            expect(said()).toEqual([])
+        })
     })
 
     it("cancels a scheduled burst refresh on unmount", async () => {

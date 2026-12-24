@@ -1,12 +1,13 @@
-import { useEffect, useEffectEvent, useState, type ReactNode } from "react"
+import { useState } from "react"
 import { useTranslation } from "react-i18next"
 import { ChevronRight, CircleAlert, Download, Share2 } from "lucide-react"
-import { QRCodeSVG } from "qrcode.react"
 import { Alert, Button, useIsMobile } from "@nasnet-community/ui"
+import { AppLinks, NumberedStep, QrCard } from "@/components/home-vpn/connect"
+import { usePhoneWait } from "@/components/home-vpn/use-phone-wait"
 import { Reveal } from "@/components/motion"
 import { intlLocale } from "@/i18n/format"
 import { ApiError } from "@/lib/api"
-import { appsFor, detectPlatform, wireguardSettings, type ClientApp } from "@/lib/client-apps"
+import { appsFor, detectPlatform, wireguardSettings } from "@/lib/client-apps"
 import { commandIn, panelSays } from "@/lib/panel-says"
 import { useFirstConnection } from "@/lib/queries"
 import { toast } from "@/lib/toast"
@@ -21,7 +22,6 @@ import { size } from "./size"
 import type { StepProps } from "./step-props"
 import { useCopy } from "./use-copy"
 
-const PATIENCE_SECONDS = 120
 // What the server calls somebody without a name.
 const NAMELESS = "My phone"
 
@@ -39,27 +39,8 @@ export function PhoneSteps({ step, answers, update, run, go, leave }: StepProps)
     const { t } = useTranslation("setupServer")
     const result = run?.result
     const first = useFirstConnection(result?.subscription_id)
-    // Seconds that had passed when the code was last put up.
-    const [since, setSince] = useState(0)
     const { data } = first
-    // The last word before somebody got in: that page stays as it is until it leaves.
-    const [before, setBefore] = useState<FirstConnection>()
-    if (data && !data.connected && data !== before) setBefore(data)
-
-    const follow = useEffectEvent(() => {
-        if (!data) return
-        if (data.connected) {
-            if (step === "connected") return
-            // Only worth a celebration for somebody who waited for it.
-            if (before) setupGotThrough()
-            go("connected", { replace: true })
-        } else if (step === "connected") {
-            go("scan", { replace: true })
-        } else if (step === "scan" && data.seconds_waiting - since >= PATIENCE_SECONDS) {
-            go("no-connection", { replace: true })
-        }
-    })
-    useEffect(() => follow(), [data, step])
+    const { before, waitAgain } = usePhoneWait({ data, step, go: (to) => go(to, { replace: true }), onArrive: setupGotThrough })
 
     if (!result || (first.error instanceof ApiError && first.error.status === 404)) return <CodeGone leave={leave} />
 
@@ -72,7 +53,7 @@ export function PhoneSteps({ step, answers, update, run, go, leave }: StepProps)
     }
     if (step === "connected" && data?.connected) return <Connected {...props} first={data} />
     if (step === "no-connection") {
-        const show = () => { setSince(data?.seconds_waiting ?? 0); go("scan") }
+        const show = () => { waitAgain(); go("scan") }
         return <NoConnection {...props} first={before ?? data} check={first.refetch} show={show} />
     }
     return detectPlatform() === "desktop" ? <Scan {...props} /> : <OnThisPhone {...props} />
@@ -106,33 +87,12 @@ function useCode({ result, name }: PhoneProps) {
     }
 }
 
-function QrCode({ value, label, size }: { value: string; label: string; size: number }) {
-    return <QRCodeSVG value={value} size={size} level="L" bgColor="#ffffff" fgColor="#0f172a" role="img" aria-label={label} />
-}
-
 function useLater({ leave, name }: PhoneProps) {
     const { t } = useTranslation("setupServer")
     return () => {
         toast.success(t("scan.laterToast"), { description: t("scan.laterToastDetail", { name }) })
         leave("/dashboard")
     }
-}
-
-function AppLinks({ apps }: { apps: ClientApp[] }) {
-    const { t } = useTranslation("setupServer")
-    return apps.map((app, i) => (
-        <span key={app.name}>
-            {i ? ` ${t("scan.or")} ` : null}
-            <a
-                href={app.url}
-                target="_blank"
-                rel="noreferrer"
-                className="rounded-sm font-medium text-foreground underline decoration-border-strong underline-offset-4 outline-none hover:decoration-foreground focus-visible:ring-[3px] focus-visible:ring-ring/30"
-            >
-                <bdi>{app.name}</bdi>
-            </a>
-        </span>
-    ))
 }
 
 /** Said while the panel doesn't answer; the page keeps asking. */
@@ -154,18 +114,6 @@ function Untested({ text }: { text?: string }) {
                 {command ? <Command className="mt-2.5">{command}</Command> : null}
             </div>
         </Alert>
-    )
-}
-
-function NumberedStep({ n, title, children }: { n: number; title: string; children: ReactNode }) {
-    return (
-        <li className="grid grid-cols-[20px_minmax(0,1fr)] gap-x-2 border-border-subtle py-3.5 first:pt-0 not-first:border-t">
-            <span aria-hidden className="text-base leading-5 text-muted-foreground tabular-nums">{n}</span>
-            <div>
-                <p className="text-base leading-5 font-semibold">{title}</p>
-                {children}
-            </div>
-        </li>
     )
 }
 
@@ -198,11 +146,7 @@ function Scan(props: PhoneProps) {
                     label: name,
                     detail: t("scan.waiting"),
                     state: "checking",
-                    node: (
-                        <div className="flex size-full items-center justify-center rounded-[20px] border-[1.5px] border-border-strong bg-white shadow-md">
-                            <QrCode value={code} size={box - 40} label={t(own ? "scan.qrOwn" : "scan.qr", { name })} />
-                        </div>
-                    ),
+                    node: <QrCard fill value={code} size={box - 40} label={t(own ? "scan.qrOwn" : "scan.qr", { name })} />,
                 },
                 title: t("scan.drawing", { name }),
             }}
@@ -290,9 +234,7 @@ function OnThisPhone(props: PhoneProps) {
                 <p className="text-base font-semibold">{t("scan.another")}</p>
                 <Small>{t("scan.anotherSub")}</Small>
                 <div className="mt-3.5 flex justify-center">
-                    <div className="rounded-xl border border-border bg-white p-4">
-                        <QrCode value={code} size={244} label={t(own ? "scan.qrOwn" : "scan.qr", { name })} />
-                    </div>
+                    <QrCard value={code} size={244} label={t(own ? "scan.qrOwn" : "scan.qr", { name })} />
                 </div>
             </div>
         </Screen>

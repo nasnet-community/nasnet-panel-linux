@@ -453,6 +453,11 @@ export const CARDS: CardDef[] = [
             ? { text: L("cards.failover.effectOff") }
             : { text: L("cards.failover.effect") },
     },
+    {
+        // A row of its own in router-settings.tsx. Here only for the search.
+        id: "panel-login", section: "router", title: "Panel login", icon: Lock,
+        description: "Whether the panel opens only from home, or from anywhere.", keywords: "login home only outside internet access subscription links",
+    },
 
     // ---------- Nodes ----------
     {

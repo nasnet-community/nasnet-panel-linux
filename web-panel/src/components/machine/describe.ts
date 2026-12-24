@@ -1,7 +1,8 @@
 import type { TFunction } from "i18next"
-import { known, knownPort, knownVpn, portsOf, splitPorts, vpnLineOf, type RouterSceneInput } from "./router-scene"
+import { awayLineOf, awayOf, known, knownPort, knownVpn, portsOf, setupOf, splitPorts, vpnLineOf, type RouterSceneInput } from "./router-scene"
 import type { ServerSceneInput } from "./server-scene"
 import type { LineState, MachineLine } from "./types"
+import { wayInStates, type AwayInput } from "./way-in"
 
 type T = TFunction<"machine">
 
@@ -21,12 +22,14 @@ export function describeRouter(input: RouterSceneInput, t: T, title?: string): s
             : named(l.label, l.detail)
         return sentence(t, what, known(l.state))
     }
+    const away = awayOf(input)
     const over = vpn && vpnLineOf(up, vpn)
     const vpnState = knownVpn(vpn?.state)
     const { more } = splitPorts(input.ports, new Set([...up, ...down].flatMap(portsOf)))
     return join([
         title ? t("say.title", { title }) : t("say.router", { name: input.name }),
-        ...[paths?.domestic, paths?.foreign].map((p) => p && sentence(t, p.label, known(p.state))),
+        away && describeAway(input, away, t),
+        ...[away ? undefined : paths?.domestic, paths?.foreign].map((p) => p && sentence(t, p.label, known(p.state))),
         vpn && vpnState !== "none" && t("say.item", {
             what: over ? t("say.vpnOver", { name: named(vpn.label, vpn.detail), line: over.label }) : named(vpn.label, vpn.detail),
             state: t(`vpn.${vpnState}`),
@@ -37,6 +40,22 @@ export function describeRouter(input: RouterSceneInput, t: T, title?: string): s
             list: input.ports.map((p) => t("say.port", { name: p.name, state: t(`port.${knownPort(p.state)}`) })).join(", "),
         }),
         more > 0 && t("morePorts", { count: more, n: String(more) }) + ".",
+    ])
+}
+
+/** Who comes in from outside, and past what. */
+function describeAway(input: RouterSceneInput, a: AwayInput, t: T): string {
+    const up = input.up ?? []
+    const line = awayLineOf(up, a, setupOf(up, input.setup), input.vpn)
+    const at = wayInStates(a, known(line?.state ?? "idle"))
+    const over = (name: string) => (line ? t("say.vpnOver", { name, line: line.label }) : name)
+    const phone = named(a.name, a.sub)
+    const via = a.via === "direct" ? undefined : named(named(a.viaName, a.address), a.note)
+    return join([
+        t("say.item", { what: via ? phone : over(phone), state: t(`away.state.${at.phone as "idle"}`) }),
+        via && (a.via === "vps" && a.answers && at.via === "idle" ? t("say.title", { title: over(via) }) : sentence(t, over(via), at.via)),
+        a.block && a.via === "vps" && t("say.title", { title: named(a.block.label, a.block.detail) }),
+        a.lost && t("say.item", { what: named(a.lost.name, a.lost.address), state: a.lost.note }),
     ])
 }
 

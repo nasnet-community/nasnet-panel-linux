@@ -7,6 +7,7 @@ import { stripScene, type StripPort } from "../port-strip-scene"
 import { serverScene, type ServerSceneInput } from "../server-scene"
 import { routeScene, type RouteVpn } from "../vpn-route-scene"
 import type { LineState, MachineLine, MachinePort, VpnState } from "../types"
+import type { AwayInput } from "../way-in"
 
 const ports = (state: MachinePort["state"]): MachinePort[] => [1, 2, 3, 4].map((id) => ({ id, name: `enp${id}s0`, state }))
 const line = (id: string, port: MachineLine["port"], state: LineState, kind?: MachineLine["kind"]): MachineLine => ({ id, port, label: id, state, kind })
@@ -28,6 +29,8 @@ const route = (vpns: [string, VpnState][], up = lines("live", "live")) => routeS
     vpns: vpns.map(([id, state]): RouteVpn => ({ id, label: id, state, over: "dish" })),
 }, 728)
 
+const outside = (o: Partial<AwayInput>): AwayInput => ({ via: "modem", state: "live", name: "Phones away from home", viaName: "Your modem", ...o })
+
 const at = (changes: Change[], id: string) => {
     const c = changes.find((x) => x.id === id)
     if (!c) throw new Error(`nothing happens to ${id}, only to ${changes.map((x) => x.id).join(", ")}`)
@@ -39,6 +42,9 @@ const SCENES: [string, Scene][] = [700, 350].flatMap((room): [string, Scene][] =
     [`all of it, ${room}`, router({ up: lines("live", "live"), down: [line("tv", 3, "live"), line("air", "wifi", "live")], paths: sites("live", "live"), vpn: vpn("working") }, room)],
     [`all of it down, ${room}`, router({ up: lines("down", "down"), down: [line("tv", 3, "down")], paths: sites("down", "down"), vpn: vpn("down") }, room)],
     [`a line over Wi-Fi, ${room}`, router({ up: [line("air", "wifi", "live", "foreign")], down: [], paths: sites("down", "live") }, room)],
+    [`people from outside, ${room}`, router({ up: lines("live", "live"), down: [], paths: sites("live", "live"), vpn: vpn("working"), away: outside({}) }, room)],
+    [`people from outside past a VPS, ${room}`, router({ up: lines("live", "live"), down: [], paths: sites("live", "live"), vpn: vpn("working"), away: outside({ via: "vps", state: "down", viaState: "down", block: { label: "Firewall" } }) }, room)],
+    [`their code, ${room}`, router({ up: lines("live", "live"), down: [], paths: sites("live", "live"), vpn: vpn("working"), away: outside({ state: "wait", viaState: "live", code: { width: 260, height: 260, node: null } }) }, room)],
     [`a server, ${room}`, server({ address: "203.0.113.24", internet: { label: "The internet", state: "live" }, connections: [{ id: "a", name: "A" }, { id: "b", name: "B" }], people: [{ id: "s", name: "Sara", state: "live" }, { id: "m", name: "Mina", state: "idle" }] }, room)],
     [`a code, ${room}`, server({ internet: { label: "The internet", state: "live" }, slot: { width: 300, height: 300, node: null, label: "Sara", state: "checking" } }, room)],
     [`nothing in the ports, ${room}`, front({}, room)],
@@ -164,6 +170,21 @@ describe("plan", () => {
         // the server gets to its new place first
         expect(at(change, "tunnel:sara").start).toBeGreaterThanOrEqual(TIME.move)
         expect(change.filter((c) => c.act === "leave").map((c) => c.id).sort()).toEqual(["label:slot", "slot"])
+    })
+
+    it("lets a phone in once the line and the modem work", () => {
+        const set = (up: LineState, away: Partial<AwayInput>) => router({ up: lines(up, "live"), paths: sites("live", "live"), vpn: vpn("working"), away: outside(away) })
+        const on = plan(set("idle", { state: "idle" }), set("live", {}))
+        const [cable, link, phone] = [at(on, "cable:up:fiber:0"), at(on, "away:link"), at(on, "away:phone")]
+        expect(link.start).toBeGreaterThan(cable.start)
+        expect(phone.start).toBeGreaterThan(link.start)
+        expect(at(on, "node:away").start).toBeGreaterThan(phone.start)
+    })
+
+    it("turns only the phone's part green when the code was scanned", () => {
+        const set = (away: Partial<AwayInput>) => router({ up: lines("live", "live"), paths: sites("live", "live"), vpn: vpn("working"), away: outside(away) })
+        const on = plan(set({ state: "wait", viaState: "live" }), set({ state: "live" }))
+        expect(on.map((c) => c.id).sort()).toEqual(["away:phone", "label:away", "node:away"])
     })
 
     it("knows every part by its name", () => {

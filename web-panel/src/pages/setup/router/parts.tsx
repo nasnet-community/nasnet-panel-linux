@@ -8,6 +8,7 @@ import { toast } from "@/lib/toast"
 import { copyToClipboard } from "@/lib/utils"
 import { Dot, chosenRow } from "../choice"
 import { listFormat, type Joining } from "./names"
+import { textLink } from "./text-link"
 
 /** Ports, addresses and passwords: left to right in every language. */
 export function Mono({ children, className }: { children?: ReactNode; className?: string }) {
@@ -24,14 +25,8 @@ export function PortNames({ names, kind = "and" }: { names: string[]; kind?: Joi
     )
 }
 
-const textButton = cn(
-    "relative tap cursor-pointer rounded-sm text-start text-sm font-medium text-foreground underline decoration-border-strong underline-offset-4 outline-none",
-    "hover:decoration-current focus-visible:ring-[3px] focus-visible:ring-ring/30 disabled:cursor-not-allowed disabled:opacity-50",
-    "max-md:inline-flex max-md:min-h-11 max-md:items-center",
-)
-
 export function TextButton({ className, ...props }: ButtonHTMLAttributes<HTMLButtonElement>) {
-    return <button type="button" className={cn(textButton, className)} {...props} />
+    return <button type="button" className={cn(textLink, className)} {...props} />
 }
 
 /** A quiet remark with an icon in front. */
@@ -60,7 +55,9 @@ export const choiceRow = "relative isolate grid w-full cursor-pointer grid-cols-
 export interface Choice<T extends string> {
     value: T
     title: string
-    text: string
+    text: ReactNode
+    /** Shown in the same frame, under the words. */
+    more?: ReactNode
 }
 
 /** One list with one answer, not a grid of cards. */
@@ -71,15 +68,41 @@ export function Choices<T extends string>({ label, options, value, onChange }: {
     return (
         <div role="radiogroup" aria-label={label} className="flex flex-col overflow-hidden rounded-lg border border-border">
             {options.map((o) => (
-                <label key={o.value} className={cn(choiceRow, chosenRow(value === o.value), "has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/40 has-[:focus-visible]:ring-inset")}>
-                    <input
-                        type="radio" name={id} className="peer sr-only" checked={value === o.value}
-                        aria-labelledby={`${id}-${o.value}`} aria-describedby={`${id}-${o.value}-text`}
-                        onChange={() => onChange(o.value)}
-                    />
-                    <Dot on={value === o.value} />
-                    <span id={`${id}-${o.value}`} className="col-span-2 font-semibold">{o.title}</span>
-                    <span id={`${id}-${o.value}-text`} className="col-span-2 col-start-2 text-sm text-pretty text-text-secondary">{o.text}</span>
+                <div key={o.value} className={cn("relative border-border bg-surface not-first:border-t", chosenRow(value === o.value))}>
+                    <label className={cn(choiceRow, "bg-transparent has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/40 has-[:focus-visible]:ring-inset")}>
+                        <input
+                            type="radio" name={id} className="peer sr-only" checked={value === o.value}
+                            aria-labelledby={`${id}-${o.value}`} aria-describedby={`${id}-${o.value}-text`}
+                            onChange={() => onChange(o.value)}
+                        />
+                        <Dot on={value === o.value} />
+                        <span id={`${id}-${o.value}`} className="col-span-2 font-semibold">{o.title}</span>
+                        <span id={`${id}-${o.value}-text`} className="col-span-2 col-start-2 text-sm text-pretty text-text-secondary">{o.text}</span>
+                    </label>
+                    {o.more}
+                </div>
+            ))}
+        </div>
+    )
+}
+
+/** Two or three words next to each other, one of them chosen. */
+export function Segments<T extends string>({ label, options, value, onChange, className }: {
+    label: string; options: { value: T; label: string }[]; value: T; onChange: (value: T) => void; className?: string
+}) {
+    const id = useId()
+    return (
+        <div role="radiogroup" aria-label={label} className={cn("flex overflow-hidden rounded-md border border-border has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/30", className)}>
+            {options.map((o) => (
+                <label
+                    key={o.value}
+                    className={cn(
+                        "flex cursor-pointer items-center px-3 py-1.5 text-sm not-first:border-s not-first:border-border max-md:h-[42px]",
+                        value === o.value ? "bg-surface-3 font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
+                    )}
+                >
+                    <input type="radio" name={id} className="sr-only" checked={value === o.value} onChange={() => onChange(o.value)} />
+                    {o.label}
                 </label>
             ))}
         </div>

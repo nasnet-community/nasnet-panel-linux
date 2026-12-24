@@ -7,6 +7,7 @@ import type { Scene } from "./scene"
 interface Beat { at: number; pace: number; against?: boolean }
 
 const RIPPLE = 360
+const NODES: Record<string, number> = { away: 0, via: 120, up: 220, down: 900 }
 
 // one light through everything that works: internet, line, router, VPN, home
 function beatOf(id: string, i: Item): Beat | undefined {
@@ -21,7 +22,9 @@ function beatOf(id: string, i: Item): Beat | undefined {
         case "inside": return { at: 300, pace: 280, against: true }
         case "shield": return { at: 520, pace: RIPPLE }
         case "tunnel": return { at: 580, pace: 280, against: true }
-        case "node": return { at: side === "up" ? 220 : side === "down" ? 900 : 800, pace: RIPPLE }
+        // from outside in: the phone, what is between, the line
+        case "away": return side === "phone" ? { at: 0, pace: 160 } : { at: 130, pace: 160 }
+        case "node": return { at: NODES[side] ?? 800, pace: RIPPLE }
         default: return undefined
     }
 }

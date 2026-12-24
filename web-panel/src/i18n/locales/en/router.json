@@ -699,7 +699,7 @@
       "public_direct": "This line has its own internet address.",
       "partial": "The ones it refused are below.",
       "nested_nat": "There is another box behind the one in front. Only your provider can open it.",
-      "no_service": "Turn on UPnP there, or open the ports by hand.",
+      "no_service": "Turn on UPnP there, or open the ports by hand. If its own internet address starts with 10, 192.168 or 100.64 to 100.127, that can't work: ask your provider for a public IP.",
       "denied": "Turn on UPnP there, or open the ports by hand."
     },
     "speaks": "It speaks {{protocols}}",
@@ -708,6 +708,7 @@
     "openAt": "open at",
     "renews": "{{by}}, renews at {{time}}",
     "otherPort": "Outside it is {{external}}, but links still say {{internal}}. Free that port on the box in front, then ask again.",
+    "unlisted": "The box in front said yes, but its own list doesn't show this port. Test it from outside.",
     "internet": "Internet",
     "front": "Box in front"
   },
@@ -1043,6 +1044,7 @@
     "publicAddress": "Public address",
     "port": "Port {{port}}",
     "opened": "Open on the box in front",
+    "unlisted": "Said to be open there, but not in its list",
     "noForwards": "None for {{name}} only.",
     "happened": "What happened",
     "nothing": "Nothing yet.",
@@ -1061,7 +1063,8 @@
       "gatewayChanged": "The box in front changed",
       "portmapAcquired": "A port opened on the box in front",
       "portmapLost": "A port closed on the box in front",
-      "portmapDenied": "The box in front refused to open a port"
+      "portmapDenied": "The box in front refused to open a port",
+      "portmapOutsideChanged": "The public address changed"
     }
   }
 }

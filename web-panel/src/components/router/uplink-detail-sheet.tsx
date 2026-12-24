@@ -244,7 +244,7 @@ export function UplinkDetailSheet({ open, onOpenChange, up, iface, group, labelO
                                                 <Facts
                                                     rows={[
                                                         ...(reach.external_ip ? [[t("details.publicAddress"), <Code>{reach.external_ip}</Code>] as [string, ReactNode]] : []),
-                                                        ...reach.leases.map((l): [string, ReactNode] => [t("details.port", { port: `${l.proto.toUpperCase()} ${l.internal_port}` }), t("details.opened")]),
+                                                        ...reach.leases.map((l): [string, ReactNode] => [t("details.port", { port: `${l.proto.toUpperCase()} ${l.internal_port}` }), l.unlisted ? <span className="text-warning-text">{t("details.unlisted")}</span> : t("details.opened")]),
                                                     ]}
                                                 />
                                             )}
@@ -325,4 +325,5 @@ const EVENTS: Record<string, string> = {
     "portmap.acquired": "details.event.portmapAcquired",
     "portmap.lost": "details.event.portmapLost",
     "portmap.denied": "details.event.portmapDenied",
+    "portmap.outside_changed": "details.event.portmapOutsideChanged",
 }

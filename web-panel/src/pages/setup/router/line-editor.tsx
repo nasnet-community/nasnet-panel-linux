@@ -6,7 +6,7 @@ import { Input } from "@/components/ui/input"
 import { useSetupWifiLeave } from "@/lib/queries"
 import { ByHandFields, ByHandSwitch } from "./by-hand"
 import type { Line } from "./model"
-import { Mono, TextButton } from "./parts"
+import { Mono, Segments, TextButton } from "./parts"
 import { PortSelect } from "./port-select"
 import { WifiPick } from "./wifi-pick"
 import { useWizard } from "./wizard-context"
@@ -79,20 +79,10 @@ export function LineHead({ line, sub, end, bad, rename }: { line: Line; sub: Rea
 function ViaChoice({ line, onChange }: { line: Line; onChange: (via: Line["via"]) => void }) {
     const { t } = useWords()
     return (
-        <div role="radiogroup" aria-label={t("line.via", { name: line.name })} className="flex overflow-hidden rounded-md border border-border has-[:focus-visible]:ring-[3px] has-[:focus-visible]:ring-ring/30">
-            {(["cable", "wifi"] as const).map((via) => (
-                <label
-                    key={via}
-                    className={cn(
-                        "flex cursor-pointer items-center px-3 py-1.5 text-sm not-first:border-s not-first:border-border max-md:h-[42px]",
-                        line.via === via ? "bg-surface-3 font-medium text-foreground" : "text-muted-foreground hover:text-foreground",
-                    )}
-                >
-                    <input type="radio" name={`via-${line.id}`} className="sr-only" checked={line.via === via} onChange={() => onChange(via)} />
-                    {t(`line.${via}`)}
-                </label>
-            ))}
-        </div>
+        <Segments
+            label={t("line.via", { name: line.name })} value={line.via} onChange={onChange}
+            options={(["cable", "wifi"] as const).map((value) => ({ value, label: t(`line.${value}`) }))}
+        />
     )
 }
 

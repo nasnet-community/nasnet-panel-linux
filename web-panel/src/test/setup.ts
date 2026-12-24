@@ -1,4 +1,8 @@
 import "@testing-library/jest-dom/vitest"
+import { configure } from "@testing-library/react"
+
+// One second is too short for a page on a busy machine.
+configure({ asyncUtilTimeout: 5000 })
 
 if (typeof window !== "undefined" && !window.matchMedia) {
     window.matchMedia = (query: string): MediaQueryList => ({

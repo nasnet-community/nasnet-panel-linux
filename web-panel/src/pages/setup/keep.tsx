@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react"
 import { Link } from "react-router"
 import { useTranslation } from "react-i18next"
-import { CircleAlert, CircleCheck, Clock } from "lucide-react"
+import { CircleAlert, CircleCheck, Clock, House } from "lucide-react"
 import { AppFooter, AppHeader, Button, Spinner } from "@nasnet-community/ui"
 import logo from "@/assets/nasnet-logo.png"
 import { LanguageMenu } from "@/components/layouts/language-menu"
@@ -12,18 +12,20 @@ import { useConfirmSetupByToken } from "@/lib/queries"
 import { useAuthStore } from "@/store/auth-store"
 import { setupGotThrough } from "./finish"
 
-type Outcome = "working" | "applying" | "kept" | "late" | "wrong" | "none" | "failed"
+type Outcome = "working" | "applying" | "outside" | "kept" | "late" | "wrong" | "none" | "failed"
 
 const DONE = "/setup?step=done"
-const TRY_EVERY = { applying: 2000, failed: 5000 }
+const TRY_EVERY = { applying: 2000, outside: 2000, failed: 5000 }
 
 /** The home network drops out for a moment while the setup is applied. */
 const DROPS_FOR = 20_000
 
-const ICONS = { kept: CircleCheck, late: Clock, wrong: CircleAlert, none: CircleAlert, failed: CircleAlert }
+const ICONS = { kept: CircleCheck, outside: House, late: Clock, wrong: CircleAlert, none: CircleAlert, failed: CircleAlert }
 
 function outcomeOf(e: unknown): Outcome {
     const status = e instanceof ApiError ? e.status : 0
+    // The panel's login closes from outside with this setup, so only home can keep it.
+    if (status === 409 && (e as ApiError).message.includes("from the home network")) return "outside"
     return status === 409 ? "applying" : status === 410 ? "late" : status === 403 || status === 400 ? "wrong" : "failed"
 }
 
@@ -61,7 +63,7 @@ export default function SetupKeep() {
     useEffect(() => {
         if (outcome === "kept") setupGotThrough()
         if (outcome === "working") void ask().then(setOutcome)
-        if (outcome !== "failed" && outcome !== "applying") return
+        if (outcome !== "failed" && outcome !== "applying" && outcome !== "outside") return
         // Three minutes go by fast, so it asks again without a click.
         const timer = setInterval(() => void ask().then(setOutcome), TRY_EVERY[outcome])
         return () => clearInterval(timer)
@@ -71,7 +73,7 @@ export default function SetupKeep() {
     useEffect(() => { if (!busy) heading.current?.focus({ preventScroll: true }) }, [busy, outcome])
 
     const Icon = outcome === "working" || outcome === "applying" ? null : ICONS[outcome]
-    const tone = outcome === "kept" ? "bg-success-soft text-success-text" : outcome === "late" ? "bg-warning-soft text-warning-text" : "bg-destructive-soft text-destructive-text"
+    const tone = outcome === "kept" ? "bg-success-soft text-success-text" : outcome === "late" || outcome === "outside" ? "bg-warning-soft text-warning-text" : "bg-destructive-soft text-destructive-text"
     const title = outcome === "working" ? t("keep.working") : t(`keep.${outcome}`)
     const onward = outcome === "kept" ? t("keep.see") : t("keep.panel")
     return (

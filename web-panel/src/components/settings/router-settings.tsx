@@ -9,9 +9,12 @@ import { FAILOVER_KEY } from "@/components/mode/advanced-in-use"
 import { isDomesticSlot } from "@/lib/network-labels"
 import { toast } from "@/lib/toast"
 import { cardById, on } from "./catalog"
+import { PanelLoginRow } from "./panel-login-row"
 import { PlainRow, RowButton } from "./plain-row"
 import { usePage } from "./settings-card"
 import { SetupRow } from "./setup-row"
+import { useVPNServerSetting } from "./use-vpn-server-setting"
+import { VPNServerRow } from "./vpn-server-row"
 
 /** Settings, Router: failover, and where the rest of the router is set. */
 export function RouterSettings() {
@@ -21,6 +24,7 @@ export function RouterSettings() {
     const vpns = useVPNProfiles()
     const vpnStatus = useVPNStatus()
     const forwards = usePortForwards()
+    const vpnServer = useVPNServerSetting()
     const [open, setOpen] = useState(false)
 
     const lines = state.data?.uplinks
@@ -66,6 +70,8 @@ export function RouterSettings() {
                     detail={t("router.forwards.detail")}
                     action={<RowButton asChild><Link to="/lan#forwards">{t("router.forwards.open")}</Link></RowButton>}
                 />
+                {vpnServer && <VPNServerRow advanced />}
+                <PanelLoginRow />
                 <SetupRow />
             </div>
             <p className="px-6 text-sm text-muted-foreground">

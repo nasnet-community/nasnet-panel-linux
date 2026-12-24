@@ -273,6 +273,20 @@ describe("facts", () => {
         expect(screen.getByText(/doesn't ask the box in front/)).toBeInTheDocument()
     })
 
+    it("doesn't call a port open that the box in front doesn't list", () => {
+        const lease = { source: "inbound", proto: "tcp", internal_port: 443, external_ip: "", external_port: 443, method: "upnp", renews_at: "", expires_at: "" }
+        portmap = {
+            enabled: true,
+            wans: [{
+                key: "a", if_name: "eth0", label: "", verdict: "ok", suspended: false, probe: { pmp: false, pcp: false, upnp: true },
+                leases: [lease, { ...lease, internal_port: 8443, unlisted: true }], failures: [],
+            }],
+        }
+        open()
+        expect(screen.getAllByText("Open on the box in front")).toHaveLength(1)
+        expect(screen.getByText("Said to be open there, but not in its list")).toBeInTheDocument()
+    })
+
     it("reports this line's forwards and ignores another line's", () => {
         forwards = [
             { id: 1, uplink_key: "3c:ec:ef:12:ab:cd", proto: "tcp", dport: 443, to_addr: "10.10.0.5", to_port: 443, comment: "nginx", enabled: true },
@@ -287,8 +301,10 @@ describe("facts", () => {
         flowEvents = [
             { type: "wan.up", timestamp: new Date().toISOString(), payload: { if_name: "eth0" } },
             { type: "wan.down", timestamp: new Date().toISOString(), payload: { if_name: "eth9" } },
+            { type: "portmap.outside_changed", timestamp: new Date().toISOString(), payload: { if_name: "eth0" } },
         ]
         open()
+        expect(screen.getByText("The public address changed")).toBeInTheDocument()
         expect(screen.getByText("Works again")).toBeInTheDocument()
         expect(screen.queryByText("Lost the internet")).toBeNull()
     })

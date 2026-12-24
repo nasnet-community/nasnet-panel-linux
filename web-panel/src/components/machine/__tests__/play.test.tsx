@@ -84,6 +84,20 @@ describe("the moment it works", () => {
         expect(motion.played).toHaveLength(0)
     })
 
+    it("lets the light in from outside, unless the phone isn't there yet", () => {
+        const away = { via: "modem" as const, state: "live" as const }
+        const { rerender, unmount } = render(drawing({ away }))
+        rerender(drawing({ away, celebrate: true }))
+        expect(lit()).toContain("away:phone")
+        expect(lit()).toContain("away:link")
+        unmount()
+        const waits = { ...away, state: "wait" as const, viaState: "live" as const }
+        const later = render(drawing({ away: waits }))
+        later.rerender(drawing({ away: waits, celebrate: true }))
+        expect(lit()).not.toContain("away:phone")
+        expect(lit()).toContain("away:link")
+    })
+
     it("sends no light through what doesn't work", () => {
         const down = { vpn: { state: "down" as const, over: 1, label: "NasNet VPN" }, paths: { domestic: { label: "Domestic sites", state: "live" as const }, foreign: { label: "Foreign sites", state: "down" as const } } }
         const { rerender } = render(drawing(down))

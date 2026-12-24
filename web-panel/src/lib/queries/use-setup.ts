@@ -263,6 +263,8 @@ export function useApplySetup() {
 function refreshAfterSetup(qc: QueryClient) {
     void qc.invalidateQueries({ queryKey: queryKeys.network })
     void qc.invalidateQueries({ queryKey: queryKeys.setup })
+    // Its own job starts once the home network is kept.
+    void qc.invalidateQueries({ queryKey: queryKeys.homeVPN })
 }
 
 export function useConfirmSetup() {

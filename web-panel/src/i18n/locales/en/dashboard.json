@@ -62,6 +62,58 @@
     "noLine": "No line for it yet",
     "noVpn": "No VPN is on"
   },
+  "vpnServer": {
+    "title": "VPN server",
+    "open": "Open VPN server",
+    "newCodes": "Show the new codes",
+    "people": {
+      "none": "Nobody has a code yet",
+      "idle_one": "{{n}} person, not connected",
+      "idle_other": "{{n}} people, nobody connected",
+      "some_one": "{{n}} person connected",
+      "some_other": "{{on}} of {{n}} people connected"
+    },
+    "state": {
+      "cantConnect": "Can’t connect",
+      "partly": "Partly working",
+      "starting": "Starting",
+      "off": "Off",
+      "settingUp": "Being set up",
+      "failed": "Not finished",
+      "needsLogin": "Waiting for you"
+    },
+    "why": {
+      "off": "Nobody can connect from outside",
+      "starting": "Ready in a moment",
+      "vpnDown": "Only domestic sites open",
+      "lineDown": "No home internet right now",
+      "vpsDown": "Waiting for the VPS",
+      "portClosed": {
+        "modem": "Port {{port}} is closed on your modem",
+        "noModem": "Port {{port}} can’t be reached from outside"
+      },
+      "newCode_one": "{{n}} person needs a new code",
+      "newCode_other": "{{n}} people need a new code",
+      "settingUp": "Goes on by itself",
+      "failed": "Setup stopped before the end",
+      "needsLogin": "Sign in to the VPS again",
+      "ownDomain": "{{host}} leads to the old public IP"
+    },
+    "band": {
+      "settingUp": {
+        "text": "The VPN server is being set up. This goes on by itself.",
+        "link": "See how far it is"
+      },
+      "failed": {
+        "text": "Setup of the VPN server stopped before the end.",
+        "link": "See why"
+      },
+      "needsLogin": {
+        "text": "Sign in to the VPS again, then setup of the VPN server goes on.",
+        "link": "Sign in"
+      }
+    }
+  },
   "story": {
     "nasnet": "the NasNet VPN",
     "theVpn": "the VPN",
@@ -122,6 +174,29 @@
     "spareDown": {
       "title": "Sites open, but one line is out",
       "lead": "{{line}} isn’t working. The other line does its work too."
+    },
+    "newCode": {
+      "title_one": "{{n}} person needs a new code",
+      "title_other": "{{n}} people need a new code",
+      "lead": "{{line}} got a new public IP{{when}}. QR codes made before that stopped working."
+    },
+    "ownDomain": {
+      "title": "Nobody away from home can connect",
+      "lead": "{{line}} got a new public IP{{when}}. Point {{host}} to it, and people keep their codes."
+    },
+    "portClosed": {
+      "modem": {
+        "title": "Nobody away from home can connect",
+        "lead": "Port {{port}} is closed on your modem. At home everything works."
+      },
+      "noModem": {
+        "title": "Nobody away from home can connect",
+        "lead": "Port {{port}} can’t be reached from outside. At home everything works."
+      }
+    },
+    "vpsDown": {
+      "title": "Nobody away from home can connect",
+      "lead": "The VPS stopped answering{{when}}. At home everything works."
     },
     "setup": {
       "title": "This router isn’t set up yet",

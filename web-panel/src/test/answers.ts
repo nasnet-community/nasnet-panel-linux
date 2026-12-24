@@ -2,6 +2,7 @@ import { vi } from "vitest"
 import { ApiError } from "@/lib/api"
 import type { SetupView } from "@/lib/types/setup"
 import type { SettingsStatus } from "@/lib/api/settings"
+import { homeVPNAnswers } from "./fixtures/home-vpn"
 import { setupAnswers } from "./fixtures/setup"
 
 type Answer = unknown | ApiError | ((body: unknown) => unknown)
@@ -29,6 +30,7 @@ export function answerApi(view: SetupView | ApiError, answers: Record<string, An
     const change = (body: unknown) => (setup = { ...(setup as SetupView), ...(body as Partial<SetupView>) })
     const table: Record<string, Answer> = {
         ...setupAnswers,
+        ...homeVPNAnswers,
         "GET /auth/me": { id: 1, username: "admin", is_admin: true },
         "GET /settings": {},
         "GET /settings/status": settingsStatus,

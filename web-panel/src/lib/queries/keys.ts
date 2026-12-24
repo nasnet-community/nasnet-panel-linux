@@ -172,6 +172,15 @@ export const queryKeys = {
     serverFirst: (subscriptionId: number) => [...queryKeys.setup, 'server', 'first', subscriptionId] as const,
     serverOverview: () => [...queryKeys.setup, 'server', 'overview'] as const,
 
+    // The VPN server on a router
+    homeVPN: ['home-vpn'] as const,
+    homeVPNView: () => [...queryKeys.homeVPN, 'view'] as const,
+    homeVPNCheck: () => [...queryKeys.homeVPN, 'check'] as const,
+    homeVPNRun: () => [...queryKeys.homeVPN, 'run'] as const,
+    homeVPNSites: () => [...queryKeys.homeVPN, 'sites'] as const,
+    homeVPNLink: (subscriptionId: number) => [...queryKeys.homeVPN, 'link', subscriptionId] as const,
+    homeVPNFirst: (subscriptionId: number) => [...queryKeys.homeVPN, 'first', subscriptionId] as const,
+
     // Network / router mode
     network: ['network'] as const,
     networkSetupDetect: () => [...queryKeys.network, 'setup', 'detect'] as const,

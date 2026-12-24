@@ -1,7 +1,9 @@
 import i18n from "@/i18n"
+import type { HomeVPNView } from "@/lib/types/home-vpn"
 import type { NetworkOverview, OverviewPath, OverviewVPN } from "@/lib/types/setup"
 import { mainVPN } from "./drawing"
-import { ago, clock, day, daysUntil, duration, named } from "./format"
+import { ago, clock, day, daysUntil, duration, ltr, named } from "./format"
+import { needNewCode, portClosedKey } from "./vpn-server-words"
 
 const t = (key: string, options: Record<string, unknown> = {}) => i18n.t(`dashboard:${key}`, options)
 
@@ -21,7 +23,7 @@ const startVPN = (v: OverviewVPN | undefined): string => {
     return v && v.source !== "nasnet" ? words : words.charAt(0).toUpperCase() + words.slice(1)
 }
 
-export type StoryKind = "fine" | "vpn" | "line" | "add_vpn" | "attention" | "setup"
+export type StoryKind = "fine" | "vpn" | "line" | "add_vpn" | "attention" | "setup" | "people" | "new_codes"
 
 export interface Story {
     kind: StoryKind
@@ -34,8 +36,24 @@ const text = (kind: StoryKind, key: string, options?: Record<string, unknown>): 
 const BROKEN = ["blocked", "down"]
 const broken = (p: OverviewPath | undefined) => !!p && BROKEN.includes(p.state)
 
-/** What happened, in a title and a sentence. */
-export function routerStory(o: NetworkOverview, now: number): Story {
+/** What keeps people away from home out, and somebody has to do. */
+function peopleStory(v: HomeVPNView, now: number): Story | undefined {
+    if (v.state !== "on") return undefined
+    const since = (at: string | null | undefined) => {
+        const words = when(at, now)
+        return words && ` ${words}`
+    }
+    if (v.health === "port_closed") return text("people", `portClosed.${portClosedKey(v)}`, { port: String(v.port) })
+    if (v.health === "vps_down") return text("people", "vpsDown", { when: since(v.vps?.since) })
+    if (v.health !== "address_changed") return undefined
+    const moved = { line: named(v.line?.label || t("story.theLine")), when: since(v.address_changed?.at) }
+    if (v.own_domain) return text("people", "ownDomain", { ...moved, host: ltr(v.host) })
+    const count = needNewCode(v)
+    return count ? text("new_codes", "newCode", { ...moved, count, n: String(count) }) : undefined
+}
+
+/** What happened, in a title and a sentence. The home comes before people away from it. */
+export function routerStory(o: NetworkOverview, now: number, vpnServer?: HomeVPNView): Story {
     const domestic = o.paths.find((p) => p.id === "domestic")
     const foreign = o.paths.find((p) => p.id === "foreign")
     const lineName = (p: OverviewPath | undefined) => named(p?.line || o.lines.find((l) => l.state === "down")?.label || t("story.theLine"))
@@ -66,6 +84,8 @@ export function routerStory(o: NetworkOverview, now: number): Story {
     }
     const spare = o.lines.find((l) => l.state === "down")
     if (spare) return text("attention", "spareDown", { line: named(spare.label || spare.if_name) })
+    const people = vpnServer && peopleStory(vpnServer, now)
+    if (people) return people
     const checked = Math.max(0, (now - Date.parse(o.checked_at)) / 1000)
     return { kind: "fine", title: t("story.fine.title"), lead: t(o.vpns.length ? "story.fine.lead" : "story.fine.leadLines", { time: duration(checked) }) }
 }

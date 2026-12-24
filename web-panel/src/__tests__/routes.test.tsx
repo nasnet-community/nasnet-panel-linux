@@ -11,6 +11,7 @@ import type { SetupView } from "@/lib/types/setup"
 import { router } from "@/routes"
 import { useAuthStore } from "@/store/auth-store"
 import { answerApi } from "@/test/answers"
+import { viewOn } from "@/test/fixtures/home-vpn"
 import {
     routerAdvanced, routerEasy, routerInProgress, routerNew, routerSkipped, serverAdvanced, serverEasy, serverNew,
 } from "@/test/fixtures/setup"
@@ -24,6 +25,7 @@ vi.mock("@/pages/wan", () => ({ default: () => <p>WAN page</p> }))
 vi.mock("@/pages/lan", () => ({ default: () => <p>LAN page</p> }))
 vi.mock("@/pages/wifi", () => ({ default: () => <p>WIFI page</p> }))
 vi.mock("@/pages/vpn", () => ({ default: () => <p>VPN page</p> }))
+vi.mock("@/pages/vpn-server", () => ({ default: () => <p>VPN server page</p> }))
 vi.mock("@/pages/router/flow", () => ({ default: () => <p>Flow page</p> }))
 vi.mock("@/pages/nodes", () => ({ default: () => <p>Nodes page</p> }))
 vi.mock("@/pages/nodes/[id]", () => ({ default: () => <p>Node page</p> }))
@@ -51,8 +53,8 @@ function mount() {
     )
 }
 
-async function open(path: string, view: SetupView | ApiError = routerEasy, state?: unknown) {
-    const api = answerApi(view, nodes)
+async function open(path: string, view: SetupView | ApiError = routerEasy, state?: unknown, answers: Record<string, unknown> = {}) {
+    const api = answerApi(view, { ...nodes, ...answers })
     await act(() => router.navigate(path, { state }))
     mount()
     return api
@@ -152,6 +154,22 @@ describe("/server", () => {
         await open(from, view)
         expect(await screen.findByText(page)).toBeVisible()
         expect(at()).toBe(to)
+    })
+})
+
+describe("/vpn-server", () => {
+    it.each([["Easy", routerEasy], ["Advanced", routerAdvanced]])("has its tab in %s while there is one", async (_, view) => {
+        await open("/vpn-server", view, undefined, { "GET /home-vpn": viewOn })
+        expect(await screen.findByText("VPN server page")).toBeVisible()
+        expect(await screen.findByRole("link", { name: "VPN server" })).toHaveAttribute("aria-current", "page")
+        expect(screen.queryByRole("note")).not.toBeInTheDocument()
+    })
+
+    it("opens without a tab before it is set up", async () => {
+        const { sent } = await open("/vpn-server")
+        expect(await screen.findByText("VPN server page")).toBeVisible()
+        await waitFor(() => expect(sent("GET /home-vpn")).toHaveLength(1))
+        expect(screen.queryByRole("link", { name: "VPN server" })).not.toBeInTheDocument()
     })
 })
 

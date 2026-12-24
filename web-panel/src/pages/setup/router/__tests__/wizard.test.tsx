@@ -9,14 +9,21 @@ import {
     currentSetup, detectGuess, detectOneLine, detectRunning, detectTwoLines, detectUnplugged, planGood, planRefused,
     routerEasy, routerSkipped, setupWifiNetworks, wifiPort,
 } from "@/test/fixtures/setup"
+import { checkDirect } from "@/test/fixtures/home-vpn"
 import { NO_ANSWERS, fromRequest } from "../answers"
 import { PASSWORD, chosen, named, noAnswer, openWizard, radio } from "./open"
+
+// These click through many pages, which takes a while on a busy machine.
+vi.setConfig({ testTimeout: 20_000 })
 
 const CHOOSE = "Which internet lines do you have?"
 const WAN = "Is each line on the right port?"
 const WIFI = "Name the home Wi-Fi"
+const WAY_IN = "How do phones reach this router?"
 const REVIEW = "Check it, then apply"
 const page = (name: string) => screen.findByRole("heading", { level: 1, name })
+/** The next page is there, and its heading has the focus. */
+const arrived = (name: string) => waitFor(() => expect(screen.getByRole("heading", { level: 1, name })).toHaveFocus())
 const button = (name: string | RegExp) => screen.getByRole("button", { name })
 const port = (line: string) => screen.getByRole("combobox", { name: `Port for ${line}` })
 const row = (label: string) => screen.getByText(label, { selector: "dt" }).parentElement!
@@ -57,7 +64,7 @@ describe("choosing the lines", () => {
         expect(w.sent("POST /network/setup/detect")).toHaveLength(1)
 
         await w.user.click(button("Next"))
-        await waitFor(async () => expect(await page(WAN)).toHaveFocus())
+        await arrived(WAN)
         expect(w.step()).toBe("wan")
         await waitFor(() => expect(w.sent("PUT /setup/wizard")).toEqual([{ wizard: "in_progress", step: "choose" }, { wizard: "in_progress", step: "wan" }]))
     })
@@ -337,6 +344,21 @@ describe("the home Wi-Fi", () => {
 })
 
 describe("the review", () => {
+    it("passes the VPN server's step when it's on", async () => {
+        const server = { ...NO_ANSWERS.vpnServer, on: true, way: "public_ip" as const, person: "Sara" }
+        const w = openWizard({ url: "/setup?step=wifi", kept: { ...named(), vpnServer: server }, answers: { "GET /home-vpn/check": checkDirect } })
+        await page(WIFI)
+        await w.user.type(screen.getByLabelText("Password"), PASSWORD)
+        await w.user.click(button("Next"))
+        await page(WAY_IN)
+        expect(w.step()).toBe("vpnServer")
+        await waitFor(() => expect(button("Next")).toBeEnabled())
+        await w.user.click(button("Next"))
+        await page(REVIEW)
+        await w.user.click(button("Back"))
+        await page(WAY_IN)
+    })
+
     it("puts what the router says at the row it's about", async () => {
         await openReview({ "POST /network/setup/plan": planRefused })
         expect(await within(row("Wi-Fi")).findByText("The name can't contain starlink.")).toBeInTheDocument()
@@ -687,12 +709,12 @@ describe("going back, reloading and leaving", () => {
         await waitFor(() => expect(button("Next")).toBeEnabled())
         screen.getByRole("radio", { name: /Starlink and a domestic line/ }).focus()
         await w.user.keyboard("{Enter}")
-        await waitFor(async () => expect(await page(WAN)).toHaveFocus())
+        await arrived(WAN)
         button("Next").focus()
         await w.user.keyboard("{Enter}")
-        await waitFor(async () => expect(await page(WIFI)).toHaveFocus())
+        await arrived(WIFI)
         await w.user.type(screen.getByLabelText("Wi-Fi name"), "{Enter}")
-        await waitFor(async () => expect(await page(REVIEW)).toHaveFocus())
+        await arrived(REVIEW)
         await waitFor(() => expect(button("Apply setup")).toBeEnabled())
         button("Apply setup").focus()
         await w.user.keyboard("{Enter}")

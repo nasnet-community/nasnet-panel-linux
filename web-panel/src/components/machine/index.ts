@@ -9,6 +9,6 @@ export type { StripPort } from "./port-strip-scene"
 export { VpnRoute, type VpnRouteProps } from "./vpn-route"
 export type { RouteVpn } from "./vpn-route-scene"
 export type {
-    BoxSize, LineState, MachineBlock, MachineConnection, MachineDomain, MachineLine, MachinePath, MachinePerson,
+    AwayState, BoxSize, LineState, MachineAway, MachineBlock, MachineConnection, MachineDomain, MachineLine, MachinePath, MachinePerson,
     MachinePort, MachineServer, MachineSlot, MachineVpn, PortId, PortState, SetupKind, Tone, VpnState,
 } from "./types"

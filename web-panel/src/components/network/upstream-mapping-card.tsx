@@ -291,6 +291,7 @@ function LineBlock({ wan }: { wan: PortMapWANView }) {
                             <span className="font-mono text-xs" dir="ltr">{l.external_ip}:{l.external_port}</span>
                             <span className="ms-auto text-xs text-text-secondary">{t("portmap.renews", { by: l.source, time: new Date(l.renews_at).toLocaleTimeString(intlLocale(), { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }) })}</span>
                             {l.warning && <span className="basis-full text-warning-text">{t("portmap.otherPort", { external: l.external_port, internal: l.internal_port })}</span>}
+                            {l.unlisted && <span className="basis-full text-warning-text">{t("portmap.unlisted")}</span>}
                         </li>
                     ))}
                 </ul>

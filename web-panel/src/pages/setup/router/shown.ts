@@ -1,6 +1,26 @@
 import { createContext, useContext, useLayoutEffect } from "react"
 
-export type Stage = "choose" | "looking" | "wan" | "wifi" | "review" | "apply" | "reconnect" | "back" | "done"
+type AwayState = "idle" | "wait" | "live" | "down"
+
+export type Stage = "choose" | "looking" | "wan" | "wifi" | "vpnServer" | "review" | "apply" | "reconnect" | "back" | "done"
+
+/** How a phone away from home gets in, and how far that is. The drawing has usual words for what is left out. */
+export interface Away {
+    via: "modem" | "direct" | "vps"
+    state: AwayState
+    name?: string
+    sub?: string
+    count?: number
+    /** The modem or the VPS, with the way from there to this router. */
+    viaName?: string
+    viaState?: AwayState
+    address?: string
+    /** The VPS answers, although nobody comes in over it yet. */
+    answers?: boolean
+    note?: string
+    /** Something in front of the VPS. */
+    block?: { label: string; detail?: string }
+}
 
 /** What a step wants to see beside it. The drawing itself lives outside the steps, so it changes instead of starting over. */
 export interface Shown {
@@ -17,14 +37,24 @@ export interface Shown {
     wifiDevices?: number
     /** The VPN in use now, when it's not the one the setup turned on. */
     vpnNow?: string
+    /** Only with a VPN server. */
+    away?: Away
+    /** The code to scan, where the phone will come in. */
+    code?: { link: string; name: string }
 }
 
 export const ShowContext = createContext<(shown: Shown) => void>(() => {})
 
 /** Before the browser paints, so words and drawing change together. */
-export function useShow({ stage, current, markEmpty, marked, refused, wifiDevices, vpnNow }: Shown) {
+export function useShow({ stage, current, markEmpty, marked, refused, wifiDevices, vpnNow, away, code }: Shown) {
     const show = useContext(ShowContext)
+    // By what it says: every page writes it anew each time.
+    const way = away && JSON.stringify(away)
+    const { link, name = "" } = code ?? {}
     useLayoutEffect(() => {
-        show({ stage, current, markEmpty, marked, refused, wifiDevices, vpnNow })
-    }, [show, stage, current, markEmpty, marked, refused, wifiDevices, vpnNow])
+        show({
+            stage, current, markEmpty, marked, refused, wifiDevices, vpnNow,
+            away: way ? JSON.parse(way) as Away : undefined, code: link ? { link, name } : undefined,
+        })
+    }, [show, stage, current, markEmpty, marked, refused, wifiDevices, vpnNow, way, link, name])
 }

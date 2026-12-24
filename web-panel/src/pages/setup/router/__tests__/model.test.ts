@@ -1,8 +1,10 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import type { WANConfig } from "@/lib/types/network"
 import { currentSetup, detectGuess, detectTwoLines, setupRequest, wifiPort } from "@/test/fixtures/setup"
-import { NO_ANSWERS, NO_SECRETS, fromRequest, readAnswers, storeAnswers, type Answers, type Secrets } from "../answers"
+import { publicIPRequest, vpsRequest } from "@/test/fixtures/home-vpn"
+import { NO_ANSWERS, NO_SECRETS, fromRequest, readAnswers, storeAnswers, type Answers, type Secrets, type VPNServerAnswer } from "../answers"
 import { buildModel, stepFor, toRequest, type Known } from "../model"
+import { rowOf } from "../use-plan"
 import { chosen, radio, named } from "./open"
 
 const names = { domestic: "Home internet", starlink: "Starlink" }
@@ -37,6 +39,71 @@ describe("what the answers add up to", () => {
         expect(model(joined, {}, { starlink: "pass" }).steps).toEqual(["choose", "wan", "review"])
         const second = { ...radio, phy: "phy1", if_name: "wlp5s0", interface_id: 6 }
         expect(model(joined, { radios: [radio, second] }, { starlink: "pass" }).card?.interface_id).toBe(6)
+    })
+})
+
+describe("the VPN server's step", () => {
+    const on = (over: Partial<Answers> = {}) => chosen({ vpnServer: { ...NO_ANSWERS.vpnServer, on: true }, ...over })
+
+    it("comes after WIFI, only when it is on and there is a domestic line", () => {
+        expect(model(on()).steps).toEqual(["choose", "wan", "wifi", "vpnServer", "review"])
+        expect(model(on(), { radios: [] }).steps).toEqual(["choose", "wan", "vpnServer", "review"])
+        expect(model(on({ setup: "domestic_only" })).steps).toContain("vpnServer")
+        expect(model(on({ setup: "starlink_only" })).steps).not.toContain("vpnServer")
+    })
+
+    it("is next without a Wi-Fi card, and passed over when it's off", () => {
+        expect(stepFor("wifi", on(), model(on(), { radios: [] }))).toBe("vpnServer")
+        expect(stepFor("vpnServer", named(), model(named()))).toBe("review")
+    })
+
+    it("fills up answers an older panel kept", () => {
+        const { vpnServer: _, ...older } = chosen()
+        storeAnswers(older as Answers)
+        expect(readAnswers()).toEqual(chosen())
+    })
+})
+
+describe("the VPN server's answers", () => {
+    const server = (over: Partial<VPNServerAnswer>, more: Partial<Answers> = {}) => ({ ...named(), ...more, vpnServer: { ...NO_ANSWERS.vpnServer, on: true, person: "Sara", ...over } })
+    const vps = { address: "192.0.2.45", sshPort: 22, user: "root", system: "", port: 443, port443By: "" }
+    const sent = (a: Answers) => toRequest(a, NO_SECRETS, model(a), "r1").vpn_server
+
+    it("are sent the way the router reads them", () => {
+        expect(sent(server({ way: "public_ip" }))).toEqual(publicIPRequest)
+        expect(sent(server({ way: "vps", vps, loginId: "login-1" }))).toEqual(vpsRequest)
+        expect(sent(server({ way: "public_ip", port: 8443, host: "vpn.example.org", person: " Sara " }))).toEqual({ ...publicIPRequest, port: 8443, host: "vpn.example.org" })
+    })
+
+    it("are left out while there is nothing to change", () => {
+        expect(sent(named())).toBeUndefined()
+        expect(sent(server({}))).toBeUndefined()
+        expect(sent(server({ way: "public_ip" }, { setup: "starlink_only" }))).toBeUndefined()
+    })
+
+    it("come back from a router that has one, also to turn it off", () => {
+        for (const request of [publicIPRequest, vpsRequest]) {
+            const a = fromRequest({ ...currentSetup, vpn_server: request }, true)
+            // The router still has the VPS it knows, so that one needs no login.
+            expect(sent(a)).toEqual(request.vps ? { ...request, vps: { ...request.vps, login_id: "" } } : request)
+            expect(sent({ ...a, vpnServer: { ...a.vpnServer, on: false } })?.on).toBe(false)
+        }
+    })
+
+    it("lead to the step while something is missing", () => {
+        const at = (a: Answers) => stepFor("review", a, model(a))
+        expect(at(server({}))).toBe("vpnServer")
+        expect(at(server({ way: "public_ip", person: " " }))).toBe("vpnServer")
+        expect(at(server({ way: "vps" }))).toBe("vpnServer")
+        expect(at(server({ way: "public_ip" }))).toBe("review")
+        // A login that ran out is said on the review itself.
+        expect(at(server({ way: "vps", vps }))).toBe("review")
+        expect(model(server({ way: "vps", vps })).vpnServer?.problem).toBe("login")
+    })
+
+    it("go to their own row on the review", () => {
+        for (const field of ["vpn_server", "vpn_server.vps.login_id", "vpn_server.port"]) expect(rowOf({ rule: "setup_vpn_server", level: "reject", message: "", field })).toBe("vpnServer")
+        expect(rowOf({ rule: "V35", level: "reject", message: "", field: "vpn.text" })).toBe("vpn")
     })
 })
 

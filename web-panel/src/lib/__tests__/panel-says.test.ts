@@ -1,8 +1,10 @@
 /// <reference types="node" />
-import { readFileSync } from "node:fs"
+import { readdirSync, readFileSync } from "node:fs"
 import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import i18n from "@/i18n"
 import { commandIn, panelSays } from "@/lib/panel-says"
+import codes from "../../../../internal/homevpn/domain/testdata/codes.json"
+import verdicts from "../../../../internal/homevpn/domain/testdata/verdicts.json"
 
 const go = (path: string) => readFileSync(`../internal/${path}`, "utf8").replace(/^\s*\/\/.*$|`[^`\n]*`/gm, "")
 const all = (code: string, what: RegExp) => [...code.matchAll(what)].map((m) => m[1])
@@ -56,6 +58,41 @@ describe("what the panel says, in Persian", () => {
         ]
         expect(rules.length).toBeGreaterThan(40)
         expect([...new Set(rules)].filter((rule) => !i18n.exists(`router:change.rule.${rule}`))).toEqual([])
+    })
+
+    it("has every sentence of the VPN server", () => {
+        const params: Record<string, string> = { port: "443", holder: "nginx", why: "no room left", what: "the upload" }
+        const said = [
+            ...Object.values(codes.errors).map((text) => text.replace(/\{\{(\w+)\}\}/g, (_, name: string) => params[name])),
+            ...Object.values(verdicts).map(({ message }) => message),
+            // ErrUntouched is only a mark for the panel itself.
+            ...all(go("homevpn/domain/run.go"), /Err(?!Untouched)\w+\s*= errors\.New\("([^"]+)"\)/g),
+            ...["keep", "vps_update"].flatMap((name) => all(go(`homevpn/usecase/${name}.go`), /[eE]rr\w+ = errors\.New\("([^"]+)"\)/g)),
+            ...all(go("homevpn/delivery/http/handler.go"), /(?:unreadable|broken)\s*= "([^"]+)"/g),
+            ...all(go("homevpn/delivery/http/handler.go"), /httputil\.Error\(c, [\w.]+, "([^"]+)"\)/g),
+            ...all(go("network/domain/caller.go"), /errors\.New\("([^"]+)"\)/g),
+            ...all(go("network/usecase/panel_access.go"), /const say\w+ = "([^"]+)"/g),
+        ]
+        expect(said.length).toBeGreaterThan(30)
+        expect(unknown(said)).toEqual([])
+    })
+
+    // They stand inside a sentence, so they are found by where the Go side puts them.
+    it("has every reason the VPN server gives inside a sentence", () => {
+        const code = readdirSync("../internal/homevpn", { recursive: true, encoding: "utf8" })
+            .filter((f) => f.endsWith(".go") && !f.endsWith("_test.go"))
+            .map((f) => go(`homevpn/${f}`)).join("\n")
+        const said = [
+            "another program", "the modem", "the VPS's firewall",
+            "its address is not in Iran", "this login has no root rights", "this user has no admin rights", "its system is not supported", "this system isn't supported",
+            "another VPN server runs on it", "Xray already runs on it", "no room left", "a tool the install needs is missing", "a program it needs is missing", "its firewall can't be opened",
+            "the files it needs", "the certificate", "the first files", "the upload", "the start", "the call to port %d", "the last check", "the first look",
+            ...all(code, /(?:\bwhy\(|"why": |\bVPS\w+:\s+|\b(?:someProgram|otherUser)\s*= |\bby = )"([^"]+)"/g),
+            ...all(code, /(?:return |Sprintf\(|problem\(ctx, err, )"(the [^":]+)"/g),
+        ].map(filled)
+        expect(unknown(said)).toEqual([])
+        expect(panelSays("This VPS can't be used: no room left.")).toBe("از این VPS نمی شود استفاده کرد: جای خالی ندارد.")
+        expect(panelSays("The install stopped at the call to port 443. Nothing is left on the VPS.")).toBe("نصب در این مرحله متوقف شد: امتحان پورت 443. چیزی روی VPS نمانده است.")
     })
 
     it("puts names in, and turns the ones it knows", () => {

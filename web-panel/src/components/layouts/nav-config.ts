@@ -1,6 +1,6 @@
 import {
     Activity, Archive, Bell, Cable, ClipboardList, History, House, KeyRound, Link as LinkIcon, Network,
-    ScrollText, Server, Settings, Shield, ShieldCheck, Users, Waypoints, Wifi, type LucideIcon,
+    ScrollText, Server, Settings, Shield, ShieldCheck, Smartphone, Users, Waypoints, Wifi, type LucideIcon,
 } from "lucide-react"
 import i18n from "@/i18n"
 import type { PanelMode, PanelRole } from "@/lib/types/setup"
@@ -25,6 +25,8 @@ const WAN: NavItem = { label: "WAN", key: "wan", href: "/wan", icon: Cable }
 const LAN: NavItem = { label: "LAN", key: "lan", href: "/lan", icon: Network }
 const WIFI: NavItem = { label: "WIFI", key: "wifi", href: "/wifi", icon: Wifi }
 const VPN: NavItem = { label: "VPN", key: "vpn", href: "/vpn", icon: Shield }
+// For people away from home. Not SERVER, which is this machine when it isn't a router.
+const VPN_SERVER: NavItem = { label: "VPN server", key: "vpnServer", href: "/vpn-server", icon: Smartphone }
 const SUBSCRIPTIONS: NavItem = { label: "Subscriptions", key: "subscriptions", href: "/subscriptions", icon: KeyRound }
 const SERVER: NavItem = { label: "Server", key: "server", href: "/server", icon: Server }
 const NODES: NavItem = { label: "Nodes", key: "nodes", href: "/nodes", icon: Server }
@@ -36,8 +38,8 @@ const FLOW: NavItem = { label: "Traffic flow", key: "flow", href: "/router/flow"
 
 const TABS: Record<PanelRole, Record<PanelMode, NavItem[]>> = {
     router: {
-        easy: [DASHBOARD, WAN, LAN, WIFI, VPN],
-        advanced: [DASHBOARD, WAN, LAN, WIFI, VPN, SUBSCRIPTIONS, NODES, HOSTS, CERTIFICATES, LOGS],
+        easy: [DASHBOARD, WAN, LAN, WIFI, VPN, VPN_SERVER],
+        advanced: [DASHBOARD, WAN, LAN, WIFI, VPN, VPN_SERVER, SUBSCRIPTIONS, NODES, HOSTS, CERTIFICATES, LOGS],
     },
     server: {
         easy: [DASHBOARD, SUBSCRIPTIONS, SERVER],
@@ -51,9 +53,9 @@ const ADVANCED_PAGES: Record<PanelRole, NavItem[]> = {
     server: [NODES, HOSTS, CERTIFICATES, LOGS, FLOW],
 }
 
-/** The tabs, in order. */
-export function navFor(role: PanelRole, mode: PanelMode): NavItem[] {
-    return TABS[role][mode]
+/** The tabs, in order. The VPN server has one only once it is set up. */
+export function navFor(role: PanelRole, mode: PanelMode, vpnServer = false): NavItem[] {
+    return vpnServer ? TABS[role][mode] : TABS[role][mode].filter((item) => item !== VPN_SERVER)
 }
 
 /** The Advanced page an address belongs to, if it is one. */
@@ -106,7 +108,7 @@ const REST: NavItem[] = [...LOG_PAGES, USERS_ITEM, ...USER_GROUPS, ALERTS_ITEM, 
 
 const PALETTE_PAGES: Record<PanelRole, NavItem[]> = {
     router: [
-        DASHBOARD, WAN, LAN, PORT_FORWARDS, WIFI, VPN, SUBSCRIPTIONS, NODES, HOSTS, CERTIFICATES,
+        DASHBOARD, WAN, LAN, PORT_FORWARDS, WIFI, VPN, VPN_SERVER, SUBSCRIPTIONS, NODES, HOSTS, CERTIFICATES,
         ...REST, FLOW, ...MACHINE_PAGES,
     ],
     server: [DASHBOARD, SUBSCRIPTIONS, NODES, HOSTS, CERTIFICATES, ...REST, ...MACHINE_PAGES],

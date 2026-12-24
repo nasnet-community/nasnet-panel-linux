@@ -242,6 +242,26 @@ describe("what only Advanced has", () => {
         expect(JSON.stringify(calls.filter((c) => c.key.startsWith("PUT")))).toContain('"router_portmap_enabled","value":"true"')
     })
 
+    it("says which ports to test, and when no port can be opened at all", async () => {
+        const lease = {
+            source: "inbound", proto: "tcp", internal_port: 443, external_ip: "203.0.113.57", external_port: 443, method: "upnp",
+            renews_at: "2026-12-22T22:00:00Z", expires_at: "2026-12-22T22:30:00Z",
+        }
+        const wan = { label: "", suspended: false, probe: { pmp: false, pcp: false, upnp: true }, leases: [], failures: [] }
+        await openRouterPage("/lan", routerAdvanced, {
+            "GET /network/portmap/status": {
+                enabled: true,
+                wans: [
+                    { ...wan, key: "a", if_name: "enp1s0", verdict: "ok", leases: [{ ...lease, unlisted: true }, { ...lease, internal_port: 8443, external_port: 8443 }] },
+                    { ...wan, key: "b", if_name: "enp2s0", verdict: "no_service" },
+                ],
+            },
+        })
+        const ports = await card("Ports on the box in front")
+        expect(within(ports).getAllByText(/its own list doesn't show this port/)).toHaveLength(1)
+        expect(within(ports).getByText(/100.64 to 100.127/)).toBeVisible()
+    })
+
     it("isn't in Easy", async () => {
         await openRouterPage("/lan", routerEasy)
         await card("Home network")

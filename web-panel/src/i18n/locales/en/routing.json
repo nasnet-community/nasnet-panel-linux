@@ -368,11 +368,20 @@
     "warpIpsPlaceholder": "geoip:ir or 1.1.1.1/32"
   },
   "flow": {
+    "away": {
+      "label": "People away",
+      "connected": "{{on}} of {{count}} connected",
+      "off": "switched off",
+      "publicIP": "public IP",
+      "vps": "VPS",
+      "wayIn": "Way in"
+    },
     "status": {
       "ok": "ok",
       "warn": "warn",
       "down": "down",
-      "ghost": "ghost"
+      "ghost": "ghost",
+      "off": "off"
     },
     "conns": {
       "title": "Live connections",
