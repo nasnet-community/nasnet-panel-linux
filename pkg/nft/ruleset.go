@@ -4,6 +4,7 @@ package nft
 
 import (
 	"fmt"
+	"strconv"
 	"strings"
 
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/netmark"
@@ -74,6 +75,18 @@ type FilterInput struct {
 	PortMapReplyIfNames []string
 	PortMapReplyPort    int
 }
+
+// PanelGuard keeps the panel's login off the internet, and off the VPN server's
+// people. IfNames are the lines and VPN interfaces it is closed on, never a way in
+// from home.
+type PanelGuard struct {
+	Ports   []int
+	IfNames []string
+}
+
+// HomeVPNTarget is where Xray waits for its own connection to the VPN server's
+// site. Nothing else on a router may listen there.
+const HomeVPNTarget = "127.0.0.2"
 
 // Resolvers the kill switch lets through, so an endpoint hostname can be
 // resolved before the tunnel exists.
@@ -161,6 +174,10 @@ type Ruleset struct {
 	PortForwards []PortForward
 	// FilterForward is LAN isolation.
 	FilterForward *FilterForward
+	// PanelGuard opens the panel only from home.
+	PanelGuard *PanelGuard
+	// TargetWaits keeps HomeVPNTarget from refusing what comes too early.
+	TargetWaits bool
 	// FilterInput is the box's own exposure.
 	FilterInput *FilterInput
 	// KillSwitch stops anything leaving the secondary uplink in the clear.
@@ -171,7 +188,7 @@ type Ruleset struct {
 func (r Ruleset) IsZero() bool {
 	return !r.Connmark && !r.Counters && len(r.IngressPins) == 0 && len(r.Sets) == 0 &&
 		r.LANClassify == nil && len(r.Masquerade) == 0 && len(r.PortForwards) == 0 &&
-		r.FilterForward == nil && r.FilterInput == nil && r.KillSwitch == nil
+		r.FilterForward == nil && r.PanelGuard == nil && !r.TargetWaits && r.FilterInput == nil && r.KillSwitch == nil
 }
 
 // Render returns a complete `nft -f -` script that atomically replaces the owned
@@ -188,9 +205,11 @@ func (r Ruleset) Render() string {
 		r.renderCountersDecl(),
 		r.renderManglePre(),
 		r.renderNatPre(),
+		r.renderPanelGuard(),
 		r.renderFilterInput(),
 		r.renderFilterForward(),
 		r.renderMangleOut(),
+		r.renderTargetWaits(),
 		r.renderKillSwitch(),
 		r.renderManglePostSection(),
 		r.renderNatPost(),
@@ -400,6 +419,46 @@ func (r Ruleset) renderFilterForward() string {
 		fmt.Fprintf(&b, "\t\tiifname %q oifname { %s } accept\n", f.BridgeName, quoteList(f.UplinkNames))
 	}
 	b.WriteString("\t\tct status dnat accept\n")
+	b.WriteString("\t}\n")
+	return b.String()
+}
+
+// Nothing to close renders no chain: nft refuses an empty set.
+func (r Ruleset) panelGuard() bool {
+	g := r.PanelGuard
+	return g != nil && len(g.Ports) > 0 && len(g.IfNames) > 0
+}
+
+func (r Ruleset) renderPanelGuard() string {
+	if !r.panelGuard() {
+		return ""
+	}
+	ports := make([]string, 0, len(r.PanelGuard.Ports))
+	for _, p := range r.PanelGuard.Ports {
+		ports = append(ports, strconv.Itoa(p))
+	}
+	var b strings.Builder
+	b.WriteString("\tchain panel_guard {\n")
+	b.WriteString("\t\ttype filter hook input priority filter - 10; policy accept;\n")
+	b.WriteString("\n\t\t# Only a first packet, so a page that is already open doesn't hang.\n")
+	fmt.Fprintf(&b, "\t\tiifname { %s } tcp dport { %s } tcp flags & (fin | syn | rst | ack) == syn drop\n",
+		quoteList(r.PanelGuard.IfNames), strings.Join(ports, ", "))
+	b.WriteString("\t\t# People on the VPN server come out of this router itself, and Xray marks all it sends for them.\n")
+	fmt.Fprintf(&b, "\t\tiifname \"lo\" meta mark and %s != 0x0 tcp dport { %s } tcp flags & (fin | syn | rst | ack) == syn drop\n",
+		netmark.Hex(netmark.MaskGroup), strings.Join(ports, ", "))
+	b.WriteString("\t}\n")
+	return b.String()
+}
+
+func (r Ruleset) renderTargetWaits() string {
+	if !r.TargetWaits {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("\tchain target_out {\n")
+	b.WriteString("\t\ttype filter hook output priority filter; policy accept;\n")
+	b.WriteString("\n\t\t# Xray opens its ports in any order. Without a refusal the kernel asks again.\n")
+	fmt.Fprintf(&b, "\t\toifname \"lo\" ip saddr %s tcp flags & (rst | ack) == (rst | ack) tcp sequence 0 drop\n", HomeVPNTarget)
 	b.WriteString("\t}\n")
 	return b.String()
 }
@@ -635,6 +694,9 @@ func (r Ruleset) ChainNames() []string {
 	if len(r.PortForwards) > 0 {
 		out = append(out, "nat_pre")
 	}
+	if r.panelGuard() {
+		out = append(out, "panel_guard")
+	}
 	if r.FilterInput != nil {
 		out = append(out, "filter_in")
 	}
@@ -643,6 +705,9 @@ func (r Ruleset) ChainNames() []string {
 	}
 	if len(r.IngressPins) > 0 {
 		out = append(out, "mangle_out")
+	}
+	if r.TargetWaits {
+		out = append(out, "target_out")
 	}
 	if k := r.KillSwitch; k != nil && (len(k.Legs) > 0 || len(k.ForeignGuard) > 0) {
 		out = append(out, "killswitch_out", "killswitch_fwd")

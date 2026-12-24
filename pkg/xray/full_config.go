@@ -104,6 +104,7 @@ type FullConfigBuilder struct {
 	tunnelSocks    []TunnelSocks
 	reversePortals []ReversePortal
 	reverseBridges []ReverseBridge
+	homeVPN        *HomeVPNConfig
 }
 
 // TunnelSocksTagPrefix starts the tag of each loopback SOCKS inbound a tunnel
@@ -333,6 +334,7 @@ func (b *FullConfigBuilder) buildOrderedConfig() *OrderedConfig {
 
 	// Configure VLESS Reverse; the top-level legacy reverse block was removed.
 	b.applyVLESSReverse(config)
+	b.applyHomeVPN(config)
 	b.applyBandwidthRouting(config)
 	b.applyReverseTunnels(config)
 
