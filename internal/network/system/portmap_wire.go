@@ -19,8 +19,9 @@ const (
 	pcpOpMap      = 1
 
 	// NAT-PMP result codes (RFC 6886)
-	pmpResultOK            = 0
-	pmpResultNotAuthorized = 2
+	pmpResultOK             = 0
+	pmpResultNotAuthorized  = 2
+	pmpResultNetworkFailure = 3
 
 	// PCP result codes (RFC 6887)
 	pcpResultOK              = 0

@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"net/netip"
 	"sort"
+	"sync"
 	"time"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
@@ -31,7 +32,16 @@ const (
 	// A probe answer is trusted this long; a gateway change wipes it early.
 	portMapProbeTrust = 10 * time.Minute
 	portMapLease      = 2 * time.Hour
-	portMapOpTimeout  = 5 * time.Second
+	// Two seconds of listening, then the description and the status calls.
+	portMapProbeTimeout = 8 * time.Second
+	portMapOpTimeout    = 5 * time.Second
+	// How often the outside address is read again between probes.
+	portMapOutsideEvery = 2 * time.Minute
+	// A silent modem, or a port it refuses, is asked again after 20 s, then
+	// twice as late each time. Quick at first: after a power cut the modem
+	// boots slower than we do.
+	portMapRetryFirst = 20 * time.Second
+	portMapRetryMax   = 10 * time.Minute
 	// The port sshd listens on. Not configurable here — this is only ever used
 	// to make an operator confirm before handing it to the internet.
 	portMapSSHPort = 22
@@ -54,6 +64,7 @@ type pmDesired struct {
 type pmHeld struct {
 	lease  system.PortMapLease
 	source string
+	hint   uint16
 }
 
 // pmFailure is a desired mapping the gateway would not grant. Held separately
@@ -61,7 +72,26 @@ type pmHeld struct {
 type pmFailure struct {
 	source string
 	err    string
+	denied bool
+	nested bool
+	retry  pmRetry
 }
+
+// pmRetry spaces out questions that keep getting no useful answer.
+type pmRetry struct {
+	fails int
+	at    time.Time
+}
+
+func (r pmRetry) next() pmRetry {
+	wait := portMapRetryMax
+	if r.fails < 5 {
+		wait = portMapRetryFirst << r.fails
+	}
+	return pmRetry{fails: r.fails + 1, at: time.Now().Add(wait)}
+}
+
+func (r pmRetry) waiting() bool { return time.Now().Before(r.at) }
 
 // pmWANState is one uplink's mapper state, guarded by pmMu. Network calls
 // happen outside the lock: state is copied out, then written back.
@@ -71,6 +101,9 @@ type pmWANState struct {
 	probe     system.PortMapProbe
 	probed    bool
 	epoch     system.PortMapEpoch
+	retry     pmRetry // the whole line, while its modem is silent
+	outside   netip.Addr
+	outsideAt time.Time
 	held      map[pmLeaseKey]pmHeld
 	failed    map[pmLeaseKey]pmFailure
 	verdict   string
@@ -126,15 +159,10 @@ func (u *networkUsecase) portMapStateFor(key string) *pmWANState {
 	return st
 }
 
-var cgnatRange = netip.MustParsePrefix("100.64.0.0/10")
-
-// publicV4: an address the internet can dial. Only ever applied to what a
-// mapping protocol itself reported — a WAN lease in this range proves nothing,
-// domestic ISPs hand out CGNAT space on real uplinks.
-func publicV4(a netip.Addr) bool {
-	return a.IsValid() && a.Is4() && !a.IsPrivate() && !cgnatRange.Contains(a) &&
-		!a.IsLoopback() && !a.IsLinkLocalUnicast() && !a.IsUnspecified()
-}
+// publicV4 is only ever applied to what a mapping protocol itself reported — a
+// WAN lease in a private range proves nothing, domestic ISPs hand out CGNAT
+// space on real uplinks.
+func publicV4(a netip.Addr) bool { return system.PublicV4(a) }
 
 // desiredPortMaps merges the auto set (enabled inbounds) with the manual rules
 // for one uplink. Inbounds win a collision: they are the reconciler's own.
@@ -206,14 +234,20 @@ func (u *networkUsecase) reconcilePortMapWAN(ctx context.Context, in pmInputs) {
 		u.releasePortMapLeases(ctx, st, false)
 		u.pmMu.Lock()
 		st.wan, st.verdict, st.lastErr = in.wan, PortMapVerdictDisabled, ""
-		st.failed = map[pmLeaseKey]pmFailure{}
+		st.failed, st.retry, st.outside = map[pmLeaseKey]pmFailure{}, pmRetry{}, netip.Addr{}
 		u.pmMu.Unlock()
 		return
 	}
-	if !in.wan.Gateway.IsValid() {
+	if !in.wan.Gateway.IsValid() || !in.wan.SelfIP.IsValid() {
 		u.pmMu.Lock()
-		st.wan = in.wan
+		if !st.wan.Gateway.IsValid() {
+			// Otherwise keep the old one: the leases we hold go back to it.
+			st.wan = in.wan
+		}
 		st.verdict, st.lastErr = PortMapVerdictError, "no gateway learned yet"
+		if in.wan.Gateway.IsValid() {
+			st.lastErr = "this uplink has no address yet"
+		}
 		u.pmMu.Unlock()
 		return
 	}
@@ -223,8 +257,14 @@ func (u *networkUsecase) reconcilePortMapWAN(ctx context.Context, in pmInputs) {
 	gw := in.wan.Gateway.String()
 	u.pmMu.Lock()
 	moved := st.gateway != "" && st.gateway != gw
+	readdressed := st.wan.SelfIP != in.wan.SelfIP
+	if readdressed && !moved {
+		// Same modem, new address for us: its forwards point at the old one.
+		// Only the new address can still talk to it.
+		st.wan = in.wan
+	}
 	u.pmMu.Unlock()
-	if moved {
+	if moved || readdressed {
 		// The old router keeps state we can no longer reach. Start over.
 		u.releasePortMapLeases(ctx, st, true)
 	}
@@ -232,10 +272,12 @@ func (u *networkUsecase) reconcilePortMapWAN(ctx context.Context, in pmInputs) {
 	u.pmMu.Lock()
 	st.wan = in.wan
 	st.gateway = gw
-	if moved {
-		st.probed, st.probe, st.epoch = false, system.PortMapProbe{}, system.PortMapEpoch{}
+	if moved || readdressed {
+		st.probed, st.probe, st.epoch, st.retry = false, system.PortMapProbe{}, system.PortMapEpoch{}, pmRetry{}
+		st.failed = map[pmLeaseKey]pmFailure{}
 	}
-	needProbe := !st.probed || time.Since(st.probe.SeenAt) > portMapProbeTrust
+	needProbe := !st.probed || st.retry.fails > 0 || time.Since(st.probe.SeenAt) > portMapProbeTrust
+	waiting := st.retry.waiting()
 	u.pmMu.Unlock()
 
 	if publicV4(in.wan.SelfIP) {
@@ -248,11 +290,27 @@ func (u *networkUsecase) reconcilePortMapWAN(ctx context.Context, in pmInputs) {
 		return
 	}
 
+	want := map[pmLeaseKey]pmDesired{}
+	for _, d := range in.desired {
+		want[d.key] = d
+	}
+	u.pmMu.Lock()
+	for k := range st.failed {
+		if _, ok := want[k]; !ok {
+			delete(st.failed, k)
+		}
+	}
+	u.pmMu.Unlock()
+	if waiting {
+		return // silent a moment ago; the last verdict still stands
+	}
+
 	if needProbe {
-		pctx, cancel := context.WithTimeout(ctx, portMapOpTimeout)
+		pctx, cancel := context.WithTimeout(ctx, portMapProbeTimeout)
 		probe, err := mapper.Probe(pctx, in.wan)
 		cancel()
 		if err != nil {
+			u.retryPortMapLater(st)
 			u.pmMu.Lock()
 			st.verdict, st.lastErr = PortMapVerdictError, err.Error()
 			u.pmMu.Unlock()
@@ -264,19 +322,29 @@ func (u *networkUsecase) reconcilePortMapWAN(ctx context.Context, in pmInputs) {
 		u.pmMu.Lock()
 		st.probe, st.probed = probe, true
 		u.pmMu.Unlock()
+		u.noteOutside(st, probe.ExternalIP)
+		u.recheckPortMapLeases(ctx, st, mapper, in.wan, probe)
+	} else {
+		u.rereadOutside(ctx, st, mapper, in.wan)
 	}
 
 	u.pmMu.Lock()
 	probe := st.probe
 	u.pmMu.Unlock()
 
-	if !probe.Any() {
+	if !probe.Any() || probe.NoOutsideIP {
+		u.retryPortMapLater(st)
 		u.pmMu.Lock()
 		prev := st.verdict
-		if probe.Denied {
+		switch {
+		case !probe.Any() && probe.Denied:
 			st.verdict, st.lastErr = PortMapVerdictDenied, "the upstream router refuses port mappings"
-		} else {
+		case !probe.Any():
 			st.verdict, st.lastErr = PortMapVerdictNoService, ""
+		case probe.Line == system.PortMapLineDown:
+			st.verdict, st.lastErr = PortMapVerdictError, "the upstream router says its internet line is down"
+		default:
+			st.verdict, st.lastErr = PortMapVerdictNestedNAT, "the upstream router has no public address of its own"
 		}
 		verdict := st.verdict
 		u.pmMu.Unlock()
@@ -286,39 +354,33 @@ func (u *networkUsecase) reconcilePortMapWAN(ctx context.Context, in pmInputs) {
 		return
 	}
 
-	want := map[pmLeaseKey]pmDesired{}
-	for _, d := range in.desired {
-		want[d.key] = d
-	}
-
 	// Release what is no longer wanted.
 	u.pmMu.Lock()
 	var stale []system.PortMapLease
 	for k, h := range st.held {
-		if _, ok := want[k]; !ok {
+		// A new outside port is a new mapping: a renewal only ever asks for the
+		// port it already has.
+		if d, ok := want[k]; !ok || d.hint != h.hint {
 			stale = append(stale, h.lease)
 			delete(st.held, k)
 		}
 	}
-	for k := range st.failed {
-		if _, ok := want[k]; !ok {
-			delete(st.failed, k)
-		}
-	}
 	u.pmMu.Unlock()
-	for _, l := range stale {
-		uctx, cancel := context.WithTimeout(ctx, portMapOpTimeout)
-		_ = mapper.Unmap(uctx, in.wan, l) // best effort; it expires anyway
-		cancel()
-	}
+	unmapAll(ctx, mapper, in.wan, stale)
 
 	// Acquire the missing, renew the due.
-	deniedSeen, nestedSeen := false, false
+	deniedSeen, nestedSeen, silent := false, false, false
 	for _, d := range in.desired {
 		u.pmMu.Lock()
 		h, held := st.held[d.key]
+		failed := st.failed[d.key]
 		u.pmMu.Unlock()
 		if held && time.Now().Before(h.lease.RenewAfter) {
+			continue
+		}
+		if failed.retry.waiting() {
+			deniedSeen = deniedSeen || failed.denied
+			nestedSeen = nestedSeen || failed.nested
 			continue
 		}
 		req := system.PortMapRequest{
@@ -329,20 +391,23 @@ func (u *networkUsecase) reconcilePortMapWAN(ctx context.Context, in pmInputs) {
 			// A renewal asks for the port it holds, or clients lose it, and
 			// carries the nonce PCP checks the mapping's ownership against.
 			req.ExternalHint = h.lease.External.Port()
-			req.Renewal, req.Nonce = true, h.lease.Nonce
+			req.Renewal, req.Nonce, req.Permanent = true, h.lease.Nonce, h.lease.Permanent
 		}
 		mctx, cancel := context.WithTimeout(ctx, portMapOpTimeout)
 		nl, err := mapper.Map(mctx, in.wan, probe, req)
 		cancel()
 		if err != nil {
-			switch {
-			case errors.Is(err, system.ErrPortMapDenied):
-				deniedSeen = true
-			case errors.Is(err, system.ErrPortMapNestedNAT):
-				nestedSeen = true
+			f := pmFailure{source: d.source, err: err.Error(), retry: failed.retry.next(),
+				denied: errors.Is(err, system.ErrPortMapDenied),
+				nested: errors.Is(err, system.ErrPortMapNestedNAT) || errors.Is(err, system.ErrPortMapNoOutsideIP)}
+			deniedSeen = deniedSeen || f.denied
+			nestedSeen = nestedSeen || f.nested
+			gone := system.PortMapUnreachable(err)
+			if gone {
+				f.retry = pmRetry{} // the line waits as a whole
 			}
 			u.pmMu.Lock()
-			st.failed[d.key] = pmFailure{source: d.source, err: err.Error()}
+			st.failed[d.key] = f
 			expired := held && time.Now().After(h.lease.GoodUntil)
 			if expired {
 				// Gone upstream too; stop pretending we hold it.
@@ -355,6 +420,12 @@ func (u *networkUsecase) reconcilePortMapWAN(ctx context.Context, in pmInputs) {
 			}
 			logger.GetLogger().WithError(err).Warnf(
 				"[PortMap] %s could not map %s on %s", in.wan.IfName, d.key, gw)
+			if gone {
+				// Every other port would sit out the same timeout. Look again
+				// from the start next time: a rebooted modem moves its URLs.
+				silent = true
+				break
+			}
 			continue
 		}
 		// Every reply carries the server's uptime. A reboot seen here means the
@@ -363,9 +434,12 @@ func (u *networkUsecase) reconcilePortMapWAN(ctx context.Context, in pmInputs) {
 			u.forgetPortMapLeases(st, "the upstream router rebooted")
 		}
 		u.pmMu.Lock()
-		st.held[d.key] = pmHeld{lease: nl, source: d.source}
+		st.held[d.key] = pmHeld{lease: nl, source: d.source, hint: d.hint}
 		delete(st.failed, d.key)
 		u.pmMu.Unlock()
+		if !held || h.lease.External.Addr() != nl.External.Addr() {
+			u.noteOutside(st, nl.External.Addr()) // PCP says it only here
+		}
 		if !held {
 			u.emit(events.EventPortMapAcquired, map[string]any{
 				"if_name": in.wan.IfName, "proto": d.key.Proto, "port": int(d.key.Port),
@@ -373,7 +447,127 @@ func (u *networkUsecase) reconcilePortMapWAN(ctx context.Context, in pmInputs) {
 		}
 	}
 
+	if silent {
+		u.retryPortMapLater(st)
+	} else {
+		u.pmMu.Lock()
+		st.retry = pmRetry{}
+		u.pmMu.Unlock()
+	}
 	u.setPortMapVerdict(st, in, deniedSeen, nestedSeen)
+}
+
+func (u *networkUsecase) retryPortMapLater(st *pmWANState) {
+	u.pmMu.Lock()
+	st.retry = st.retry.next()
+	u.pmMu.Unlock()
+}
+
+// noteOutside keeps the line's outside address and says so when it moves: every
+// link handed out carries the old one.
+func (u *networkUsecase) noteOutside(st *pmWANState, ip netip.Addr) {
+	if !ip.IsValid() {
+		return
+	}
+	u.pmMu.Lock()
+	was, ifName := st.outside, st.wan.IfName
+	st.outside, st.outsideAt = ip, time.Now()
+	changed := was.IsValid() && was != ip
+	if changed {
+		// Some modems drop their forwards when the line redials. Ask for all of
+		// them again now, not at the half-life.
+		for k, h := range st.held {
+			h.lease.RenewAfter = time.Now()
+			st.held[k] = h
+		}
+	}
+	u.pmMu.Unlock()
+	if changed {
+		logger.GetLogger().Infof("[PortMap] %s outside address changed", ifName)
+		u.emit(events.EventPortMapOutsideChanged, map[string]any{
+			"if_name": ifName, "old": was.String(), "external": ip.String()})
+	}
+}
+
+// rereadOutside looks at the modem between probes: its outside address, and
+// whether it still knows our ports. One that restarts within seconds forgets
+// them without ever being silent.
+func (u *networkUsecase) rereadOutside(ctx context.Context, st *pmWANState, mapper system.PortMapper, wan system.PortMapWAN) {
+	u.pmMu.Lock()
+	probe := st.probe
+	due := len(st.held) > 0 && time.Since(st.outsideAt) >= portMapOutsideEvery
+	u.pmMu.Unlock()
+	if !due || !probe.PMP && !probe.UPnP {
+		return
+	}
+	octx, cancel := context.WithTimeout(ctx, portMapOpTimeout)
+	ip, epoch, err := mapper.Outside(octx, wan, probe)
+	cancel()
+	u.pmMu.Lock()
+	st.outsideAt = time.Now()
+	switch {
+	case err == nil:
+		st.probe.ExternalIP = ip
+	case system.PortMapUnreachable(err):
+		st.probed = false // it rebooted or moved; find it again on the next pass
+	}
+	u.pmMu.Unlock()
+	if err != nil {
+		return
+	}
+	if u.noteEpoch(st, epoch) {
+		u.forgetPortMapLeases(st, "the upstream router rebooted")
+	}
+	u.noteOutside(st, ip)
+	u.recheckPortMapLeases(ctx, st, mapper, wan, probe)
+}
+
+// recheckPortMapLeases looks for our rows in the modem's table. Not every reset
+// shows in its uptime, and people clear that table by hand.
+func (u *networkUsecase) recheckPortMapLeases(ctx context.Context, st *pmWANState, mapper system.PortMapper, wan system.PortMapWAN, probe system.PortMapProbe) {
+	u.pmMu.Lock()
+	var check []system.PortMapLease
+	for _, k := range sortedLeaseKeys(st.held) {
+		if l := st.held[k].lease; l.Listing == system.PortMapListed {
+			check = append(check, l)
+		}
+	}
+	u.pmMu.Unlock()
+	for _, l := range check {
+		ectx, cancel := context.WithTimeout(ctx, portMapOpTimeout)
+		e := mapper.Entry(ectx, wan, probe, l.Proto, l.External.Port())
+		cancel()
+		switch e.State {
+		case system.PortMapPortOurs:
+			continue
+		case system.PortMapPortUnknown:
+			return // it listed the row before, so it is only slow now
+		}
+		k := pmLeaseKey{Proto: l.Proto, Port: l.InternalPort}
+		logger.GetLogger().Warnf("[PortMap] %s no longer lists %s, asking again", wan.IfName, k)
+		u.pmMu.Lock()
+		if h, ok := st.held[k]; ok {
+			h.lease.RenewAfter = time.Now()
+			st.held[k] = h
+		}
+		u.pmMu.Unlock()
+	}
+}
+
+// unmapAll gives leases back, and stops when the modem has been silent twice:
+// what is left expires there by itself.
+func unmapAll(ctx context.Context, mapper system.PortMapper, wan system.PortMapWAN, leases []system.PortMapLease) {
+	silent := 0
+	for _, l := range leases {
+		uctx, cancel := context.WithTimeout(ctx, portMapOpTimeout)
+		err := mapper.Unmap(uctx, wan, l) // best effort; it expires anyway
+		cancel()
+		if err != nil && system.PortMapUnreachable(err) {
+			if silent++; silent == 2 {
+				return
+			}
+		}
+	}
 }
 
 // setPortMapVerdict reads the leases actually held against the set that was
@@ -466,12 +660,7 @@ func (u *networkUsecase) releasePortMapLeases(ctx context.Context, st *pmWANStat
 	if n == 0 {
 		return
 	}
-	mapper := u.portMapper()
-	for _, l := range leases {
-		uctx, cancel := context.WithTimeout(ctx, portMapOpTimeout)
-		_ = mapper.Unmap(uctx, wan, l)
-		cancel()
-	}
+	unmapAll(ctx, u.portMapper(), wan, leases)
 	if lost {
 		u.emit(events.EventPortMapLost, map[string]any{"if_name": wan.IfName, "count": n})
 	}
@@ -485,9 +674,11 @@ func (u *networkUsecase) releaseAllPortMaps(ctx context.Context) {
 		keys = append(keys, k)
 	}
 	u.pmMu.Unlock()
+	var wg sync.WaitGroup
 	for _, k := range keys {
-		u.releasePortMapLeases(ctx, u.portMapStateFor(k), false)
+		wg.Go(func() { u.releasePortMapLeases(ctx, u.portMapStateFor(k), false) })
 	}
+	wg.Wait()
 }
 
 // prunePortMapStates releases the mappings of uplinks that are no longer
@@ -514,6 +705,20 @@ func (u *networkUsecase) prunePortMapStates(ctx context.Context, live []pmInputs
 	}
 }
 
+// addrFacing picks our address on the gateway's own subnet. Any other one the
+// modem would answer nowhere, or refuse to forward to.
+func addrFacing(gw netip.Addr, addrs []netip.Prefix) netip.Addr {
+	for _, p := range addrs {
+		if p.Contains(gw) {
+			return p.Addr()
+		}
+	}
+	if len(addrs) > 0 {
+		return addrs[0].Addr()
+	}
+	return netip.Addr{}
+}
+
 // gatherPortMapInputs assembles one pmInputs per uplink. A WAN whose gateway
 // is unreachable is skipped: leases can be neither renewed nor released over a
 // dead link, and wan.up re-enters here anyway.
@@ -536,7 +741,7 @@ func (u *networkUsecase) gatherPortMapInputs(ctx context.Context) []pmInputs {
 	// pass still has to run: disabling is what releases the leases.
 	var inbounds []InboundSpec
 	var rules []domain.PortMapRule
-	selfByIf := map[string]netip.Addr{}
+	addrsByIf := map[string][]netip.Prefix{}
 	if enabled {
 		if u.Inbounds != nil {
 			inbounds, _ = u.Inbounds.EnabledInbounds(ctx)
@@ -551,9 +756,7 @@ func (u *networkUsecase) gatherPortMapInputs(ctx context.Context) []pmInputs {
 					if err != nil || !p.Addr().Is4() || p.Addr().IsLinkLocalUnicast() {
 						continue
 					}
-					if _, seen := selfByIf[a.IfName]; !seen {
-						selfByIf[a.IfName] = p.Addr()
-					}
+					addrsByIf[a.IfName] = append(addrsByIf[a.IfName], p)
 				}
 			}
 		}
@@ -582,7 +785,7 @@ func (u *networkUsecase) gatherPortMapInputs(ctx context.Context) []pmInputs {
 		u.pmMu.Unlock()
 		out = append(out, pmInputs{
 			wan: system.PortMapWAN{
-				IfName: up.IfName, Gateway: gw, SelfIP: selfByIf[up.IfName],
+				IfName: up.IfName, Gateway: gw, SelfIP: addrFacing(gw, addrsByIf[up.IfName]),
 			},
 			key: up.Key, enabled: enabled,
 			desired: desiredPortMaps(inbounds, rules, up.Key),
@@ -598,8 +801,28 @@ func (u *networkUsecase) portMapPass(ctx context.Context) {
 	if len(in) > 0 {
 		u.prunePortMapStates(ctx, append(in, u.suspendedPortMapInputs()...))
 	}
+	// Side by side: a dead modem on one line must not hold up the others.
+	var wg sync.WaitGroup
 	for _, one := range in {
-		u.reconcilePortMapWAN(ctx, one)
+		wg.Go(func() { u.reconcilePortMapWAN(ctx, one) })
+	}
+	wg.Wait()
+}
+
+// wakePortMapLine forgets the waiting on one line: something about it changed,
+// so an old silence says nothing. Empty means every line.
+func (u *networkUsecase) wakePortMapLine(ifName string) {
+	u.pmMu.Lock()
+	defer u.pmMu.Unlock()
+	for _, st := range u.pmState {
+		if ifName != "" && st.wan.IfName != ifName {
+			continue
+		}
+		st.retry, st.outsideAt = pmRetry{}, time.Time{}
+		for k, f := range st.failed {
+			f.retry = pmRetry{}
+			st.failed[k] = f
+		}
 	}
 }
 
@@ -651,11 +874,14 @@ func (u *networkUsecase) StartPortMapLoop(ctx context.Context, interval time.Dur
 				return
 			case <-t.C:
 			case <-kick:
-			case _, ok := <-sub:
+			case e, ok := <-sub:
 				if !ok {
 					// The bus closed before us. Keep the ticker; a nil channel
 					// blocks forever, which is what an absent bus should do.
 					sub = nil
+				} else if p, isMap := e.Payload.(map[string]any); isMap {
+					ifName, _ := p["if_name"].(string)
+					u.wakePortMapLine(ifName)
 				}
 			}
 			u.portMapPass(ctx)
@@ -697,6 +923,8 @@ type PortMapLeaseView struct {
 	RenewsAt     time.Time `json:"renews_at"`
 	ExpiresAt    time.Time `json:"expires_at"`
 	Warning      string    `json:"warning,omitempty"`
+	// Unlisted: the router said yes, but its own table does not show it.
+	Unlisted bool `json:"unlisted,omitempty"`
 }
 
 // PortMapFailureView is a port that was asked for and not granted.
@@ -755,6 +983,7 @@ func (u *networkUsecase) portMapWANView(key, ifName, label string, st *pmWANStat
 			Source: h.source, Proto: l.Proto, InternalPort: int(l.InternalPort),
 			ExternalIP: l.External.Addr().String(), ExternalPort: int(l.External.Port()),
 			Method: l.Method, RenewsAt: l.RenewAfter, ExpiresAt: l.GoodUntil,
+			Unlisted: l.Listing == system.PortMapMissing,
 		}
 		if l.External.Port() != l.InternalPort {
 			// The links keep advertising the internal port. Say so.
@@ -816,6 +1045,7 @@ func (u *networkUsecase) ForcePortMapProbe(context.Context) {
 		st.probed = false
 	}
 	u.pmMu.Unlock()
+	u.wakePortMapLine("")
 	u.kickPortMap()
 }
 
