@@ -14,13 +14,8 @@ import (
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/model"
 )
 
-// Timeouts for SSH. A command that hangs must not hold a job for good, and the
-// agent's upload is the one thing allowed to take long.
-const (
-	sshTimeout    = 20 * time.Second
-	cmdTimeout    = 2 * time.Minute
-	uploadTimeout = 15 * time.Minute
-)
+// The agent's upload is the one thing allowed to take long, see lineLimits for the rest.
+const uploadTimeout = 15 * time.Minute
 
 // Shell is what the install needs of an SSH connection. An *installer.Conn is
 // one; tests put a fake server behind it.
@@ -98,8 +93,8 @@ func (e *Env) sshTarget(node model.Node, login Login, needKey bool) (installer.T
 		return installer.Target{}, err
 	}
 	t := installer.Target{
-		Host: host, Port: port, User: strings.TrimSpace(node.SSHUser), Timeout: sshTimeout,
-		Dial: e.dialer().DialContext,
+		Host: host, Port: port, User: strings.TrimSpace(node.SSHUser), Timeout: e.limits().dial,
+		Dial: e.dialContext,
 	}
 	if t.User == "" {
 		t.User = "root"
@@ -145,13 +140,7 @@ func (e *Env) openShell(ctx context.Context, node model.Node, login Login) (Shel
 	}
 	connect := e.connectSSH
 	if connect == nil {
-		connect = func(ctx context.Context, t installer.Target) (Shell, error) {
-			c, err := installer.Connect(ctx, t)
-			if err != nil {
-				return nil, err
-			}
-			return c, nil
-		}
+		connect = e.signIn
 	}
 	sh, err := connect(ctx, t)
 	if err != nil {
@@ -178,6 +167,8 @@ func (e *Env) sshFailure(ctx context.Context, err error, t installer.Target, sec
 		return newErr(ErrLoginFailed, err, "The server didn't accept the login. Check the user name and the password or key.")
 	case strings.Contains(msg, "private key"):
 		return newErr(ErrLoginFailed, err, "The private key can't be used. It may need its passphrase, or be in a form that isn't supported.")
+	case cutOff(err):
+		return newErr(ErrConnectionLost, err, "The connection to the server was lost while signing in.")
 	case errors.As(err, &ce):
 		return &opError{msg: sentence("Couldn't talk to the server: " + brief(err)), cause: err}
 	}
@@ -190,7 +181,7 @@ func brief(err error) string {
 	var ce *installer.CommandError
 	if errors.As(err, &ce) {
 		for _, line := range strings.Split(ce.Stderr, "\n") {
-			if line = strings.TrimSpace(line); line != "" {
+			if line = Said(line, maxSaid); line != "" {
 				return line
 			}
 		}

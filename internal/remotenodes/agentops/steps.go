@@ -99,11 +99,14 @@ func UpdateXrayPlan() []string {
 // stepper reports an operation's steps. It serializes the calls, so a
 // Progress never has to worry about being called twice at once.
 type stepper struct {
-	mu sync.Mutex
-	fn Progress
+	mu   sync.Mutex
+	fn   Progress
+	sent func(sent, total int64) // Env.Sent
 }
 
 func newStepper(fn Progress) *stepper { return &stepper{fn: fn} }
+
+func (e *Env) stepper(fn Progress) *stepper { return &stepper{fn: fn, sent: e.Sent} }
 
 func (s *stepper) emit(st Step) {
 	if s == nil || s.fn == nil {
@@ -139,6 +142,12 @@ func (s *stepper) skip(name, detail string) {
 		detail = skippedDetail
 	}
 	s.emit(Step{Name: name, State: StateOK, Detail: detail})
+}
+
+func (s *stepper) bytes(sent, total int64) {
+	if s != nil && s.sent != nil {
+		s.sent(sent, total)
+	}
 }
 
 // progress is the step's running line, for the meter to update.

@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"unicode"
 
 	"github.com/nasnet-community/mtproto-remote-plugin/installer"
 	"google.golang.org/grpc/codes"
@@ -28,9 +29,12 @@ var (
 	ErrHostKeyChanged = errors.New("agentops: the server's SSH host key has changed")
 	ErrLoginFailed    = errors.New("agentops: the server refused the login")
 	ErrNeedsRoot      = errors.New("agentops: the login can't act as root")
+	// The connection ended in the middle, and another try may go through.
+	ErrConnectionLost = errors.New("agentops: the connection to the server was lost")
 
 	// The server itself.
 	ErrUnsupportedHost = errors.New("agentops: the server can't run the agent")
+	ErrFirewall        = errors.New("agentops: the server's firewall can't be opened")
 	ErrPortInUse       = errors.New("agentops: a port the node needs is already in use")
 	ErrOtherHub        = errors.New("agentops: the server's agent belongs to another hub")
 	// An install found something on the server that it would take over: an
@@ -50,6 +54,7 @@ var (
 
 	// What the agent turns out to be.
 	ErrNotManaged      = errors.New("agentops: the agent is not running the managed profile")
+	ErrNotFull         = errors.New("agentops: the agent is not running the full profile")
 	ErrVersionMismatch = errors.New("agentops: the node runs another version than was sent")
 	ErrAgentOutdated   = errors.New("agentops: the agent is too old for this")
 	ErrAgentRefused    = errors.New("agentops: the agent refused the update")
@@ -268,13 +273,32 @@ func tidyCause(err error) string {
 	for _, p := range []string{"installer: connect: ", "installer: ", "agentops: "} {
 		s = strings.TrimPrefix(s, p)
 	}
-	return s
+	return shorten(s, maxText)
+}
+
+const (
+	maxSaid = 300  // of what a server says, in a sentence of ours
+	maxText = 1500 // of a whole message
+)
+
+// Said is what a server says, fit for a page and a log: one line and no more
+// than most bytes.
+func Said(s string, most int) string {
+	s = shorten(strings.TrimSpace(s), most)
+	return strings.Join(strings.FieldsFunc(s, func(r rune) bool { return unicode.IsSpace(r) || !unicode.IsPrint(r) }), " ")
+}
+
+func shorten(s string, most int) string {
+	if len(s) <= most {
+		return s
+	}
+	return strings.ToValidUTF8(s[:most], "") + "…"
 }
 
 // sentence is a message as a sentence: it starts with a capital and a
 // single-line one ends with a full stop.
 func sentence(s string) string {
-	s = strings.TrimSpace(s)
+	s = shorten(strings.TrimSpace(s), maxText)
 	if s == "" {
 		return s
 	}

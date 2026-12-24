@@ -647,14 +647,49 @@ func (f *Firewall) openNft(ctx context.Context, p Port) error {
 		if ours(rules, p) != nil {
 			continue
 		}
-		// First in the chain: anything later sits behind the drop.
-		_, err = f.run(ctx, fmt.Sprintf("insert rule %s %s %s %s dport %s accept comment %q\n",
-			c.Family, c.Table, c.Name, p.Proto, p.Numbers(), ruleComment(p)), "nft", "-f", "-")
-		if err != nil {
+		if _, err = f.run(ctx, insertRule(c, p)+"\n", "nft", "-f", "-"); err != nil {
 			return err
 		}
 	}
 	return nil
+}
+
+// insertRule goes first in the chain: anything later sits behind the drop.
+func insertRule(c nftChain, p Port) string {
+	return fmt.Sprintf("insert rule %s %s %s %s dport %s accept comment %q", c.Family, c.Table, c.Name, p.Proto, p.Numbers(), ruleComment(p))
+}
+
+// AtBoot is a shell script that puts our nftables rules back. The server loads
+// its own chains from a file that doesn't have them. Empty when none need it.
+func (f *Firewall) AtBoot(ctx context.Context, rules []Rule) (string, error) {
+	var b strings.Builder
+	for _, r := range rules {
+		if r.Tool != ToolNftables {
+			continue
+		}
+		chains, err := f.closedChains(ctx)
+		if err != nil {
+			return "", err
+		}
+		for _, c := range chains {
+			fmt.Fprintf(&b, "nft list chain %s %s %s | grep -qF '%q' || echo '%s' | nft -f -\n",
+				c.Family, c.Table, c.Name, ruleComment(r.Port), insertRule(c, r.Port))
+		}
+	}
+	return b.String(), nil
+}
+
+// TakeBack is Remove as a line of shell, for a server that is cleaned by hand.
+func (r Rule) TakeBack() string {
+	switch r.Tool {
+	case ToolUFW:
+		return fmt.Sprintf("ufw show added | grep -qF \"allow %s comment '%s'\" && ufw delete allow %[1]s", ufwPort(r.Port), ruleOwner)
+	case ToolFirewalld:
+		return "firewall-cmd " + strings.Join(firewalldArgs("--remove-port=", r.Port, r.Saved), " ")
+	case ToolNftables:
+		return fmt.Sprintf(`nft -a list ruleset | awk '$1=="table"{t=$2" "$3} $1=="chain"{c=$2} index($0,"\"%s\""){print "delete rule",t,c,"handle",$NF}' | nft -f -`, ruleComment(r.Port))
+	}
+	return ""
 }
 
 func ours(rules []nftRule, p Port) *nftRule {

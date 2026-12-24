@@ -3,11 +3,13 @@
 package agentops
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"strings"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/model"
+	"github.com/nasnet-community/nasnet-panel-linux/internal/setup/system"
 )
 
 // Uninstall takes the agent off a server over SSH and puts it back as it
@@ -152,6 +154,9 @@ func (u *uninstall) inspect(ctx context.Context) (bool, string, error) {
 // install made it. A server's own Xray keeps running.
 func (u *uninstall) stop(ctx context.Context) error {
 	done := u.st.begin(StepStopAgent)
+	if _, err := u.s.root(ctx, "Couldn't stop an update that is being tried", cmdStopPutBack, nil); err != nil {
+		return done("", err)
+	}
 	if _, err := u.s.root(ctx, "Couldn't stop the agent", cmdStopAgent, nil); err != nil {
 		return done("", err)
 	}
@@ -172,41 +177,57 @@ func (u *uninstall) remove(ctx context.Context) error {
 	return done(said, err)
 }
 
-func (u *uninstall) removeAll(ctx context.Context) (string, error) {
-	s := u.s
-	// what the kernel setting was before the install, and the kernel's default
-	// for an install that never read it
-	was := retries2Value(u.mk.TCPRetries2Was)
-	if was == "" {
-		was = retries2Default
-	}
-	steps := []struct{ what, cmd string }{
+type removal struct{ what, cmd string }
+
+// removals take away what the install added, but for the firewall's rules and
+// the marker.
+func (m *marker) removals() []removal {
+	// the kernel's default is for an install that never read the setting
+	was := cmp.Or(retries2Value(m.TCPRetries2Was), retries2Default)
+	all := []removal{
 		{"Couldn't remove the agent", cmdRmAgent},
 		{"Couldn't remove the agent's folders", cmdRmDirs},
 		{"Couldn't remove the agent's kernel setting", cmdRmSysctl},
 		{"Couldn't put net.ipv4.tcp_retries2 back", cmdRestoreRetries2(was)},
 	}
-	if u.mk.XrayBinary {
-		steps = append(steps, struct{ what, cmd string }{"Couldn't remove Xray", cmdRmXray})
+	if m.XrayBinary {
+		all = append(all, removal{"Couldn't remove Xray", cmdRmXray})
 	}
-	if u.mk.XrayConfig {
-		steps = append(steps, struct{ what, cmd string }{"Couldn't remove Xray's config", cmdRmXrayCfg})
+	if m.XrayConfig {
+		all = append(all, removal{"Couldn't remove Xray's config", cmdRmXrayCfg})
 	}
-	if u.mk.XrayUnit {
-		steps = append(steps, struct{ what, cmd string }{"Couldn't remove Xray's service", cmdRmXrayDef})
+	if m.XrayUnit {
+		all = append(all, removal{"Couldn't remove Xray's service", cmdRmXrayDef})
 	}
 	// the agent made this one itself, whoever's Xray it points at
-	steps = append(steps, struct{ what, cmd string }{"Couldn't remove what the agent wrote for Xray's service", cmdRmDropIn})
-	for _, step := range steps {
+	return append(all, removal{"Couldn't remove what the agent wrote for Xray's service", cmdRmDropIn})
+}
+
+func (u *uninstall) removeAll(ctx context.Context) (string, error) {
+	s := u.s
+	for _, step := range u.mk.removals() {
 		if _, err := s.root(ctx, step.what, step.cmd, nil); err != nil {
 			return "", err
 		}
 	}
-	if len(u.mk.Firewall) > 0 && s.has(ctx, cmdUFW) {
+	if len(u.mk.Firewall) > 0 {
+		ufw, err := s.ask(ctx, cmdUFW)
+		if err != nil {
+			return "", err
+		}
 		for _, p := range u.mk.Firewall {
+			if !ufw {
+				break
+			}
 			if _, err := s.root(ctx, fmt.Sprintf("Couldn't close port %d in the firewall", p), cmdUFWDelete(p), nil); err != nil {
 				return "", err
 			}
+		}
+	}
+	fw := system.NewFirewall(s.runner())
+	for _, r := range u.mk.FirewallRules {
+		if err := fw.Remove(ctx, r); err != nil {
+			return "", s.firewallErr(fmt.Sprintf("Couldn't close port %s in the firewall", r.Port), err)
 		}
 	}
 	for _, step := range []struct{ what, cmd string }{

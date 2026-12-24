@@ -4,6 +4,7 @@ package agentops
 
 import (
 	"context"
+	"crypto/x509"
 	"log/slog"
 	"net"
 	"net/netip"
@@ -26,6 +27,37 @@ type Files interface {
 	Xray(ctx context.Context, arch string) (*artifacts.Xray, error)
 }
 
+// Authority signs what the link to an agent needs: the plugin's own CA, or the
+// one a panel keeps in its database.
+type Authority interface {
+	CertPEM() []byte
+	Certificate() *x509.Certificate
+	// IssueNodeCert signs the certificate the agent shows. It has to be good for
+	// host, which is what the hub dials.
+	IssueNodeCert(id uint, name, host string, now time.Time) (*pki.Issued, error)
+	IssueHubClientCert(now time.Time) (*pki.Issued, error)
+}
+
+var _ Authority = (*pki.CA)(nil)
+
+// Profile is how much of its API an agent gives the hub, as its config says.
+type Profile string
+
+const (
+	// ProfileManaged keeps a shell, file writes and the agent's own uninstall
+	// off the node, so taking it away needs the SSH login again.
+	ProfileManaged Profile = ""
+	// ProfileFull is an agent of the panel's own: it runs every call.
+	ProfileFull Profile = "full"
+)
+
+func (p Profile) name() string {
+	if p == ProfileFull {
+		return "full"
+	}
+	return "managed"
+}
+
 // Env is what every operation needs, and nothing about one node. The manager
 // makes one and uses it for all nodes, from as many jobs at once as it likes.
 // Set the fields before the first call and don't copy an Env that has been
@@ -35,10 +67,21 @@ type Env struct {
 	// agent's gRPC link and the name lookups for both (the router's
 	// 192.168.150.1). Zero lets the system choose, which is what tests want.
 	Local netip.Addr
-	// CA signs the node certificates and the hub's own client certificate.
-	CA *pki.CA
+	// DialContext makes every connection bound for a node, in place of Local.
+	// It gets the host as it was typed, a name too.
+	DialContext func(ctx context.Context, network, addr string) (net.Conn, error)
+	// Profile is what the agent lets the hub do. Zero is the plugin's.
+	Profile Profile
+	// AnyFirewall lets an install open its ports in firewalld and nftables too,
+	// and not only in ufw.
+	AnyFirewall bool
+	// CA signs the node certificates and the hub's own client certificate. A nil
+	// *pki.CA in here is not a nil Authority, so leave it out when there is none.
+	CA Authority
 	// Files is where the agent and Xray builds come from.
 	Files Files
+	// Sent hears how many bytes of an upload have gone, beside the step's own words.
+	Sent func(sent, total int64)
 	// Now is the clock; nil is time.Now.
 	Now func() time.Time
 	// Log gets what happened to a node, never a login. Nil is slog.Default.
@@ -61,6 +104,7 @@ type Env struct {
 	probeSSH   func(context.Context, installer.Target) (string, error)
 	verify     func(context.Context, model.Node, *artifacts.Agent) (Versions, error)
 	startWait  time.Duration // how long a started agent has to listen; 0 is 30 s
+	line       lineLimits    // zero is defaultLimits
 	// the build of Xray this plugin pins for an architecture; a test makes its own,
 	// since the real binary can't be made in one
 	pinnedBuild func(arch string) (version, sha string)
@@ -117,6 +161,21 @@ func (e *Env) log() *slog.Logger {
 func (e *Env) dialer() *net.Dialer {
 	e.dialOnce.Do(func() { e.dial = netbind.Dialer(e.Local) })
 	return e.dial
+}
+
+type dialFunc func(ctx context.Context, network, addr string) (net.Conn, error)
+
+// dialContext is how everything bound for a node is dialled.
+func (e *Env) dialContext(ctx context.Context, network, addr string) (net.Conn, error) {
+	dial := e.DialContext
+	if dial == nil {
+		dial = e.dialer().DialContext
+	}
+	c, err := dial(ctx, network, addr)
+	if err != nil {
+		return nil, err
+	}
+	return &lineConn{Conn: c, limit: e.limits().write}, nil
 }
 
 // hubCert is the certificate the hub shows an agent. It is made when it is

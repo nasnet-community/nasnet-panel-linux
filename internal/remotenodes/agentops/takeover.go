@@ -17,6 +17,8 @@ type InstallOptions struct {
 	// server, which it otherwise refuses (ErrServerHasXray). It is for a person
 	// who has said so: nothing of that Xray is kept, and nothing puts it back.
 	TakeOverXray bool
+	// NodeUUID is what the hub already calls the node. Empty makes a new one.
+	NodeUUID string
 }
 
 // foreignXray is the Xray a server runs of its own, as the check found it.

@@ -64,6 +64,7 @@ func (c *Client) StarlinkHandle(ctx context.Context, r *pb.StarlinkHandleRequest
 var (
 	_ agent.PoolClient                = (*Client)(nil)
 	_ agent.RealityDestClient         = (*Client)(nil)
+	_ agent.RealityScanClient         = (*Client)(nil)
 	_ agent.StarlinkPassthroughClient = (*Client)(nil)
 )
 

@@ -434,6 +434,77 @@ func TestNftables(t *testing.T) {
 	}
 }
 
+// shell runs a line with tools that write down what they were asked.
+func shell(t *testing.T, line string, tools map[string]string) string {
+	t.Helper()
+	dir := t.TempDir()
+	for name, body := range tools {
+		body = "#!/bin/sh\necho \"" + name + " $*\" >> " + dir + "/did\n" + body
+		if err := os.WriteFile(filepath.Join(dir, name), []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("sh", "-c", line)
+	cmd.Env = []string{"PATH=" + dir + ":/usr/bin:/bin"}
+	if out, err := cmd.CombinedOutput(); err != nil && len(out) > 0 {
+		t.Fatalf("%s: %v: %s", line, err, out)
+	}
+	did, _ := os.ReadFile(filepath.Join(dir, "did"))
+	return string(did)
+}
+
+func TestTakeBack(t *testing.T) {
+	const ruleset = "table inet filter { # handle 1\n\tchain input { # handle 2\n\t\ttcp dport 443 accept comment \"%s 443/tcp\" # handle 9\n\t}\n}\n"
+	ufw := func(comment string) string {
+		return "[ \"$1\" = show ] && echo \"ufw allow 443/tcp" + comment + "\"; true"
+	}
+	nft := func(owner string) string {
+		return "[ \"$1\" = -f ] && cat >> \"$(dirname \"$0\")/did\" || printf '" + strings.ReplaceAll(fmt.Sprintf(ruleset, owner), "\n", "\\n") + "'"
+	}
+	for _, c := range []struct {
+		name  string
+		rule  Rule
+		tools map[string]string
+		does  string
+		want  bool
+	}{
+		{"ufw", Rule{Tool: ToolUFW, Port: p443}, map[string]string{"ufw": ufw(" comment 'nasnet-setup'")}, "ufw delete allow 443/tcp", true},
+		{"somebody else's in ufw", Rule{Tool: ToolUFW, Port: p443}, map[string]string{"ufw": ufw("")}, "delete", false},
+		{"firewalld", Rule{Tool: ToolFirewalld, Port: p443, Saved: true}, map[string]string{"firewall-cmd": ""}, "firewall-cmd --permanent --remove-port=443/tcp", true},
+		{"nftables", Rule{Tool: ToolNftables, Port: p443}, map[string]string{"nft": nft("nasnet-setup")}, "delete rule inet filter input handle 9", true},
+		{"somebody else's in nftables", Rule{Tool: ToolNftables, Port: p443}, map[string]string{"nft": nft("web")}, "delete", false},
+		{"no firewall", Rule{Tool: ToolNone, Port: p443}, nil, "delete", false},
+	} {
+		if did := shell(t, c.rule.TakeBack(), c.tools); strings.Contains(did, c.does) != c.want {
+			t.Errorf("%s: did %q", c.name, did)
+		}
+	}
+}
+
+func TestAtBoot(t *testing.T) {
+	h := &fakeHost{answers: map[string]string{"nft -j -a list chains": fmt.Sprintf(chainsJSON, "drop")}}
+	f := NewFirewall(h.run)
+	script, err := f.AtBoot(context.Background(), []Rule{{Tool: ToolNftables, Port: p443}, {Tool: ToolUFW, Port: p443}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const rule = `insert rule inet filter input tcp dport 443 accept comment "nasnet-setup 443/tcp"`
+	for _, there := range []bool{false, true} {
+		has := ""
+		if there {
+			has = `echo 'tcp dport 443 accept comment "nasnet-setup 443/tcp"'`
+		}
+		did := shell(t, script, map[string]string{"nft": `[ "$1" = -f ] && cat >> "$(dirname "$0")/did" || { ` + has + `
+true; }`})
+		if strings.Contains(did, rule) == there {
+			t.Errorf("the rule is there: %v, did %q", there, did)
+		}
+	}
+	if script, err := f.AtBoot(context.Background(), []Rule{{Tool: ToolUFW, Port: p443}}); script != "" || err != nil {
+		t.Errorf("ufw keeps its own rules, got %q, %v", script, err)
+	}
+}
+
 func TestRuleInJSON(t *testing.T) {
 	want := Rule{ToolFirewalld, p443, true}
 	b, err := json.Marshal(want)

@@ -19,12 +19,15 @@ import (
 	"time"
 
 	pb "github.com/nasnet-community/nasnet-panel-linux/pkg/agent/pb"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent/wanted"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/signing"
 	"github.com/sirupsen/logrus"
 )
 
 // selfPath is the running binary; tests point it at a stand-in.
 var selfPath = os.Executable
+
+var rename = os.Rename // tests step in between
 
 // SelfUpdate receives a new agent binary and updates in-place
 func (s *Server) SelfUpdate(ctx context.Context, req *pb.UpdateRequest) (*pb.UpdateResponse, error) {
@@ -142,9 +145,18 @@ func (s *Server) SelfUpdate(ctx context.Context, req *pb.UpdateRequest) (*pb.Upd
 		}
 	}
 
+	takenBack := func() *pb.UpdateResponse {
+		os.Remove(tempPath)
+		log.Warn("[SelfUpdate] The hub took this build back")
+		return &pb.UpdateResponse{Success: false, Message: "The hub took this build back", OldVersion: Version}
+	}
+	if wanted.Gone(ctx, currentBinary) {
+		return takenBack(), nil
+	}
+
 	// Backup current binary
 	backupPath := currentBinary + ".old"
-	if err := os.Rename(currentBinary, backupPath); err != nil {
+	if err := rename(currentBinary, backupPath); err != nil {
 		os.Remove(tempPath)
 		return &pb.UpdateResponse{
 			Success:    false,
@@ -153,8 +165,16 @@ func (s *Server) SelfUpdate(ctx context.Context, req *pb.UpdateRequest) (*pb.Upd
 		}, nil
 	}
 
+	// Asked again: a hub that takes it back from here on sees the old build gone.
+	if wanted.Gone(ctx, currentBinary) {
+		if err := rename(backupPath, currentBinary); err != nil {
+			log.WithError(err).Error("[SelfUpdate] CRITICAL: Failed to put the old binary back")
+		}
+		return takenBack(), nil
+	}
+
 	// Atomic rename new to current
-	if err := os.Rename(tempPath, currentBinary); err != nil {
+	if err := rename(tempPath, currentBinary); err != nil {
 		// Try to restore backup and verify it succeeded
 		if restoreErr := os.Rename(backupPath, currentBinary); restoreErr != nil {
 			log.WithError(restoreErr).Error("[SelfUpdate] CRITICAL: Failed to restore backup after failed rename. Binary may be missing!")

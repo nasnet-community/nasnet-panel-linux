@@ -37,6 +37,10 @@ type TLSConfig struct {
 	ServerName string
 }
 
+// Builds go out in one message. What comes back is small, and a server in the
+// wrong hands must not fill the panel's memory.
+var callLimits = grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(32<<20), grpc.MaxCallSendMsgSize(100<<20))
+
 // NewClient creates a new agent client with mandatory mTLS. extra dial
 // options go last (router mode passes a marked dialer).
 func NewClient(target string, tlsCfg *TLSConfig, timeout time.Duration, extra ...grpc.DialOption) (*Client, error) {
@@ -61,11 +65,7 @@ func NewClient(target string, tlsCfg *TLSConfig, timeout time.Duration, extra ..
 
 	opts = append(opts, grpc.WithBlock())
 
-	// Increase max message size to 100MB
-	opts = append(opts, grpc.WithDefaultCallOptions(
-		grpc.MaxCallRecvMsgSize(100*1024*1024),
-		grpc.MaxCallSendMsgSize(100*1024*1024),
-	))
+	opts = append(opts, callLimits)
 
 	// Apply per-method deadline fallback so a slow agent cannot hang any
 	// caller that forgot to set its own context timeout.

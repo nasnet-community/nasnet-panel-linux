@@ -6,6 +6,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -15,6 +16,7 @@ import (
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/model"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/nodecfg"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/pki"
+	"github.com/nasnet-community/nasnet-panel-linux/internal/setup/system"
 )
 
 // InstallResult is what the manager keeps from an install. It comes back with
@@ -40,6 +42,10 @@ type InstallResult struct {
 	CertSerial    string
 	CertNotBefore time.Time
 	CertNotAfter  time.Time
+
+	// Took is what the marker on the server says, for RemoveWithAgent to go by
+	// if that file is lost. There is no login in it.
+	Took []byte
 }
 
 // InstallAgent puts the agent on a server over SSH, with a certificate of the
@@ -73,7 +79,7 @@ type InstallResult struct {
 // (InstallPlanFor) only when it was asked for.
 func (e *Env) InstallAgent(ctx context.Context, node model.Node, login Login, opts InstallOptions, progress Progress) (InstallResult, error) {
 	var res InstallResult
-	in := &install{e: e, node: node, login: login, opts: opts, st: newStepper(progress), res: &res}
+	in := &install{e: e, node: node, login: login, opts: opts, st: e.stepper(progress), res: &res}
 	err := in.run(ctx)
 	if in.s != nil {
 		in.s.close()
@@ -104,7 +110,8 @@ type install struct {
 	repair   bool
 	foreign  *foreignXray // the server's own Xray, which a takeover is to remove
 	listen   map[int][]string
-	ufwOpen  []int // the ports to open in ufw
+	ufwOpen  []int         // the ports to open in ufw
+	rules    []system.Rule // the rules to add, with Env.AnyFirewall
 	mk       marker
 	nodeUUID string
 
@@ -166,8 +173,8 @@ func (in *install) inspect(ctx context.Context) (string, error) {
 		return "", err
 	}
 	s := in.s
-	if !s.shell().IsRoot() && !s.has(ctx, cmdSudo) {
-		return "", newErr(ErrNeedsRoot, nil, "This login isn't root, and the server has no sudo. Sign in as root, or as a user that can use sudo.")
+	if err := s.needSudo(ctx); err != nil {
+		return "", err
 	}
 
 	out, err := s.run(ctx, "Couldn't read what the server is", cmdUname)
@@ -181,16 +188,17 @@ func (in *install) inspect(ctx context.Context) (string, error) {
 		return "", newErr(ErrUnsupportedHost, nil, "This server runs %s. The agent needs Linux.", orUnknown(osName))
 	case !ok:
 		return "", newErr(ErrUnsupportedHost, nil, "This server's CPU (%s) isn't supported. The agent comes for 64-bit x86 (amd64) and ARM (arm64).", orUnknown(machine))
-	case !s.has(ctx, cmdSystemd):
-		return "", newErr(ErrUnsupportedHost, nil, "This server doesn't run systemd, which the agent needs to start at boot.")
-	case !s.has(ctx, cmdGzip):
-		return "", newErr(ErrUnsupportedHost, nil, "This server has no gzip, which the agent is unpacked with.")
-	case !s.has(ctx, cmdSHA256):
-		return "", newErr(ErrUnsupportedHost, nil, "This server has no sha256sum, which the upload is checked with.")
+	}
+	for _, t := range neededTools {
+		if ok, err := s.ask(ctx, t.cmd); err != nil {
+			return "", err
+		} else if !ok {
+			return "", newErr(ErrUnsupportedHost, nil, "%s", t.without)
+		}
 	}
 	in.res.Arch = arch
 	if out, err := s.run(ctx, "", cmdOSRelease); err == nil {
-		in.res.OS = strings.TrimSpace(out)
+		in.res.OS = Said(out, 80)
 	}
 
 	if in.state, err = s.readState(ctx); err != nil {
@@ -219,7 +227,9 @@ func (in *install) inspect(ctx context.Context) (string, error) {
 	in.repair = mine
 	in.res.Repaired = mine
 
-	in.listen = s.listeners(ctx)
+	if in.listen, err = s.listeners(ctx); err != nil {
+		return "", err
+	}
 	if err := in.checkPorts(); err != nil {
 		return "", err
 	}
@@ -227,7 +237,9 @@ func (in *install) inspect(ctx context.Context) (string, error) {
 		return "", err
 	}
 	// what the kernel setting is now, for removal to give back
-	out, _ = s.run(ctx, "", cmdReadRetries2)
+	if out, err = s.run(ctx, "Couldn't read the kernel's settings", cmdReadRetries2); errors.Is(err, ErrConnectionLost) {
+		return "", err
+	}
 	in.retries2 = retries2Value(out)
 	in.plan()
 
@@ -308,10 +320,22 @@ func (in *install) checkPorts() error {
 // touched, and only for a port it doesn't allow already.
 func (in *install) planFirewall(ctx context.Context) error {
 	s := in.s
-	if !s.has(ctx, cmdUFW) {
+	if in.e.AnyFirewall {
+		fw := system.NewFirewall(s.runner())
+		tool := fw.Detect(ctx)
+		for _, p := range []int{in.node.AgentPort, in.node.EntryPort} {
+			rules, err := fw.Missing(ctx, tool, system.Port{Number: p, Proto: "tcp"})
+			if err != nil {
+				return s.firewallErr(fmt.Sprintf("Port %d can't be opened", p), err)
+			}
+			in.rules = append(in.rules, rules...)
+		}
 		return nil
 	}
-	out, err := s.root(ctx, "Couldn't read the firewall", cmdUFWStatus, nil)
+	if ok, err := s.ask(ctx, cmdUFW); err != nil || !ok {
+		return err
+	}
+	out, err := s.look(ctx, "Couldn't read the firewall", cmdUFWStatus)
 	if err != nil {
 		return err
 	}
@@ -357,6 +381,8 @@ func (in *install) plan() {
 		XrayUnit:    old.XrayUnit || absent(xrayUnitPath) || takeover,
 		XrayConfig:  old.XrayConfig || absent(xrayConfPath) || takeover,
 		Firewall:    union(old.Firewall, in.ufwOpen),
+
+		FirewallRules: unionRules(old.FirewallRules, in.rules),
 
 		XrayTakenOver: old.XrayTakenOver || takeover,
 		XrayWas:       old.XrayWas,
@@ -419,6 +445,7 @@ func (in *install) prepare(ctx context.Context) error {
 func (in *install) writeAll(ctx context.Context) error {
 	s := in.s
 	in.res.Changed = true // from here on the server may be different, whatever happens to the next command
+	in.res.Took = in.mk.bytes()
 	if _, err := s.root(ctx, "Couldn't create "+dataDir, cmdDirs(dataDir), nil); err != nil {
 		return err
 	}
@@ -430,17 +457,25 @@ func (in *install) writeAll(ctx context.Context) error {
 		return err
 	}
 
-	id, err := newUUID()
-	if err != nil {
-		return err
+	id := in.opts.NodeUUID
+	if id == "" {
+		var err error
+		if id, err = newUUID(); err != nil {
+			return err
+		}
 	}
 	in.nodeUUID = id
 	in.res.NodeUUID = id
+	if in.e.Profile == ProfileFull {
+		if err := s.write(ctx, cleanPath, "0644", in.mk.cleanScript()); err != nil {
+			return err
+		}
+	}
 	for _, f := range []struct {
 		path, mode string
 		data       []byte
 	}{
-		{configPath, "0600", renderAgentConfig(id, in.node.AgentPort, nodecfg.DefaultAPIPort)},
+		{configPath, "0600", renderAgentConfig(in.e.Profile, id, in.node.AgentPort, nodecfg.DefaultAPIPort)},
 		{caPath, "0644", in.e.CA.CertPEM()},
 		{certPath, "0644", in.cert.CertPEM},
 		{keyPath, "0600", in.cert.KeyPEM},
@@ -492,7 +527,7 @@ func (in *install) keepRetries2(ctx context.Context) error {
 	if _, err := s.root(ctx, "Couldn't make "+sysctlDir, cmdMkSysctlDir, nil); err != nil {
 		return err
 	}
-	return s.write(ctx, sysctlPath, "0644", []byte(sysctlText))
+	return s.write(ctx, sysctlPath, "0644", []byte(in.e.Profile.sysctl()))
 }
 
 func (in *install) writeMarker(ctx context.Context) error {
@@ -513,9 +548,11 @@ func (in *install) upload(ctx context.Context) error {
 
 func (in *install) send(ctx context.Context, m *meter) error {
 	s := in.s
-	if _, err := s.exec(ctx, uploadTimeout, "Couldn't upload the agent", func(c context.Context) (string, error) {
-		return s.shell().Root(c, cmdUpload, m.reader(bytes.NewReader(in.ag.Gz)))
-	}); err != nil {
+	cmd := cmdUpload
+	if in.e.Profile == ProfileFull {
+		cmd = cmdUploadNew
+	}
+	if err := s.upload(ctx, "Couldn't upload the agent", cmd, m.reader(bytes.NewReader(in.ag.Gz))); err != nil {
 		return err
 	}
 	out, err := s.root(ctx, "Couldn't check the upload", cmdHash, nil)
@@ -544,7 +581,17 @@ func (in *install) start(ctx context.Context) error {
 
 func (in *install) bringUp(ctx context.Context) error {
 	s := in.s
-	if err := s.write(ctx, agentUnitPath, "0644", []byte(agentUnitText)); err != nil {
+	fw := system.NewFirewall(s.runner())
+	boot, err := fw.AtBoot(ctx, in.mk.FirewallRules)
+	if err != nil {
+		return s.firewallErr("Couldn't read the firewall", err)
+	}
+	if boot != "" {
+		if err := s.write(ctx, bootPath, "0644", []byte(boot)); err != nil {
+			return err
+		}
+	}
+	if err := s.write(ctx, agentUnitPath, "0644", []byte(agentUnitWith(boot != ""))); err != nil {
 		return err
 	}
 	// the service the agent starts Xray through, where the server has none
@@ -556,6 +603,11 @@ func (in *install) bringUp(ctx context.Context) error {
 	for _, p := range in.ufwOpen {
 		if _, err := s.root(ctx, fmt.Sprintf("Couldn't open port %d in the firewall", p), cmdUFWAllow(p), nil); err != nil {
 			return err
+		}
+	}
+	for _, r := range in.rules {
+		if err := fw.Add(ctx, r); err != nil {
+			return s.firewallErr(fmt.Sprintf("Couldn't open port %s in the firewall", r.Port), err)
 		}
 	}
 	if _, err := s.root(ctx, "Couldn't start the agent", cmdStart, nil); err != nil {
@@ -577,8 +629,9 @@ func (in *install) waitListening(ctx context.Context) error {
 		if strings.TrimSpace(out) != "active" {
 			return false, nil
 		}
-		_, up := s.listeners(ctx)[in.node.AgentPort]
-		return up, nil
+		used, err := s.listeners(ctx)
+		_, up := used[in.node.AgentPort]
+		return up, err
 	})
 	if err == nil {
 		return nil
@@ -587,7 +640,11 @@ func (in *install) waitListening(ctx context.Context) error {
 		return ctx.Err()
 	}
 	msg := "The agent did not start on the server."
-	if log, _ := s.root(ctx, "", cmdJournal, nil); strings.TrimSpace(log) != "" {
+	log, jerr := s.look(ctx, "Couldn't see whether the agent started", cmdJournal)
+	if errors.Is(jerr, ErrConnectionLost) {
+		return jerr
+	}
+	if strings.TrimSpace(log) != "" {
 		msg += " Its log says:\n" + tail(log, 600)
 	}
 	return newErr(ErrAgentNotStarted, err, "%s", msg)
@@ -620,7 +677,7 @@ func (in *install) verify(ctx context.Context) error {
 		return done("", err)
 	}
 	in.res.AgentVersion, in.res.XrayVersion = v.Agent, v.Xray
-	return done(v.Agent+", managed profile", nil)
+	return done(v.Agent+", "+in.e.Profile.name()+" profile", nil)
 }
 
 // plainErr makes an error from another package a sentence the page can show,

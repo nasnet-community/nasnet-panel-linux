@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"testing/iotest"
@@ -94,13 +95,31 @@ func clientFor(t *testing.T, srv pb.NodeAgentServer) *Client {
 	conn, err := grpc.NewClient("passthrough:///push-test",
 		grpc.WithTransportCredentials(insecure.NewCredentials()),
 		grpc.WithContextDialer(func(context.Context, string) (net.Conn, error) { return lis.Dial() }),
-		grpc.WithDefaultCallOptions(grpc.MaxCallRecvMsgSize(100*1024*1024), grpc.MaxCallSendMsgSize(100*1024*1024)),
+		callLimits,
 		grpc.WithUnaryInterceptor(DeadlineUnaryInterceptor()))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = conn.Close() })
 	return &Client{conn: conn, client: pb.NewNodeAgentClient(conn), target: "push-test"}
+}
+
+type loudAgent struct {
+	pb.UnimplementedNodeAgentServer
+}
+
+func (loudAgent) ExecuteCommand(_ context.Context, r *pb.ExecuteCommandRequest) (*pb.ExecuteCommandResponse, error) {
+	return &pb.ExecuteCommandResponse{Success: true, Stdout: strings.Repeat("x", int(r.TimeoutSeconds)<<20)}, nil
+}
+
+func TestAnAnswerThatWouldFillTheMemoryIsRefused(t *testing.T) {
+	c := clientFor(t, loudAgent{})
+	if _, err := c.ExecuteCommand(t.Context(), "ls", 1); err != nil {
+		t.Errorf("1 MB: %v", err)
+	}
+	if _, err := c.ExecuteCommand(t.Context(), "ls", 40); status.Code(err) != codes.ResourceExhausted {
+		t.Errorf("40 MB: %v", err)
+	}
 }
 
 func payload(n int) []byte {

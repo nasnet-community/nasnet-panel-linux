@@ -14,8 +14,10 @@ import (
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/agent/config"
 	pb "github.com/nasnet-community/nasnet-panel-linux/pkg/agent/pb"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent/wanted"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/signing"
 	"github.com/spf13/cobra"
+	"google.golang.org/grpc/metadata"
 )
 
 func TestIsNewerVersion(t *testing.T) {
@@ -310,4 +312,47 @@ func TestFullAgentUpdatesAsBefore(t *testing.T) {
 		t.Fatalf("no version named: %+v", resp)
 	}
 	r.replacedBy(t, older)
+}
+
+// A slow server gets to a build long after the hub's call broke off.
+func TestABuildTheHubTookBackStaysOut(t *testing.T) {
+	md, _ := metadata.FromOutgoingContext(wanted.Only(context.Background()))
+	ctx := metadata.NewIncomingContext(context.Background(), md)
+	for _, c := range []struct {
+		name         string
+		asked        bool // the file is there at the start
+		between      bool // and goes while the files are swapped
+		getsReplaced bool
+	}{
+		{name: "before"},
+		{name: "in the middle", asked: true, between: true},
+		{name: "never", asked: true, getsReplaced: true},
+	} {
+		next := agentScript("v1.3.1")
+		r := newUpdateRig(t, config.ProfileFull, "v1.3.0")
+		if c.asked {
+			if err := os.WriteFile(r.current+wanted.Suffix, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		rename = func(from, to string) error {
+			if c.between {
+				_ = os.Remove(r.current + wanted.Suffix)
+			}
+			return os.Rename(from, to)
+		}
+		t.Cleanup(func() { rename = os.Rename })
+		resp, err := r.s.SelfUpdate(ctx, &pb.UpdateRequest{BinaryContent: next, Version: "v1.3.1", Signature: signing.Sign(next, r.priv)})
+		if err != nil || resp.Success != c.getsReplaced {
+			t.Errorf("%s: %+v, %v", c.name, resp, err)
+		}
+		if c.getsReplaced {
+			r.replacedBy(t, next)
+			continue
+		}
+		r.untouched(t)
+		if _, err := os.Stat(r.current + ".new"); err == nil {
+			t.Errorf("%s: the new build is still there", c.name)
+		}
+	}
 }
