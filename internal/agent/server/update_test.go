@@ -8,6 +8,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -56,6 +57,39 @@ func TestTookRestart(t *testing.T) {
 		if err := c.cmd.Run(); tookRestart(err) != c.want {
 			t.Errorf("%s: tookRestart(%v) = %v, want %v", name, err, !c.want, c.want)
 		}
+	}
+}
+
+// On a router the program is the panel itself: read whole, it took all the memory of a small one.
+func TestSelfChecksumDoesNotLoadTheProgram(t *testing.T) {
+	const size = 64 << 20
+	program := filepath.Join(t.TempDir(), "program")
+	if err := os.WriteFile(program, []byte("a program"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Truncate(program, size); err != nil {
+		t.Fatal(err)
+	}
+	old := selfPath
+	selfPath = func() (string, error) { return program, nil }
+	t.Cleanup(func() { selfPath = old })
+
+	var before, after runtime.MemStats
+	runtime.ReadMemStats(&before)
+	got, err := (&Server{}).GetSelfChecksum(context.Background(), &pb.Empty{})
+	runtime.ReadMemStats(&after)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if took := after.TotalAlloc - before.TotalAlloc; took > size/8 {
+		t.Errorf("took %d MB of memory for a file of %d MB", took>>20, size>>20)
+	}
+	whole, err := os.ReadFile(program)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Checksum != sha256sum(whole) || got.Path != program {
+		t.Errorf("got %s of %s", got.Checksum, got.Path)
 	}
 }
 
