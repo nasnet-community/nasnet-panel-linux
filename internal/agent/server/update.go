@@ -356,22 +356,25 @@ func refuseOlderBuild(current, versionOutput string) error {
 // GetSelfChecksum returns the SHA256 checksum of the running binary
 func (s *Server) GetSelfChecksum(ctx context.Context, req *pb.Empty) (*pb.ChecksumResponse, error) {
 	// Get current binary path
-	currentBinary, err := os.Executable()
+	currentBinary, err := selfPath()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get current binary path: %w", err)
 	}
 
-	// Read binary file
-	content, err := os.ReadFile(currentBinary)
+	f, err := os.Open(currentBinary)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read binary file: %w", err)
 	}
+	defer f.Close()
 
-	// Calculate checksum
-	checksum := sha256sum(content)
+	// Never the whole file at once: on a router this is the panel itself, over 100 MB.
+	h := sha256.New()
+	if _, err := io.Copy(h, f); err != nil {
+		return nil, fmt.Errorf("failed to read binary file: %w", err)
+	}
 
 	return &pb.ChecksumResponse{
-		Checksum: checksum,
+		Checksum: hex.EncodeToString(h.Sum(nil)),
 		Path:     currentBinary,
 	}, nil
 }
