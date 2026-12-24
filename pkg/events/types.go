@@ -78,6 +78,9 @@ const (
 	EventPortMapAcquired EventType = "portmap.acquired"
 	EventPortMapLost     EventType = "portmap.lost"
 	EventPortMapDenied   EventType = "portmap.denied"
+	// The address the internet sees on that line is a new one. Links made for
+	// the old one are dead.
+	EventPortMapOutsideChanged EventType = "portmap.outside_changed"
 	// EventWANApplied fires when a plan's ops have run and the dead-man is armed.
 	EventWANApplied EventType = "wan.applied"
 	// Separate from uplink health: that loop withdraws routes, and a dead tunnel

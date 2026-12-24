@@ -27,6 +27,8 @@ import (
 //	PORTMAP_DRILL_IF=<ifname>      bind the client's sockets to this uplink
 //	PORTMAP_DRILL_SELF=<ip>        the client's own address
 //	PORTMAP_DRILL_NO_PMP=1         gateway answers UPnP only, to drill fallback
+//	PORTMAP_DRILL_REAL=<gateway-ip> ask a real router (miniupnpd, a modem)
+//	PORTMAP_DRILL_WANT=<reason>    what its check has to say, ok by default
 const drillExternalIP = "203.0.113.7"
 
 func TestDrillGateway(t *testing.T) {
@@ -100,6 +102,61 @@ func TestDrillClient(t *testing.T) {
 		t.Fatalf("unmap: %v", err)
 	}
 	t.Log("mapped, renewed and released over a real uplink")
+}
+
+// TestDrillRealRouter is the wizard's whole way against software we did not
+// write: check, open, look again, close.
+func TestDrillRealRouter(t *testing.T) {
+	gwIP := os.Getenv("PORTMAP_DRILL_REAL")
+	if gwIP == "" {
+		t.Skip("no real router to ask")
+	}
+	wan := PortMapWAN{
+		IfName:  os.Getenv("PORTMAP_DRILL_IF"),
+		Gateway: netip.MustParseAddr(gwIP),
+		SelfIP:  netip.MustParseAddr(os.Getenv("PORTMAP_DRILL_SELF")),
+	}
+	want := os.Getenv("PORTMAP_DRILL_WANT")
+	if want == "" {
+		want = PortMapReasonOK
+	}
+	const port = 20443
+	pm, ctx := NewPortMapper(), context.Background()
+
+	start := time.Now()
+	check, err := CheckPortMap(ctx, pm, wan, "tcp", port)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("check in %v: %+v", time.Since(start).Round(time.Millisecond), check)
+	if check.Reason != want || check.Leftover {
+		t.Fatalf("reason %s, want %s", check.Reason, want)
+	}
+	if want != PortMapReasonOK {
+		return
+	}
+
+	opened, err := OpenPortMap(ctx, pm, wan, "tcp", port, "nasnet:drill")
+	if err != nil || !opened.Open {
+		t.Fatalf("open: %+v %v", opened, err)
+	}
+	t.Logf("open: %+v", opened)
+	if check, err = CheckPortMap(ctx, pm, wan, "tcp", port); err != nil {
+		t.Fatal(err)
+	}
+	t.Logf("check while open: %+v", check)
+	if check.UPnP && check.Port.State != PortMapPortOurs {
+		t.Fatalf("our own forward is not recognised: %+v", check.Port)
+	}
+	if ip, changed, err := PortMapOutsideChanged(ctx, pm, wan, opened.Lease.External.Addr()); err != nil || changed {
+		t.Fatalf("outside %s changed %v: %v", ip, changed, err)
+	}
+	if err := ClosePortMap(ctx, pm, wan, opened.Lease); err != nil {
+		t.Fatal(err)
+	}
+	if check, err = CheckPortMap(ctx, pm, wan, "tcp", port); err != nil || check.UPnP && check.Port.State != PortMapPortFree {
+		t.Fatalf("after closing: %+v %v", check, err)
+	}
 }
 
 // drillGateway speaks NAT-PMP and a minimal UPnP IGD on one address.

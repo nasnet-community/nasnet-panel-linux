@@ -12,8 +12,11 @@ import (
 	"net/netip"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
+
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/netmark"
 )
 
 // fakePXP answers NAT-PMP and PCP on one loopback socket.
@@ -165,6 +168,37 @@ func testClient(pxpPort, ssdpPort int) *portMapClient {
 	c.probeWindow = 500 * time.Millisecond
 	c.opTimeout = time.Second
 	return c
+}
+
+// A line that isn't set up yet has only its own mark. The HTTP client is kept
+// per line, and one with yesterday's mark leads nowhere.
+func TestPortMapMark(t *testing.T) {
+	pxp := startFakePXP(t)
+	desc := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) { fmt.Fprint(w, igdXML) }))
+	t.Cleanup(desc.Close)
+	c := testClient(pxp.port(), startFakeSSDP(t, desc.URL+"/rootDesc.xml"))
+	var mu sync.Mutex
+	seen := map[string]uint32{}
+	c.control = func(_ string, mark uint32) dialControl {
+		return func(network, _ string, _ syscall.RawConn) error {
+			mu.Lock()
+			defer mu.Unlock()
+			seen[network] = mark
+			return nil
+		}
+	}
+	own := netmark.PinMark(netmark.PinPortmap)
+	for _, tc := range []struct{ asked, want uint32 }{{0, own}, {LineMark(3), LineMark(3)}, {0, own}} {
+		wan := testWAN()
+		wan.Mark = tc.asked
+		clear(seen)
+		if p, err := c.Probe(context.Background(), wan); err != nil || !p.UPnP {
+			t.Fatalf("%+v, %v", p, err)
+		}
+		if seen["udp4"] != tc.want || seen["tcp4"] != tc.want {
+			t.Errorf("asked with %#x, sockets carry %#x", tc.asked, seen)
+		}
+	}
 }
 
 func TestProbeAllProtocols(t *testing.T) {
@@ -426,9 +460,12 @@ func TestMapFallsBackToTheNextProtocol(t *testing.T) {
 	}
 }
 
-func TestMapStopsAtNestedNAT(t *testing.T) {
+// ADDRESS_MISMATCH means somebody rewrote our address on the way to the PCP
+// server (RFC 6887 §7.4). It says nothing about the IGD on the modem, which
+// reports its outside address itself.
+func TestPCPMismatchDoesNotHideAWorkingIGD(t *testing.T) {
 	pxp := startFakePXP(t)
-	pxp.set(func(f *fakePXP) { f.pcpResult = 12 }) // ADDRESS_MISMATCH
+	pxp.set(func(f *fakePXP) { f.pcpResult = 12 })
 	igd := &fakeIGDSoap{serviceVersion: 1, extIP: "203.0.113.7"}
 	srv := httptest.NewServer(igd.handler())
 	t.Cleanup(srv.Close)
@@ -436,13 +473,10 @@ func TestMapStopsAtNestedNAT(t *testing.T) {
 	probe := upnpProbe(1, srv.URL+"/ctl")
 	probe.PCP = true
 	c := testClient(pxp.port(), 1)
-	_, err := c.Map(context.Background(), testWAN(), probe,
+	lease, err := c.Map(context.Background(), testWAN(), probe,
 		PortMapRequest{Proto: "udp", InternalPort: 51820})
-	if !errors.Is(err, ErrPortMapNestedNAT) {
-		t.Fatalf("nested NAT is the gateway's answer, not one protocol's: %v", err)
-	}
-	if len(igd.added) != 0 {
-		t.Fatalf("UPnP was tried behind a dead end: %v", igd.added)
+	if err != nil || lease.Method != "upnp" {
+		t.Fatalf("lease %+v, err %v", lease, err)
 	}
 }
 

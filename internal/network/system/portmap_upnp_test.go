@@ -66,19 +66,15 @@ func TestIGDServices(t *testing.T) {
 	// control URLs must come out repointed at the gateway.
 	base, _ := url.Parse("http://10.99.99.99:5000/rootDesc.xml")
 	gw := netip.AddrFrom4([4]byte{192, 168, 1, 1})
-	svcs := parseIGDServices([]byte(igdXML), base, gw)
+	svcs := usableUPnPServices(parseIGD([]byte(igdXML), base, gw).Services)
 	if len(svcs) != 2 {
 		t.Fatalf("services: %+v", svcs)
 	}
-	best, ok := selectUPnPService(svcs)
-	if !ok || !strings.Contains(best.ServiceType, "WANIPConnection:1") {
-		t.Fatalf("preference picked %+v", best)
+	if !strings.Contains(svcs[0].ServiceType, "WANIPConnection:1") {
+		t.Fatalf("preference picked %+v", svcs[0])
 	}
-	if best.ControlURL != "http://192.168.1.1:5000/ctl/IPConn" {
-		t.Fatalf("control url not repointed: %s", best.ControlURL)
-	}
-	if _, ok := selectUPnPService(nil); ok {
-		t.Fatal("empty selection succeeded")
+	if svcs[0].ControlURL != "http://192.168.1.1:5000/ctl/IPConn" {
+		t.Fatalf("control url not repointed: %s", svcs[0].ControlURL)
 	}
 }
 
