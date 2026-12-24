@@ -6,6 +6,7 @@ import (
 	"crypto/ed25519"
 	"crypto/rand"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -37,6 +38,23 @@ func TestIsNewerVersion(t *testing.T) {
 	} {
 		if got := isNewerVersion(c.current, c.candidate); got != c.want {
 			t.Errorf("isNewerVersion(%q, %q) = %v, want %v", c.current, c.candidate, got, c.want)
+		}
+	}
+}
+
+func TestTookRestart(t *testing.T) {
+	for name, c := range map[string]struct {
+		cmd  *exec.Cmd
+		want bool
+	}{
+		"queued":                {exec.Command("sh", "-c", "exit 0"), true},
+		"stopped along with us": {exec.Command("sh", "-c", "kill -TERM $$"), true},
+		"killed along with us":  {exec.Command("sh", "-c", "kill -KILL $$"), true},
+		"no such unit":          {exec.Command("sh", "-c", "exit 5"), false},
+		"no systemctl to ask":   {exec.Command("/no/such/systemctl"), false},
+	} {
+		if err := c.cmd.Run(); tookRestart(err) != c.want {
+			t.Errorf("%s: tookRestart(%v) = %v, want %v", name, err, !c.want, c.want)
 		}
 	}
 }

@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -215,13 +216,12 @@ func (s *Server) restartSelf(binaryPath string) {
 		// Check if we're running under systemd
 		if _, err := os.Stat("/run/systemd/system"); err == nil {
 			log.Info("[SelfUpdate] Requesting systemd restart")
-			// Signal systemd to restart us
-			cmd := exec.Command("systemctl", "restart", "nasnet-agent")
-			if err := cmd.Run(); err != nil {
-				log.WithError(err).Warn("[SelfUpdate] systemd restart failed, trying exec")
-			} else {
+			// Only queue it: waiting for our own restart, systemctl gets killed along with us
+			err := exec.Command("systemctl", "--no-block", "restart", "nasnet-agent").Run()
+			if tookRestart(err) {
 				return
 			}
+			log.WithError(err).Warn("[SelfUpdate] systemd restart failed, trying exec")
 		}
 	}
 
@@ -242,6 +242,12 @@ func (s *Server) restartSelf(binaryPath string) {
 		// Last resort: just exit, let systemd restart us
 		os.Exit(1)
 	}
+}
+
+// tookRestart is also true when a signal ended systemctl: systemd is stopping us already.
+func tookRestart(err error) bool {
+	var exit *exec.ExitError
+	return err == nil || errors.As(err, &exit) && exit.ExitCode() == -1
 }
 
 // isGzipped checks if data is gzip compressed
