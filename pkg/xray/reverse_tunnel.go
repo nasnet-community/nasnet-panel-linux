@@ -1,9 +1,11 @@
 package xray
 
 import (
+	"slices"
 	"strings"
 
 	nodeDomain "github.com/nasnet-community/nasnet-panel-linux/internal/node/domain"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/netmark"
 )
 
 // ReversePortal is the hidden client a reverse tunnel adds to a portal inbound.
@@ -23,6 +25,7 @@ type ReversePortal struct {
 type ReverseBridge struct {
 	Tag             string                 // inbound tag the tunnel's traffic arrives on
 	Outbound        map[string]interface{} // dials the portal; tagged, flat settings with reverse
+	Domestic        bool                   // the portal's address is; picks the line on a router
 	ExitOutboundTag string                 // empty: the managed exit
 	ExitBalancerTag string
 }
@@ -34,26 +37,28 @@ func (b *FullConfigBuilder) WithReverseTunnels(portals []ReversePortal, bridges 
 	return b
 }
 
-// reverseExitRules keep tunnel traffic off the bridge's LAN. Xray blocks all
-// vless-reverse traffic at Freedom unless a final rule allows it, and checks
-// the resolved and dialed addresses of domains against these too. The ranges
-// are Xray's own private set (common/geodata/consts.go, 26.11.9), spelled out:
-// geoip:private needs geoip.dat, and without it the bridge's whole config
+// privateRanges are Xray's own private set (common/geodata/consts.go, 26.11.9),
+// spelled out: geoip:private needs geoip.dat, and without it the whole config
 // would fail to load. NAT64 and 6to4 are in it because they can reach private
 // IPv4.
+var privateRanges = []string{
+	"0.0.0.0/8", "0.0.0.0/32", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
+	"169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/29", "192.0.0.8/32", "192.0.0.9/32",
+	"192.0.0.10/32", "192.0.0.170/32", "192.0.0.171/32", "192.0.2.0/24", "192.52.193.0/24",
+	"192.88.99.2/32", "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24",
+	"240.0.0.0/4", "255.255.255.255/32", "224.0.0.0/4",
+	"::1/128", "::/128", "64:ff9b::/96", "64:ff9b:1::/48", "100::/64", "100:0:0:1::/64",
+	"2001::/32", "2001:1::1/128", "2001:1::2/128", "2001:1::3/128", "2001:2::/48",
+	"2001:3::/32", "2001:20::/28", "2001:30::/28", "2001:db8::/32", "2002::/16",
+	"3fff::/20", "5f00::/16", "fc00::/7", "fe80::/10", "ff00::/8",
+}
+
+// reverseExitRules keep tunnel traffic off the bridge's LAN. Xray blocks all
+// vless-reverse traffic at Freedom unless a final rule allows it, and checks
+// the resolved and dialed addresses of domains against these too.
 func reverseExitRules() []map[string]interface{} {
 	return []map[string]interface{}{
-		{"action": "block", "ip": []string{
-			"0.0.0.0/8", "0.0.0.0/32", "10.0.0.0/8", "100.64.0.0/10", "127.0.0.0/8",
-			"169.254.0.0/16", "172.16.0.0/12", "192.0.0.0/29", "192.0.0.8/32", "192.0.0.9/32",
-			"192.0.0.10/32", "192.0.0.170/32", "192.0.0.171/32", "192.0.2.0/24", "192.52.193.0/24",
-			"192.88.99.2/32", "192.168.0.0/16", "198.18.0.0/15", "198.51.100.0/24", "203.0.113.0/24",
-			"240.0.0.0/4", "255.255.255.255/32", "224.0.0.0/4",
-			"::1/128", "::/128", "64:ff9b::/96", "64:ff9b:1::/48", "100::/64", "100:0:0:1::/64",
-			"2001::/32", "2001:1::1/128", "2001:1::2/128", "2001:1::3/128", "2001:2::/48",
-			"2001:3::/32", "2001:20::/28", "2001:30::/28", "2001:db8::/32", "2002::/16",
-			"3fff::/20", "5f00::/16", "fc00::/7", "fe80::/10", "ff00::/8",
-		}},
+		{"action": "block", "ip": slices.Clone(privateRanges)},
 		{"action": "allow"},
 	}
 }
@@ -89,7 +94,7 @@ func (b *FullConfigBuilder) applyReverseTunnels(c *OrderedConfig) {
 	copies := map[string]bool{}
 	var rules []map[string]interface{}
 	for _, br := range b.reverseBridges {
-		c.Outbounds = append(c.Outbounds, br.Outbound)
+		c.Outbounds = append(c.Outbounds, b.reverseLink(br))
 		rule := map[string]interface{}{"type": "field", "inboundTag": []string{br.Tag}}
 		switch {
 		case br.ExitBalancerTag != "":
@@ -100,7 +105,7 @@ func (b *FullConfigBuilder) applyReverseTunnels(c *OrderedConfig) {
 				target = nodeDomain.ReverseExitCopyTag(out.ID)
 				if !copies[target] {
 					copies[target] = true
-					c.Outbounds = append(c.Outbounds, b.reverseExitCopy(out, target))
+					c.Outbounds = append(c.Outbounds, b.reverseExit(c, b.reverseExitCopy(out, target)))
 				}
 			}
 			rule["outboundTag"] = target
@@ -111,13 +116,17 @@ func (b *FullConfigBuilder) applyReverseTunnels(c *OrderedConfig) {
 		rules = append(rules, rule)
 	}
 	if exitUsed {
-		c.Outbounds = append(c.Outbounds, ReverseExitOutbound())
+		c.Outbounds = append(c.Outbounds, b.reverseExit(c, ReverseExitOutbound()))
 	}
 	if len(rules) == 0 {
 		return
 	}
 	// The inbound tags are the tunnels' own, so the rules can't shadow anything:
 	// put them first, after the API rule, where no operator rule catches them.
+	insertAfterAPIRule(c, rules)
+}
+
+func insertAfterAPIRule(c *OrderedConfig, rules []map[string]interface{}) {
 	existing, _ := c.Routing["rules"].([]map[string]interface{})
 	at := 0
 	for i, rule := range existing {
@@ -131,6 +140,65 @@ func (b *FullConfigBuilder) applyReverseTunnels(c *OrderedConfig) {
 	merged = append(merged, rules...)
 	merged = append(merged, existing[at:]...)
 	c.Routing["rules"] = merged
+}
+
+// reverseLink is the outbound that dials the portal. On a router it takes the
+// portal's side of the split, like the panel's own calls to its nodes.
+func (b *FullConfigBuilder) reverseLink(br ReverseBridge) map[string]interface{} {
+	if !b.routerMode {
+		return br.Outbound
+	}
+	group := netmark.GroupForeign
+	if br.Domestic {
+		group = netmark.GroupDomestic
+	}
+	tag, _ := br.Outbound["tag"].(string)
+	link := b.cloneOutboundWithMark(br.Outbound, tag, netmark.GroupMark(group))
+	if h := b.homeVPNRouter(); h != nil && slices.Contains(h.TunnelTags, br.Tag) {
+		dropDeadConnections(link)
+		pingHomeVPNLink(link)
+	}
+	return link
+}
+
+// reverseExit keeps what leaves a tunnel on a router inside the VPN, the
+// questions for its names too. An exit the operator marked stays on that line.
+func (b *FullConfigBuilder) reverseExit(c *OrderedConfig, exit map[string]interface{}) map[string]interface{} {
+	if !b.routerMode {
+		return exit
+	}
+	sock := outboundSockopt(exit)
+	mark, _ := sock["mark"].(uint32)
+	if mark == 0 {
+		sock["mark"] = netmark.GroupMark(netmark.GroupForeign)
+	}
+	if h := b.homeVPNRouter(); h != nil {
+		closeHomeVPNExit(exit, h.OwnAddrs)
+	} else if mark == 0 && b.addReverseDNS(c) {
+		sock["domainStrategy"] = "ForceIPv4"
+	}
+	return exit
+}
+
+// addReverseDNS says no when the operator set resolvers of their own: one at
+// home can't be reached from the VPN, and the exit would lose every name. One
+// that asks past the rules doesn't count, it is left out.
+func (b *FullConfigBuilder) addReverseDNS(c *OrderedConfig) bool {
+	servers, _ := c.DNS["servers"].([]interface{})
+	if slices.ContainsFunc(servers, isRouterDNS) {
+		return true // another tunnel was here
+	}
+	if len(servers) > 0 && !slices.ContainsFunc(servers, asksPastTheRules) {
+		return false
+	}
+	addRouterDNS(c, "")
+	insertAfterAPIRule(c, routerDNSRules())
+	return true
+}
+
+func isRouterDNS(server interface{}) bool {
+	set, _ := server.(map[string]interface{})
+	return set["tag"] == TagHomeVPNForeignDNS
 }
 
 // reverseClient is a portal's hidden client. It takes the inbound's default

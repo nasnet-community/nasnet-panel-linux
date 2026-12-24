@@ -1,0 +1,10 @@
+table inet nasnet
+delete table inet nasnet
+table inet nasnet {
+	chain target_out {
+		type filter hook output priority filter; policy accept;
+
+		# Xray opens its ports in any order. Without a refusal the kernel asks again.
+		oifname "lo" ip saddr 127.0.0.2 tcp flags & (rst | ack) == (rst | ack) tcp sequence 0 drop
+	}
+}

@@ -1,0 +1,326 @@
+{
+  "log": {
+    "dnsLog": false,
+    "loglevel": "warning"
+  },
+  "api": {
+    "services": [
+      "HandlerService",
+      "LoggerService",
+      "StatsService",
+      "RoutingService"
+    ],
+    "tag": "api"
+  },
+  "dns": {
+    "queryStrategy": "UseIPv4",
+    "servers": [
+      {
+        "address": "1.1.1.1",
+        "tag": "hv-dns-foreign"
+      },
+      {
+        "address": "8.8.8.8",
+        "tag": "hv-dns-foreign"
+      },
+      {
+        "address": "217.218.127.127",
+        "domains": [
+          "domain:ir"
+        ],
+        "skipFallback": true,
+        "tag": "hv-dns-domestic"
+      },
+      {
+        "address": "217.218.155.155",
+        "domains": [
+          "domain:ir"
+        ],
+        "skipFallback": true,
+        "tag": "hv-dns-domestic"
+      }
+    ]
+  },
+  "routing": {
+    "domainStrategy": "IPIfNonMatch",
+    "rules": [
+      {
+        "inboundTag": [
+          "api"
+        ],
+        "outboundTag": "api",
+        "type": "field"
+      },
+      {
+        "inboundTag": [
+          "rvs-in"
+        ],
+        "outboundTag": "rvs-exit",
+        "type": "field"
+      },
+      {
+        "inboundTag": [
+          "hv-dns-foreign"
+        ],
+        "outboundTag": "direct-foreign",
+        "type": "field"
+      },
+      {
+        "inboundTag": [
+          "hv-dns-domestic"
+        ],
+        "outboundTag": "direct-domestic",
+        "type": "field"
+      }
+    ]
+  },
+  "policy": {
+    "levels": {
+      "0": {
+        "statsUserDownlink": true,
+        "statsUserOnline": true,
+        "statsUserUplink": true
+      },
+      "1": {
+        "statsUserDownlink": true,
+        "statsUserOnline": true,
+        "statsUserUplink": true
+      },
+      "2": {
+        "statsUserDownlink": true,
+        "statsUserOnline": true,
+        "statsUserUplink": true
+      },
+      "3": {
+        "statsUserDownlink": true,
+        "statsUserOnline": true,
+        "statsUserUplink": true
+      },
+      "4": {
+        "statsUserDownlink": true,
+        "statsUserOnline": true,
+        "statsUserUplink": true
+      },
+      "5": {
+        "statsUserDownlink": true,
+        "statsUserOnline": true,
+        "statsUserUplink": true
+      },
+      "6": {
+        "statsUserDownlink": true,
+        "statsUserOnline": true,
+        "statsUserUplink": true
+      }
+    },
+    "system": {
+      "statsInboundDownlink": true,
+      "statsInboundUplink": true,
+      "statsOutboundDownlink": true,
+      "statsOutboundUplink": true
+    }
+  },
+  "inbounds": [
+    {
+      "listen": "127.0.0.1",
+      "port": 10085,
+      "protocol": "dokodemo-door",
+      "settings": {
+        "address": "127.0.0.1"
+      },
+      "tag": "api"
+    },
+    {
+      "listen": "0.0.0.0",
+      "port": 443,
+      "protocol": "vless",
+      "settings": {
+        "clients": [
+          {
+            "email": "sara",
+            "flow": "",
+            "id": "5384f6ac-ea19-4cfa-907c-bc2be8cb31e8",
+            "level": 0
+          }
+        ],
+        "decryption": "none"
+      },
+      "sniffing": {
+        "destOverride": [
+          "http",
+          "tls"
+        ],
+        "enabled": true,
+        "metadataOnly": false,
+        "routeOnly": false
+      },
+      "streamSettings": {
+        "network": "xhttp",
+        "realitySettings": {
+          "dest": "www.example.org:443",
+          "privateKey": "AJvYr1h2uCeEm-dm1CgRdUPzXD3he_bG7hrzQ1ieUlU",
+          "serverNames": [
+            "www.example.org",
+            "old.example.org"
+          ],
+          "shortIds": [
+            "6ba85179e30d4fc2"
+          ],
+          "show": false
+        },
+        "security": "reality",
+        "xhttpSettings": {
+          "mode": "auto",
+          "path": "/a7kq"
+        }
+      },
+      "tag": "people"
+    },
+    {
+      "listen": "0.0.0.0",
+      "port": 8443,
+      "protocol": "vless",
+      "settings": {
+        "clients": [],
+        "decryption": "none"
+      },
+      "sniffing": {
+        "destOverride": [
+          "http",
+          "tls"
+        ],
+        "enabled": true,
+        "metadataOnly": false,
+        "routeOnly": false
+      },
+      "streamSettings": {
+        "network": "tcp",
+        "security": "none",
+        "tcpSettings": {}
+      },
+      "tag": "other"
+    }
+  ],
+  "outbounds": [
+    {
+      "protocol": "freedom",
+      "settings": {},
+      "streamSettings": {
+        "sockopt": {
+          "mark": 131072
+        }
+      },
+      "tag": "direct-foreign"
+    },
+    {
+      "protocol": "freedom",
+      "settings": {},
+      "streamSettings": {
+        "sockopt": {
+          "mark": 65536
+        }
+      },
+      "tag": "direct-domestic"
+    },
+    {
+      "protocol": "freedom",
+      "settings": {},
+      "tag": "direct"
+    },
+    {
+      "protocol": "blackhole",
+      "settings": {
+        "response": {
+          "type": "none"
+        }
+      },
+      "tag": "blocked"
+    },
+    {
+      "protocol": "vless",
+      "settings": {
+        "address": "192.0.2.45",
+        "encryption": "none",
+        "id": "0f1de942-0571-4f22-a4b2-e00451a76daa",
+        "port": 443,
+        "reverse": {
+          "tag": "rvs-in"
+        }
+      },
+      "streamSettings": {
+        "network": "tcp",
+        "security": "tls",
+        "sockopt": {
+          "mark": 131072
+        }
+      },
+      "tag": "rvs-link"
+    },
+    {
+      "protocol": "freedom",
+      "settings": {
+        "finalRules": [
+          {
+            "action": "block",
+            "ip": [
+              "0.0.0.0/8",
+              "0.0.0.0/32",
+              "10.0.0.0/8",
+              "100.64.0.0/10",
+              "127.0.0.0/8",
+              "169.254.0.0/16",
+              "172.16.0.0/12",
+              "192.0.0.0/29",
+              "192.0.0.8/32",
+              "192.0.0.9/32",
+              "192.0.0.10/32",
+              "192.0.0.170/32",
+              "192.0.0.171/32",
+              "192.0.2.0/24",
+              "192.52.193.0/24",
+              "192.88.99.2/32",
+              "192.168.0.0/16",
+              "198.18.0.0/15",
+              "198.51.100.0/24",
+              "203.0.113.0/24",
+              "240.0.0.0/4",
+              "255.255.255.255/32",
+              "224.0.0.0/4",
+              "::1/128",
+              "::/128",
+              "64:ff9b::/96",
+              "64:ff9b:1::/48",
+              "100::/64",
+              "100:0:0:1::/64",
+              "2001::/32",
+              "2001:1::1/128",
+              "2001:1::2/128",
+              "2001:1::3/128",
+              "2001:2::/48",
+              "2001:3::/32",
+              "2001:20::/28",
+              "2001:30::/28",
+              "2001:db8::/32",
+              "2002::/16",
+              "3fff::/20",
+              "5f00::/16",
+              "fc00::/7",
+              "fe80::/10",
+              "ff00::/8"
+            ]
+          },
+          {
+            "action": "allow"
+          }
+        ]
+      },
+      "streamSettings": {
+        "sockopt": {
+          "domainStrategy": "ForceIPv4",
+          "mark": 131072
+        }
+      },
+      "tag": "rvs-exit"
+    }
+  ],
+  "stats": {}
+}

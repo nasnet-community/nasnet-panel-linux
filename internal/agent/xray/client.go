@@ -320,9 +320,10 @@ type XrayStats struct {
 // countsInTotal reports whether an inbound's bytes belong in the node total.
 // The api inbound is loopback control traffic, and a tunnel's SOCKS inbound
 // (tag prefix pkg/xray.TunnelSocksTagPrefix) carries bytes its tunnel core
-// already counts.
+// already counts. hv-target only carries REALITY's handshakes with its site,
+// and hv-udp-hop what came in by the people's connection a moment before.
 func countsInTotal(tag string) bool {
-	return tag != "api" && !strings.HasPrefix(tag, "tunnel-socks-")
+	return tag != "api" && tag != "hv-target" && tag != "hv-udp-hop" && !strings.HasPrefix(tag, "tunnel-socks-")
 }
 
 // QueryStats queries traffic statistics matching a pattern

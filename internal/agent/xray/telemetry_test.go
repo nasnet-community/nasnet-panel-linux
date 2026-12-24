@@ -219,3 +219,11 @@ func TestConcurrentClientUseAndAddressChanges(t *testing.T) {
 	})
 	wg.Wait()
 }
+
+func TestWhatANodesTotalLeavesOut(t *testing.T) {
+	for tag, want := range map[string]bool{"people": true, "api": false, "tunnel-socks-3": false, "hv-target": false, "hv-udp-hop": false} {
+		if got := countsInTotal(tag); got != want {
+			t.Errorf("%s counts: %v", tag, got)
+		}
+	}
+}

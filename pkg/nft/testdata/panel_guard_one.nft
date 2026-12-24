@@ -1,0 +1,12 @@
+table inet nasnet
+delete table inet nasnet
+table inet nasnet {
+	chain panel_guard {
+		type filter hook input priority filter - 10; policy accept;
+
+		# Only a first packet, so a page that is already open doesn't hang.
+		iifname { "enp1s0" } tcp dport { 9761 } tcp flags & (fin | syn | rst | ack) == syn drop
+		# People on the VPN server come out of this router itself, and Xray marks all it sends for them.
+		iifname "lo" meta mark and 0xff0000 != 0x0 tcp dport { 9761 } tcp flags & (fin | syn | rst | ack) == syn drop
+	}
+}
