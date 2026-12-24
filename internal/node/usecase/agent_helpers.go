@@ -367,6 +367,9 @@ func (u *nodeUsecase) getAgentClientUnpooled(node *domain.Node) (agent.NodeClien
 
 // GetNodeClient looks up the node and returns its in process agent client
 func (u *nodeUsecase) GetNodeClient(ctx context.Context, nodeID uint) (agent.NodeClient, error) {
+	if old, ok := OldAgentFrom(ctx); ok {
+		return u.dialOldAgent(ctx, nodeID, old)
+	}
 	node, err := u.nodeRepo.GetNode(ctx, nodeID)
 	if err != nil {
 		return nil, fmt.Errorf("node %d not found: %w", nodeID, err)
@@ -781,7 +784,7 @@ func runsBundledAgent(node *domain.Node, build string) bool {
 	if build == "" || node.LastHostInfo == nil {
 		return false
 	}
-	return strings.EqualFold(build, bundledAgentSum(bundledAgentPath(node.LastHostInfo.OS, node.LastHostInfo.Arch)))
+	return strings.EqualFold(build, BundledAgentSum(bundledAgentPath(node.LastHostInfo.OS, node.LastHostInfo.Arch)))
 }
 
 // versionAtLeast compares dotted numeric versions ("1.0.1"); anything it
@@ -1035,6 +1038,7 @@ func (u *nodeUsecase) pushConfigToAgentUnlocked(ctx context.Context, node *domai
 		WithBalancingRules(balancingRules).
 		WithReverseProxies(reverseProxies).
 		WithReverseTunnels(portals, bridges).
+		WithHomeVPN(u.homeVPNConfig(ctx, node)).
 		WithUsers(usersMap).
 		WithTunnelSocks(socks).
 		WithAPI(true, apiPort)

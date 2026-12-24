@@ -36,6 +36,7 @@ func TestLinkAddress(t *testing.T) {
 		{"a loopback set by hand doesn't", source(known), nodeDomain.Inbound{Address: "127.0.0.1"}, builtin, "203.0.113.8"},
 		{"another server keeps its own", source(named), nodeDomain.Inbound{}, remote, "10.8.0.2"},
 		{"a router stays as it is today", source(router), nodeDomain.Inbound{}, builtin, "127.0.0.1"},
+		{"a router with an address of its own for people", source(router), nodeDomain.Inbound{Address: "vpn.example.ir"}, builtin, "vpn.example.ir"},
 		{"nothing wired", nil, nodeDomain.Inbound{}, builtin, "127.0.0.1"},
 	}
 	for _, c := range cases {

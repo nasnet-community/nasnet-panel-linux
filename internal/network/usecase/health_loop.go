@@ -319,13 +319,7 @@ func (u *networkUsecase) applyRouteState(ctx context.Context, up Uplink, gw stri
 // table with a foreign default keeps the own gateway at metric 100: the probe
 // binds to the device, and an oif-bound lookup skips nexthops on other devices.
 func (u *networkUsecase) applyDomesticRoute(ctx context.Context, r domesticRoute) error {
-	// Automatic measurements need boot warm-up; a persisted force-down does
-	// not. Otherwise a restart restores the disabled primary ahead of backups.
-	ready := r.ForcedDown || r.Moved || u.health.EverUp(r.Up.IfName) || u.viaOf(r.Up.IfName) != ""
-	if r.Via == viaOwn {
-		ready = r.Gateway != ""
-	}
-	if !ready {
+	if !u.domesticReady(r) {
 		return nil
 	}
 	probeHelper := system.Route{
@@ -352,12 +346,7 @@ func (u *networkUsecase) applyDomesticRoute(ctx context.Context, r domesticRoute
 		}
 		via = r.Sibling.Up.IfName
 	case viaPool:
-		nh := u.currentPoolNexthops()
-		if len(nh) == 0 {
-			// First tick after boot: the pool loop hasn't published a set yet.
-			nh = poolNexthops(u.poolMembers(u.vpnPoolNow(ctx)),
-				u.poolStrategyNow(), u.poolCarrierNow())
-		}
+		nh := u.domesticPoolNexthops(ctx)
 		if len(nh) == 0 {
 			// The VPNUp gate should prevent this; never install an empty default.
 			return nil
@@ -378,6 +367,23 @@ func (u *networkUsecase) applyDomesticRoute(ctx context.Context, r domesticRoute
 	}
 	u.recordVia(r.Up.IfName, via, r.Via == viaNone)
 	return nil
+}
+
+// Automatic measurements need boot warm-up; a persisted force-down does
+// not. Otherwise a restart restores the disabled primary ahead of backups.
+func (u *networkUsecase) domesticReady(r domesticRoute) bool {
+	if r.Via == viaOwn {
+		return r.Gateway != ""
+	}
+	return r.ForcedDown || r.Moved || u.health.EverUp(r.Up.IfName) || u.viaOf(r.Up.IfName) != ""
+}
+
+func (u *networkUsecase) domesticPoolNexthops(ctx context.Context) []system.Nexthop {
+	if nh := u.currentPoolNexthops(); len(nh) > 0 {
+		return nh
+	}
+	// First tick after boot: the pool loop hasn't published a set yet.
+	return poolNexthops(u.poolMembers(u.vpnPoolNow(ctx)), u.poolStrategyNow(), u.poolCarrierNow())
 }
 
 // recordVia is the failover feed: entering or moving announces where the

@@ -104,6 +104,7 @@ func (u *nodeUsecase) GenerateXrayConfig(ctx context.Context, nodeID uint) (stri
 		WithBalancingRules(balancingRules).
 		WithReverseProxies(reverseProxies).
 		WithReverseTunnels(portals, bridges).
+		WithHomeVPN(u.homeVPNConfig(ctx, node)).
 		WithUsers(usersMap).
 		WithTunnelSocks(socks).
 		WithAPI(true, node.APIPort)

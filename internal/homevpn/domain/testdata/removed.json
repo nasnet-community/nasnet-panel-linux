@@ -1,0 +1,18 @@
+{
+  "cleaned": {
+    "vps": "cleaned",
+    "command": ""
+  },
+  "left": {
+    "vps": "left",
+    "command": "sudo clean-up"
+  },
+  "public_ip": {
+    "vps": "",
+    "command": ""
+  },
+  "unreachable": {
+    "vps": "unreachable",
+    "command": "sudo clean-up"
+  }
+}

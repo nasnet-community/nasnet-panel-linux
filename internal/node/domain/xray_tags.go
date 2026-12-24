@@ -10,7 +10,17 @@ func IsGeneratedXrayTag(tag string) bool {
 	case "api", "direct", "blocked", "IPv4":
 		return true
 	}
-	return IsRouterXrayTag(tag) || strings.HasPrefix(tag, "direct-bw") || strings.HasPrefix(tag, "__panel_bw/") || IsReverseTag(tag)
+	return IsRouterXrayTag(tag) || IsHomeVPNTag(tag) || strings.HasPrefix(tag, "direct-bw") || strings.HasPrefix(tag, "__panel_bw/") || IsReverseTag(tag)
+}
+
+// IsHomeVPNTag reports whether the VPN server on a router adds tag to the
+// built config. pkg/xray has the names.
+func IsHomeVPNTag(tag string) bool {
+	switch tag {
+	case "hv-target", "hv-domestic", "hv-dns-foreign", "hv-dns-domestic", "hv-udp-hop", "hv-udp-via-hop":
+		return true
+	}
+	return false
 }
 
 // Router mode owns these handlers, including stable per-secondary WAN tags.

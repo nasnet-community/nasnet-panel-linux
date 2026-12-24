@@ -14,6 +14,7 @@ import (
 	accountRepo "github.com/nasnet-community/nasnet-panel-linux/internal/account/repository"
 	agentserver "github.com/nasnet-community/nasnet-panel-linux/internal/agent/server"
 	auditDomain "github.com/nasnet-community/nasnet-panel-linux/internal/audit/domain"
+	homevpn "github.com/nasnet-community/nasnet-panel-linux/internal/homevpn/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/node/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/node/repository"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/provisioning"
@@ -316,6 +317,8 @@ type NodeUsecase interface {
 	SetRouterMode(enabled bool)
 	SetRouterWANSource(fn func(context.Context) []xray.RouterWAN)
 	SetDomesticAddrSource(fn func(context.Context, netip.Addr) bool)
+	UseDomesticRanges(fn func(context.Context) []netip.Prefix)
+	DomesticTunnelEnds(ctx context.Context) ([]netip.AddrPort, error)
 	SetIngressUplinkSource(fn func() string)
 	// SetPanelHTTPS tells the usecase how the panel's own port serves.
 	SetPanelHTTPS(p PanelHTTPS)
@@ -560,6 +563,11 @@ type nodeUsecase struct {
 	// Sends agent dials to domestic nodes out the domestic lines
 	domesticAddr func(context.Context, netip.Addr) bool
 
+	// What the VPN server adds to a node's config, and the router's own list
+	// of domestic ranges for it
+	homeVPN        homevpn.XraySource
+	domesticRanges func(context.Context) []netip.Prefix
+
 	// Resolves the shaped interface
 	ingressUplinkFn func() string
 	panelHTTPS      PanelHTTPS
@@ -801,6 +809,9 @@ func (u *nodeUsecase) resetPushState(nodeID uint) {
 // getAgentClient routes node operations through the in-process embedded client.
 func (u *nodeUsecase) SetEmbeddedServer(srv *agentserver.Server) {
 	u.embeddedSrv = srv
+	if u.routerMode {
+		srv.SetRealityDialer(u.dialRealitySite)
+	}
 }
 
 // SetReverseRegistry wires the reverse-tunnel session registry.

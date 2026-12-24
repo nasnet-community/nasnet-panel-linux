@@ -7,6 +7,7 @@ import (
 	"net/netip"
 	"slices"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/netmark"
@@ -74,6 +75,23 @@ func givenAddr(a netip.Prefix, secondsLeft int, named []netip.Addr) bool {
 	return a.Bits() == 32 && secondsLeft > 0 && secondsLeft <= int(lineAddrLife.Seconds()) && slices.Contains(named, a.Addr())
 }
 
+// heldAddr is one address the way the kernel lists it.
+type heldAddr struct {
+	port int // the link's index
+	addr netip.Prefix
+	left int // seconds
+}
+
+const anyPort = 0
+
+// toTakeBack picks the addresses a search gave to one port. Two modems can hand
+// out the same one, so the other port's stays.
+func toTakeBack(have []heldAddr, named []netip.Addr, port int) []heldAddr {
+	return slices.DeleteFunc(slices.Clone(have), func(h heldAddr) bool {
+		return (port != anyPort && h.port != port) || !givenAddr(h.addr, h.left, named)
+	})
+}
+
 // farGateway means the port's subnet doesn't cover the gateway, so the kernel
 // has to be told it is on the cable. Only then: it refuses that hint for an
 // address the box has itself, and 192.168.1.1 is on both sides of many homes.
@@ -92,8 +110,33 @@ type LineKernel interface {
 	CloseLine(ctx context.Context, p LinePath) error
 	// SweepLines clears every slot, for what a crash left behind.
 	SweepLines(ctx context.Context) error
-	// Dial leaves by this port only. A zero mark uses the port's own routes.
+	// Dial leaves by this port only. A zero mark uses the port's own routes, no
+	// port leaves the choice to the routes of the mark.
 	Dial(ctx context.Context, ifName string, mark uint32, network, addr string) (net.Conn, error)
+	// Listen takes what comes in by this port only, and answers by it.
+	Listen(ctx context.Context, ifName string, mark uint32, at netip.AddrPort) (net.Listener, error)
+	// Hop starts a connection that dies after a few routers and says who ended it.
+	Hop(ctx context.Context, t HopTry) (HopAnswer, error)
+}
+
+// HopTry is one connection with a short life.
+type HopTry struct {
+	IfName string
+	Mark   uint32
+	From   netip.Addr
+	To     netip.AddrPort
+	TTL    int
+	Wait   time.Duration
+}
+
+// HopAnswer is how it ended. The zero value is silence.
+type HopAnswer struct {
+	// Ended: the address itself answered, with a yes or a no.
+	Ended bool
+	// Expired: it ran out of hops at From.
+	Expired bool
+	// From is who sent an ICMP error.
+	From netip.Addr
 }
 
 // FakeLine is what is on the other end of one port's cable.
@@ -120,6 +163,11 @@ type FakeLineKernel struct {
 	DialFn func(ctx context.Context, p *LinePath, ifName, network, addr string) (net.Conn, error)
 	// LeaseDelay keeps a check busy, for stopping one halfway.
 	LeaseDelay time.Duration
+	// HopFn plays the routers on the way. Without it they are silent.
+	HopFn func(ctx context.Context, p *LinePath, t HopTry) (HopAnswer, error)
+	// Calls lists what was handed back and closed, in order.
+	Calls     []string
+	listeners map[string]*fakeListener
 }
 
 func NewFakeLineKernel() *FakeLineKernel {
@@ -200,6 +248,7 @@ func (f *FakeLineKernel) Release(_ context.Context, ifName string, _ uint32, _ *
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.Released[ifName]++
+	f.Calls = append(f.Calls, "release "+ifName)
 	return nil
 }
 
@@ -220,6 +269,7 @@ func (f *FakeLineKernel) CloseLine(_ context.Context, p LinePath) error {
 	defer f.mu.Unlock()
 	delete(f.Open, p.IfName)
 	delete(f.Given, p.IfName)
+	f.Calls = append(f.Calls, "close "+p.IfName)
 	return nil
 }
 
@@ -231,33 +281,111 @@ func (f *FakeLineKernel) SweepLines(context.Context) error {
 	return nil
 }
 
+// pathLocked finds the open line a mark of ours belongs to.
+func (f *FakeLineKernel) pathLocked(ifName string, mark uint32) (*LinePath, error) {
+	if netmark.Pin(mark) != netmark.PinDetect {
+		return nil, nil // the port's own routes, or those of a line with a role
+	}
+	for _, p := range f.Open {
+		if p.IfName == ifName && LineMark(p.Slot) == mark {
+			return &p, nil
+		}
+	}
+	return nil, fmt.Errorf("no route on %s", ifName)
+}
+
 func (f *FakeLineKernel) Dial(ctx context.Context, ifName string, mark uint32, network, addr string) (net.Conn, error) {
 	f.mu.Lock()
 	fn := f.DialFn
-	var path *LinePath
-	if mark != 0 {
-		for _, p := range f.Open {
-			if p.IfName == ifName && LineMark(p.Slot) == mark {
-				path = &p
-			}
-		}
-		if path == nil {
-			f.mu.Unlock()
-			return nil, fmt.Errorf("no route on %s", ifName)
-		}
-	}
+	path, err := f.pathLocked(ifName, mark)
 	f.mu.Unlock()
+	if err != nil {
+		return nil, err
+	}
 	if fn == nil {
 		return nil, fmt.Errorf("unreachable")
 	}
 	return fn(ctx, path, ifName, network, addr)
 }
 
+func (f *FakeLineKernel) Hop(ctx context.Context, t HopTry) (HopAnswer, error) {
+	f.mu.Lock()
+	fn := f.HopFn
+	path, err := f.pathLocked(t.IfName, t.Mark)
+	f.mu.Unlock()
+	if err != nil || fn == nil {
+		return HopAnswer{}, err
+	}
+	return fn(ctx, path, t)
+}
+
+type fakeListener struct {
+	at    netip.AddrPort
+	conns chan net.Conn
+	gone  chan struct{}
+	close func()
+}
+
+func (l *fakeListener) Accept() (net.Conn, error) {
+	select {
+	case c := <-l.conns:
+		return c, nil
+	case <-l.gone:
+		return nil, net.ErrClosed
+	}
+}
+
+func (l *fakeListener) Close() error   { l.close(); return nil }
+func (l *fakeListener) Addr() net.Addr { return net.TCPAddrFromAddrPort(l.at) }
+
+func (f *FakeLineKernel) Listen(_ context.Context, ifName string, mark uint32, at netip.AddrPort) (net.Listener, error) {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if _, err := f.pathLocked(ifName, mark); err != nil {
+		return nil, err
+	}
+	key := fmt.Sprintf("%s/%d", ifName, at.Port())
+	if f.listeners[key] != nil {
+		return nil, syscall.EADDRINUSE
+	}
+	l := &fakeListener{at: at, conns: make(chan net.Conn), gone: make(chan struct{})}
+	l.close = sync.OnceFunc(func() {
+		f.mu.Lock()
+		defer f.mu.Unlock()
+		delete(f.listeners, key)
+		close(l.gone)
+	})
+	if f.listeners == nil {
+		f.listeners = map[string]*fakeListener{}
+	}
+	f.listeners[key] = l
+	return l, nil
+}
+
+// Arrive is somebody from outside knocking on a port of ours.
+func (f *FakeLineKernel) Arrive(ctx context.Context, ifName string, port uint16) (net.Conn, error) {
+	f.mu.Lock()
+	l := f.listeners[fmt.Sprintf("%s/%d", ifName, port)]
+	f.mu.Unlock()
+	if l == nil {
+		return nil, syscall.ECONNREFUSED
+	}
+	theirs, ours := net.Pipe()
+	select {
+	case l.conns <- ours:
+		return theirs, nil
+	case <-l.gone:
+		return nil, syscall.ECONNREFUSED
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
 // Busy counts what is still in place, for checking that nothing stays behind.
 func (f *FakeLineKernel) Busy() int {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	return len(f.Open) + len(f.Given)
+	return len(f.Open) + len(f.Given) + len(f.listeners)
 }
 
 // Count reads one of the call counters.

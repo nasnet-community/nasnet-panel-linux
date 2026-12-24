@@ -16,6 +16,7 @@ import (
 	"sync"
 	"time"
 
+	homevpn "github.com/nasnet-community/nasnet-panel-linux/internal/homevpn/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/system"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/events"
@@ -31,7 +32,13 @@ const (
 
 // setupRunner holds the one setup this router runs at a time.
 type setupRunner struct {
-	mu     sync.Mutex
+	mu sync.Mutex
+	// starting lets one new setup in at a time; passing is held while the VPN
+	// server is told something.
+	starting, passing sync.Mutex
+	// said is why the VPN server didn't start, once in the log. Under passing.
+	said string
+
 	loaded bool
 	saved  savedSetup
 	// written is what the file holds, so the same thing isn't written twice.
@@ -204,6 +211,9 @@ func newSetupRun(d *setupDraft) domain.SetupRun {
 	add := func(id domain.SetupStepID, state domain.SetupStepState, detail string) {
 		run.Steps = append(run.Steps, domain.SetupStep{ID: id, State: state, Detail: detail})
 	}
+	if d.vpnServer != nil {
+		run.VPNServer = homevpn.Hold{Way: d.vpnServer.Way, State: homevpn.HoldHeld}
+	}
 	for _, l := range d.lines {
 		add(l.step, domain.StepWorking, "")
 	}
@@ -250,6 +260,8 @@ func (u *networkUsecase) PlanSetup(ctx context.Context, req domain.SetupRequest)
 
 // ApplySetup checks, then answers at once: the work goes on without the browser.
 func (u *networkUsecase) ApplySetup(ctx context.Context, req domain.SetupRequest) ([]domain.Verdict, *domain.SetupRun, error) {
+	u.setup.starting.Lock()
+	defer u.setup.starting.Unlock()
 	u.settleSetup(ctx)
 	if run, err := u.setupInTheWay(req); run != nil || err != nil {
 		return nil, run, err
@@ -268,12 +280,12 @@ func (u *networkUsecase) ApplySetup(ctx context.Context, req domain.SetupRequest
 	}
 
 	run, token := newSetupRun(d), randomText(32)
+	if err := u.holdHomeVPN(ctx, run.ID, d.vpnServer); err != nil {
+		return nil, nil, err
+	}
+	req.VPNServer = nil // the VPN server has it now, its login too
 	s := &u.setup
 	s.mu.Lock()
-	if s.saved.Run.Phase == domain.SetupApplying {
-		s.mu.Unlock()
-		return nil, nil, domain.ErrSetupRunning
-	}
 	if s.stop != nil {
 		s.stop() // the checks of the run before this one
 	}
@@ -483,6 +495,7 @@ func (u *networkUsecase) setupBroke(id string, err error) {
 			run.Error = &domain.SetupError{Step: step, Message: brokeMessage(*run, step)}
 		}
 	})
+	u.passHomeVPN(context.Background())
 }
 
 const restartedMessage = "The router restarted in the middle, so everything is back as it was."
@@ -609,6 +622,7 @@ func (u *networkUsecase) StartSetupWatch(ctx context.Context) {
 	u.setup.mu.Unlock()
 	go func() {
 		u.resumeSetup(ctx)
+		u.passHomeVPN(ctx)
 		t := time.NewTicker(setupWatchEvery)
 		defer t.Stop()
 		for {
@@ -616,14 +630,19 @@ func (u *networkUsecase) StartSetupWatch(ctx context.Context) {
 			case <-ctx.Done():
 				return
 			case <-t.C:
-				u.settleSetup(ctx)
-				if run, half := u.leftHalfDone(); half {
-					_ = u.undoHalfSetup(ctx, run) // it says so itself
-				}
-				u.markSetup(ctx)
+				u.watchSetup(ctx)
 			}
 		}
 	}()
+}
+
+func (u *networkUsecase) watchSetup(ctx context.Context) {
+	u.settleSetup(ctx)
+	if run, half := u.leftHalfDone(); half {
+		_ = u.undoHalfSetup(ctx, run) // it says so itself
+	}
+	u.markSetup(ctx)
+	u.passHomeVPN(ctx)
 }
 
 // StopSetup waits for work the panel's stop cut off: putting the old settings
@@ -722,6 +741,7 @@ func (u *networkUsecase) settleHalfDone(ctx context.Context, run domain.SetupRun
 	if phase == domain.PhaseConfirmed {
 		u.setupKept(ctx, run.PlanID)
 	}
+	u.passHomeVPN(ctx)
 }
 
 const notAllBack = "The old settings couldn't all be put back."
@@ -780,6 +800,7 @@ func (u *networkUsecase) settleSetup(ctx context.Context) {
 				s.Run.Error = &domain.SetupError{Step: domain.StepPage, Message: notAllBack}
 			})
 			u.stopSetupChecks()
+			u.passHomeVPN(ctx)
 		}
 	}
 }
@@ -803,6 +824,7 @@ func (u *networkUsecase) setupKept(ctx context.Context, planID uint) {
 		u.setup.token = ""
 	})
 	u.markSetup(ctx)
+	u.passHomeVPN(ctx)
 }
 
 func (u *networkUsecase) setupUndone(planID uint, reason string) {
@@ -824,6 +846,7 @@ func (u *networkUsecase) setupUndone(planID uint, reason string) {
 		}
 		u.setup.token = ""
 	})
+	u.passHomeVPN(context.Background())
 }
 
 // markSetup notes that this router is set up, again until it works.
@@ -839,6 +862,66 @@ func (u *networkUsecase) markSetup(ctx context.Context) {
 	u.changeSetup(saved.Run.ID, func(s *savedSetup) { s.Marked = true })
 }
 
+// ---------------------------------------------------------------- the VPN server
+
+// holdHomeVPN gives the VPN server what this setup asks of it. It starts only
+// once the setup is kept.
+func (u *networkUsecase) holdHomeVPN(ctx context.Context, id string, ask *domain.VPNServerRequest) error {
+	if u.HomeVPN == nil {
+		if ask != nil {
+			return homevpn.ErrNotReady
+		}
+		return nil
+	}
+	// A start on its way ends first, or it would be dropped as well.
+	u.setup.passing.Lock()
+	defer u.setup.passing.Unlock()
+	u.tellHomeVPN(ctx) // the setup before this one may still wait: one last try
+	if old := u.savedSetupNow().Run; old.VPNServer.State == homevpn.HoldHeld {
+		u.HomeVPN.Drop(old.ID)
+		u.changeSetup(old.ID, func(s *savedSetup) { s.Run.VPNServer.State = homevpn.HoldDropped })
+	}
+	if ask == nil {
+		return nil
+	}
+	return u.HomeVPN.Hold(ctx, id, ask)
+}
+
+// passHomeVPN tells the VPN server how the setup it waits for ended, again until
+// it has started.
+func (u *networkUsecase) passHomeVPN(ctx context.Context) {
+	if u.HomeVPN == nil || !u.setup.passing.TryLock() {
+		return // the watch comes by again
+	}
+	defer u.setup.passing.Unlock()
+	u.tellHomeVPN(ctx)
+}
+
+// tellHomeVPN needs passing. "held" in the run is what is left to tell.
+func (u *networkUsecase) tellHomeVPN(ctx context.Context) {
+	run := u.savedSetupNow().Run
+	if run.VPNServer.State != homevpn.HoldHeld {
+		return
+	}
+	state := homevpn.HoldDropped
+	switch run.Phase {
+	case domain.SetupKept:
+		if err := u.HomeVPN.Begin(context.WithoutCancel(ctx), run.ID); err != nil {
+			if why := run.ID + ": " + err.Error(); why != u.setup.said {
+				u.setup.said = why // it is asked again every few seconds
+				logger.GetLogger().WithError(err).Warn("[Setup] the VPN server didn't start yet")
+			}
+			return
+		}
+		state = homevpn.HoldStarted
+	case domain.SetupRolledBack, domain.SetupFailed:
+		u.HomeVPN.Drop(run.ID)
+	default:
+		return
+	}
+	u.changeSetup(run.ID, func(s *savedSetup) { s.Run.VPNServer.State = state })
+}
+
 // ---------------------------------------------------------------- reading
 
 func (u *networkUsecase) SetupRun(ctx context.Context) (*domain.SetupRun, error) {
@@ -852,6 +935,9 @@ func (u *networkUsecase) SetupRun(ctx context.Context) (*domain.SetupRun, error)
 	}
 	if run.VPN.Source == "" {
 		run.VPN = domain.SetupVPNState{Source: domain.VPNSourceNasNet, State: domain.SetupVPNNone}
+	}
+	if run.VPNServer.State == "" {
+		run.VPNServer.State = homevpn.HoldNone
 	}
 	switch run.Phase {
 	case domain.SetupWaiting:

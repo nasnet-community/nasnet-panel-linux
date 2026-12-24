@@ -138,6 +138,7 @@ func (u *networkUsecase) reapplyFilterInput(ctx context.Context) error {
 		}
 	}
 
+	pmRules, pmUplinks = u.homeDoors(uplinks, pmRules, pmUplinks)
 	local, twoWANNoLAN := u.localIfNames(ctx, lan)
 	fi := DeriveFilterInput(FilterInputSpec{
 		Uplinks:           uplinks,

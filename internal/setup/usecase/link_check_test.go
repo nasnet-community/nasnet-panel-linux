@@ -214,7 +214,7 @@ func TestLinkAddressAndSecrets(t *testing.T) {
 		"hysteria2://p@vpn.example.com:443/?sni=x@y":  "vpn.example.com:443",
 		"vmess://eyJhZGQiOiIyMDMuMC4xMTMuMjQifQ==#ab": "vmess://eyJhZGQiOiIyMDMuMC4xMTMuMjQifQ==",
 	} {
-		if got := linkAddress(link); got != want {
+		if got := LinkAddress(link); got != want {
 			t.Errorf("%s: %q, want %q", link, got, want)
 		}
 	}

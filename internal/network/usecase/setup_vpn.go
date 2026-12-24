@@ -5,9 +5,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/netip"
 	"slices"
+	"strings"
 	"time"
 
+	homevpn "github.com/nasnet-community/nasnet-panel-linux/internal/homevpn/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/system"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/logger"
@@ -330,6 +333,65 @@ func (u *networkUsecase) fillNasNet(ctx context.Context, v *domain.SetupVPNState
 	}
 }
 
+// takeVPNServer checks what is asked of the VPN server for people away from home.
+func (u *networkUsecase) takeVPNServer(ctx context.Context, d *setupDraft) error {
+	facts := homevpn.Facts{
+		HomeLine: d.req.Setup != domain.SetupStarlinkOnly,
+		InIran:   func(a netip.Addr) bool { return u.IsDomesticAddr(ctx, a) },
+	}
+	if u.HomeVPNState != nil {
+		now, err := u.HomeVPNState.Answers(ctx)
+		if err != nil {
+			return err
+		}
+		facts.Now, facts.NeedsLogin = now, u.HomeVPNState.NeedsLogin
+	}
+	ask := d.req.VPNServer
+	d.verdicts = append(d.verdicts, domain.HomeVPNVerdicts(ask.Check(facts))...)
+
+	on := facts.Now != nil && facts.Now.On
+	switch {
+	case on && u.HomeVPNState.Settled() && d.sameVPNServer(ask, facts.Now): // its job would only disturb it
+	case ask != nil && (ask.On || on):
+		d.vpnServer = ask
+	case on && !facts.HomeLine:
+		d.vpnServer = &domain.VPNServerRequest{On: false} // people couldn't get in anymore
+	}
+	return nil
+}
+
+// sameVPNServer is whether ask is what runs already. A login somebody just gave
+// is news, and so is a name: the job adds that person.
+func (d *setupDraft) sameVPNServer(ask, now *domain.VPNServerRequest) bool {
+	if ask == nil || !ask.On || ask.Way != now.Way || strings.TrimSpace(ask.Person) != strings.TrimSpace(now.Person) ||
+		!strings.EqualFold(ask.Host, now.Host) || !strings.EqualFold(ask.Site, now.Site) || (ask.Port != 0 && ask.Port != now.Port) {
+		return false
+	}
+	if ask.Way == homevpn.WayPublicIP {
+		return !d.otherHomeLine()
+	}
+	if ask.VPS == nil || now.VPS == nil || ask.VPS.LoginID != "" {
+		return false
+	}
+	a, errA := netip.ParseAddr(ask.VPS.Address)
+	b, errB := netip.ParseAddr(now.VPS.Address)
+	return errA == nil && errB == nil && a.Unmap() == b.Unmap()
+}
+
+// otherHomeLine: the home internet comes in over another port or Wi-Fi, so
+// probably from another modem, which knows nothing of the VPN server's port.
+func (d *setupDraft) otherHomeLine() bool {
+	for _, l := range d.lines {
+		if l.step != domain.StepDomestic {
+			continue
+		}
+		wifi := d.wifiOf(l.was.ID)
+		return l.was.Role != domain.RoleWAN || l.was.Slot != l.row.Slot ||
+			(l.station != nil && (wifi == nil || wifi.SSID != l.station.SSID))
+	}
+	return false
+}
+
 // CurrentSetup is this router's setup as it is, for running it again.
 func (u *networkUsecase) CurrentSetup(ctx context.Context) (*domain.SetupRequest, error) {
 	rows, err := u.IfRepo.List(ctx)
@@ -399,6 +461,11 @@ func (u *networkUsecase) CurrentSetup(ctx context.Context) (*domain.SetupRequest
 		nasnet := slices.ContainsFunc(on, func(p domain.VPNProfile) bool { return sourceOf(&p) == domain.VPNSourceNasNet })
 		if len(on) > 0 && !nasnet {
 			out.VPN = domain.SetupVPN{Source: domain.VPNSourceOwn, Name: on[0].Name}
+		}
+	}
+	if u.HomeVPNState != nil {
+		if out.VPNServer, err = u.HomeVPNState.Answers(ctx); err != nil {
+			return nil, err
 		}
 	}
 	out = out.WithoutSecrets()

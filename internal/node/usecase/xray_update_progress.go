@@ -15,6 +15,12 @@ type xrayProgressKey struct{}
 func WithXrayUpdateProgress(ctx context.Context, report func(string, string)) context.Context {
 	return context.WithValue(ctx, xrayProgressKey{}, report)
 }
+
+// ReportXrayUpdate is for a step that somebody else takes first.
+func ReportXrayUpdate(ctx context.Context, stage, detail string) {
+	reportXrayUpdate(ctx, stage, detail)
+}
+
 func reportXrayUpdate(ctx context.Context, stage, detail string) {
 	if report, ok := ctx.Value(xrayProgressKey{}).(func(string, string)); ok {
 		report(stage, detail)

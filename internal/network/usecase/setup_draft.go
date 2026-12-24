@@ -13,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	homevpn "github.com/nasnet-community/nasnet-panel-linux/internal/homevpn/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/system"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/nasnetapi"
@@ -71,6 +72,9 @@ type setupDraft struct {
 	ownName string
 	vpnView *SetupVPNPreview
 
+	// vpnServer is what the VPN server's own job gets, nil to leave it alone.
+	vpnServer *domain.VPNServerRequest
+
 	addressStays bool
 	panelURLs    []string
 	verdicts     []domain.Verdict
@@ -118,6 +122,9 @@ func (d *setupDraft) refused() *domain.Verdict {
 
 func (d *setupDraft) kind() domain.SetupKind { return d.req.Setup }
 
+// homeOnly: with a home network the panel's login opens only from there.
+func (d *setupDraft) homeOnly() bool { return d.lan.Enabled }
+
 // draftSetup reads and checks, and writes nothing: the page calls it while
 // someone is still typing.
 func (u *networkUsecase) draftSetup(ctx context.Context, req domain.SetupRequest) (*setupDraft, error) {
@@ -151,6 +158,9 @@ func (u *networkUsecase) draftSetup(ctx context.Context, req domain.SetupRequest
 		return nil, err
 	}
 	if err := u.takeSetupVPN(ctx, d); err != nil {
+		return nil, err
+	}
+	if err := u.takeVPNServer(ctx, d); err != nil {
 		return nil, err
 	}
 	d.checkAddresses()
@@ -978,8 +988,23 @@ func (u *networkUsecase) checkForwards(ctx context.Context, d *setupDraft, oldCI
 	}
 }
 
+// comesFrom is the way the browser gets in, as this setup leaves it.
+func (d *setupDraft) comesFrom() (home, outside bool) {
+	peer := d.in.PeerIfName
+	if peer == "" {
+		return false, false
+	}
+	is := func(r domain.NetworkInterface) bool { return r.IfName == peer }
+	line := slices.ContainsFunc(d.lines, func(l setupLine) bool { return is(l.row) })
+	return slices.ContainsFunc(d.home, is), line || system.IsWGLink(peer)
+}
+
 // checkReach works out whether the address in the browser survives.
 func (d *setupDraft) checkReach() {
+	fromHome, outside := d.comesFrom()
+	if outside && d.homeOnly() {
+		d.add(domain.LevelConfirm, homevpn.Rule, homevpn.FieldHome, homevpn.SayHomeOnly)
+	}
 	local, err := netip.ParseAddr(d.req.Caller.Local)
 	if err != nil {
 		return
@@ -990,7 +1015,7 @@ func (d *setupDraft) checkReach() {
 		return
 	}
 	home, hasHome := d.homePrefix()
-	if hasHome && home.Addr() == local {
+	if hasHome && home.Addr() == local && !outside {
 		d.addressStays = true
 	}
 	owner := ""
@@ -1007,9 +1032,8 @@ func (d *setupDraft) checkReach() {
 		}
 	}
 	for _, l := range d.lines {
-		// The input firewall opens the panel on the home internet line only.
-		open := l.row.Slot.IsDomestic() || !hasHome || !d.lan.InputFirewall
-		if l.row.IfName != owner || !open {
+		// A line's address still works from home, and from outside only without one.
+		if l.row.IfName != owner || (d.homeOnly() && !fromHome) {
 			continue
 		}
 		if l.row.Method != domain.MethodStatic {

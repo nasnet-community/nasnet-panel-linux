@@ -58,6 +58,8 @@ type pmDesired struct {
 	key    pmLeaseKey
 	source string
 	hint   uint16
+	// exact: links carry this port, so no other one outside will do.
+	exact bool
 }
 
 // pmHeld is one live mapping and the row that asked for it.
@@ -103,7 +105,8 @@ type pmWANState struct {
 	epoch     system.PortMapEpoch
 	retry     pmRetry // the whole line, while its modem is silent
 	outside   netip.Addr
-	outsideAt time.Time
+	saidAt    time.Time // when the modem named it
+	outsideAt time.Time // when it was asked, also without an answer
 	held      map[pmLeaseKey]pmHeld
 	failed    map[pmLeaseKey]pmFailure
 	verdict   string
@@ -226,6 +229,36 @@ func (u *networkUsecase) noteEpoch(st *pmWANState, e system.PortMapEpoch) bool {
 	return prev.Rebooted(e)
 }
 
+// adoptPortMapWAN takes a line's facts over. What an old modem or an old address
+// of ours holds goes back first, on the way it was asked for.
+func (u *networkUsecase) adoptPortMapWAN(ctx context.Context, st *pmWANState, wan system.PortMapWAN) {
+	// The gateway is read before the new WAN is adopted: releases for the old
+	// router have to travel to the old router, not to whatever replaced it.
+	gw := wan.Gateway.String()
+	u.pmMu.Lock()
+	moved := st.gateway != "" && st.gateway != gw
+	readdressed := st.wan.SelfIP != wan.SelfIP
+	if readdressed && !moved {
+		// Same modem, new address for us: its forwards point at the old one.
+		// Only the new address can still talk to it.
+		st.wan = wan
+	}
+	u.pmMu.Unlock()
+	if moved || readdressed {
+		// The old router keeps state we can no longer reach. Start over.
+		u.releasePortMapLeases(ctx, st, true)
+	}
+
+	u.pmMu.Lock()
+	defer u.pmMu.Unlock()
+	st.wan = wan
+	st.gateway = gw
+	if moved || readdressed {
+		st.probed, st.probe, st.epoch, st.retry = false, system.PortMapProbe{}, system.PortMapEpoch{}, pmRetry{}
+		st.failed = map[pmLeaseKey]pmFailure{}
+	}
+}
+
 func (u *networkUsecase) reconcilePortMapWAN(ctx context.Context, in pmInputs) {
 	st := u.portMapStateFor(in.key)
 	mapper := u.portMapper()
@@ -252,30 +285,9 @@ func (u *networkUsecase) reconcilePortMapWAN(ctx context.Context, in pmInputs) {
 		return
 	}
 
-	// The gateway is read before the new WAN is adopted: releases for the old
-	// router have to travel to the old router, not to whatever replaced it.
+	u.adoptPortMapWAN(ctx, st, in.wan)
 	gw := in.wan.Gateway.String()
 	u.pmMu.Lock()
-	moved := st.gateway != "" && st.gateway != gw
-	readdressed := st.wan.SelfIP != in.wan.SelfIP
-	if readdressed && !moved {
-		// Same modem, new address for us: its forwards point at the old one.
-		// Only the new address can still talk to it.
-		st.wan = in.wan
-	}
-	u.pmMu.Unlock()
-	if moved || readdressed {
-		// The old router keeps state we can no longer reach. Start over.
-		u.releasePortMapLeases(ctx, st, true)
-	}
-
-	u.pmMu.Lock()
-	st.wan = in.wan
-	st.gateway = gw
-	if moved || readdressed {
-		st.probed, st.probe, st.epoch, st.retry = false, system.PortMapProbe{}, system.PortMapEpoch{}, pmRetry{}
-		st.failed = map[pmLeaseKey]pmFailure{}
-	}
 	needProbe := !st.probed || st.retry.fails > 0 || time.Since(st.probe.SeenAt) > portMapProbeTrust
 	waiting := st.retry.waiting()
 	u.pmMu.Unlock()
@@ -360,7 +372,7 @@ func (u *networkUsecase) reconcilePortMapWAN(ctx context.Context, in pmInputs) {
 	for k, h := range st.held {
 		// A new outside port is a new mapping: a renewal only ever asks for the
 		// port it already has.
-		if d, ok := want[k]; !ok || d.hint != h.hint {
+		if d, ok := want[k]; !ok || d.hint != h.hint || (d.exact && h.lease.External.Port() != k.Port) {
 			stale = append(stale, h.lease)
 			delete(st.held, k)
 		}
@@ -385,7 +397,7 @@ func (u *networkUsecase) reconcilePortMapWAN(ctx context.Context, in pmInputs) {
 		}
 		req := system.PortMapRequest{
 			Proto: d.key.Proto, InternalPort: d.key.Port, ExternalHint: d.hint,
-			Lifetime: portMapLease, Description: "nasnet:" + d.source,
+			Lifetime: portMapLease, Description: "nasnet:" + d.source, Exact: d.exact,
 		}
 		if held {
 			// A renewal asks for the port it holds, or clients lose it, and
@@ -471,7 +483,8 @@ func (u *networkUsecase) noteOutside(st *pmWANState, ip netip.Addr) {
 	}
 	u.pmMu.Lock()
 	was, ifName := st.outside, st.wan.IfName
-	st.outside, st.outsideAt = ip, time.Now()
+	st.outside, st.saidAt = ip, time.Now()
+	st.outsideAt = st.saidAt
 	changed := was.IsValid() && was != ip
 	if changed {
 		// Some modems drop their forwards when the line redials. Ask for all of
@@ -719,6 +732,26 @@ func addrFacing(gw netip.Addr, addrs []netip.Prefix) netip.Addr {
 	return netip.Addr{}
 }
 
+// addrsByIf lists every line's own IPv4 addresses.
+func (u *networkUsecase) addrsByIf(ctx context.Context) map[string][]netip.Prefix {
+	out := map[string][]netip.Prefix{}
+	if u.Backend == nil {
+		return out
+	}
+	addrs, err := u.Backend.Addrs(ctx)
+	if err != nil {
+		return out
+	}
+	for _, a := range addrs {
+		p, err := netip.ParsePrefix(a.CIDR)
+		if err != nil || !p.Addr().Is4() || p.Addr().IsLinkLocalUnicast() {
+			continue
+		}
+		out[a.IfName] = append(out[a.IfName], p)
+	}
+	return out
+}
+
 // gatherPortMapInputs assembles one pmInputs per uplink. A WAN whose gateway
 // is unreachable is skipped: leases can be neither renewed nor released over a
 // dead link, and wan.up re-enters here anyway.
@@ -741,7 +774,7 @@ func (u *networkUsecase) gatherPortMapInputs(ctx context.Context) []pmInputs {
 	// pass still has to run: disabling is what releases the leases.
 	var inbounds []InboundSpec
 	var rules []domain.PortMapRule
-	addrsByIf := map[string][]netip.Prefix{}
+	var addrsByIf map[string][]netip.Prefix
 	if enabled {
 		if u.Inbounds != nil {
 			inbounds, _ = u.Inbounds.EnabledInbounds(ctx)
@@ -749,24 +782,23 @@ func (u *networkUsecase) gatherPortMapInputs(ctx context.Context) []pmInputs {
 		if u.PortMapRepo != nil {
 			rules, _ = u.PortMapRepo.List(ctx)
 		}
-		if u.Backend != nil {
-			if addrs, err := u.Backend.Addrs(ctx); err == nil {
-				for _, a := range addrs {
-					p, err := netip.ParsePrefix(a.CIDR)
-					if err != nil || !p.Addr().Is4() || p.Addr().IsLinkLocalUnicast() {
-						continue
-					}
-					addrsByIf[a.IfName] = append(addrsByIf[a.IfName], p)
-				}
-			}
-		}
+	}
+	// The VPN server's port is kept open on its one line, switch or not.
+	homePort := u.portOnModem()
+	home, _ := homeUplink(uplinks)
+	if enabled || homePort != 0 {
+		addrsByIf = u.addrsByIf(ctx)
 	}
 
 	var out []pmInputs
 	for _, up := range uplinks {
 		row := byIf[up.IfName]
 		st := u.portMapStateFor(up.Key)
-		if enabled && !row.Healthy {
+		desired, on := desiredPortMaps(inbounds, rules, up.Key), enabled
+		if homePort != 0 && up.Key == home.Key {
+			desired, on = withHomePort(desired, homePort), true
+		}
+		if on && !row.Healthy {
 			u.pmMu.Lock()
 			st.suspended = true
 			u.pmMu.Unlock()
@@ -787,14 +819,15 @@ func (u *networkUsecase) gatherPortMapInputs(ctx context.Context) []pmInputs {
 			wan: system.PortMapWAN{
 				IfName: up.IfName, Gateway: gw, SelfIP: addrFacing(gw, addrsByIf[up.IfName]),
 			},
-			key: up.Key, enabled: enabled,
-			desired: desiredPortMaps(inbounds, rules, up.Key),
+			key: up.Key, enabled: on, desired: desired,
 		})
 	}
 	return out
 }
 
 func (u *networkUsecase) portMapPass(ctx context.Context) {
+	u.homeVPN.pass.Lock()
+	defer u.homeVPN.pass.Unlock()
 	in := u.gatherPortMapInputs(ctx)
 	// A suspended uplink is still ours; only one that stopped being an uplink
 	// gets its state released.
@@ -818,7 +851,10 @@ func (u *networkUsecase) wakePortMapLine(ifName string) {
 		if ifName != "" && st.wan.IfName != ifName {
 			continue
 		}
-		st.retry, st.outsideAt = pmRetry{}, time.Time{}
+		st.retry, st.outsideAt, st.saidAt = pmRetry{}, time.Time{}, time.Time{}
+		if !st.probe.Any() || st.probe.NoOutsideIP {
+			st.probed = false // or the next pass takes the old silence for its answer
+		}
 		for k, f := range st.failed {
 			f.retry = pmRetry{}
 			st.failed[k] = f
@@ -868,9 +904,12 @@ func (u *networkUsecase) StartPortMapLoop(ctx context.Context, interval time.Dur
 			select {
 			case <-ctx.Done():
 				// Going down: the releases need a clock of their own.
+				// A port being opened right now has to be one of them
+				u.homeVPN.pass.Lock()
 				rctx, cancel := context.WithTimeout(context.Background(), 3*time.Second)
 				u.releaseAllPortMaps(rctx)
 				cancel()
+				u.homeVPN.pass.Unlock()
 				return
 			case <-t.C:
 			case <-kick:

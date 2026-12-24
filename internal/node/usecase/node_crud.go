@@ -131,6 +131,15 @@ func (u *nodeUsecase) ListNodes(ctx context.Context) ([]*domain.Node, error) {
 func (u *nodeUsecase) GetNode(ctx context.Context, id uint) (*domain.Node, error) {
 	return u.nodeRepo.GetNode(ctx, id)
 }
+
+type leaveAgent struct{}
+
+// LeaveAgent makes DeleteNode take only the row away, for a caller that saw to
+// the server itself.
+func LeaveAgent(ctx context.Context) context.Context {
+	return context.WithValue(ctx, leaveAgent{}, true)
+}
+
 func (u *nodeUsecase) DeleteNode(ctx context.Context, id uint, force bool) error {
 	// Decided before any read: a failed fetch under force must not let the
 	// cascade reach the built-in node's inbounds and routing.
@@ -191,7 +200,7 @@ func (u *nodeUsecase) DeleteNode(ctx context.Context, id uint, force bool) error
 	}
 
 	// 2. Agent Cleanup (best effort)
-	if node != nil {
+	if node != nil && ctx.Value(leaveAgent{}) == nil {
 		log.Info("[DeleteNode] Attempting to uninstall agent on remote node")
 		client, err := u.getAgentClient(node)
 		if err != nil {

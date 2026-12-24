@@ -19,13 +19,15 @@ var ErrInvalidRoutingRule = errors.New("invalid routing rule")
 
 type ctxKeySkipPush struct{}
 
-// ContextWithSkipPush returns a context that tells routing CRUD methods to skip pushing config to the agent.
-// Useful for batch operations where a single push is done at the end.
+// ContextWithSkipPush returns a context that tells routing CRUD methods, UpdateInbound,
+// ToggleInboundDisabled and the making and deleting of a reverse tunnel to skip pushing config to
+// the agent. Useful for batch operations where a single push is done at the end.
 func ContextWithSkipPush(ctx context.Context) context.Context {
 	return context.WithValue(ctx, ctxKeySkipPush{}, true)
 }
 
-func shouldSkipPush(ctx context.Context) bool {
+// ShouldSkipPush says whether the caller pushes by itself.
+func ShouldSkipPush(ctx context.Context) bool {
 	v, _ := ctx.Value(ctxKeySkipPush{}).(bool)
 	return v
 }
@@ -239,7 +241,7 @@ func (u *nodeUsecase) AddRoutingRule(ctx context.Context, rule *domain.RoutingRu
 		return fmt.Errorf("failed to create routing rule: %w", err)
 	}
 
-	if shouldSkipPush(ctx) || !rule.Enabled {
+	if ShouldSkipPush(ctx) || !rule.Enabled {
 		return nil
 	}
 
@@ -303,7 +305,7 @@ func (u *nodeUsecase) DeleteRoutingRule(ctx context.Context, id uint) error {
 		return err
 	}
 
-	if shouldSkipPush(ctx) {
+	if ShouldSkipPush(ctx) {
 		return nil
 	}
 
@@ -346,7 +348,7 @@ func (u *nodeUsecase) UpdateRoutingRule(ctx context.Context, rule *domain.Routin
 		return fmt.Errorf("failed to update routing rule: %w", err)
 	}
 
-	if shouldSkipPush(ctx) {
+	if ShouldSkipPush(ctx) {
 		return nil
 	}
 

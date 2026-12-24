@@ -1,0 +1,16 @@
+{
+  "check_started": {
+    "id": "c1"
+  },
+  "panel_access": {
+    "home_only": true
+  },
+  "setup_run_held": {
+    "way": "public_ip",
+    "state": "held"
+  },
+  "setup_run_none": {
+    "way": "",
+    "state": "none"
+  }
+}

@@ -222,6 +222,9 @@ type dhcpWire interface {
 // How long to wait for each try. Four tries is about seven seconds.
 var dhcpWaits = []time.Duration{time.Second, 2 * time.Second, 2 * time.Second, 2 * time.Second}
 
+// How long a stop still waits for the answer once we asked for the address.
+const dhcpLate = time.Second
+
 // askDHCP gets an address without giving it to the kernel. The caller decides
 // where it goes, so nothing lands in the main table.
 func askDHCP(ctx context.Context, w dhcpWire, mac net.HardwareAddr) (*DHCPLease, error) {
@@ -230,7 +233,7 @@ func askDHCP(ctx context.Context, w dhcpWire, mac net.HardwareAddr) (*DHCPLease,
 	}
 	xid := rand.Uint32()
 	broadcast := netip.AddrFrom4([4]byte{255, 255, 255, 255})
-	exchange := func(m dhcpMessage, accept func(dhcpReply) bool) (*dhcpReply, error) {
+	exchange := func(ctx context.Context, m dhcpMessage, accept func(dhcpReply) bool) (*dhcpReply, error) {
 		pkt := wrapUDP(netip.IPv4Unspecified(), broadcast, dhcpClientPort, dhcpServerPort, m.encode())
 		for _, wait := range dhcpWaits {
 			if err := w.Send(pkt); err != nil {
@@ -266,14 +269,23 @@ func askDHCP(ctx context.Context, w dhcpWire, mac net.HardwareAddr) (*DHCPLease,
 		return nil, ErrNoDHCP
 	}
 
+	// Once asked, the modem writes the address down for us, stop or not. Only who
+	// hears the answer can hand it back.
+	late, giveUp := context.WithCancel(context.WithoutCancel(ctx))
+	defer giveUp()
+	defer context.AfterFunc(ctx, func() { time.AfterFunc(dhcpLate, giveUp) })()
+
 	for range 2 {
-		offer, err := exchange(dhcpMessage{Type: dhcpDiscover, XID: xid, MAC: mac}, func(r dhcpReply) bool {
+		offer, err := exchange(ctx, dhcpMessage{Type: dhcpDiscover, XID: xid, MAC: mac}, func(r dhcpReply) bool {
 			return r.Type == dhcpOffer && r.Lease.Addr.IsValid() && r.Lease.Server.IsValid()
 		})
 		if err != nil {
 			return nil, err
 		}
-		ack, err := exchange(dhcpMessage{Type: dhcpRequest, XID: xid, MAC: mac,
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		ack, err := exchange(late, dhcpMessage{Type: dhcpRequest, XID: xid, MAC: mac,
 			Wanted: offer.Lease.Addr.Addr(), Server: offer.Lease.Server}, func(r dhcpReply) bool {
 			return r.Type == dhcpAck && r.Lease.Addr.IsValid() || r.Type == dhcpNak
 		})

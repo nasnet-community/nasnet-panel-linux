@@ -41,6 +41,8 @@ var (
 	addressWait   = 6 * time.Second
 	detectGateMax = 6 * time.Second
 	settleStep    = 200 * time.Millisecond
+	// A look takes about as long, and after that the ports are free.
+	borrowWait = 12 * time.Second
 )
 
 var dishAddr = netip.MustParseAddrPort(starlink.DefaultDishAddress).Addr()
@@ -59,12 +61,20 @@ type detector struct {
 	lastPoll time.Time
 	checks   map[uint]portCheck
 	cables   map[string]*cableSeen
+	loan     *lineLoan
 
 	ports   []detectPort
 	portsAt time.Time
 	peer    netip.Addr
 	peerIf  string
 	peerAt  time.Time
+}
+
+// lineLoan is the ports in use by something else than the look, one user at a
+// time: both would ask for an address on the same port.
+type lineLoan struct {
+	cancel context.CancelFunc
+	done   chan struct{}
 }
 
 type portCheck struct {
@@ -221,6 +231,8 @@ func (u *networkUsecase) StartDetect(ctx context.Context, force bool, peer strin
 			return nil, err
 		}
 		defer unlock()
+		// A new look comes first. Nobody borrows a line again while we hold the lock
+		d.endLoan()
 		if err := u.refreshInterfaces(ctx); err != nil {
 			return nil, fmt.Errorf("list the ports: %w", err)
 		}
@@ -255,6 +267,78 @@ func (u *networkUsecase) StartDetect(ctx context.Context, force bool, peer strin
 		go u.runDetect(s, look, you)
 	}
 	return u.DetectState(ctx, peer)
+}
+
+// borrowLines keeps the look off the ports until giveBack. An apply doesn't wait
+// for us: it ends the session, and the context with it.
+func (u *networkUsecase) borrowLines(ctx context.Context) (_ context.Context, s *detectSession, giveBack func(), err error) {
+	d := &u.detect
+	deadline := time.Now().Add(borrowWait)
+	for {
+		d.mu.Lock()
+		free := d.running == 0 && d.loan == nil
+		d.mu.Unlock()
+		if free {
+			unlock, err := u.detectGate(ctx)
+			if err != nil {
+				return nil, nil, nil, err
+			}
+			s, err := u.openSession(ctx)
+			if err != nil {
+				unlock()
+				return nil, nil, nil, err
+			}
+			lctx, giveBack := d.lend(ctx, s)
+			unlock()
+			if giveBack != nil {
+				return lctx, s, giveBack, nil
+			}
+		}
+		if time.Now().After(deadline) {
+			return nil, nil, nil, ErrDetectBusy
+		}
+		if err := pause(ctx, settleStep); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+}
+
+// lend gives nothing when somebody was faster.
+func (d *detector) lend(ctx context.Context, s *detectSession) (context.Context, func()) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	if d.session != s || d.running > 0 || d.loan != nil {
+		return nil, nil
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	stop := context.AfterFunc(s.ctx, cancel)
+	loan := &lineLoan{cancel: cancel, done: make(chan struct{})}
+	d.loan = loan
+	s.work.Add(1)
+	return ctx, func() {
+		stop()
+		cancel()
+		d.mu.Lock()
+		d.loan = nil
+		d.mu.Unlock()
+		close(loan.done)
+		s.work.Done()
+	}
+}
+
+// endLoan stops whoever has the ports and waits until they are given back.
+func (d *detector) endLoan() {
+	d.mu.Lock()
+	loan := d.loan
+	d.mu.Unlock()
+	if loan == nil {
+		return
+	}
+	loan.cancel()
+	select {
+	case <-loan.done:
+	case <-time.After(detectEndMax):
+	}
 }
 
 // openSession reuses the running one, or clears what a crash left and starts
@@ -506,72 +590,106 @@ func (u *networkUsecase) waitCable(ctx context.Context, ifName string) (system.L
 	}
 }
 
-func (u *networkUsecase) checkFreePort(ctx context.Context, ifName string, slot int, st system.LinkState, you bool) lineFacts {
-	k := u.lines()
-	var f lineFacts
-	path := system.LinePath{IfName: ifName, Slot: slot}
-	mark := system.LineMark(slot)
-	var lease *system.DHCPLease
+// openedLine is one port with a way out of its own, for the length of a check.
+type openedLine struct {
+	path  system.LinePath
+	mark  uint32
+	addr  netip.Prefix
+	lease *system.DHCPLease
+	dns   []netip.Addr
+	// keep is set where nothing was changed, so nothing is put back: the
+	// browser's own port, and a line that is set up.
+	keep bool
+	key  string // the uplink's, for a line that is set up
+}
 
-	f.Addr = u.liveAddr(ctx, ifName)
-	if !f.Addr.IsValid() && st.Managed {
+func (u *networkUsecase) dialOver(l *openedLine) lineDial {
+	ifName, mark, stays := l.path.IfName, l.mark, l.keep
+	return func(ctx context.Context, network, addr string) (net.Conn, error) {
+		c, err := u.lines().Dial(ctx, ifName, mark, network, addr)
+		if err == nil && !stays {
+			endAtOnce(c)
+		}
+		return c, err
+	}
+}
+
+// openLine finds a port's address, or asks for one, and opens its way out. The
+// line comes back even with an error: a half-open one has to be closed too.
+func (u *networkUsecase) openLine(ctx context.Context, ifName string, slot int, st system.LinkState, you bool) (*openedLine, error) {
+	k := u.lines()
+	l := &openedLine{path: system.LinePath{IfName: ifName, Slot: slot}, mark: system.LineMark(slot), keep: you}
+	l.addr = u.liveAddr(ctx, ifName)
+	if !l.addr.IsValid() && st.Managed {
 		// networkd is asking already; two askers on one port upset each other
-		f.Addr = u.waitAddr(ctx, ifName)
+		l.addr = u.waitAddr(ctx, ifName)
 	}
 	switch {
-	case f.Addr.IsValid():
-		f.Gateway = u.liveGateway(ctx, ifName, mainTable)
+	case l.addr.IsValid():
+		l.path.Gateway = u.liveGateway(ctx, ifName, mainTable)
 	case !st.Managed && !you:
-		l, err := k.Lease(ctx, ifName)
+		lease, err := k.Lease(ctx, ifName)
 		if err == nil {
-			lease, f.Addr, f.Gateway = l, l.Addr, l.Gateway
-			path.Give = l.Addr.Addr()
+			l.lease, l.addr, l.dns, l.path.Gateway = lease, lease.Addr, lease.DNS, lease.Gateway
+			if u.livesElsewhere(ctx, ifName, lease.Addr.Addr()) {
+				return l, fmt.Errorf("%s got the address of another port", ifName)
+			}
+			l.path.Give = lease.Addr.Addr()
 		} else if !errors.Is(err, system.ErrNoDHCP) && ctx.Err() == nil {
 			logger.GetLogger().WithError(err).Warnf("[Lines] no address on %s", ifName)
 		}
 	}
-	if f.Addr.IsValid() {
-		path.Source, path.Subnet = f.Addr.Addr(), f.Addr.Masked()
-		path.Gateway = f.Gateway
+	if l.addr.IsValid() {
+		l.path.Source, l.path.Subnet = l.addr.Addr(), l.addr.Masked()
 	}
-
 	if you {
 		// Nothing is changed on the way the browser came in: a socket tied to
 		// the port is enough, it uses the routes that are there.
-		mark = 0
-	} else {
-		// A stop may not leave a table or a lease behind
-		defer func() {
-			cctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
-			defer cancel()
-			if lease != nil {
-				_ = k.Release(cctx, ifName, mark, lease)
-			}
-			if err := k.CloseLine(cctx, path); err != nil {
-				logger.GetLogger().WithError(err).Warnf("[Lines] could not clear up on %s", ifName)
-			}
-		}()
-		if err := k.OpenLine(ctx, path); err != nil {
-			logger.GetLogger().WithError(err).Warnf("[Lines] could not open %s", ifName)
-			f.Guess, f.Reason = guessLine(f)
-			return f
+		l.mark = 0
+		return l, nil
+	}
+	return l, k.OpenLine(ctx, l.path)
+}
+
+// closeLines takes back what openLine did, also after a stop. All addresses are
+// handed back before the first line goes: that needs a way out.
+func (u *networkUsecase) closeLines(ctx context.Context, lines ...*openedLine) {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 3*time.Second)
+	defer cancel()
+	k := u.lines()
+	for _, l := range lines {
+		if l != nil && l.lease != nil {
+			_ = k.Release(ctx, l.path.IfName, l.mark, l.lease)
 		}
 	}
-
-	dial := func(ctx context.Context, network, addr string) (net.Conn, error) {
-		return k.Dial(ctx, ifName, mark, network, addr)
+	for _, l := range lines {
+		if l == nil || l.keep {
+			continue
+		}
+		if err := k.CloseLine(ctx, l.path); err != nil {
+			logger.GetLogger().WithError(err).Warnf("[Lines] could not clear up on %s", l.path.IfName)
+		}
 	}
+}
+
+func (u *networkUsecase) checkFreePort(ctx context.Context, ifName string, slot int, st system.LinkState, you bool) lineFacts {
+	l, err := u.openLine(ctx, ifName, slot, st, you)
+	defer func() { u.closeLines(ctx, l) }()
+	f := lineFacts{Addr: l.addr, Gateway: l.path.Gateway}
+	if err != nil {
+		logger.GetLogger().WithError(err).Warnf("[Lines] could not open %s", ifName)
+		f.Guess, f.Reason = guessLine(f)
+		return f
+	}
+
+	dial := u.dialOver(l)
 	var wg sync.WaitGroup
-	wg.Go(func() { path, f.Dish = u.askDish(ctx, path, dial, you, lease != nil || !f.Addr.IsValid()) })
+	wg.Go(func() { l.path, f.Dish = u.askDish(ctx, l.path, dial, you, l.lease != nil || !f.Addr.IsValid()) })
 	var public netip.Addr
 	var reaches string
 	if f.Gateway.IsValid() {
-		var dns []netip.Addr
-		if lease != nil {
-			dns = lease.DNS
-		}
-		wg.Go(func() { public = u.lineAsker().PublicAddr(ctx, dial, u.lineDNS(dns, f.Gateway)) })
-		wg.Go(func() { reaches = u.lineReaches(ctx, ifName, mark) })
+		wg.Go(func() { public = u.lineAsker().PublicAddr(ctx, dial, u.lineDNS(l.dns, f.Gateway)) })
+		wg.Go(func() { reaches = u.lineReaches(ctx, ifName, l.mark) })
 	}
 	wg.Wait()
 	f.Public, f.Reaches = public, reaches
@@ -702,6 +820,20 @@ func (u *networkUsecase) liveAddr(ctx context.Context, ifName string) netip.Pref
 	return netip.Prefix{}
 }
 
+// livesElsewhere says if another port is in use with this address. Opened here
+// too, that port's answers would leave by the wrong one, the page's own as well.
+// What a check gives out has /32 and doesn't count.
+func (u *networkUsecase) livesElsewhere(ctx context.Context, ifName string, a netip.Addr) bool {
+	for name, addrs := range u.addrsByIf(ctx) {
+		for _, p := range addrs {
+			if name != ifName && p.Addr() == a && p.Bits() < 32 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 func (u *networkUsecase) waitAddr(ctx context.Context, ifName string) netip.Prefix {
 	deadline := time.Now().Add(addressWait)
 	for {
@@ -764,13 +896,13 @@ func (u *networkUsecase) watchDetect(s *detectSession) {
 			}
 			d.seen(p.row.IfName, st, now)
 			c := d.checks[p.row.ID]
-			if d.running == 0 && c.checked && c.changes != st.Changes && st.Carrier && p.free() {
+			if d.running == 0 && d.loan == nil && c.checked && c.changes != st.Changes && st.Carrier && p.free() {
 				plugged = append(plugged, p)
 			}
 		}
 		expired := s.join != nil && s.join.on && now.After(s.join.until)
 		you := d.peerIf
-		alone := d.running == 0 && s.join == nil && now.Sub(d.lastPoll) > detectIdleAfter
+		alone := d.running == 0 && d.loan == nil && s.join == nil && now.Sub(d.lastPoll) > detectIdleAfter
 		if len(plugged) > 0 {
 			d.running++
 			d.until = now.Add(detectGuess)

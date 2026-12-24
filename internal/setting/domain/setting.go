@@ -60,6 +60,9 @@ const (
 	SetupStartedByKey = "setup_started_by"
 	// SetupPortsKey is what the setup did to this server and has to take back.
 	SetupPortsKey = "setup_open_ports"
+	// HomeVPNStateKey is the VPN server on a router: what is set up, how far its
+	// job is and what it has to take back. Only internal/homevpn writes it.
+	HomeVPNStateKey = "home_vpn_state"
 	// AddressLookupKey is the last address an outside service saw this server on.
 	AddressLookupKey = "public_address_lookup"
 )
@@ -76,6 +79,7 @@ var setupLabels = map[string]string{
 	SetupNewInstallKey: "New Install",
 	SetupStartedByKey:  "Setup Started By",
 	SetupPortsKey:      "Opened Ports",
+	HomeVPNStateKey:    "VPN Server",
 	AddressLookupKey:   "Looked-up Address",
 }
 

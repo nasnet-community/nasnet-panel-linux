@@ -1,0 +1,626 @@
+{
+  "broke": {
+    "id": "c1",
+    "kind": "public_ip",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": null,
+    "vps": null,
+    "error": {
+      "step": "",
+      "code": "internal",
+      "message": "Something went wrong here.",
+      "params": null
+    }
+  },
+  "direct": {
+    "id": "c1",
+    "kind": "public_ip",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": {
+      "result": "direct",
+      "reason": "",
+      "line_address": "203.0.113.57",
+      "gateway": "203.0.113.1",
+      "outside_address": "203.0.113.57",
+      "outside_from": "line",
+      "shared": "no",
+      "modem": {
+        "answered": false,
+        "protocol": "",
+        "name": "",
+        "port": "unknown",
+        "taken_by": ""
+      },
+      "forward": {
+        "proto": "tcp",
+        "from_port": 443,
+        "to_address": "203.0.113.57",
+        "to_port": 443
+      },
+      "called": false,
+      "call": ""
+    },
+    "vps": null,
+    "error": null
+  },
+  "idle": {
+    "id": "",
+    "kind": "",
+    "state": "idle",
+    "seconds_left": 0,
+    "public_ip": null,
+    "vps": null,
+    "error": null
+  },
+  "maybe_shared": {
+    "id": "c1",
+    "kind": "public_ip",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": {
+      "result": "forward_needed",
+      "reason": "no_answer",
+      "line_address": "192.168.1.34",
+      "gateway": "192.168.1.1",
+      "outside_address": "203.0.113.57",
+      "outside_from": "lookup",
+      "shared": "likely",
+      "modem": {
+        "answered": false,
+        "protocol": "",
+        "name": "",
+        "port": "unknown",
+        "taken_by": ""
+      },
+      "forward": {
+        "proto": "tcp",
+        "from_port": 443,
+        "to_address": "192.168.1.34",
+        "to_port": 443
+      },
+      "called": false,
+      "call": ""
+    },
+    "vps": null,
+    "error": null
+  },
+  "modem_opens": {
+    "id": "c1",
+    "kind": "public_ip",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": {
+      "result": "modem_opens",
+      "reason": "",
+      "line_address": "192.168.1.34",
+      "gateway": "192.168.1.1",
+      "outside_address": "203.0.113.57",
+      "outside_from": "modem",
+      "shared": "no",
+      "modem": {
+        "answered": true,
+        "protocol": "upnp",
+        "name": "Example modem",
+        "port": "free",
+        "taken_by": ""
+      },
+      "forward": {
+        "proto": "tcp",
+        "from_port": 443,
+        "to_address": "192.168.1.34",
+        "to_port": 443
+      },
+      "called": false,
+      "call": ""
+    },
+    "vps": null,
+    "error": null
+  },
+  "no_address": {
+    "id": "c1",
+    "kind": "public_ip",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": {
+      "result": "forward_needed",
+      "reason": "no_answer",
+      "line_address": "192.168.1.34",
+      "gateway": "192.168.1.1",
+      "outside_address": "",
+      "outside_from": "",
+      "shared": "unknown",
+      "modem": {
+        "answered": false,
+        "protocol": "",
+        "name": "",
+        "port": "unknown",
+        "taken_by": ""
+      },
+      "forward": {
+        "proto": "tcp",
+        "from_port": 443,
+        "to_address": "192.168.1.34",
+        "to_port": 443
+      },
+      "called": false,
+      "call": "no_address"
+    },
+    "vps": null,
+    "error": null
+  },
+  "no_answer": {
+    "id": "c1",
+    "kind": "public_ip",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": {
+      "result": "forward_needed",
+      "reason": "no_answer",
+      "line_address": "192.168.1.34",
+      "gateway": "192.168.1.1",
+      "outside_address": "203.0.113.57",
+      "outside_from": "lookup",
+      "shared": "unknown",
+      "modem": {
+        "answered": false,
+        "protocol": "",
+        "name": "",
+        "port": "unknown",
+        "taken_by": ""
+      },
+      "forward": {
+        "proto": "tcp",
+        "from_port": 443,
+        "to_address": "192.168.1.34",
+        "to_port": 443
+      },
+      "called": false,
+      "call": ""
+    },
+    "vps": null,
+    "error": null
+  },
+  "no_outside_line": {
+    "id": "c1",
+    "kind": "public_ip",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": {
+      "result": "forward_needed",
+      "reason": "no_answer",
+      "line_address": "192.168.1.34",
+      "gateway": "192.168.1.1",
+      "outside_address": "203.0.113.57",
+      "outside_from": "lookup",
+      "shared": "unknown",
+      "modem": {
+        "answered": false,
+        "protocol": "",
+        "name": "",
+        "port": "unknown",
+        "taken_by": ""
+      },
+      "forward": {
+        "proto": "tcp",
+        "from_port": 443,
+        "to_address": "192.168.1.34",
+        "to_port": 443
+      },
+      "called": false,
+      "call": "no_outside_line"
+    },
+    "vps": null,
+    "error": null
+  },
+  "no_public_ip": {
+    "id": "c1",
+    "kind": "public_ip",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": {
+      "result": "no_public_ip",
+      "reason": "",
+      "line_address": "192.168.1.34",
+      "gateway": "192.168.1.1",
+      "outside_address": "100.64.12.7",
+      "outside_from": "modem",
+      "shared": "yes",
+      "modem": {
+        "answered": true,
+        "protocol": "upnp",
+        "name": "Example modem",
+        "port": "free",
+        "taken_by": ""
+      },
+      "forward": {
+        "proto": "tcp",
+        "from_port": 443,
+        "to_address": "192.168.1.34",
+        "to_port": 443
+      },
+      "called": false,
+      "call": ""
+    },
+    "vps": null,
+    "error": null
+  },
+  "not_reached": {
+    "id": "c1",
+    "kind": "public_ip",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": {
+      "result": "not_reached",
+      "reason": "",
+      "line_address": "192.168.1.34",
+      "gateway": "192.168.1.1",
+      "outside_address": "203.0.113.57",
+      "outside_from": "lookup",
+      "shared": "unknown",
+      "modem": {
+        "answered": false,
+        "protocol": "",
+        "name": "",
+        "port": "unknown",
+        "taken_by": ""
+      },
+      "forward": {
+        "proto": "tcp",
+        "from_port": 443,
+        "to_address": "192.168.1.34",
+        "to_port": 443
+      },
+      "called": true,
+      "call": "failed"
+    },
+    "vps": null,
+    "error": null
+  },
+  "port_taken": {
+    "id": "c1",
+    "kind": "public_ip",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": {
+      "result": "forward_needed",
+      "reason": "port_taken",
+      "line_address": "192.168.1.34",
+      "gateway": "192.168.1.1",
+      "outside_address": "203.0.113.57",
+      "outside_from": "modem",
+      "shared": "no",
+      "modem": {
+        "answered": true,
+        "protocol": "upnp",
+        "name": "Example modem",
+        "port": "taken",
+        "taken_by": "192.168.1.50"
+      },
+      "forward": {
+        "proto": "tcp",
+        "from_port": 443,
+        "to_address": "192.168.1.34",
+        "to_port": 443
+      },
+      "called": false,
+      "call": ""
+    },
+    "vps": null,
+    "error": null
+  },
+  "reached": {
+    "id": "c1",
+    "kind": "public_ip",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": {
+      "result": "reached",
+      "reason": "",
+      "line_address": "192.168.1.34",
+      "gateway": "192.168.1.1",
+      "outside_address": "203.0.113.57",
+      "outside_from": "lookup",
+      "shared": "unknown",
+      "modem": {
+        "answered": false,
+        "protocol": "",
+        "name": "",
+        "port": "unknown",
+        "taken_by": ""
+      },
+      "forward": {
+        "proto": "tcp",
+        "from_port": 443,
+        "to_address": "192.168.1.34",
+        "to_port": 443
+      },
+      "called": true,
+      "call": "ok"
+    },
+    "vps": null,
+    "error": null
+  },
+  "refused": {
+    "id": "c1",
+    "kind": "public_ip",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": {
+      "result": "forward_needed",
+      "reason": "refused",
+      "line_address": "192.168.1.34",
+      "gateway": "192.168.1.1",
+      "outside_address": "203.0.113.57",
+      "outside_from": "modem",
+      "shared": "no",
+      "modem": {
+        "answered": true,
+        "protocol": "upnp",
+        "name": "Example modem",
+        "port": "free",
+        "taken_by": ""
+      },
+      "forward": {
+        "proto": "tcp",
+        "from_port": 443,
+        "to_address": "192.168.1.34",
+        "to_port": 443
+      },
+      "called": false,
+      "call": ""
+    },
+    "vps": null,
+    "error": null
+  },
+  "running": {
+    "id": "c1",
+    "kind": "public_ip",
+    "state": "running",
+    "seconds_left": 12,
+    "public_ip": null,
+    "vps": null,
+    "error": null
+  },
+  "vps_foreign": {
+    "id": "c2",
+    "kind": "vps",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": null,
+    "vps": {
+      "result": "foreign",
+      "address": "198.51.100.45",
+      "host_key": "",
+      "system": "",
+      "arch": "",
+      "firewall": "",
+      "port": 0,
+      "port_443_by": "",
+      "login_id": "",
+      "login_seconds": 0
+    },
+    "error": null
+  },
+  "vps_has_agent": {
+    "id": "c2",
+    "kind": "vps",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": null,
+    "vps": {
+      "result": "has_agent",
+      "address": "192.0.2.45",
+      "host_key": "SHA256:sample",
+      "system": "Ubuntu 24.04",
+      "arch": "amd64",
+      "firewall": "ufw",
+      "port": 0,
+      "port_443_by": "",
+      "login_id": "",
+      "login_seconds": 0
+    },
+    "error": null
+  },
+  "vps_has_xray": {
+    "id": "c2",
+    "kind": "vps",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": null,
+    "vps": {
+      "result": "has_xray",
+      "address": "192.0.2.45",
+      "host_key": "SHA256:sample",
+      "system": "Ubuntu 24.04",
+      "arch": "amd64",
+      "firewall": "ufw",
+      "port": 0,
+      "port_443_by": "",
+      "login_id": "",
+      "login_seconds": 0
+    },
+    "error": null
+  },
+  "vps_host_key_changed": {
+    "id": "c2",
+    "kind": "vps",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": null,
+    "vps": {
+      "result": "host_key_changed",
+      "address": "192.0.2.45",
+      "host_key": "SHA256:other",
+      "system": "",
+      "arch": "",
+      "firewall": "",
+      "port": 0,
+      "port_443_by": "",
+      "login_id": "",
+      "login_seconds": 0
+    },
+    "error": null
+  },
+  "vps_login_failed": {
+    "id": "c2",
+    "kind": "vps",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": null,
+    "vps": {
+      "result": "login_failed",
+      "address": "192.0.2.45",
+      "host_key": "SHA256:sample",
+      "system": "",
+      "arch": "",
+      "firewall": "",
+      "port": 0,
+      "port_443_by": "",
+      "login_id": "",
+      "login_seconds": 0
+    },
+    "error": null
+  },
+  "vps_missing_tool": {
+    "id": "c2",
+    "kind": "vps",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": null,
+    "vps": {
+      "result": "missing_tool",
+      "address": "192.0.2.45",
+      "host_key": "SHA256:sample",
+      "system": "Ubuntu 24.04",
+      "arch": "amd64",
+      "firewall": "ufw",
+      "port": 0,
+      "port_443_by": "",
+      "login_id": "",
+      "login_seconds": 0
+    },
+    "error": null
+  },
+  "vps_needs_root": {
+    "id": "c2",
+    "kind": "vps",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": null,
+    "vps": {
+      "result": "needs_root",
+      "address": "192.0.2.45",
+      "host_key": "SHA256:sample",
+      "system": "Ubuntu 24.04",
+      "arch": "amd64",
+      "firewall": "ufw",
+      "port": 0,
+      "port_443_by": "",
+      "login_id": "",
+      "login_seconds": 0
+    },
+    "error": null
+  },
+  "vps_no_space": {
+    "id": "c2",
+    "kind": "vps",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": null,
+    "vps": {
+      "result": "no_space",
+      "address": "192.0.2.45",
+      "host_key": "SHA256:sample",
+      "system": "Ubuntu 24.04",
+      "arch": "amd64",
+      "firewall": "ufw",
+      "port": 0,
+      "port_443_by": "",
+      "login_id": "",
+      "login_seconds": 0
+    },
+    "error": null
+  },
+  "vps_ready": {
+    "id": "c2",
+    "kind": "vps",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": null,
+    "vps": {
+      "result": "ready",
+      "address": "192.0.2.45",
+      "host_key": "SHA256:sample",
+      "system": "Ubuntu 24.04",
+      "arch": "amd64",
+      "firewall": "ufw",
+      "port": 443,
+      "port_443_by": "",
+      "login_id": "login-1",
+      "login_seconds": 1800
+    },
+    "error": null
+  },
+  "vps_ready_other_port": {
+    "id": "c2",
+    "kind": "vps",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": null,
+    "vps": {
+      "result": "ready",
+      "address": "192.0.2.45",
+      "host_key": "SHA256:sample",
+      "system": "Ubuntu 24.04",
+      "arch": "amd64",
+      "firewall": "ufw",
+      "port": 8443,
+      "port_443_by": "nginx",
+      "login_id": "login-1",
+      "login_seconds": 1800
+    },
+    "error": null
+  },
+  "vps_unreachable": {
+    "id": "c2",
+    "kind": "vps",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": null,
+    "vps": {
+      "result": "unreachable",
+      "address": "192.0.2.45",
+      "host_key": "",
+      "system": "",
+      "arch": "",
+      "firewall": "",
+      "port": 0,
+      "port_443_by": "",
+      "login_id": "",
+      "login_seconds": 0
+    },
+    "error": null
+  },
+  "vps_unsupported": {
+    "id": "c2",
+    "kind": "vps",
+    "state": "done",
+    "seconds_left": 0,
+    "public_ip": null,
+    "vps": {
+      "result": "unsupported",
+      "address": "192.0.2.45",
+      "host_key": "SHA256:sample",
+      "system": "Alpine Linux 3.20",
+      "arch": "amd64",
+      "firewall": "ufw",
+      "port": 0,
+      "port_443_by": "",
+      "login_id": "",
+      "login_seconds": 0
+    },
+    "error": null
+  }
+}

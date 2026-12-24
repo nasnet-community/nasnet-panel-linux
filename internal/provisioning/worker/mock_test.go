@@ -498,7 +498,11 @@ func (m *mockNodeUsecase) SetWGPeerSource(nodeUC.WGPeerSource)      {}
 func (m *mockNodeUsecase) SetRouterMode(bool)                       {}
 func (m *mockNodeUsecase) SetRouterWANSource(func(context.Context) []xray.RouterWAN) {
 }
-func (m *mockNodeUsecase) SetDomesticAddrSource(func(context.Context, netip.Addr) bool)  {}
+func (m *mockNodeUsecase) SetDomesticAddrSource(func(context.Context, netip.Addr) bool) {}
+func (m *mockNodeUsecase) UseDomesticRanges(func(context.Context) []netip.Prefix)       {}
+func (m *mockNodeUsecase) DomesticTunnelEnds(context.Context) ([]netip.AddrPort, error) {
+	return nil, nil
+}
 func (m *mockNodeUsecase) SetIngressUplinkSource(func() string)                          {}
 func (m *mockNodeUsecase) SetPanelHTTPS(nodeUC.PanelHTTPS)                               {}
 func (m *mockNodeUsecase) SetInboundsChangedHook(func(context.Context) error)            {}

@@ -128,3 +128,62 @@ func TestRollbackByTheTimer_PutsTheWifiRowsBack(t *testing.T) {
 		t.Fatalf("the timer left the new Wi-Fi in place: mode=%s ssid=%s", rows[0].Mode, rows[0].SSID)
 	}
 }
+
+// Only the setup that closed the panel's login opens it again. Any other change
+// that didn't work must leave it closed.
+func TestRollbackByTheTimer_KnowsWhoClosedThePanel(t *testing.T) {
+	t.Setenv("PATH", "")
+	ctx := context.Background()
+	for name, c := range map[string]struct {
+		before bool
+		setup  bool // it says what was set before
+		sets   bool
+		want   bool
+	}{
+		"a setup closed it":            {before: false, setup: true, sets: true, want: false},
+		"it was closed before":         {before: true, setup: true, sets: true, want: true},
+		"a setup without a home":       {before: true, setup: true, sets: false, want: true},
+		"another change, closed":       {before: true, sets: true, want: true},
+		"another change, never closed": {before: false, sets: false, want: false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			db, err := gorm.Open(sqlite.Open(filepath.Join(t.TempDir(), "net.db")),
+				&gorm.Config{Logger: logger.Default.LogMode(logger.Silent)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := db.AutoMigrate(&domain.NetworkInterface{}, &domain.LANConfig{}, &domain.WifiConfig{},
+				&domain.VPNProfile{}, &domain.NasNetVPN{}, &domain.ApplyRecord{}); err != nil {
+				t.Fatal(err)
+			}
+			lans := repository.NewLANRepository(db)
+			if err := lans.SetPanelHomeOnly(ctx, c.before); err != nil {
+				t.Fatal(err)
+			}
+			paths := system.Paths{StateDir: t.TempDir(), CloudInitDir: t.TempDir()}
+			be := system.NewFakeBackend()
+			panel := &system.Applier{Paths: paths, Repo: repository.NewApplyRepository(db), Now: time.Now,
+				Snap: usecase.NewSnapshotter(usecase.Deps{Backend: be, Paths: paths, LANRepo: lans})}
+			plan := system.Plan{Ops: []system.Op{{Desc: "home", Do: func(ctx context.Context) error { return lans.SetPanelHomeOnly(ctx, c.sets) }}}}
+			if c.setup {
+				plan.Snapshot = func(_ context.Context, s *system.Snapshot) error {
+					s.PanelHomeOnly = &c.before
+					return nil
+				}
+			}
+			rec, err := panel.Apply(ctx, plan, false)
+			if err != nil {
+				t.Fatal(err)
+			}
+			timer := rollbackApplier(db, be, paths)
+			timer.Snap.Nft, timer.Reload = nil, nil
+			timer.Now = func() time.Time { return rec.Deadline.Add(time.Second) }
+			if did, err := timer.Rollback(ctx, true); err != nil || !did {
+				t.Fatalf("rollback: did=%v err=%v", did, err)
+			}
+			if lan, err := lans.Get(ctx); err != nil || lan.PanelHomeOnly != c.want {
+				t.Errorf("closed: %v, want %v (%v)", lan.PanelHomeOnly, c.want, err)
+			}
+		})
+	}
+}

@@ -25,6 +25,9 @@ type LANConfig struct {
 	// InputFirewall arms filter_in. Off by default: the one change here that can
 	// lock an operator out, so it goes through the dead-man like a role change.
 	InputFirewall bool `gorm:"not null;default:false" json:"input_firewall"`
+	// PanelHomeOnly closes the panel's login on the internet lines. The wizard
+	// turns it on; routers that ran before it stay as they are.
+	PanelHomeOnly bool `gorm:"not null;default:false" json:"panel_home_only"`
 
 	CreatedAt time.Time      `json:"created_at"`
 	UpdatedAt time.Time      `json:"updated_at"`

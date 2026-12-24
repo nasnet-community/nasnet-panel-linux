@@ -2,13 +2,20 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"net"
+	"net/netip"
 	"slices"
 	"strings"
+	"sync/atomic"
+	"syscall"
 	"time"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/node/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent/pb"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/httpclient"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/logger"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/xray/realitydest"
 	"google.golang.org/grpc/codes"
@@ -81,6 +88,77 @@ func (u *nodeUsecase) CheckRealityDest(ctx context.Context, nodeID uint, setting
 	return report, nil
 }
 
+// ScanRealityTargets has the node look for sites REALITY can pair with in one
+// small range. An agent from before it answers codes.Unimplemented.
+func (u *nodeUsecase) ScanRealityTargets(ctx context.Context, nodeID uint, req *pb.RealityScanRequest) (*pb.RealityScanResponse, error) {
+	node, err := u.nodeRepo.GetNode(ctx, nodeID)
+	if err != nil {
+		return nil, ErrNodeNotFound
+	}
+	client, err := u.getAgentClient(node)
+	if err != nil {
+		return nil, fmt.Errorf("node is unreachable: %w", err)
+	}
+	defer closeAgentClient(client)
+	old := status.Error(codes.Unimplemented, "the agent on this node can't look for sites yet")
+	sc, ok := client.(agent.RealityScanClient)
+	if !ok {
+		return nil, old
+	}
+	ctx, cancel := agent.WithRPCDeadline(ctx, "ScanRealityTargets")
+	defer cancel()
+	resp, err := sc.ScanRealityTargets(ctx, req)
+	if isUnknownMethod(err) {
+		return nil, old
+	}
+	return resp, err
+}
+
+type anyLine struct{}
+
+// AnyLine lets a site check go around a home internet line that is down. It is
+// for a connection made by hand: the VPN server has no other way to its site.
+func AnyLine(ctx context.Context) context.Context {
+	return context.WithValue(ctx, anyLine{}, true)
+}
+
+// homeLineWait leaves a check, 8 seconds in all, enough time for the other way.
+const homeLineWait = 3 * time.Second
+
+var homeLineDialer = func() *net.Dialer { // replaced in tests
+	return httpclient.MarkedDialer(httpclient.EgressDomestic.Mark(), 0)
+}
+
+// dialRealitySite takes the home internet line to a domestic site, as the VPN
+// server's Xray does. The rest goes out unmarked, as before.
+func (u *nodeUsecase) dialRealitySite(ctx context.Context, network, address string) (net.Conn, error) {
+	around := ctx.Value(anyLine{}) != nil
+	homeCtx, giveUp := context.WithCancel(ctx)
+	defer giveUp()
+	var overHome atomic.Bool
+	home := homeLineDialer()
+	home.ControlContext = func(ctx context.Context, network, address string, c syscall.RawConn) error {
+		if !u.leadsHome(ctx, address) {
+			return nil
+		}
+		if !overHome.Swap(true) && around {
+			time.AfterFunc(homeLineWait, giveUp)
+		}
+		return home.Control(network, address, c)
+	}
+	conn, err := home.DialContext(homeCtx, network, address)
+	// A site that refuses was reached, so the line works
+	if err == nil || !around || !overHome.Load() || errors.Is(err, syscall.ECONNREFUSED) {
+		return conn, err
+	}
+	return (&net.Dialer{}).DialContext(ctx, network, address)
+}
+
+func (u *nodeUsecase) leadsHome(ctx context.Context, address string) bool {
+	to, err := netip.ParseAddrPort(address)
+	return err == nil && u.domesticAddr != nil && u.domesticAddr(ctx, to.Addr().Unmap())
+}
+
 // isUnknownMethod matches the reverse tunnel's answer for an RPC the agent
 // build does not dispatch; direct gRPC reports codes.Unimplemented instead.
 func isUnknownMethod(err error) bool {
@@ -111,7 +189,11 @@ func (u *nodeUsecase) guardRealityDest(ctx context.Context, inbound, prev *domai
 		}).Warn("[guardRealityDest] Destination check skipped, node offline")
 		return nil
 	}
-	report, err := u.CheckRealityDest(ctx, inbound.NodeID, inbound.RealitySettings)
+	check := ctx
+	if !u.ofHomeVPN(inbound) {
+		check = AnyLine(ctx)
+	}
+	report, err := u.CheckRealityDest(check, inbound.NodeID, inbound.RealitySettings)
 	if err != nil {
 		logger.GetLogger().WithError(err).WithFields(map[string]interface{}{
 			"node_id": inbound.NodeID,
@@ -123,6 +205,15 @@ func (u *nodeUsecase) guardRealityDest(ctx context.Context, inbound, prev *domai
 		return &RealityDestError{Report: report}
 	}
 	return nil
+}
+
+// ofHomeVPN tells the VPN server's own connection from those made by hand.
+func (u *nodeUsecase) ofHomeVPN(inbound *domain.Inbound) bool {
+	if u.homeVPN == nil {
+		return false
+	}
+	part, ok := u.homeVPN.XrayPart(inbound.NodeID)
+	return ok && slices.Contains(part.InboundTags, inbound.Tag)
 }
 
 func sameRealityDest(a, b *domain.RealitySettings) bool {

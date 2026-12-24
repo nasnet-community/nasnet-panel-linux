@@ -1,0 +1,156 @@
+{
+  "call": [
+    "ok",
+    "failed",
+    "no_outside_line",
+    "no_address"
+  ],
+  "errors": {
+    "install_failed": "The install stopped at {{what}}. Nothing is left on the VPS.",
+    "internal": "Something went wrong here.",
+    "modem_refused": "The modem didn't open the port.",
+    "no_disk": "The router has no room left.",
+    "no_site": "No site that fits was found.",
+    "port_taken": "Port {{port}} is used by {{holder}}.",
+    "start_failed": "The VPN server didn't start.",
+    "tunnel_down": "The router can't connect to the VPN server on the VPS.",
+    "vps_host_key": "This is not the same VPS as before.",
+    "vps_in_use": "Another panel uses this VPS.",
+    "vps_login": "The VPS didn't accept the login.",
+    "vps_login_gone": "The panel restarted. Sign in to the VPS again.",
+    "vps_unfit": "This VPS can't be used: {{why}}.",
+    "vps_unreachable": "The VPS doesn't answer."
+  },
+  "forward_reason": [
+    "no_answer",
+    "refused",
+    "port_taken"
+  ],
+  "found_in": [
+    "nearby",
+    "hosting",
+    "known",
+    "by_hand"
+  ],
+  "healths": [
+    "vpn_down",
+    "line_down",
+    "vps_down",
+    "port_closed",
+    "address_changed",
+    "starting",
+    "working"
+  ],
+  "holds": [
+    "none",
+    "held",
+    "started",
+    "dropped"
+  ],
+  "needs": [
+    "retry",
+    "login"
+  ],
+  "opened_by": [
+    "panel",
+    "by_hand",
+    "none"
+  ],
+  "outside": [
+    "reached",
+    "not_reached",
+    "unknown"
+  ],
+  "outside_from": [
+    "line",
+    "modem",
+    "lookup"
+  ],
+  "phases": [
+    "idle",
+    "held",
+    "working",
+    "failed",
+    "needs_login",
+    "done"
+  ],
+  "port_on_modem": [
+    "unknown",
+    "free",
+    "ours",
+    "taken"
+  ],
+  "public_ip": [
+    "direct",
+    "modem_opens",
+    "forward_needed",
+    "reached",
+    "not_reached",
+    "no_public_ip"
+  ],
+  "shared": [
+    "yes",
+    "no",
+    "likely",
+    "unknown"
+  ],
+  "states": [
+    "not_set_up",
+    "setting_up",
+    "failed",
+    "needs_login",
+    "on",
+    "switched_off"
+  ],
+  "step_states": [
+    "next",
+    "working",
+    "ok",
+    "warn",
+    "failed"
+  ],
+  "steps": {
+    "public_ip": [
+      "modem",
+      "site",
+      "start",
+      "person",
+      "test"
+    ],
+    "vps": [
+      "sign_in",
+      "install",
+      "site",
+      "start",
+      "connect",
+      "person",
+      "test"
+    ]
+  },
+  "tunnel": [
+    "connected",
+    "down"
+  ],
+  "vps": [
+    "ready",
+    "foreign",
+    "unreachable",
+    "login_failed",
+    "needs_root",
+    "host_key_changed",
+    "unsupported",
+    "has_agent",
+    "has_xray",
+    "no_space",
+    "missing_tool"
+  ],
+  "why_not": [
+    "no_domestic_line",
+    "not_router_setup"
+  ],
+  "work_states": [
+    "idle",
+    "running",
+    "done"
+  ]
+}

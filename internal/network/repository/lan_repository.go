@@ -18,6 +18,9 @@ type LANRepository interface {
 	// DisarmInputFirewall turns the firewall off after a revert: the dead-man
 	// restores the kernel but not the intent, so it would come back armed.
 	DisarmInputFirewall(ctx context.Context) error
+	// SetPanelHomeOnly has a call of its own: Save is the home network's form,
+	// which doesn't know it and must not turn it off.
+	SetPanelHomeOnly(ctx context.Context, on bool) error
 }
 
 type lanRepository struct {
@@ -64,7 +67,7 @@ func (r *lanRepository) Save(ctx context.Context, cfg *domain.LANConfig) error {
 		err := r.db.WithContext(ctx).Where("node_id = ?", cfg.NodeID).First(&existing).Error
 		switch {
 		case errors.Is(err, gorm.ErrRecordNotFound):
-			return r.db.WithContext(ctx).Create(cfg).Error
+			return r.db.WithContext(ctx).Omit("PanelHomeOnly").Create(cfg).Error
 		case err != nil:
 			return err
 		}
@@ -81,4 +84,16 @@ func (r *lanRepository) Save(ctx context.Context, cfg *domain.LANConfig) error {
 func (r *lanRepository) DisarmInputFirewall(ctx context.Context) error {
 	return r.db.WithContext(ctx).Model(&domain.LANConfig{}).
 		Where("node_id = ?", 1).Update("input_firewall", false).Error
+}
+
+func (r *lanRepository) SetPanelHomeOnly(ctx context.Context, on bool) error {
+	res := r.db.WithContext(ctx).Model(&domain.LANConfig{}).
+		Where("node_id = ?", 1).Update("panel_home_only", on)
+	if res.Error != nil || res.RowsAffected > 0 || !on {
+		return res.Error
+	}
+	// No home network yet. Its defaults are what everybody reads without a row.
+	cfg := DefaultLANConfig()
+	cfg.PanelHomeOnly = true
+	return r.db.WithContext(ctx).Create(&cfg).Error
 }

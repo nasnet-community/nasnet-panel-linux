@@ -1,0 +1,48 @@
+{
+  "public_ip": {
+    "on": true,
+    "way": "public_ip",
+    "person": "Sara",
+    "host": "",
+    "port": 443,
+    "site": "",
+    "vps": null
+  },
+  "vps": {
+    "on": true,
+    "way": "vps",
+    "person": "Sara",
+    "host": "",
+    "port": 0,
+    "site": "",
+    "vps": {
+      "address": "192.0.2.45",
+      "ssh_port": 22,
+      "user": "root",
+      "login_id": "login-1"
+    }
+  },
+  "off": {
+    "on": false
+  },
+  "check_public_ip": {
+    "kind": "public_ip",
+    "interface_id": 3,
+    "outside_interface_id": 4,
+    "port": 443,
+    "call": false
+  },
+  "check_vps": {
+    "kind": "vps",
+    "interface_id": 3,
+    "address": "192.0.2.45",
+    "ssh_port": 22,
+    "user": "root",
+    "password": "sample-pass-22",
+    "key": "",
+    "key_passphrase": ""
+  },
+  "remove_clean": {
+    "vps": "clean"
+  }
+}

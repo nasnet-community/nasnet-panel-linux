@@ -326,6 +326,7 @@ func (s *stubUsecase) DeletePortForward(_ context.Context, id uint) error {
 func (s *stubUsecase) OnInboundsChanged(context.Context) error               { return nil }
 func (s *stubUsecase) RefreshDomesticRanges(context.Context) error           { return nil }
 func (s *stubUsecase) IsDomesticAddr(context.Context, netip.Addr) bool       { return false }
+func (s *stubUsecase) DomesticPrefixes(context.Context) []netip.Prefix       { return nil }
 func (s *stubUsecase) StartRangesRefreshLoop(context.Context, time.Duration) {}
 
 func stubVerdictErr(vs []domain.Verdict, confirmed bool) error {
@@ -365,8 +366,9 @@ func (s *stubUsecase) Apply(_ context.Context, _ domain.ChangeRequest) (*usecase
 	return &usecase.ApplyView{PlanID: 7, ConfirmDeadlineUnix: 1_800_000_090}, nil
 }
 
-func (s *stubUsecase) Confirm(_ context.Context, id uint) error {
+func (s *stubUsecase) Confirm(ctx context.Context, id uint) error {
 	s.confirmedID = id
+	s.confirmedBy, _ = domain.CallerFrom(ctx)
 	return s.confirmErr
 }
 func (s *stubUsecase) RollbackPlan(context.Context, uint) error       { return nil }

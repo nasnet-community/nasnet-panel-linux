@@ -117,7 +117,9 @@ type Snapshot struct {
 
 	Host *HostState `json:"host,omitempty"`
 
-	// The next three are set by a setup, the one apply that changes them.
+	// The next four are set by a setup, the one apply that changes them.
+	// PanelHomeOnly is what was set before. Nil: this apply has no say in it.
+	PanelHomeOnly  *bool             `json:"panel_home_only,omitempty"`
 	NasNetCaptured bool              `json:"nasnet_captured,omitempty"`
 	NasNet         *domain.NasNetVPN `json:"nasnet,omitempty"`
 	// DropProfiles are VPNs stored for this apply only.
@@ -145,6 +147,8 @@ type Snapshotter struct {
 	// And the wifi rows. Both nil is fine: older snapshots have no wifi either.
 	CaptureWifi func(context.Context) ([]domain.WifiConfig, error)
 	RestoreWifi func(context.Context, []domain.WifiConfig) error
+	// RestorePanelAccess opens or closes the panel's login, as it was before a setup.
+	RestorePanelAccess func(context.Context, bool) error
 	// What only a setup changes on the VPN side.
 	RestoreNasNet func(context.Context, *domain.NasNetVPN) error
 	DropProfiles  func(context.Context, []uint) error
@@ -342,6 +346,11 @@ func (s *Snapshotter) Restore(ctx context.Context, snap *Snapshot) error {
 	if snap.LANConfig != nil && s.RestoreLAN != nil {
 		if err := s.RestoreLAN(ctx, snap.LANConfig); err != nil {
 			errs = append(errs, fmt.Sprintf("restore the LAN row: %v", err))
+		}
+	}
+	if snap.PanelHomeOnly != nil && s.RestorePanelAccess != nil {
+		if err := s.RestorePanelAccess(ctx, *snap.PanelHomeOnly); err != nil {
+			errs = append(errs, fmt.Sprintf("restore who the panel opens for: %v", err))
 		}
 	}
 

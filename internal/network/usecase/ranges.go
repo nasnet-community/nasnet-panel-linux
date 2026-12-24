@@ -63,20 +63,23 @@ func (u *networkUsecase) RefreshDomesticRanges(ctx context.Context) error {
 // IsDomesticAddr checks addr against the ranges the LAN split uses, so the
 // box's own dials can follow the same split.
 func (u *networkUsecase) IsDomesticAddr(ctx context.Context, addr netip.Addr) bool {
-	if _, _, err := u.domesticSets(ctx); err != nil {
-		return false
-	}
-	u.setsMu.Lock()
-	prefixes := u.domesticPrefixes
-	u.setsMu.Unlock()
-
 	addr = addr.Unmap()
-	for _, p := range prefixes {
+	for _, p := range u.DomesticPrefixes(ctx) {
 		if p.Contains(addr) {
 			return true
 		}
 	}
 	return false
+}
+
+// DomesticPrefixes is that list itself, for Xray's rules. Don't change it.
+func (u *networkUsecase) DomesticPrefixes(ctx context.Context) []netip.Prefix {
+	if _, _, err := u.domesticSets(ctx); err != nil {
+		return nil
+	}
+	u.setsMu.Lock()
+	defer u.setsMu.Unlock()
+	return u.domesticPrefixes
 }
 
 // parseDomesticPrefixes keeps the geoip sets in a form Go can look up.

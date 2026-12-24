@@ -16,6 +16,7 @@ import (
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent/embedded"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/publicaddr"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/xray"
 	"github.com/sirupsen/logrus"
 	"gorm.io/gorm"
 )
@@ -192,7 +193,8 @@ func tunnelPortTaken(ctx context.Context, d tunnelDeps, nodeID uint, port int) (
 	case n.IsLocal():
 		reserved = append(reserved, d.PanelPort, d.HubPort)
 	default:
-		reserved = append(reserved, n.AgentPort)
+		// the VPN server's VPS has a loopback inbound there
+		reserved = append(reserved, n.AgentPort, xray.HomeVPNHopPort)
 	}
 	for _, p := range reserved {
 		if p == port {

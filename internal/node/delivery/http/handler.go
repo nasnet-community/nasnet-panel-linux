@@ -984,7 +984,7 @@ func (h *Handler) CheckRealityDest(c *gin.Context) {
 		c.JSON(http.StatusBadRequest, gin.H{"success": false, "error": err.Error()})
 		return
 	}
-	report, err := h.nodeUsecase.CheckRealityDest(c.Request.Context(), uint(nodeID), &settings)
+	report, err := h.nodeUsecase.CheckRealityDest(usecase.AnyLine(c.Request.Context()), uint(nodeID), &settings)
 	if err != nil {
 		code := http.StatusBadRequest
 		if errors.Is(err, usecase.ErrNodeNotFound) {

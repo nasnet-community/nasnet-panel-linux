@@ -253,6 +253,7 @@ func (u *nodeUsecase) buildNodeConfigForDiff(ctx context.Context, node *domain.N
 		WithBalancingRules(balancingRules).
 		WithReverseProxies(reverseProxies).
 		WithReverseTunnels(portals, bridges).
+		WithHomeVPN(u.homeVPNConfig(ctx, node)).
 		WithUsers(usersMap).
 		WithTunnelSocks(socks).
 		WithAPI(true, apiPort).
