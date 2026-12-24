@@ -30,7 +30,7 @@ var errUntested = errors.New("no site to try the link with")
 // Its address is compared, not dialled: many servers can't reach themselves by
 // their public one.
 func (j *job) tryLink(ctx context.Context) error {
-	link, at := j.result.Link, linkAddress(j.result.Link)
+	link, at := j.result.Link, LinkAddress(j.result.Link)
 	host, port, err := net.SplitHostPort(at)
 	if err != nil {
 		return errors.New("the link has no address in it")
@@ -47,13 +47,13 @@ func (j *job) tryLink(ctx context.Context) error {
 		// A handshake would count as the phone's.
 		return j.matchDevice(ctx, in)
 	case domain.TypeVLESSReality:
-		if err := matchReality(link, in); err != nil {
+		if err := MatchReality(link, in); err != nil {
 			return err
 		}
 	}
 
 	// The queue takes a new person off the running Xray and puts them back.
-	j.waitForQueue(ctx)
+	j.s.waitForQueue(ctx, j.result.SubscriptionID)
 	tryCtx, cancel := context.WithTimeout(ctx, linkTimeout)
 	defer cancel()
 	first := j.target
@@ -63,23 +63,42 @@ func (j *job) tryLink(ctx context.Context) error {
 		}
 	}
 	local := strings.Replace(link, "@"+at, "@"+net.JoinHostPort("127.0.0.1", port), 1)
+	return j.s.tryAt(ctx, tryCtx, local, first+":443", func() (string, error) {
+		second, err := j.s.cover.other(tryCtx, first)
+		return second + ":443", err
+	})
+}
+
+// TryLink tries a person's link with one site only, for the VPN server on a
+// router: other sites may not have a way out there yet. tested is false when it
+// can't be told whose fault it was.
+func (s *ServerSetup) TryLink(ctx context.Context, subID uint, link, site string) (tested bool, err error) {
+	s.waitForQueue(ctx, subID)
+	tryCtx, cancel := context.WithTimeout(ctx, linkTimeout)
+	defer cancel()
+	err = s.tryAt(ctx, tryCtx, link, site, nil)
+	return !errors.Is(err, errUntested), err
+}
+
+// tryAt tries the link with a site, and in turns with another one if there is any.
+func (s *ServerSetup) tryAt(ctx, tryCtx context.Context, link, first string, another func() (string, error)) (err error) {
 	sites, refused := []string{first}, 0
 	for i := range linkTries {
 		var ours bool
-		if ours, err = j.tryOnce(tryCtx, local, sites[i%len(sites)]+":443"); err == nil {
+		if ours, err = s.tryOnce(tryCtx, link, sites[i%len(sites)]); err == nil {
 			return nil
 		}
 		if ours {
 			refused++
 		}
-		if i == 0 {
-			if second, err := j.s.cover.other(tryCtx, first); err == nil {
+		if i == 0 && another != nil {
+			if second, err := another(); err == nil {
 				sites = append(sites, second)
 			}
 		}
 		select {
 		case <-tryCtx.Done():
-		case <-time.After(j.s.linkEvery):
+		case <-time.After(s.linkEvery):
 		}
 	}
 	if ctx.Err() != nil {
@@ -87,29 +106,29 @@ func (j *job) tryLink(ctx context.Context) error {
 	}
 	// Once can be Xray still starting.
 	if refused > 1 {
-		return withoutLink(err, local)
+		return withoutLink(err, link)
 	}
-	return fmt.Errorf("%w: %w", errUntested, withoutLink(err, local))
+	return fmt.Errorf("%w: %w", errUntested, withoutLink(err, link))
 }
 
 // tryOnce tries the link, and at the same time the site without it. Only when
 // the site is fine was it this server that turned the link away.
-func (j *job) tryOnce(ctx context.Context, link, site string) (ours bool, err error) {
+func (s *ServerSetup) tryOnce(ctx context.Context, link, site string) (ours bool, err error) {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	waits := make(chan error, 1)
-	go func() { waits <- j.s.d.Waits(ctx, site) }()
-	if err := j.s.d.TryLink(ctx, link, site); err != nil {
+	go func() { waits <- s.d.Waits(ctx, site) }()
+	if err := s.d.TryLink(ctx, link, site); err != nil {
 		return <-waits == nil, err
 	}
 	return false, nil
 }
 
-func (j *job) waitForQueue(ctx context.Context) {
+func (s *ServerSetup) waitForQueue(ctx context.Context, subID uint) {
 	ctx, cancel := context.WithTimeout(ctx, queueWait)
 	defer cancel()
 	for {
-		busy, err := j.s.d.Queued(ctx, j.result.SubscriptionID)
+		busy, err := s.d.Queued(ctx, subID)
 		if err != nil {
 			logger.GetLogger().WithError(err).Warn("[Setup] Can't tell if the queue is done with the new person")
 			return
@@ -120,25 +139,34 @@ func (j *job) waitForQueue(ctx context.Context) {
 		select {
 		case <-ctx.Done():
 			return
-		case <-time.After(j.s.linkEvery):
+		case <-time.After(s.linkEvery):
 		}
 	}
 }
 
-// matchReality catches what a try doesn't show: a phone app can wait forever on
+// MatchReality catches what a try doesn't show: a phone app can wait forever on
 // a wrong transport.
-func matchReality(link string, in *nodeDomain.Inbound) error {
+func MatchReality(link string, in *nodeDomain.Inbound) error {
 	u, err := url.Parse(link)
 	if err != nil {
 		return errors.New("the link can't be read")
 	}
-	r := in.GetRealitySettingsOrDefault()
+	r, t := in.GetRealitySettingsOrDefault(), in.TransportSettings
+	if t == nil {
+		t = &nodeDomain.TransportSettings{}
+	}
+	site := "" // the later ones are for old links
+	if len(r.ServerNames) > 0 {
+		site = r.ServerNames[0]
+	}
 	q := u.Query()
 	for _, c := range []struct{ what, got, want string }{
 		{"transport", q.Get("type"), in.Network},
 		{"security", q.Get("security"), in.Security},
 		{"flow", q.Get("flow"), in.UserFlow()},
-		{"site name", q.Get("sni"), strings.Join(r.ServerNames, ",")},
+		{"path", q.Get("path"), t.Path},
+		{"mode", q.Get("mode"), t.Mode},
+		{"site name", q.Get("sni"), site},
 		{"public key", q.Get("pbk"), r.PublicKey},
 		{"short ID", q.Get("sid"), r.ShortID},
 	} {
@@ -176,9 +204,9 @@ func (j *job) matchDevice(ctx context.Context, in *nodeDomain.Inbound) error {
 	return wrong
 }
 
-// linkAddress is the host:port of a share link. url.Parse would trip over the
+// LinkAddress is the host:port of a share link. url.Parse would trip over the
 // keys some links have in front of it.
-func linkAddress(link string) string {
+func LinkAddress(link string) string {
 	if i := strings.IndexAny(link, "?#"); i >= 0 {
 		link = link[:i]
 	}

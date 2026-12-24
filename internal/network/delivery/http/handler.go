@@ -182,8 +182,8 @@ func (h *Handler) Identify(c *gin.Context) {
 		gin.H{"success": false, "error": "identify is not available in stage 1"})
 }
 
-// callerOf reads the connection itself: a forwarded-for header can say anything.
-func callerOf(c *gin.Context) domain.Caller {
+// CallerOf reads the connection itself: a forwarded-for header can say anything.
+func CallerOf(c *gin.Context) domain.Caller {
 	caller := domain.Caller{Host: c.Request.Host}
 	if host, _, err := net.SplitHostPort(c.Request.RemoteAddr); err == nil {
 		caller.Peer = host
@@ -202,7 +202,7 @@ func (h *Handler) Plan(c *gin.Context) {
 		fail(c, http.StatusBadRequest, err)
 		return
 	}
-	req.Caller = callerOf(c)
+	req.Caller = CallerOf(c)
 	view, err := h.uc.Plan(c.Request.Context(), req)
 	if err != nil {
 		fail(c, http.StatusInternalServerError, err)
@@ -218,7 +218,7 @@ func (h *Handler) Apply(c *gin.Context) {
 		fail(c, http.StatusBadRequest, err)
 		return
 	}
-	req.Caller = callerOf(c)
+	req.Caller = CallerOf(c)
 
 	plan, err := h.uc.Plan(c.Request.Context(), req)
 	if err != nil {
@@ -248,7 +248,7 @@ func (h *Handler) Confirm(c *gin.Context) {
 	}
 	_ = c.ShouldBindJSON(&body) // empty body is valid
 
-	if err := h.uc.Confirm(c.Request.Context(), body.PlanID); err != nil {
+	if err := h.uc.Confirm(domain.WithCaller(c.Request.Context(), CallerOf(c)), body.PlanID); err != nil {
 		code := http.StatusBadRequest
 		if errors.Is(err, domain.ErrStillApplying) {
 			code = http.StatusConflict // ask again in a moment

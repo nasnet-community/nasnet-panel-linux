@@ -17,8 +17,12 @@ import (
 	"github.com/nasnet-community/nasnet-panel-linux/internal/node/domain"
 )
 
-// bundledAgentPath is the binary AutoUpdateAgent pushes to a platform.
+// bundledAgentPath is the binary AutoUpdateAgent pushes to a platform. The node
+// says itself what it is, so only a plain word gets into the path.
 func bundledAgentPath(osName, arch string) string {
+	if strings.ContainsAny(osName, "/\\") {
+		osName = "unknown"
+	}
 	return filepath.Join(agentBinaryDir, fmt.Sprintf("nasnet-agent-%s-%s", strings.ToLower(osName), normalizeArch(strings.ToLower(arch))))
 }
 
@@ -33,9 +37,9 @@ var bundledSums struct {
 	m  map[string]fileSum
 }
 
-// bundledAgentSum is the SHA-256 of a shipped agent ("" when there is none).
+// BundledAgentSum is the SHA-256 of a shipped agent ("" when there is none).
 // Pages poll this, so a file is hashed again only once it changes.
-func bundledAgentSum(path string) string {
+func BundledAgentSum(path string) string {
 	if abs, err := filepath.Abs(path); err == nil {
 		path = abs
 	}
@@ -109,10 +113,10 @@ func agentBuildOlder(a, b string) bool {
 	return false
 }
 
-// agentUpdateDue: the hub ships a build the node doesn't run, and not an older
+// AgentUpdateDue: the hub ships a build the node doesn't run, and not an older
 // one. Builds decide, since dev builds can share a version; a node that never
 // named its build goes by version.
-func agentUpdateDue(running, runningBuild, bundled, bundledBuild string) bool {
+func AgentUpdateDue(running, runningBuild, bundled, bundledBuild string) bool {
 	switch {
 	case bundledBuild == "", running == "" && runningBuild == "":
 		return false // nothing to install, or nothing to compare it with
@@ -131,8 +135,8 @@ func (u *nodeUsecase) agentUpdate(node *domain.Node, running string) (due bool, 
 		return false, "", ""
 	}
 	build = u.agentBuild(node.ID)
-	bundledBuild = bundledAgentSum(bundledAgentPath(node.LastHostInfo.OS, node.LastHostInfo.Arch))
-	return agentUpdateDue(running, build, bundledAgentVersion(), bundledBuild), build, bundledBuild
+	bundledBuild = BundledAgentSum(bundledAgentPath(node.LastHostInfo.OS, node.LastHostInfo.Arch))
+	return AgentUpdateDue(running, build, bundledAgentVersion(), bundledBuild), build, bundledBuild
 }
 
 // AgentUpdates says, for each remote full node, whether the hub ships an agent it doesn't run.

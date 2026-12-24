@@ -32,8 +32,17 @@ func (p *pooledAgentClient) ProbeRealityDest(ctx context.Context, req *pb.Realit
 	return client.ProbeRealityDest(ctx, req)
 }
 
+func (p *pooledAgentClient) ScanRealityTargets(ctx context.Context, req *pb.RealityScanRequest) (*pb.RealityScanResponse, error) {
+	client, ok := p.NodeClient.(agent.RealityScanClient)
+	if !ok {
+		return nil, status.Error(codes.Unimplemented, "looking for REALITY sites requires an updated agent")
+	}
+	return client.ScanRealityTargets(ctx, req)
+}
+
 var _ agent.PoolClient = (*pooledAgentClient)(nil)
 var _ agent.RealityDestClient = (*pooledAgentClient)(nil)
+var _ agent.RealityScanClient = (*pooledAgentClient)(nil)
 
 func (p *pooledAgentClient) StarlinkHandle(ctx context.Context, req *pb.StarlinkHandleRequest) (*pb.StarlinkHandleResponse, error) {
 	client, ok := p.NodeClient.(agent.StarlinkPassthroughClient)

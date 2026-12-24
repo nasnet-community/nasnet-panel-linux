@@ -32,9 +32,10 @@ type confirmer struct {
 	token string
 	kept  bool
 	fail  error
+	home  string // the one device at home, when it matters
 }
 
-func (f *confirmer) ConfirmByToken(_ context.Context, token string) error {
+func (f *confirmer) ConfirmByToken(ctx context.Context, token string) error {
 	switch {
 	case f.fail != nil:
 		return f.fail
@@ -42,6 +43,9 @@ func (f *confirmer) ConfirmByToken(_ context.Context, token string) error {
 		return networkDomain.ErrNothingWaiting
 	case subtle.ConstantTimeCompare([]byte(token), []byte(f.token)) != 1:
 		return networkDomain.ErrWrongToken
+	}
+	if from, _ := networkDomain.CallerFrom(ctx); f.home != "" && from.Peer != f.home {
+		return networkDomain.ErrKeepFromHome
 	}
 	f.token, f.kept = "", true
 	return nil
@@ -140,6 +144,26 @@ func TestConfirmWhileTheSetupStillRuns(t *testing.T) {
 	c.fail = nil
 	if w := call(r, "POST", "/setup/confirm", `{"token":"right-token"}`, "198.51.100.7"); w.Code != http.StatusOK || !c.kept {
 		t.Fatalf("when it is done: %d %s", w.Code, w.Body)
+	}
+}
+
+// A page that was open before keeps its connection, also where the panel is
+// closed now. Its yes doesn't count, and it isn't a guess either.
+func TestConfirmHasToComeFromHome(t *testing.T) {
+	c := &confirmer{token: "right-token", home: "10.77.0.120"}
+	r, _ := setup(t, c)
+	for i := range 8 {
+		req := httptest.NewRequest("POST", "/setup/confirm", strings.NewReader(`{"token":"right-token"}`))
+		req.RemoteAddr = "198.51.100.7:4000"
+		req.Header.Set("X-Forwarded-For", c.home) // anybody can write this
+		w := httptest.NewRecorder()
+		r.ServeHTTP(w, req)
+		if w.Code != http.StatusConflict || c.kept || !strings.Contains(w.Body.String(), "from the home network") {
+			t.Fatalf("try %d from outside: %d %s", i, w.Code, w.Body)
+		}
+	}
+	if w := call(r, "POST", "/setup/confirm", `{"token":"right-token"}`, c.home); w.Code != http.StatusOK || !c.kept {
+		t.Fatalf("from home: %d %s", w.Code, w.Body)
 	}
 }
 

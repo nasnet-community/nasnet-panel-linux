@@ -1,0 +1,26 @@
+{
+  "connected": {
+    "connected": true,
+    "at": "2026-12-22T12:41:00Z",
+    "bytes": 5321,
+    "port_reached": true,
+    "packets": 12,
+    "seconds_waiting": 48
+  },
+  "waiting": {
+    "connected": false,
+    "at": null,
+    "bytes": 0,
+    "port_reached": false,
+    "packets": 0,
+    "seconds_waiting": 40
+  },
+  "waiting_vps": {
+    "connected": false,
+    "at": null,
+    "bytes": 0,
+    "port_reached": false,
+    "packets": -1,
+    "seconds_waiting": 40
+  }
+}

@@ -22,6 +22,7 @@ type fakeDHCP struct {
 	naks   int
 	silent int // how many packets to swallow first
 	opts   []byte
+	asked  func() bool // somebody wants the address: does it answer?
 }
 
 func (f *fakeDHCP) Send(pkt []byte) error {
@@ -39,6 +40,9 @@ func (f *fakeDHCP) Send(pkt []byte) error {
 	}
 	reply := byte(dhcpOffer)
 	if kind == dhcpRequest {
+		if f.asked != nil && !f.asked() {
+			return nil
+		}
 		reply = dhcpAck
 		if f.naks > 0 {
 			f.naks--
@@ -128,6 +132,23 @@ func TestAskDHCP_StopsAtOnce(t *testing.T) {
 	}
 	if time.Since(start) > time.Second {
 		t.Error("a stop waited for the server")
+	}
+}
+
+// By then the modem has written the address down for us. Only who knows about it
+// can hand it back.
+func TestAskDHCP_StoppedAfterItAsked(t *testing.T) {
+	ask := func(answers bool) (*DHCPLease, error) {
+		ctx, cancel := context.WithCancel(context.Background())
+		defer cancel()
+		return askDHCP(ctx, &fakeDHCP{asked: func() bool { cancel(); return answers }}, testMAC)
+	}
+	if l, err := ask(true); err != nil || l.Addr.Addr().String() != "192.168.1.34" {
+		t.Errorf("lease = %+v, %v", l, err)
+	}
+	start := time.Now()
+	if _, err := ask(false); !errors.Is(err, context.Canceled) || time.Since(start) > 2*dhcpLate {
+		t.Errorf("err = %v after %s", err, time.Since(start))
 	}
 }
 

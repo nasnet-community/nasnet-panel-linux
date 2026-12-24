@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/gin-gonic/gin"
+	homevpn "github.com/nasnet-community/nasnet-panel-linux/internal/homevpn/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/usecase"
 )
@@ -21,6 +22,7 @@ type stubSetup struct {
 	run         *domain.SetupRun
 	err         error
 	confirmed   uint
+	confirmedBy domain.Caller
 	undone      int
 	setupCalled bool
 }
@@ -41,7 +43,11 @@ func (s *stubSetup) CurrentSetup(context.Context) (*domain.SetupRequest, error) 
 	return &domain.SetupRequest{Setup: domain.SetupTwoLines}, s.err
 }
 
-func (s *stubSetup) ConfirmSetup(_ context.Context, id uint) error { s.confirmed = id; return s.err }
+func (s *stubSetup) ConfirmSetup(ctx context.Context, id uint) error {
+	s.confirmed = id
+	s.confirmedBy, _ = domain.CallerFrom(ctx)
+	return s.err
+}
 
 func (s *stubSetup) UndoSetup(context.Context) (*domain.SetupRun, error) {
 	s.undone++
@@ -53,10 +59,15 @@ func (s *stubSetup) StartSetupWatch(context.Context)              {}
 
 func setupCall(t *testing.T, uc *stubUsecase, method, path, body string) *httptest.ResponseRecorder {
 	t.Helper()
+	return callFromALine(t, uc, method, "/setup"+path, body)
+}
+
+func callFromALine(t *testing.T, uc *stubUsecase, method, path, body string) *httptest.ResponseRecorder {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
 	r := gin.New()
 	NewHandler(uc, true).RegisterRoutes(r.Group("/api/v1"))
-	req := httptest.NewRequest(method, "http://192.168.1.34:9761/api/v1/network/setup"+path, strings.NewReader(body))
+	req := httptest.NewRequest(method, "http://192.168.1.34:9761/api/v1/network"+path, strings.NewReader(body))
 	req.RemoteAddr = "192.168.1.20:50000"
 	req.Header.Set("X-Forwarded-For", "10.9.9.9")
 	req = req.WithContext(context.WithValue(req.Context(), http.LocalAddrContextKey,
@@ -92,7 +103,7 @@ func TestSetupApply_VerdictsAndConflicts(t *testing.T) {
 	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"field":"wifi.ssid"`) {
 		t.Fatalf("code %d: %s", w.Code, w.Body)
 	}
-	for _, err := range []error{domain.ErrSetupRunning, domain.ErrChangeWaiting} {
+	for _, err := range []error{domain.ErrSetupRunning, domain.ErrChangeWaiting, homevpn.ErrBusy, homevpn.ErrNetworkBusy} {
 		uc.err = err
 		if w := setupCall(t, uc, http.MethodPost, "/apply", `{}`); w.Code != http.StatusConflict {
 			t.Fatalf("%v: code %d", err, w.Code)
@@ -132,5 +143,20 @@ func TestSetup_ReadConfirmUndo(t *testing.T) {
 	uc.err = domain.ErrNothingWaiting
 	if w := setupCall(t, uc, http.MethodPost, "/undo", ""); w.Code != http.StatusConflict {
 		t.Fatalf("undo with nothing waiting: %d", w.Code)
+	}
+}
+
+// Where a yes comes from decides if it counts, and a header must not say it.
+func TestConfirm_SaysWhoAsks(t *testing.T) {
+	for path, code := range map[string]int{"/setup/confirm": http.StatusConflict, "/confirm": http.StatusBadRequest} {
+		uc := &stubUsecase{}
+		uc.err, uc.confirmErr = domain.ErrKeepFromHome, domain.ErrKeepFromHome
+		w := callFromALine(t, uc, http.MethodPost, path, "{}")
+		if w.Code != code || !strings.Contains(w.Body.String(), domain.ErrKeepFromHome.Error()) {
+			t.Errorf("%s: %d %s", path, w.Code, w.Body)
+		}
+		if by := uc.confirmedBy; by.Peer != "192.168.1.20" || by.Local != "192.168.1.34" {
+			t.Errorf("%s: asked by %+v", path, by)
+		}
 	}
 }

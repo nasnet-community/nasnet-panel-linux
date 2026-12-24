@@ -243,6 +243,9 @@ func (u *nodeUsecase) ensureUniqueTag(ctx context.Context, inbound *domain.Inbou
 	if strings.HasPrefix(inbound.Tag, xray.TunnelSocksTagPrefix) {
 		return fmt.Errorf("inbound tags starting with %q are kept for tunnels", xray.TunnelSocksTagPrefix)
 	}
+	if domain.IsHomeVPNTag(inbound.Tag) {
+		return fmt.Errorf("inbound tag %q is kept for the VPN server", inbound.Tag)
+	}
 	if domain.IsReverseTag(inbound.Tag) {
 		return fmt.Errorf("inbound tags starting with %q are kept for reverse tunnels", domain.ReverseTagPrefix)
 	}
@@ -622,7 +625,7 @@ func (u *nodeUsecase) ToggleInboundDisabled(ctx context.Context, id uint) (*doma
 	u.notifyInboundsChanged(ctx, inbound.NodeID)
 
 	// Push updated config to agent
-	if inbound.Node != nil {
+	if inbound.Node != nil && !ShouldSkipPush(ctx) {
 		if pushErr := u.pushConfigToAgent(ctx, inbound.Node); pushErr != nil {
 			log.WithError(pushErr).Warn("[ToggleInboundDisabled] Config push failed (will be retried by drift detection)")
 		}
@@ -746,7 +749,7 @@ func (u *nodeUsecase) UpdateInbound(ctx context.Context, inbound *domain.Inbound
 
 	// 2. Update Xray - via agent
 	node, err := u.nodeRepo.GetNode(ctx, inbound.NodeID)
-	if err == nil {
+	if err == nil && !ShouldSkipPush(ctx) {
 		if pushErr := u.pushConfigToAgent(ctx, node); pushErr != nil {
 			// Roll back to the previous good state and restore the live config.
 			if prevErr == nil && prev != nil {

@@ -23,6 +23,7 @@ func NewSnapshotter(d Deps) *system.Snapshotter {
 	}
 	if d.LANRepo != nil {
 		snap.CaptureLAN, snap.RestoreLAN = d.LANRepo.Get, d.LANRepo.Save
+		snap.RestorePanelAccess = d.LANRepo.SetPanelHomeOnly
 	}
 	if d.VPNRepo != nil {
 		snap.CapturePool = d.VPNRepo.Enabled

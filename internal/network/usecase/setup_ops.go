@@ -208,6 +208,19 @@ func (u *networkUsecase) setupOps(d *setupDraft) []system.Op {
 		}
 		return u.reapplyFilterInput(ctx)
 	})
+	// Last, so the browser that started this can watch it to the end.
+	if d.homeOnly() || d.lan.PanelHomeOnly {
+		access := "Open the panel only from home"
+		if !d.homeOnly() {
+			access = "Open the panel from everywhere, there is no home network"
+		}
+		op(access, func(ctx context.Context) error {
+			if err := u.LANRepo.SetPanelHomeOnly(ctx, d.homeOnly()); err != nil {
+				return err
+			}
+			return u.reapplyPanelGuard(ctx)
+		})
+	}
 	return ops
 }
 
@@ -431,6 +444,11 @@ func (u *networkUsecase) setupSnapshot(newProfile uint) func(context.Context, *s
 			was := *st
 			snap.NasNetCaptured, snap.NasNet = true, &was
 		}
+		lan, err := u.LANRepo.Get(ctx)
+		if err != nil {
+			return err
+		}
+		snap.PanelHomeOnly = &lan.PanelHomeOnly
 		if newProfile != 0 {
 			snap.DropProfiles = []uint{newProfile}
 		}

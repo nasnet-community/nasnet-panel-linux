@@ -5,7 +5,18 @@ import (
 
 	nodeDomain "github.com/nasnet-community/nasnet-panel-linux/internal/node/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/publicaddr"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/xray"
 )
+
+// Xray starts for nobody when a tunnel has the port of its own loopback inbound.
+func TestATunnelStaysOffTheHopsPort(t *testing.T) {
+	d := tunnelDeps{Nodes: oneServer{}}
+	for port, want := range map[int]bool{xray.HomeVPNHopPort: true, xray.HomeVPNHopPort - 1: false, 2222: false} {
+		if got, err := tunnelPortTaken(t.Context(), d, 1, port); err != nil || got != want {
+			t.Errorf("port %d is taken: %v, %v", port, got, err)
+		}
+	}
+}
 
 // SSH and MTProto links follow the same rule as every other link.
 func TestTunnelHost(t *testing.T) {

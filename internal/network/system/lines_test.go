@@ -48,6 +48,25 @@ func TestLinePath_FarGateway(t *testing.T) {
 	}
 }
 
+// Two modems of one make both hand out their first address. Closing one port
+// took it off the other too, in the middle of its own check.
+func TestToTakeBack_LeavesTheOtherPortAlone(t *testing.T) {
+	same := netip.MustParsePrefix("192.168.1.50/32")
+	have := []heldAddr{{port: 2, addr: same, left: 170}, {port: 3, addr: same, left: 175},
+		{port: 2, addr: netip.MustParsePrefix("192.168.1.50/24"), left: 170}}
+	named := []netip.Addr{same.Addr()}
+	if got := toTakeBack(have, named, 2); len(got) != 1 || got[0].port != 2 {
+		t.Errorf("closing port 2 takes %+v", got)
+	}
+	if got := toTakeBack(have, named, 9); len(got) != 0 {
+		t.Errorf("a port that is gone takes %+v", got)
+	}
+	// After a crash nobody knows the port any more
+	if got := toTakeBack(have, named, anyPort); len(got) != 2 {
+		t.Errorf("clearing up everything takes %+v", got)
+	}
+}
+
 // After a crash only the kernel knows which addresses were ours.
 func TestGivenAddr(t *testing.T) {
 	named := []netip.Addr{netip.MustParseAddr("10.0.0.50"), netip.MustParseAddr("192.168.100.231")}

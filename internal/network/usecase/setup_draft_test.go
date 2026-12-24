@@ -255,7 +255,7 @@ func TestPlanSetup_NamesThePastedVPN(t *testing.T) {
 func TestSetup_NoHomeNetworkNeedsAYes(t *testing.T) {
 	b := newSetupBox(t)
 	req := b.request()
-	req.Home.InterfaceIDs, req.Wifi = nil, nil
+	req.Home.InterfaceIDs, req.Wifi, req.Caller = nil, nil, onLine
 	vs, run, err := b.uc.ApplySetup(context.Background(), req)
 	if err != nil || run != nil || len(vs) == 0 || vs[0].Level != domain.LevelConfirm || vs[0].Field != "home.interface_ids" {
 		t.Fatalf("%+v %+v %v", vs, run, err)
@@ -271,8 +271,13 @@ func TestSetup_NoHomeNetworkNeedsAYes(t *testing.T) {
 	}
 }
 
+var sayHome = domain.Verdict{Rule: "setup_vpn_server", Level: domain.LevelConfirm, Field: "home",
+	Message: "After this the panel opens only from home. Connect to the home network to go on."}
+
 func TestPlanSetup_WhereThePanelOpensAfterwards(t *testing.T) {
 	b := newSetupBox(t)
+	b.be.AddrList = append(b.be.AddrList, system.Addr{IfName: "nasnet-wg0", CIDR: "10.9.0.77/32"},
+		system.Addr{IfName: "lan1", CIDR: "172.20.0.1/24"})
 	const home, here = "https://10.77.0.1:9761/secret", "https://192.168.1.34:9761/secret"
 	for _, c := range []struct {
 		name    string
@@ -280,22 +285,36 @@ func TestPlanSetup_WhereThePanelOpensAfterwards(t *testing.T) {
 		changes bool
 		urls    []string
 		warns   string
+		asks    bool // the panel closes where this browser comes in
 	}{
-		{"over the home internet line", func(*domain.SetupRequest) {}, false, []string{home, here}, ""},
+		{"at home", func(r *domain.SetupRequest) { r.Caller = atHome }, false, []string{home}, "", false},
+		{"at home, to the line's address", func(r *domain.SetupRequest) { r.Caller.Peer = "172.20.0.9" }, false, []string{home, here}, "", false},
+		{"over the home internet line", func(*domain.SetupRequest) {}, true, []string{home}, "", true},
+		{"over the home internet line, and there is no home network", func(r *domain.SetupRequest) {
+			r.Home.InterfaceIDs, r.Wifi = nil, nil
+		}, false, []string{here}, "", false},
+		{"over the home internet line, to the home address", func(r *domain.SetupRequest) { r.Caller.Local = atHome.Local }, true, []string{home}, "", true},
+		{"over a proxy on the modem's side", func(r *domain.SetupRequest) {
+			r.Caller.Peer, r.Caller.Host = "192.168.1.50", "panel.example.com"
+		}, true, []string{home}, "", true},
+		{"over the VPN", func(r *domain.SetupRequest) {
+			r.Caller = domain.Caller{Peer: "10.9.0.1", Local: "10.9.0.77", Host: "10.9.0.77:9761"}
+		}, true, []string{home}, "", true},
 		{"over the port that becomes the home network", func(r *domain.SetupRequest) {
 			r.Domestic.InterfaceID, r.Home.InterfaceIDs = b.ids["lan1"], []uint{b.ids["home0"]}
-		}, true, []string{home}, ""},
+		}, true, []string{home}, "", false},
 		{"through a tunnel to this router", func(r *domain.SetupRequest) {
 			r.Caller = domain.Caller{Peer: "127.0.0.1", Local: "127.0.0.1", Host: "panel.example.com"}
-		}, false, []string{home, "https://panel.example.com/secret"}, ""},
-		{"the line gets another fixed address", func(r *domain.SetupRequest) { r.Domestic.WAN = staticWAN("192.168.1.40/24", "192.168.1.1") }, true, []string{home}, ""},
-		{"the line keeps its address, fixed", func(r *domain.SetupRequest) { r.Domestic.WAN = staticWAN("192.168.1.34/24", "192.168.1.1") }, false, []string{home, here}, ""},
+		}, false, []string{home, "https://panel.example.com/secret"}, "", false},
+		{"the line gets another fixed address", func(r *domain.SetupRequest) { r.Domestic.WAN = staticWAN("192.168.1.40/24", "192.168.1.1") }, true, []string{home}, "", true},
+		{"the line keeps its address, fixed", func(r *domain.SetupRequest) { r.Domestic.WAN = staticWAN("192.168.1.34/24", "192.168.1.1") }, true, []string{home}, "", true},
 		{"over a port that becomes Starlink", func(r *domain.SetupRequest) {
 			r.Domestic.InterfaceID, r.Starlink.InterfaceID = b.ids["star0"], b.ids["home0"]
-		}, false, []string{home, here}, ""},
-		{"over a port that gets no job", func(r *domain.SetupRequest) { r.Setup, r.Domestic = domain.SetupStarlinkOnly, nil }, true, []string{home}, "home0, which gets no job"},
+		}, true, []string{home}, "", true},
+		{"over a port that gets no job", func(r *domain.SetupRequest) { r.Setup, r.Domestic = domain.SetupStarlinkOnly, nil }, true, []string{home}, "home0, which gets no job", false},
 	} {
 		req := b.request()
+		req.Caller = onLine
 		c.change(&req)
 		view, err := b.uc.PlanSetup(context.Background(), req)
 		if err != nil || domain.Rejected(view.Verdicts) {
@@ -309,6 +328,9 @@ func TestPlanSetup_WhereThePanelOpensAfterwards(t *testing.T) {
 		if warned != (c.warns != "") {
 			t.Errorf("%s: verdicts %+v", c.name, view.Verdicts)
 		}
+		if asked := slices.Contains(view.Verdicts, sayHome); asked != c.asks {
+			t.Errorf("%s: asked for a yes: %v, want %v: %+v", c.name, asked, c.asks, view.Verdicts)
+		}
 	}
 
 	// With the input firewall on, only the home internet line opens the panel.
@@ -318,7 +340,7 @@ func TestPlanSetup_WhereThePanelOpensAfterwards(t *testing.T) {
 		t.Fatal(err)
 	}
 	req := b.request()
-	req.Domestic.InterfaceID, req.Starlink.InterfaceID = b.ids["star0"], b.ids["home0"]
+	req.Domestic.InterfaceID, req.Starlink.InterfaceID, req.Caller = b.ids["star0"], b.ids["home0"], onLine
 	view, err := b.uc.PlanSetup(context.Background(), req)
 	if err != nil || !view.AddressChanges || !slices.Equal(view.PanelURLs, []string{home}) {
 		t.Errorf("behind the input firewall: %+v %v", view, err)

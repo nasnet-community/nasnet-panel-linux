@@ -1,0 +1,1041 @@
+{
+  "address_changed": {
+    "state": "on",
+    "health": "address_changed",
+    "way": "public_ip",
+    "host": "203.0.113.142",
+    "own_domain": false,
+    "port": 443,
+    "site": {
+      "name": "www.example.org",
+      "found_in": "nearby",
+      "ok": true
+    },
+    "line": {
+      "label": "Home internet",
+      "if_name": "enp1s0"
+    },
+    "modem": {
+      "opened_by": "panel",
+      "name": "Example modem",
+      "outside": "reached",
+      "checked_at": "2026-12-22T21:30:00Z"
+    },
+    "vps": null,
+    "address_changed": {
+      "from": "203.0.113.57",
+      "to": "203.0.113.142",
+      "at": "2026-12-22T20:48:00Z"
+    },
+    "left_on_vps": null,
+    "stopped": null,
+    "people": [
+      {
+        "subscription_id": 7,
+        "name": "Sara",
+        "on": true,
+        "online": false,
+        "last_seen": "2026-12-22T21:39:40Z",
+        "needs_new_code": true,
+        "used_today_bytes": 1800000000,
+        "bits_per_second": 0
+      },
+      {
+        "subscription_id": 8,
+        "name": "Reza",
+        "on": true,
+        "online": false,
+        "last_seen": "2026-12-22T21:39:12Z",
+        "needs_new_code": true,
+        "used_today_bytes": 600000000,
+        "bits_per_second": 0
+      },
+      {
+        "subscription_id": 9,
+        "name": "Mina",
+        "on": true,
+        "online": false,
+        "last_seen": null,
+        "needs_new_code": true,
+        "used_today_bytes": 0,
+        "bits_per_second": 0
+      }
+    ],
+    "connected": 0,
+    "can_set_up": true,
+    "why_not": ""
+  },
+  "by_hand": {
+    "state": "on",
+    "health": "working",
+    "way": "public_ip",
+    "host": "203.0.113.57",
+    "own_domain": false,
+    "port": 443,
+    "site": {
+      "name": "www.example.org",
+      "found_in": "nearby",
+      "ok": true
+    },
+    "line": {
+      "label": "Home internet",
+      "if_name": "enp1s0"
+    },
+    "modem": {
+      "opened_by": "by_hand",
+      "name": "",
+      "outside": "unknown",
+      "checked_at": null
+    },
+    "vps": null,
+    "address_changed": null,
+    "left_on_vps": null,
+    "stopped": null,
+    "people": [
+      {
+        "subscription_id": 7,
+        "name": "Sara",
+        "on": true,
+        "online": true,
+        "last_seen": "2026-12-22T21:39:40Z",
+        "needs_new_code": false,
+        "used_today_bytes": 1800000000,
+        "bits_per_second": 3200000
+      },
+      {
+        "subscription_id": 8,
+        "name": "Reza",
+        "on": true,
+        "online": true,
+        "last_seen": "2026-12-22T21:39:12Z",
+        "needs_new_code": false,
+        "used_today_bytes": 600000000,
+        "bits_per_second": 400000
+      },
+      {
+        "subscription_id": 9,
+        "name": "Mina",
+        "on": true,
+        "online": false,
+        "last_seen": null,
+        "needs_new_code": false,
+        "used_today_bytes": 0,
+        "bits_per_second": 0
+      }
+    ],
+    "connected": 2,
+    "can_set_up": true,
+    "why_not": ""
+  },
+  "failed": {
+    "state": "failed",
+    "health": "",
+    "way": "public_ip",
+    "host": "203.0.113.57",
+    "own_domain": false,
+    "port": 443,
+    "site": null,
+    "line": {
+      "label": "Home internet",
+      "if_name": "enp1s0"
+    },
+    "modem": null,
+    "vps": null,
+    "address_changed": null,
+    "left_on_vps": null,
+    "stopped": null,
+    "people": [],
+    "connected": 0,
+    "can_set_up": true,
+    "why_not": ""
+  },
+  "left_on_vps": {
+    "state": "not_set_up",
+    "health": "",
+    "way": "",
+    "host": "",
+    "own_domain": false,
+    "port": 0,
+    "site": null,
+    "line": null,
+    "modem": null,
+    "vps": null,
+    "address_changed": null,
+    "left_on_vps": {
+      "address": "192.0.2.45",
+      "command": "sudo clean-up"
+    },
+    "stopped": null,
+    "people": [],
+    "connected": 0,
+    "can_set_up": true,
+    "why_not": ""
+  },
+  "line_down": {
+    "state": "on",
+    "health": "line_down",
+    "way": "public_ip",
+    "host": "203.0.113.57",
+    "own_domain": false,
+    "port": 443,
+    "site": {
+      "name": "www.example.org",
+      "found_in": "nearby",
+      "ok": true
+    },
+    "line": {
+      "label": "Home internet",
+      "if_name": "enp1s0"
+    },
+    "modem": {
+      "opened_by": "panel",
+      "name": "Example modem",
+      "outside": "reached",
+      "checked_at": "2026-12-22T21:30:00Z"
+    },
+    "vps": null,
+    "address_changed": null,
+    "left_on_vps": null,
+    "stopped": null,
+    "people": [
+      {
+        "subscription_id": 7,
+        "name": "Sara",
+        "on": true,
+        "online": false,
+        "last_seen": "2026-12-22T21:39:40Z",
+        "needs_new_code": false,
+        "used_today_bytes": 1800000000,
+        "bits_per_second": 0
+      },
+      {
+        "subscription_id": 8,
+        "name": "Reza",
+        "on": true,
+        "online": false,
+        "last_seen": "2026-12-22T21:39:12Z",
+        "needs_new_code": false,
+        "used_today_bytes": 600000000,
+        "bits_per_second": 0
+      },
+      {
+        "subscription_id": 9,
+        "name": "Mina",
+        "on": true,
+        "online": false,
+        "last_seen": null,
+        "needs_new_code": false,
+        "used_today_bytes": 0,
+        "bits_per_second": 0
+      }
+    ],
+    "connected": 0,
+    "can_set_up": true,
+    "why_not": ""
+  },
+  "needs_login": {
+    "state": "needs_login",
+    "health": "",
+    "way": "vps",
+    "host": "192.0.2.45",
+    "own_domain": false,
+    "port": 443,
+    "site": null,
+    "line": {
+      "label": "Home internet",
+      "if_name": "enp1s0"
+    },
+    "modem": null,
+    "vps": {
+      "address": "192.0.2.45",
+      "port": 0,
+      "user": "root",
+      "host_key": "SHA256:sample",
+      "node_id": 0,
+      "tunnel": "down",
+      "since": null
+    },
+    "address_changed": null,
+    "left_on_vps": null,
+    "stopped": null,
+    "people": [],
+    "connected": 0,
+    "can_set_up": true,
+    "why_not": ""
+  },
+  "no_domestic_line": {
+    "state": "not_set_up",
+    "health": "",
+    "way": "",
+    "host": "",
+    "own_domain": false,
+    "port": 0,
+    "site": null,
+    "line": null,
+    "modem": null,
+    "vps": null,
+    "address_changed": null,
+    "left_on_vps": null,
+    "stopped": null,
+    "people": [],
+    "connected": 0,
+    "can_set_up": false,
+    "why_not": "no_domestic_line"
+  },
+  "no_modem": {
+    "state": "on",
+    "health": "working",
+    "way": "public_ip",
+    "host": "203.0.113.57",
+    "own_domain": false,
+    "port": 443,
+    "site": {
+      "name": "www.example.org",
+      "found_in": "nearby",
+      "ok": true
+    },
+    "line": {
+      "label": "Home internet",
+      "if_name": "enp1s0"
+    },
+    "modem": {
+      "opened_by": "none",
+      "name": "",
+      "outside": "reached",
+      "checked_at": "2026-12-22T21:30:00Z"
+    },
+    "vps": null,
+    "address_changed": null,
+    "left_on_vps": null,
+    "stopped": null,
+    "people": [
+      {
+        "subscription_id": 7,
+        "name": "Sara",
+        "on": true,
+        "online": true,
+        "last_seen": "2026-12-22T21:39:40Z",
+        "needs_new_code": false,
+        "used_today_bytes": 1800000000,
+        "bits_per_second": 3200000
+      },
+      {
+        "subscription_id": 8,
+        "name": "Reza",
+        "on": true,
+        "online": true,
+        "last_seen": "2026-12-22T21:39:12Z",
+        "needs_new_code": false,
+        "used_today_bytes": 600000000,
+        "bits_per_second": 400000
+      },
+      {
+        "subscription_id": 9,
+        "name": "Mina",
+        "on": true,
+        "online": false,
+        "last_seen": null,
+        "needs_new_code": false,
+        "used_today_bytes": 0,
+        "bits_per_second": 0
+      }
+    ],
+    "connected": 2,
+    "can_set_up": true,
+    "why_not": ""
+  },
+  "not_router_setup": {
+    "state": "not_set_up",
+    "health": "",
+    "way": "",
+    "host": "",
+    "own_domain": false,
+    "port": 0,
+    "site": null,
+    "line": null,
+    "modem": null,
+    "vps": null,
+    "address_changed": null,
+    "left_on_vps": null,
+    "stopped": null,
+    "people": [],
+    "connected": 0,
+    "can_set_up": false,
+    "why_not": "not_router_setup"
+  },
+  "not_set_up": {
+    "state": "not_set_up",
+    "health": "",
+    "way": "",
+    "host": "",
+    "own_domain": false,
+    "port": 0,
+    "site": null,
+    "line": null,
+    "modem": null,
+    "vps": null,
+    "address_changed": null,
+    "left_on_vps": null,
+    "stopped": null,
+    "people": [],
+    "connected": 0,
+    "can_set_up": true,
+    "why_not": ""
+  },
+  "on": {
+    "state": "on",
+    "health": "working",
+    "way": "public_ip",
+    "host": "203.0.113.57",
+    "own_domain": false,
+    "port": 443,
+    "site": {
+      "name": "www.example.org",
+      "found_in": "nearby",
+      "ok": true
+    },
+    "line": {
+      "label": "Home internet",
+      "if_name": "enp1s0"
+    },
+    "modem": {
+      "opened_by": "panel",
+      "name": "Example modem",
+      "outside": "reached",
+      "checked_at": "2026-12-22T21:30:00Z"
+    },
+    "vps": null,
+    "address_changed": null,
+    "left_on_vps": null,
+    "stopped": null,
+    "people": [
+      {
+        "subscription_id": 7,
+        "name": "Sara",
+        "on": true,
+        "online": true,
+        "last_seen": "2026-12-22T21:39:40Z",
+        "needs_new_code": false,
+        "used_today_bytes": 1800000000,
+        "bits_per_second": 3200000
+      },
+      {
+        "subscription_id": 8,
+        "name": "Reza",
+        "on": true,
+        "online": true,
+        "last_seen": "2026-12-22T21:39:12Z",
+        "needs_new_code": false,
+        "used_today_bytes": 600000000,
+        "bits_per_second": 400000
+      },
+      {
+        "subscription_id": 9,
+        "name": "Mina",
+        "on": true,
+        "online": false,
+        "last_seen": null,
+        "needs_new_code": false,
+        "used_today_bytes": 0,
+        "bits_per_second": 0
+      }
+    ],
+    "connected": 2,
+    "can_set_up": true,
+    "why_not": ""
+  },
+  "own_domain": {
+    "state": "on",
+    "health": "working",
+    "way": "public_ip",
+    "host": "vpn.example.org",
+    "own_domain": true,
+    "port": 443,
+    "site": {
+      "name": "www.example.org",
+      "found_in": "nearby",
+      "ok": true
+    },
+    "line": {
+      "label": "Home internet",
+      "if_name": "enp1s0"
+    },
+    "modem": {
+      "opened_by": "panel",
+      "name": "Example modem",
+      "outside": "reached",
+      "checked_at": "2026-12-22T21:30:00Z"
+    },
+    "vps": null,
+    "address_changed": null,
+    "left_on_vps": null,
+    "stopped": null,
+    "people": [
+      {
+        "subscription_id": 7,
+        "name": "Sara",
+        "on": true,
+        "online": true,
+        "last_seen": "2026-12-22T21:39:40Z",
+        "needs_new_code": false,
+        "used_today_bytes": 1800000000,
+        "bits_per_second": 3200000
+      },
+      {
+        "subscription_id": 8,
+        "name": "Reza",
+        "on": true,
+        "online": true,
+        "last_seen": "2026-12-22T21:39:12Z",
+        "needs_new_code": false,
+        "used_today_bytes": 600000000,
+        "bits_per_second": 400000
+      },
+      {
+        "subscription_id": 9,
+        "name": "Mina",
+        "on": true,
+        "online": false,
+        "last_seen": null,
+        "needs_new_code": false,
+        "used_today_bytes": 0,
+        "bits_per_second": 0
+      }
+    ],
+    "connected": 2,
+    "can_set_up": true,
+    "why_not": ""
+  },
+  "port_closed": {
+    "state": "on",
+    "health": "port_closed",
+    "way": "public_ip",
+    "host": "203.0.113.57",
+    "own_domain": false,
+    "port": 443,
+    "site": {
+      "name": "www.example.org",
+      "found_in": "nearby",
+      "ok": true
+    },
+    "line": {
+      "label": "Home internet",
+      "if_name": "enp1s0"
+    },
+    "modem": {
+      "opened_by": "panel",
+      "name": "Example modem",
+      "outside": "not_reached",
+      "checked_at": "2026-12-22T21:35:00Z"
+    },
+    "vps": null,
+    "address_changed": null,
+    "left_on_vps": null,
+    "stopped": null,
+    "people": [
+      {
+        "subscription_id": 7,
+        "name": "Sara",
+        "on": true,
+        "online": false,
+        "last_seen": "2026-12-22T21:39:40Z",
+        "needs_new_code": false,
+        "used_today_bytes": 1800000000,
+        "bits_per_second": 0
+      },
+      {
+        "subscription_id": 8,
+        "name": "Reza",
+        "on": true,
+        "online": false,
+        "last_seen": "2026-12-22T21:39:12Z",
+        "needs_new_code": false,
+        "used_today_bytes": 600000000,
+        "bits_per_second": 0
+      },
+      {
+        "subscription_id": 9,
+        "name": "Mina",
+        "on": true,
+        "online": false,
+        "last_seen": null,
+        "needs_new_code": false,
+        "used_today_bytes": 0,
+        "bits_per_second": 0
+      }
+    ],
+    "connected": 0,
+    "can_set_up": true,
+    "why_not": ""
+  },
+  "setting_up": {
+    "state": "setting_up",
+    "health": "",
+    "way": "public_ip",
+    "host": "203.0.113.57",
+    "own_domain": false,
+    "port": 443,
+    "site": null,
+    "line": {
+      "label": "Home internet",
+      "if_name": "enp1s0"
+    },
+    "modem": null,
+    "vps": null,
+    "address_changed": null,
+    "left_on_vps": null,
+    "stopped": null,
+    "people": [],
+    "connected": 0,
+    "can_set_up": true,
+    "why_not": ""
+  },
+  "starting": {
+    "state": "on",
+    "health": "starting",
+    "way": "public_ip",
+    "host": "203.0.113.57",
+    "own_domain": false,
+    "port": 443,
+    "site": {
+      "name": "www.example.org",
+      "found_in": "nearby",
+      "ok": true
+    },
+    "line": {
+      "label": "Home internet",
+      "if_name": "enp1s0"
+    },
+    "modem": {
+      "opened_by": "panel",
+      "name": "Example modem",
+      "outside": "reached",
+      "checked_at": "2026-12-22T21:30:00Z"
+    },
+    "vps": null,
+    "address_changed": null,
+    "left_on_vps": null,
+    "stopped": null,
+    "people": [
+      {
+        "subscription_id": 7,
+        "name": "Sara",
+        "on": true,
+        "online": false,
+        "last_seen": "2026-12-22T21:39:40Z",
+        "needs_new_code": false,
+        "used_today_bytes": 1800000000,
+        "bits_per_second": 0
+      },
+      {
+        "subscription_id": 8,
+        "name": "Reza",
+        "on": true,
+        "online": false,
+        "last_seen": "2026-12-22T21:39:12Z",
+        "needs_new_code": false,
+        "used_today_bytes": 600000000,
+        "bits_per_second": 0
+      },
+      {
+        "subscription_id": 9,
+        "name": "Mina",
+        "on": true,
+        "online": false,
+        "last_seen": null,
+        "needs_new_code": false,
+        "used_today_bytes": 0,
+        "bits_per_second": 0
+      }
+    ],
+    "connected": 0,
+    "can_set_up": true,
+    "why_not": ""
+  },
+  "stopped": {
+    "state": "on",
+    "health": "working",
+    "way": "public_ip",
+    "host": "203.0.113.57",
+    "own_domain": false,
+    "port": 443,
+    "site": {
+      "name": "www.example.org",
+      "found_in": "nearby",
+      "ok": true
+    },
+    "line": {
+      "label": "Home internet",
+      "if_name": "enp1s0"
+    },
+    "modem": {
+      "opened_by": "panel",
+      "name": "Example modem",
+      "outside": "reached",
+      "checked_at": "2026-12-22T21:30:00Z"
+    },
+    "vps": null,
+    "address_changed": null,
+    "left_on_vps": null,
+    "stopped": {
+      "way": "vps",
+      "needs": "retry",
+      "on_vps": true
+    },
+    "people": [
+      {
+        "subscription_id": 7,
+        "name": "Sara",
+        "on": true,
+        "online": true,
+        "last_seen": "2026-12-22T21:39:40Z",
+        "needs_new_code": false,
+        "used_today_bytes": 1800000000,
+        "bits_per_second": 3200000
+      },
+      {
+        "subscription_id": 8,
+        "name": "Reza",
+        "on": true,
+        "online": true,
+        "last_seen": "2026-12-22T21:39:12Z",
+        "needs_new_code": false,
+        "used_today_bytes": 600000000,
+        "bits_per_second": 400000
+      },
+      {
+        "subscription_id": 9,
+        "name": "Mina",
+        "on": true,
+        "online": false,
+        "last_seen": null,
+        "needs_new_code": false,
+        "used_today_bytes": 0,
+        "bits_per_second": 0
+      }
+    ],
+    "connected": 2,
+    "can_set_up": true,
+    "why_not": ""
+  },
+  "stopped_login": {
+    "state": "on",
+    "health": "working",
+    "way": "public_ip",
+    "host": "203.0.113.57",
+    "own_domain": false,
+    "port": 443,
+    "site": {
+      "name": "www.example.org",
+      "found_in": "nearby",
+      "ok": true
+    },
+    "line": {
+      "label": "Home internet",
+      "if_name": "enp1s0"
+    },
+    "modem": {
+      "opened_by": "panel",
+      "name": "Example modem",
+      "outside": "reached",
+      "checked_at": "2026-12-22T21:30:00Z"
+    },
+    "vps": null,
+    "address_changed": null,
+    "left_on_vps": null,
+    "stopped": {
+      "way": "vps",
+      "needs": "login",
+      "on_vps": false
+    },
+    "people": [
+      {
+        "subscription_id": 7,
+        "name": "Sara",
+        "on": true,
+        "online": true,
+        "last_seen": "2026-12-22T21:39:40Z",
+        "needs_new_code": false,
+        "used_today_bytes": 1800000000,
+        "bits_per_second": 3200000
+      },
+      {
+        "subscription_id": 8,
+        "name": "Reza",
+        "on": true,
+        "online": true,
+        "last_seen": "2026-12-22T21:39:12Z",
+        "needs_new_code": false,
+        "used_today_bytes": 600000000,
+        "bits_per_second": 400000
+      },
+      {
+        "subscription_id": 9,
+        "name": "Mina",
+        "on": true,
+        "online": false,
+        "last_seen": null,
+        "needs_new_code": false,
+        "used_today_bytes": 0,
+        "bits_per_second": 0
+      }
+    ],
+    "connected": 2,
+    "can_set_up": true,
+    "why_not": ""
+  },
+  "switched_off": {
+    "state": "switched_off",
+    "health": "",
+    "way": "public_ip",
+    "host": "203.0.113.57",
+    "own_domain": false,
+    "port": 443,
+    "site": {
+      "name": "www.example.org",
+      "found_in": "nearby",
+      "ok": true
+    },
+    "line": {
+      "label": "Home internet",
+      "if_name": "enp1s0"
+    },
+    "modem": {
+      "opened_by": "panel",
+      "name": "Example modem",
+      "outside": "reached",
+      "checked_at": "2026-12-22T21:30:00Z"
+    },
+    "vps": null,
+    "address_changed": null,
+    "left_on_vps": null,
+    "stopped": null,
+    "people": [
+      {
+        "subscription_id": 7,
+        "name": "Sara",
+        "on": true,
+        "online": false,
+        "last_seen": "2026-12-22T21:39:40Z",
+        "needs_new_code": false,
+        "used_today_bytes": 1800000000,
+        "bits_per_second": 0
+      },
+      {
+        "subscription_id": 8,
+        "name": "Reza",
+        "on": true,
+        "online": false,
+        "last_seen": "2026-12-22T21:39:12Z",
+        "needs_new_code": false,
+        "used_today_bytes": 600000000,
+        "bits_per_second": 0
+      },
+      {
+        "subscription_id": 9,
+        "name": "Mina",
+        "on": true,
+        "online": false,
+        "last_seen": null,
+        "needs_new_code": false,
+        "used_today_bytes": 0,
+        "bits_per_second": 0
+      }
+    ],
+    "connected": 0,
+    "can_set_up": true,
+    "why_not": ""
+  },
+  "vpn_down": {
+    "state": "on",
+    "health": "vpn_down",
+    "way": "public_ip",
+    "host": "203.0.113.57",
+    "own_domain": false,
+    "port": 443,
+    "site": {
+      "name": "www.example.org",
+      "found_in": "nearby",
+      "ok": true
+    },
+    "line": {
+      "label": "Home internet",
+      "if_name": "enp1s0"
+    },
+    "modem": {
+      "opened_by": "panel",
+      "name": "Example modem",
+      "outside": "reached",
+      "checked_at": "2026-12-22T21:30:00Z"
+    },
+    "vps": null,
+    "address_changed": null,
+    "left_on_vps": null,
+    "stopped": null,
+    "people": [
+      {
+        "subscription_id": 7,
+        "name": "Sara",
+        "on": true,
+        "online": true,
+        "last_seen": "2026-12-22T21:39:40Z",
+        "needs_new_code": false,
+        "used_today_bytes": 1800000000,
+        "bits_per_second": 3200000
+      },
+      {
+        "subscription_id": 8,
+        "name": "Reza",
+        "on": true,
+        "online": true,
+        "last_seen": "2026-12-22T21:39:12Z",
+        "needs_new_code": false,
+        "used_today_bytes": 600000000,
+        "bits_per_second": 400000
+      },
+      {
+        "subscription_id": 9,
+        "name": "Mina",
+        "on": true,
+        "online": false,
+        "last_seen": null,
+        "needs_new_code": false,
+        "used_today_bytes": 0,
+        "bits_per_second": 0
+      }
+    ],
+    "connected": 2,
+    "can_set_up": true,
+    "why_not": ""
+  },
+  "vps": {
+    "state": "on",
+    "health": "working",
+    "way": "vps",
+    "host": "192.0.2.45",
+    "own_domain": false,
+    "port": 443,
+    "site": {
+      "name": "www.example.org",
+      "found_in": "nearby",
+      "ok": true
+    },
+    "line": {
+      "label": "Home internet",
+      "if_name": "enp1s0"
+    },
+    "modem": null,
+    "vps": {
+      "address": "192.0.2.45",
+      "port": 443,
+      "user": "root",
+      "host_key": "SHA256:sample",
+      "node_id": 12,
+      "tunnel": "connected",
+      "since": "2026-12-20T08:00:00Z"
+    },
+    "address_changed": null,
+    "left_on_vps": null,
+    "stopped": null,
+    "people": [
+      {
+        "subscription_id": 7,
+        "name": "Sara",
+        "on": true,
+        "online": true,
+        "last_seen": "2026-12-22T21:39:40Z",
+        "needs_new_code": false,
+        "used_today_bytes": 1800000000,
+        "bits_per_second": 3200000
+      },
+      {
+        "subscription_id": 8,
+        "name": "Reza",
+        "on": true,
+        "online": true,
+        "last_seen": "2026-12-22T21:39:12Z",
+        "needs_new_code": false,
+        "used_today_bytes": 600000000,
+        "bits_per_second": 400000
+      },
+      {
+        "subscription_id": 9,
+        "name": "Mina",
+        "on": true,
+        "online": false,
+        "last_seen": null,
+        "needs_new_code": false,
+        "used_today_bytes": 0,
+        "bits_per_second": 0
+      }
+    ],
+    "connected": 2,
+    "can_set_up": true,
+    "why_not": ""
+  },
+  "vps_down": {
+    "state": "on",
+    "health": "vps_down",
+    "way": "vps",
+    "host": "192.0.2.45",
+    "own_domain": false,
+    "port": 443,
+    "site": {
+      "name": "www.example.org",
+      "found_in": "nearby",
+      "ok": true
+    },
+    "line": {
+      "label": "Home internet",
+      "if_name": "enp1s0"
+    },
+    "modem": null,
+    "vps": {
+      "address": "192.0.2.45",
+      "port": 443,
+      "user": "root",
+      "host_key": "SHA256:sample",
+      "node_id": 12,
+      "tunnel": "down",
+      "since": "2026-12-22T21:02:00Z"
+    },
+    "address_changed": null,
+    "left_on_vps": null,
+    "stopped": null,
+    "people": [
+      {
+        "subscription_id": 7,
+        "name": "Sara",
+        "on": true,
+        "online": false,
+        "last_seen": "2026-12-22T21:39:40Z",
+        "needs_new_code": false,
+        "used_today_bytes": 1800000000,
+        "bits_per_second": 0
+      },
+      {
+        "subscription_id": 8,
+        "name": "Reza",
+        "on": true,
+        "online": false,
+        "last_seen": "2026-12-22T21:39:12Z",
+        "needs_new_code": false,
+        "used_today_bytes": 600000000,
+        "bits_per_second": 0
+      },
+      {
+        "subscription_id": 9,
+        "name": "Mina",
+        "on": true,
+        "online": false,
+        "last_seen": null,
+        "needs_new_code": false,
+        "used_today_bytes": 0,
+        "bits_per_second": 0
+      }
+    ],
+    "connected": 0,
+    "can_set_up": true,
+    "why_not": ""
+  }
+}

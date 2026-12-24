@@ -4,6 +4,7 @@ package system
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
 	"fmt"
 	"net"
@@ -239,7 +240,13 @@ func (k netlinkLines) OpenLine(ctx context.Context, p LinePath) error {
 	return nil
 }
 
-func (netlinkLines) CloseLine(_ context.Context, p LinePath) error { return clearSlot(p.Slot) }
+func (netlinkLines) CloseLine(_ context.Context, p LinePath) error {
+	link, err := netlink.LinkByName(p.IfName)
+	if err != nil {
+		return clearSlot(p.Slot, -1) // unplugged: the address went with it
+	}
+	return clearSlot(p.Slot, link.Attrs().Index)
+}
 
 // dropHostRoutes takes only the direct route out: the other checks on this port
 // are still talking through the rest of the table.
@@ -262,8 +269,9 @@ func dropHostRoutes(table int) error {
 	return nil
 }
 
-// clearSlot removes one slot's rules, its routes and the addresses it gave.
-func clearSlot(slot int) error {
+// clearSlot removes one slot's rules, its routes and the addresses it gave to a
+// port.
+func clearSlot(slot, port int) error {
 	table := LineTable(slot)
 	rules, err := netlink.RuleList(unix.AF_INET)
 	if err != nil {
@@ -283,7 +291,7 @@ func clearSlot(slot int) error {
 	}
 	// The addresses go while their rules still name them, or a second crash here
 	// would lose track of them
-	if err := takeBack(named); err != nil {
+	if err := takeBack(named, port); err != nil {
 		return err
 	}
 	for i := range rules {
@@ -308,7 +316,7 @@ func clearSlot(slot int) error {
 }
 
 // takeBack removes the addresses a search gave to a port.
-func takeBack(named []netip.Addr) error {
+func takeBack(named []netip.Addr, port int) error {
 	if len(named) == 0 {
 		return nil
 	}
@@ -316,17 +324,19 @@ func takeBack(named []netip.Addr) error {
 	if err != nil {
 		return fmt.Errorf("address list: %w", err)
 	}
-	for i := range addrs {
-		ip, ok := netip.AddrFromSlice(addrs[i].IP)
-		ones, _ := addrs[i].Mask.Size()
-		if !ok || !givenAddr(netip.PrefixFrom(ip.Unmap(), ones), addrs[i].ValidLft, named) {
-			continue
+	have := make([]heldAddr, 0, len(addrs))
+	for _, a := range addrs {
+		if ip, ok := netip.AddrFromSlice(a.IP); ok {
+			ones, _ := a.Mask.Size()
+			have = append(have, heldAddr{port: a.LinkIndex, addr: netip.PrefixFrom(ip.Unmap(), ones), left: a.ValidLft})
 		}
-		link, err := netlink.LinkByIndex(addrs[i].LinkIndex)
+	}
+	for _, h := range toTakeBack(have, named, port) {
+		link, err := netlink.LinkByIndex(h.port)
 		if err != nil {
 			continue // unplugged: the address went with it
 		}
-		if err := netlink.AddrDel(link, &netlink.Addr{IPNet: addrs[i].IPNet}); err != nil && !errors.Is(err, unix.EADDRNOTAVAIL) {
+		if err := netlink.AddrDel(link, &netlink.Addr{IPNet: hostNet(h.addr.Addr())}); err != nil && !errors.Is(err, unix.EADDRNOTAVAIL) {
 			return fmt.Errorf("take the address off %s: %w", link.Attrs().Name, err)
 		}
 	}
@@ -335,7 +345,7 @@ func takeBack(named []netip.Addr) error {
 
 func (netlinkLines) SweepLines(context.Context) error {
 	for slot := range MaxLineSlots {
-		if err := clearSlot(slot); err != nil {
+		if err := clearSlot(slot, anyPort); err != nil {
 			return err
 		}
 	}
@@ -346,7 +356,9 @@ func lineDialer(ifName string, mark uint32) *net.Dialer {
 	return &net.Dialer{Control: func(_, _ string, c syscall.RawConn) error {
 		var serr error
 		if err := c.Control(func(fd uintptr) {
-			serr = unix.SetsockoptString(int(fd), unix.SOL_SOCKET, unix.SO_BINDTODEVICE, ifName)
+			if ifName != "" {
+				serr = unix.SetsockoptString(int(fd), unix.SOL_SOCKET, unix.SO_BINDTODEVICE, ifName)
+			}
 			if serr == nil && mark != 0 {
 				serr = unix.SetsockoptInt(int(fd), unix.SOL_SOCKET, unix.SO_MARK, int(mark))
 			}
@@ -359,4 +371,100 @@ func lineDialer(ifName string, mark uint32) *net.Dialer {
 
 func (netlinkLines) Dial(ctx context.Context, ifName string, mark uint32, network, addr string) (net.Conn, error) {
 	return lineDialer(ifName, mark).DialContext(ctx, network, addr)
+}
+
+func (netlinkLines) Listen(ctx context.Context, ifName string, mark uint32, at netip.AddrPort) (net.Listener, error) {
+	lc := net.ListenConfig{Control: lineDialer(ifName, mark).Control}
+	// Go listens with MPTCP by default; the mark has to reach every socket
+	lc.SetMultipathTCP(false)
+	return lc.Listen(ctx, "tcp4", at.String())
+}
+
+// Hop needs no raw socket: the kernel hands the ICMP answer to the connection
+// it is about.
+func (netlinkLines) Hop(ctx context.Context, t HopTry) (HopAnswer, error) {
+	var none HopAnswer
+	fd, err := unix.Socket(unix.AF_INET, unix.SOCK_STREAM|unix.SOCK_NONBLOCK|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		return none, err
+	}
+	defer unix.Close(fd)
+	errs := []error{
+		unix.SetsockoptString(fd, unix.SOL_SOCKET, unix.SO_BINDTODEVICE, t.IfName),
+		unix.SetsockoptInt(fd, unix.IPPROTO_IP, unix.IP_TTL, t.TTL),
+		unix.SetsockoptInt(fd, unix.IPPROTO_IP, unix.IP_RECVERR, 1),
+		// Nothing of it stays behind when the line closes
+		unix.SetsockoptLinger(fd, unix.SOL_SOCKET, unix.SO_LINGER, &unix.Linger{Onoff: 1}),
+	}
+	if t.Mark != 0 {
+		errs = append(errs, unix.SetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_MARK, int(t.Mark)))
+	}
+	if t.From.IsValid() {
+		errs = append(errs, unix.Bind(fd, &unix.SockaddrInet4{Addr: t.From.As4()}))
+	}
+	if err := errors.Join(errs...); err != nil {
+		return none, fmt.Errorf("socket on %s: %w", t.IfName, err)
+	}
+	err = unix.Connect(fd, &unix.SockaddrInet4{Port: int(t.To.Port()), Addr: t.To.Addr().As4()})
+	if err != nil && !errors.Is(err, unix.EINPROGRESS) {
+		return none, os.NewSyscallError("connect", err)
+	}
+	for end := time.Now().Add(t.Wait); time.Now().Before(end); {
+		if err := ctx.Err(); err != nil {
+			return none, err
+		}
+		p := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLOUT}}
+		if _, err := unix.Poll(p, 100); err != nil && !errors.Is(err, unix.EINTR) {
+			return none, err
+		}
+		if p[0].Revents == 0 {
+			continue
+		}
+		// The queue first: it says who answered, the socket's own error doesn't
+		if a, ok := hopError(fd); ok {
+			a.Ended = !a.Expired && a.From == t.To.Addr()
+			return a, nil
+		}
+		soErr, err := unix.GetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_ERROR)
+		if err != nil {
+			return none, err
+		}
+		switch unix.Errno(soErr) {
+		case 0, unix.ECONNREFUSED, unix.ECONNRESET:
+			return HopAnswer{Ended: true}, nil
+		}
+		return none, nil // the kernel gave up, nobody answered
+	}
+	return none, nil
+}
+
+// hopError reads the ICMP error the kernel kept for this socket.
+func hopError(fd int) (HopAnswer, bool) {
+	oob := make([]byte, 512)
+	_, n, _, _, err := unix.Recvmsg(fd, make([]byte, 64), oob, unix.MSG_ERRQUEUE|unix.MSG_DONTWAIT)
+	if err != nil {
+		return HopAnswer{}, false
+	}
+	msgs, err := unix.ParseSocketControlMessage(oob[:n])
+	if err != nil {
+		return HopAnswer{}, false
+	}
+	for _, m := range msgs {
+		if m.Header.Level == unix.IPPROTO_IP && m.Header.Type == unix.IP_RECVERR {
+			if a, ok := parseHopError(m.Data); ok {
+				return a, true
+			}
+		}
+	}
+	return HopAnswer{}, false
+}
+
+// parseHopError reads a sock_extended_err: 16 bytes, then the sender's sockaddr_in.
+func parseHopError(b []byte) (HopAnswer, bool) {
+	if len(b) < 24 || b[4] != unix.SO_EE_ORIGIN_ICMP || binary.NativeEndian.Uint16(b[16:]) != unix.AF_INET {
+		return HopAnswer{}, false
+	}
+	const timeExceeded, inTransit = 11, 0
+	return HopAnswer{Expired: b[5] == timeExceeded && b[6] == inTransit,
+		From: netip.AddrFrom4([4]byte(b[20:24]))}, true
 }

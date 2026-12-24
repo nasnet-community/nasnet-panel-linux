@@ -12,6 +12,7 @@ import (
 	"github.com/gin-gonic/gin"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/audit"
+	networkHttp "github.com/nasnet-community/nasnet-panel-linux/internal/network/delivery/http"
 	networkDomain "github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/setup/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/setup/usecase"
@@ -160,7 +161,7 @@ func (h *Handler) Confirm(c *gin.Context) {
 		if bad {
 			req.Token = ""
 		}
-		err = h.confirm.ConfirmByToken(c.Request.Context(), req.Token)
+		err = h.confirm.ConfirmByToken(networkDomain.WithCaller(c.Request.Context(), networkHttp.CallerOf(c)), req.Token)
 		if err == nil && bad {
 			err = networkDomain.ErrWrongToken
 		}
@@ -175,6 +176,8 @@ func (h *Handler) Confirm(c *gin.Context) {
 	switch {
 	case errors.Is(err, networkDomain.ErrStillApplying): // first, it is an ErrNothingWaiting too
 		status, message = http.StatusConflict, confirmEarly
+	case errors.Is(err, networkDomain.ErrKeepFromHome): // the token is right, so this is no guess
+		status, message = http.StatusConflict, err.Error()
 	case errors.Is(err, networkDomain.ErrNothingWaiting):
 		status = http.StatusGone
 	case !errors.Is(err, networkDomain.ErrWrongToken):

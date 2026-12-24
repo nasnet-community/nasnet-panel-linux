@@ -33,6 +33,7 @@ import (
 	coreHttp "github.com/nasnet-community/nasnet-panel-linux/internal/core/delivery/http"
 	coreUsecase "github.com/nasnet-community/nasnet-panel-linux/internal/core/usecase"
 	eventsHttp "github.com/nasnet-community/nasnet-panel-linux/internal/events/delivery/http"
+	homevpnHttp "github.com/nasnet-community/nasnet-panel-linux/internal/homevpn/delivery/http"
 	mntHTTP "github.com/nasnet-community/nasnet-panel-linux/internal/maintenance/delivery/http"
 	mntUC "github.com/nasnet-community/nasnet-panel-linux/internal/maintenance/usecase"
 	networkHttp "github.com/nasnet-community/nasnet-panel-linux/internal/network/delivery/http"
@@ -115,6 +116,8 @@ type AdminDeps struct {
 	NetworkUsecase     networkUC.NetworkUsecase
 	RouterMode         bool
 	Setup              *setupHttp.Handler
+	// HomeVPN is the VPN server on a router.
+	HomeVPN *homevpnHttp.Handler
 
 	// UserProfileUsecase serves the admin user page overview and timeline.
 	UserProfileUsecase userProfileUC.Usecase
@@ -477,6 +480,9 @@ func NewServer(deps ServerDeps) *Server {
 				networkHandler.SetAuditUC(deps.Admin.AuditUsecase)
 			}
 			networkHandler.RegisterRoutes(adminAPI)
+		}
+		if deps.Admin.HomeVPN != nil {
+			deps.Admin.HomeVPN.RegisterRoutes(adminAPI)
 		}
 
 		// The VPN server's dashboard

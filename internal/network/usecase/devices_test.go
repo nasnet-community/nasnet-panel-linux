@@ -19,6 +19,10 @@ func (s *stubLANRepo) Save(_ context.Context, c *domain.LANConfig) error {
 	return nil
 }
 func (s *stubLANRepo) DisarmInputFirewall(context.Context) error { return nil }
+func (s *stubLANRepo) SetPanelHomeOnly(_ context.Context, on bool) error {
+	s.cfg.PanelHomeOnly = on
+	return nil
+}
 
 type stubLabels struct {
 	rows map[string]string

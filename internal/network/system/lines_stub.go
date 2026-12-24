@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"net"
+	"net/netip"
 )
 
 var errLinesLinuxOnly = errors.New("finding lines needs Linux")
@@ -27,4 +28,10 @@ func (stubLines) CloseLine(context.Context, LinePath) error                 { re
 func (stubLines) SweepLines(context.Context) error                          { return nil }
 func (stubLines) Dial(context.Context, string, uint32, string, string) (net.Conn, error) {
 	return nil, errLinesLinuxOnly
+}
+func (stubLines) Listen(context.Context, string, uint32, netip.AddrPort) (net.Listener, error) {
+	return nil, errLinesLinuxOnly
+}
+func (stubLines) Hop(context.Context, HopTry) (HopAnswer, error) {
+	return HopAnswer{}, errLinesLinuxOnly
 }

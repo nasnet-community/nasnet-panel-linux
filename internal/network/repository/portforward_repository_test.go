@@ -152,3 +152,74 @@ func TestLANRepository_DisarmWithNoRow(t *testing.T) {
 		t.Errorf("disarm with no row: %v", err)
 	}
 }
+
+// A router from before the column keeps its panel open.
+func TestLANRepository_PanelHomeOnlyStaysOffOnAnUpdate(t *testing.T) {
+	db := newOwnDB(t)
+	if err := db.AutoMigrate(&domain.LANConfig{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Migrator().DropColumn(&domain.LANConfig{}, "PanelHomeOnly"); err != nil {
+		t.Fatal(err)
+	}
+	if err := db.Exec("INSERT INTO lan_configs (node_id, bridge_name, enabled) VALUES (1, 'lan0', true)").Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := db.AutoMigrate(&domain.LANConfig{}); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := NewLANRepository(db).Get(context.Background())
+	if err != nil || !cfg.Enabled || cfg.PanelHomeOnly {
+		t.Errorf("after the update: %+v %v", cfg, err)
+	}
+}
+
+// The home network's form knows nothing of it, so saving that must not touch it.
+func TestLANRepository_PanelHomeOnlyHasItsOwnCall(t *testing.T) {
+	db := newOwnDB(t)
+	if err := db.AutoMigrate(&domain.LANConfig{}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	r := NewLANRepository(db)
+	is := func(when string, want bool) {
+		t.Helper()
+		if cfg, err := r.Get(ctx); err != nil || cfg.PanelHomeOnly != want {
+			t.Errorf("%s: %v, want %v (%v)", when, cfg.PanelHomeOnly, want, err)
+		}
+	}
+	form := DefaultLANConfig()
+	form.Enabled, form.PanelHomeOnly = true, true
+	if err := r.Save(ctx, &form); err != nil {
+		t.Fatal(err)
+	}
+	is("a first save", false)
+	if err := r.SetPanelHomeOnly(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	is("turned on", true)
+	form.PanelHomeOnly = false
+	if err := r.Save(ctx, &form); err != nil {
+		t.Fatal(err)
+	}
+	is("a save after it", true)
+	if err := r.SetPanelHomeOnly(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	is("turned off", false)
+}
+
+func TestLANRepository_PanelHomeOnlyWithNoRow(t *testing.T) {
+	db := newOwnDB(t)
+	if err := db.AutoMigrate(&domain.LANConfig{}); err != nil {
+		t.Fatal(err)
+	}
+	ctx := context.Background()
+	r := NewLANRepository(db)
+	if err := r.SetPanelHomeOnly(ctx, true); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := r.Get(ctx); err != nil || !cfg.PanelHomeOnly || cfg.Enabled || cfg.CIDR != "10.77.0.1/24" {
+		t.Errorf("got %+v %v", cfg, err)
+	}
+}

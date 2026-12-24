@@ -1,0 +1,40 @@
+{
+  "link": {
+    "link": "vless://00000000-0000-4000-8000-000000000007@203.0.113.57:443?type=xhttp&security=reality&sni=www.example.org#Sara",
+    "host": "203.0.113.57",
+    "port": 443
+  },
+  "new": {
+    "subscription_id": 7,
+    "name": "Sara",
+    "on": true,
+    "online": false,
+    "last_seen": null,
+    "needs_new_code": false,
+    "used_today_bytes": 0,
+    "bits_per_second": 0,
+    "link": "vless://00000000-0000-4000-8000-000000000007@203.0.113.57:443?type=xhttp&security=reality&sni=www.example.org#Sara",
+    "host": "203.0.113.57",
+    "port": 443
+  },
+  "off": {
+    "subscription_id": 7,
+    "name": "Sara",
+    "on": false,
+    "online": false,
+    "last_seen": "2026-12-22T21:39:40Z",
+    "needs_new_code": false,
+    "used_today_bytes": 1800000000,
+    "bits_per_second": 0
+  },
+  "person": {
+    "subscription_id": 7,
+    "name": "Sara",
+    "on": true,
+    "online": true,
+    "last_seen": "2026-12-22T21:39:40Z",
+    "needs_new_code": false,
+    "used_today_bytes": 1800000000,
+    "bits_per_second": 3200000
+  }
+}

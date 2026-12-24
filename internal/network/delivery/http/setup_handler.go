@@ -5,6 +5,7 @@ import (
 	"net/http"
 
 	"github.com/gin-gonic/gin"
+	homevpn "github.com/nasnet-community/nasnet-panel-linux/internal/homevpn/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 )
 
@@ -15,13 +16,14 @@ func (h *Handler) setupRequest(c *gin.Context) (domain.SetupRequest, bool) {
 		fail(c, http.StatusBadRequest, errors.New("the setup couldn't be read"))
 		return req, false
 	}
-	req.Caller = callerOf(c)
+	req.Caller = CallerOf(c)
 	return req, true
 }
 
 // setupCode is 409 for "not now": the page asks again instead of showing an error.
 func setupCode(err error) int {
-	for _, busy := range []error{domain.ErrSetupRunning, domain.ErrChangeWaiting, domain.ErrNothingWaiting} {
+	for _, busy := range []error{domain.ErrSetupRunning, domain.ErrChangeWaiting, domain.ErrNothingWaiting,
+		domain.ErrKeepFromHome, homevpn.ErrBusy, homevpn.ErrNetworkBusy} {
 		if errors.Is(err, busy) {
 			return http.StatusConflict
 		}
@@ -84,7 +86,7 @@ func (h *Handler) ConfirmSetup(c *gin.Context) {
 		PlanID uint `json:"plan_id"`
 	}
 	_ = c.ShouldBindJSON(&body) // empty body is valid
-	if err := h.uc.ConfirmSetup(c.Request.Context(), body.PlanID); err != nil {
+	if err := h.uc.ConfirmSetup(domain.WithCaller(c.Request.Context(), CallerOf(c)), body.PlanID); err != nil {
 		fail(c, setupCode(err), err)
 		return
 	}

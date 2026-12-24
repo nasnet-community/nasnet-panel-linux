@@ -50,7 +50,7 @@ func TestAgentUpdateDueGoesByBuild(t *testing.T) {
 		{"no build named, same version", "v1.2.0", "", "v1.2.0", "bbb", false},
 		{"build case does not matter", "dev", "ABC", "dev", "abc", false},
 	} {
-		if got := agentUpdateDue(c.running, c.runningBuild, c.bundled, c.ship); got != c.due {
+		if got := AgentUpdateDue(c.running, c.runningBuild, c.bundled, c.ship); got != c.due {
 			t.Errorf("%s: due = %v, want %v", c.name, got, c.due)
 		}
 	}
@@ -68,6 +68,15 @@ func (c *buildClient) GetSelfChecksum(context.Context) (*agent.ChecksumResult, e
 	return &agent.ChecksumResult{Checksum: c.build}, nil
 }
 
+func TestANodeCantNameAnotherFile(t *testing.T) {
+	want := filepath.Dir(bundledAgentPath("linux", "arm64"))
+	for _, osName := range []string{"linux/../../../etc/x", "../x", "/etc/x"} {
+		if got := filepath.Dir(bundledAgentPath(osName, "arm64")); got != want {
+			t.Errorf("%s leads to %s", osName, got)
+		}
+	}
+}
+
 // The overview compares the binary a node runs with the one shipped for its platform.
 func TestANodeIsDueOnlyForAnotherShippedBuild(t *testing.T) {
 	t.Chdir(t.TempDir())
@@ -78,7 +87,7 @@ func TestANodeIsDueOnlyForAnotherShippedBuild(t *testing.T) {
 		if err := os.WriteFile(filepath.Join(agentBinaryDir, "nasnet-agent-linux-amd64"), []byte(body), 0o755); err != nil {
 			t.Fatal(err)
 		}
-		return bundledAgentSum(bundledAgentPath("linux", "x86_64"))
+		return BundledAgentSum(bundledAgentPath("linux", "x86_64"))
 	}
 	os.WriteFile(filepath.Join(agentBinaryDir, "VERSION"), []byte("v1.1.0-58-g1d8940b\n"), 0o644)
 	bundledVersion.mu.Lock()

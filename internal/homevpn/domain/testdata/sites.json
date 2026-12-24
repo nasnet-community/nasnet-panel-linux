@@ -1,0 +1,48 @@
+{
+  "done": {
+    "state": "done",
+    "stage": "known",
+    "found": [
+      {
+        "name": "www.example.org",
+        "found_in": "nearby",
+        "ms": 9,
+        "keeps": true
+      },
+      {
+        "name": "shop.example.net",
+        "found_in": "hosting",
+        "ms": 14,
+        "keeps": true
+      },
+      {
+        "name": "news.example.com",
+        "found_in": "known",
+        "ms": 21,
+        "keeps": false
+      }
+    ]
+  },
+  "idle": {
+    "state": "idle",
+    "stage": "",
+    "found": []
+  },
+  "none": {
+    "state": "done",
+    "stage": "known",
+    "found": []
+  },
+  "running": {
+    "state": "running",
+    "stage": "hosting",
+    "found": [
+      {
+        "name": "www.example.org",
+        "found_in": "nearby",
+        "ms": 9,
+        "keeps": true
+      }
+    ]
+  }
+}

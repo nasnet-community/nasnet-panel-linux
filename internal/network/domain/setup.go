@@ -5,6 +5,8 @@ import (
 	"errors"
 	"fmt"
 	"time"
+
+	homevpn "github.com/nasnet-community/nasnet-panel-linux/internal/homevpn/domain"
 )
 
 // SetupKind is which internet lines this home has.
@@ -62,6 +64,37 @@ type StateMarker interface {
 	MarkApplied(ctx context.Context, kind string) error
 }
 
+// VPNServerRequest is what the setup asks of the VPN server for people away from home.
+type VPNServerRequest = homevpn.Request
+
+// HomeVPNHook is told how a setup goes. The VPN server has a job of its own
+// after it, so nothing here waits for that.
+type HomeVPNHook interface {
+	Hold(ctx context.Context, runID string, req *VPNServerRequest) error // apply was accepted
+	Begin(ctx context.Context, runID string) error                       // the home network was confirmed
+	Drop(runID string)                                                   // it went back
+}
+
+// HomeVPNState is what a plan has to know about the VPN server that is there.
+type HomeVPNState interface {
+	// Answers is what is set up, in the wizard's own words. Nil when nothing is.
+	Answers(ctx context.Context) (*VPNServerRequest, error)
+	// NeedsLogin is false for a VPS that is set up already, or whose login the
+	// panel still holds.
+	NeedsLogin(vps homevpn.VPSRequest) bool
+	// Settled is false while its own job works, and when the last one failed.
+	Settled() bool
+}
+
+// HomeVPNVerdicts is what the checks of the VPN server found, as this setup's own.
+func HomeVPNVerdicts(found []homevpn.Finding) []Verdict {
+	out := make([]Verdict, 0, len(found))
+	for _, f := range found {
+		out = append(out, Verdict{Rule: homevpn.Rule, Level: Level(f.Level), Field: f.Field, Message: f.Message})
+	}
+	return out
+}
+
 // SetupRequest is a whole router setup in one piece. An empty psk or VPN text
 // keeps what is stored.
 type SetupRequest struct {
@@ -73,6 +106,8 @@ type SetupRequest struct {
 	Wifi      *SetupWifi `json:"wifi"`
 	VPN       SetupVPN   `json:"vpn"`
 	Confirmed bool       `json:"confirmed"`
+	// VPNServer is nil to leave the VPN server as it is.
+	VPNServer *VPNServerRequest `json:"vpn_server"`
 
 	// Caller is where the request came from, never read from the body.
 	Caller Caller `json:"-"`
@@ -131,6 +166,7 @@ func (r SetupRequest) WithoutSecrets() SetupRequest {
 		r.Wifi = &w
 	}
 	r.VPN.Text = ""
+	r.VPNServer = r.VPNServer.WithoutSecrets()
 	r.Home.InterfaceIDs = append([]uint{}, r.Home.InterfaceIDs...)
 	return r
 }
@@ -216,6 +252,7 @@ type SetupRun struct {
 	PanelURLs      []string      `json:"panel_urls"`
 	ConfirmToken   string        `json:"confirm_token"`
 	VPN            SetupVPNState `json:"vpn"`
+	VPNServer      homevpn.Hold  `json:"vpn_server"`
 	UndoReason     string        `json:"undo_reason"`
 	Error          *SetupError   `json:"error"`
 	Request        *SetupRequest `json:"request"`

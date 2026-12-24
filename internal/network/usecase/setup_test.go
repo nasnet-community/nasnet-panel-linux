@@ -223,6 +223,7 @@ func newSetupBox(t *testing.T) *setupBox {
 			"vpn3.example.com": "192.0.2.3", "own.example.net": "192.0.2.9"},
 		Prober: &lineProber{dead: map[string]bool{}}, Station: b.sta, EventBus: bus, SetupState: b.marks,
 		RadioProber: &system.FakeRadioProber{Caps: []system.RadioCaps{testRadio("phy0"), testRadio("phy1")}},
+		PanelPort:   9761,
 		PanelURL:    func(host string) string { return "https://" + host + ":9761/secret" },
 		Lines:       b.lines,
 	}
@@ -262,9 +263,15 @@ func (b *setupBox) request() domain.SetupRequest {
 		Home:     domain.SetupHome{InterfaceIDs: []uint{b.ids["lan1"], b.ids["lan2"]}, CIDR: "10.77.0.1/24"},
 		Wifi:     &domain.SetupWifi{InterfaceID: b.ids["wlan0"], SSID: "Lamp post", PSK: homePSK},
 		VPN:      domain.SetupVPN{Source: domain.VPNSourceNasNet},
-		Caller:   domain.Caller{Peer: "192.168.1.20", Local: "192.168.1.34", Host: "192.168.1.34:9761"},
+		Caller:   atHome,
 	}
 }
+
+// Where the browser is: on the home network, or on the modem's side of the router.
+var (
+	atHome = domain.Caller{Peer: "10.77.0.120", Local: "10.77.0.1", Host: "10.77.0.1:9761"}
+	onLine = domain.Caller{Peer: "192.168.1.20", Local: "192.168.1.34", Host: "192.168.1.34:9761"}
+)
 
 func (b *setupBox) apply(req domain.SetupRequest) *domain.SetupRun {
 	b.t.Helper()
@@ -386,7 +393,7 @@ func TestSetup_TwoLinesAllInOneChange(t *testing.T) {
 	if answer.Phase != domain.SetupApplying || answer.ConfirmToken == "" || answer.Setup != domain.SetupTwoLines {
 		t.Fatalf("answer = %+v", answer)
 	}
-	if want := []string{"https://10.77.0.1:9761/secret", "https://192.168.1.34:9761/secret"}; !slices.Equal(answer.PanelURLs, want) || answer.AddressChanges {
+	if want := []string{"https://10.77.0.1:9761/secret"}; !slices.Equal(answer.PanelURLs, want) || answer.AddressChanges {
 		t.Errorf("urls %v changes %v, want %v and no change", answer.PanelURLs, answer.AddressChanges, want)
 	}
 
@@ -506,7 +513,8 @@ func TestSetup_TheTimerAlonePutsEverythingBack(t *testing.T) {
 			w.Labels[name] = b.row(name).Label
 		}
 		lan, _ := b.deps.LANRepo.Get(ctx)
-		w.LAN = domain.LANConfig{CIDR: lan.CIDR, DHCPRangeLow: lan.DHCPRangeLow, DHCPRangeHigh: lan.DHCPRangeHigh, Enabled: lan.Enabled}
+		w.LAN = domain.LANConfig{CIDR: lan.CIDR, DHCPRangeLow: lan.DHCPRangeLow, DHCPRangeHigh: lan.DHCPRangeHigh, Enabled: lan.Enabled,
+			PanelHomeOnly: lan.PanelHomeOnly}
 		cfgs, _ := b.deps.WifiRepo.List(ctx)
 		for _, c := range cfgs {
 			on := "off"

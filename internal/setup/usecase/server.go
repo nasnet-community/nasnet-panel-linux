@@ -337,6 +337,28 @@ func (s *ServerSetup) portHolder(conn connection, inbounds []*nodeDomain.Inbound
 	return "", false
 }
 
+// PortHolder names what is on a TCP port, empty for a free one, and another port
+// that is free. The connection "but" may keep its own.
+func (s *ServerSetup) PortHolder(ctx context.Context, port int, but uint) (holder string, free int, err error) {
+	inbounds, err := s.d.Nodes.ListInbounds(ctx, s.d.Nodes.LocalNodeID())
+	if err != nil {
+		return "", 0, err
+	}
+	conn, mine := connections[domain.TypeVLESSReality], false
+	inbounds = slices.DeleteFunc(slices.Clone(inbounds), func(in *nodeDomain.Inbound) bool {
+		if in.ID != but || but == 0 {
+			return false
+		}
+		mine = in.ListensOn(port)
+		return true
+	})
+	name, held := s.portHolder(conn, inbounds, port)
+	if !held || (mine && strings.HasPrefix(name, "xray")) {
+		return "", 0, nil
+	}
+	return holderName(name), s.freePort(ctx, conn, inbounds, port), nil
+}
+
 // freePort finds a port nothing holds, one the firewall has no rule against if
 // there is any.
 func (s *ServerSetup) freePort(ctx context.Context, conn connection, inbounds []*nodeDomain.Inbound, not int) int {

@@ -92,6 +92,9 @@ func (u *nodeUsecase) ensureUniqueOutboundTag(ctx context.Context, outbound *dom
 	if u.routerModeForNodeID(outbound.NodeID) && domain.IsRouterXrayTag(outbound.Tag) {
 		return fmt.Errorf("outbound tag %q is reserved for a managed router outbound", outbound.Tag)
 	}
+	if domain.IsHomeVPNTag(outbound.Tag) {
+		return fmt.Errorf("outbound tag %q is kept for the VPN server", outbound.Tag)
+	}
 	if domain.IsReverseTag(outbound.Tag) {
 		return fmt.Errorf("outbound tags starting with %q are kept for reverse tunnels", domain.ReverseTagPrefix)
 	}

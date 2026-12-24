@@ -1,0 +1,561 @@
+{
+  "done": {
+    "id": "r1",
+    "way": "public_ip",
+    "phase": "done",
+    "attempt": 1,
+    "steps": [
+      {
+        "id": "modem",
+        "state": "ok",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "site",
+        "state": "ok",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "start",
+        "state": "ok",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "person",
+        "state": "ok",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "test",
+        "state": "ok",
+        "detail": "",
+        "percent": null
+      }
+    ],
+    "error": null,
+    "result": {
+      "subscription_id": 7,
+      "name": "Sara",
+      "link": "vless://00000000-0000-4000-8000-000000000007@203.0.113.57:443?type=xhttp&security=reality&sni=www.example.org#Sara",
+      "host": "203.0.113.57",
+      "port": 443
+    }
+  },
+  "done_by_hand": {
+    "id": "r1",
+    "way": "public_ip",
+    "phase": "done",
+    "attempt": 1,
+    "steps": [
+      {
+        "id": "modem",
+        "state": "warn",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "site",
+        "state": "ok",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "start",
+        "state": "ok",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "person",
+        "state": "ok",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "test",
+        "state": "warn",
+        "detail": "",
+        "percent": null
+      }
+    ],
+    "error": null,
+    "result": {
+      "subscription_id": 7,
+      "name": "Sara",
+      "link": "vless://00000000-0000-4000-8000-000000000007@203.0.113.57:443?type=xhttp&security=reality&sni=www.example.org#Sara",
+      "host": "203.0.113.57",
+      "port": 443
+    }
+  },
+  "held": {
+    "id": "r1",
+    "way": "public_ip",
+    "phase": "held",
+    "attempt": 0,
+    "steps": [
+      {
+        "id": "modem",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "site",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "start",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "person",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "test",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      }
+    ],
+    "error": null,
+    "result": null
+  },
+  "idle": {
+    "id": "",
+    "way": "",
+    "phase": "idle",
+    "attempt": 0,
+    "steps": [],
+    "error": null,
+    "result": null
+  },
+  "install_failed": {
+    "id": "r2",
+    "way": "vps",
+    "phase": "failed",
+    "attempt": 1,
+    "steps": [
+      {
+        "id": "sign_in",
+        "state": "ok",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "install",
+        "state": "failed",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "site",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "start",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "connect",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "person",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "test",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      }
+    ],
+    "error": {
+      "step": "install",
+      "code": "install_failed",
+      "message": "The install stopped at the upload. Nothing is left on the VPS.",
+      "params": {
+        "what": "the upload"
+      }
+    },
+    "result": null
+  },
+  "needs_login": {
+    "id": "r2",
+    "way": "vps",
+    "phase": "needs_login",
+    "attempt": 1,
+    "steps": [
+      {
+        "id": "sign_in",
+        "state": "ok",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "install",
+        "state": "failed",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "site",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "start",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "connect",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "person",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "test",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      }
+    ],
+    "error": {
+      "step": "install",
+      "code": "vps_login_gone",
+      "message": "The panel restarted. Sign in to the VPS again.",
+      "params": null
+    },
+    "result": null
+  },
+  "no_site": {
+    "id": "r1",
+    "way": "public_ip",
+    "phase": "failed",
+    "attempt": 1,
+    "steps": [
+      {
+        "id": "modem",
+        "state": "ok",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "site",
+        "state": "failed",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "start",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "person",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "test",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      }
+    ],
+    "error": {
+      "step": "site",
+      "code": "no_site",
+      "message": "No site that fits was found.",
+      "params": null
+    },
+    "result": null
+  },
+  "port_taken": {
+    "id": "r1",
+    "way": "public_ip",
+    "phase": "failed",
+    "attempt": 1,
+    "steps": [
+      {
+        "id": "modem",
+        "state": "ok",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "site",
+        "state": "ok",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "start",
+        "state": "failed",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "person",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "test",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      }
+    ],
+    "error": {
+      "step": "start",
+      "code": "port_taken",
+      "message": "Port 443 is used by nginx.",
+      "params": {
+        "free": 8443,
+        "holder": "nginx",
+        "port": 443
+      }
+    },
+    "result": null
+  },
+  "tunnel_down": {
+    "id": "r2",
+    "way": "vps",
+    "phase": "failed",
+    "attempt": 1,
+    "steps": [
+      {
+        "id": "sign_in",
+        "state": "ok",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "install",
+        "state": "ok",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "site",
+        "state": "ok",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "start",
+        "state": "ok",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "connect",
+        "state": "failed",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "person",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "test",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      }
+    ],
+    "error": {
+      "step": "connect",
+      "code": "tunnel_down",
+      "message": "The router can't connect to the VPN server on the VPS.",
+      "params": {
+        "port": 443
+      }
+    },
+    "result": null
+  },
+  "vps_unreachable": {
+    "id": "r2",
+    "way": "vps",
+    "phase": "failed",
+    "attempt": 1,
+    "steps": [
+      {
+        "id": "sign_in",
+        "state": "ok",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "install",
+        "state": "failed",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "site",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "start",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "connect",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "person",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "test",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      }
+    ],
+    "error": {
+      "step": "install",
+      "code": "vps_unreachable",
+      "message": "The VPS doesn't answer.",
+      "params": null
+    },
+    "result": null
+  },
+  "working": {
+    "id": "r1",
+    "way": "public_ip",
+    "phase": "working",
+    "attempt": 1,
+    "steps": [
+      {
+        "id": "modem",
+        "state": "ok",
+        "detail": "443",
+        "percent": null
+      },
+      {
+        "id": "site",
+        "state": "working",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "start",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "person",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "test",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      }
+    ],
+    "error": null,
+    "result": null
+  },
+  "working_vps": {
+    "id": "r2",
+    "way": "vps",
+    "phase": "working",
+    "attempt": 1,
+    "steps": [
+      {
+        "id": "sign_in",
+        "state": "ok",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "install",
+        "state": "working",
+        "detail": "19 of 32 MB",
+        "percent": 59
+      },
+      {
+        "id": "site",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "start",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "connect",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "person",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      },
+      {
+        "id": "test",
+        "state": "next",
+        "detail": "",
+        "percent": null
+      }
+    ],
+    "error": null,
+    "result": null
+  }
+}

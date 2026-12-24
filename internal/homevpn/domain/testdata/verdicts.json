@@ -1,0 +1,74 @@
+{
+  "bad_host": {
+    "field": "vpn_server.host",
+    "level": "reject",
+    "message": "This is not a domain name.",
+    "rule": "setup_vpn_server"
+  },
+  "bad_port": {
+    "field": "vpn_server.port",
+    "level": "reject",
+    "message": "Choose a port from 1 to 65535.",
+    "rule": "setup_vpn_server"
+  },
+  "bad_site": {
+    "field": "vpn_server.site",
+    "level": "reject",
+    "message": "This is not a domain name.",
+    "rule": "setup_vpn_server"
+  },
+  "elsewhere": {
+    "field": "vpn_server.host",
+    "level": "warn",
+    "message": "This name doesn't lead to this router yet.",
+    "rule": "setup_vpn_server"
+  },
+  "foreign_vps": {
+    "field": "vpn_server.vps.address",
+    "level": "reject",
+    "message": "This address is not in Iran. The VPS needs an address there.",
+    "rule": "setup_vpn_server"
+  },
+  "home_only": {
+    "field": "home",
+    "level": "confirm",
+    "message": "After this the panel opens only from home. Connect to the home network to go on.",
+    "rule": "setup_vpn_server"
+  },
+  "new_codes": {
+    "field": "vpn_server.way",
+    "level": "warn",
+    "message": "Everyone needs a new QR code after this.",
+    "rule": "setup_vpn_server"
+  },
+  "no_line": {
+    "field": "vpn_server",
+    "level": "reject",
+    "message": "A VPN server needs a home internet line.",
+    "rule": "setup_vpn_server"
+  },
+  "no_person": {
+    "field": "vpn_server.person",
+    "level": "reject",
+    "message": "Type a name for the first person.",
+    "rule": "setup_vpn_server"
+  },
+  "no_way": {
+    "field": "vpn_server.way",
+    "level": "reject",
+    "message": "Choose how people reach this router.",
+    "rule": "setup_vpn_server"
+  },
+  "sign_in": {
+    "field": "vpn_server.vps.login_id",
+    "level": "reject",
+    "message": "Sign in to the VPS again.",
+    "rule": "setup_vpn_server"
+  },
+  "turns_off": {
+    "field": "vpn_server",
+    "level": "warn",
+    "message": "Without a home internet line the VPN server is turned off. People stay saved.",
+    "rule": "setup_vpn_server"
+  }
+}

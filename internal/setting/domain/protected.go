@@ -17,6 +17,7 @@ var protectedKeys = map[string]bool{
 	SetupNewInstallKey:       true,
 	SetupStartedByKey:        true,
 	SetupPortsKey:            true,
+	HomeVPNStateKey:          true,
 	AddressLookupKey:         true,
 }
 

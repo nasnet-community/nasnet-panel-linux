@@ -9,6 +9,7 @@ import (
 	agentpool "github.com/nasnet-community/nasnet-panel-linux/internal/agent/pool"
 	"net"
 	"net/http"
+	"net/netip"
 	"os"
 	"os/signal"
 	"strconv"
@@ -32,6 +33,8 @@ import (
 
 	agentconfig "github.com/nasnet-community/nasnet-panel-linux/internal/agent/config"
 	agentserver "github.com/nasnet-community/nasnet-panel-linux/internal/agent/server"
+	homevpnHttp "github.com/nasnet-community/nasnet-panel-linux/internal/homevpn/delivery/http"
+	homevpnUC "github.com/nasnet-community/nasnet-panel-linux/internal/homevpn/usecase"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/hub"
 	hubpb "github.com/nasnet-community/nasnet-panel-linux/pkg/hub/pb"
 
@@ -442,6 +445,11 @@ func runServe(cmd *cobra.Command, args []string) {
 	// Reconcile the network BEFORE the agent starts! (xray needs routing path)
 	var networkUC networkUsecase.NetworkUsecase
 	setupState := &lateSetupState{}
+	homeVPN := &lateHomeVPN{}
+	vpnServer := newHomeVPN(bgCtx, cfg.Router.Enabled, repos, uc, eventBus)
+	if vpnServer != nil {
+		homeVPN.Use(vpnServer) // it says itself when it can't begin yet
+	}
 	if cfg.Router.Enabled {
 		var rmErr error
 		networkUC, rmErr = startRouterMode(bgCtx, routerModeDeps{
@@ -457,6 +465,8 @@ func runServe(cmd *cobra.Command, args []string) {
 				return panelURL(host, cfg.App.Port, cfg.App.PanelBasePath, runtimeStatus.ServesTLS())
 			},
 			SetupState: setupState,
+			HomeVPN:    homeVPN,
+			TunnelEnds: uc.Node.DomesticTunnelEnds,
 		})
 		if rmErr != nil {
 			log.WithError(rmErr).Fatal("Router mode failed to start")
@@ -478,6 +488,8 @@ func runServe(cmd *cobra.Command, args []string) {
 		uc.Node.SetInboundsChangedHook(networkUC.OnInboundsChanged)
 		// Domestic nodes are dialed over the domestic lines, like the LAN split.
 		uc.Node.SetDomesticAddrSource(networkUC.IsDomesticAddr)
+		// The VPN server splits what people open by the same list.
+		uc.Node.UseDomesticRanges(networkUC.DomesticPrefixes)
 		// Read per config build, so the outbounds follow role changes.
 		uc.Node.SetRouterWANSource(func(ctx context.Context) []xray.RouterWAN {
 			views := networkUC.RouterWANs(ctx)
@@ -659,6 +671,9 @@ func runServe(cmd *cobra.Command, args []string) {
 	publicaddr.Use(setup.Address.Source())
 	setup.Server.KeepOpen(cfg.App.Port, hubPort)
 	uc.Node.SetPortCheck(setup.Server.PortFree)
+	if vpnServer != nil {
+		vpnServer.Start(bgCtx, homeVPNParts(db, uc, networkUC, setup.Server, httpFactory))
+	}
 	if networkUC == nil {
 		// A router's own firewall already follows its connections.
 		uc.Node.SetInboundsChangedHook(setup.Server.InboundsChanged)
@@ -726,7 +741,7 @@ func runServe(cmd *cobra.Command, args []string) {
 		userTelegramHandler := userTg.NewHandler(uc.User, uc.Subscription, uc.Setting, cfg.JWT.SecretKey)
 		subTelegramHandler := subTg.NewHandler(uc.Subscription, uc.User, stateManager, cfg.App.BaseURL, uc.Setting, uc.WGDevice)
 		sniTelegramHandler := sniTg.NewHandler(uc.SNI, uc.Node, stateManager)
-		nodeTelegramHandler := nodeTg.NewHandler(uc.Node, uc.SNI, stateManager)
+		nodeTelegramHandler := nodeTg.NewHandler(homevpnUC.Kept(uc.Node, vpnServer), uc.SNI, stateManager)
 		maintenanceTelegramHandler := mntTg.NewHandler(uc.Maintenance)
 		accountTelegramHandler := accountTg.NewHandler(uc.Account)
 		adminTelegramHandler := adminTg.NewHandler(uc.Admin, uc.Account, uc.Subscription, userRepo.NewUserRepository(db), stateManager, nil, uc.Audit, uc.Setting, uc.Node, repos.Provisioning, db) // Bot set later
@@ -1036,7 +1051,7 @@ func runServe(cmd *cobra.Command, args []string) {
 			NodePools:          uc.NodePools,
 			AdminUsecase:       uc.Admin,
 			AccountUsecase:     uc.Account,
-			NodeUsecase:        uc.Node,
+			NodeUsecase:        homevpnUC.Kept(uc.Node, vpnServer),
 			SNIUsecase:         uc.SNI,
 			SettingUsecase:     uc.Setting,
 			CertificateUsecase: uc.Certificate,
@@ -1049,6 +1064,7 @@ func runServe(cmd *cobra.Command, args []string) {
 			RouterMode:         cfg.Router.Enabled,
 			ServerOverview:     serverOverview,
 			Setup:              setupHttp.NewHandler(setup.State, setup.Server, setup.Address, setupConfirmer(networkUC)),
+			HomeVPN:            homevpnHttp.NewHandler(vpnServer, cfg.Router.Enabled),
 			UserProfileUsecase: userProfileUC.New(userProfileUC.Deps{
 				Users:         repos.User,
 				Subscriptions: repos.Subscription,
@@ -1155,6 +1171,9 @@ func runServe(cmd *cobra.Command, args []string) {
 	// Close the lifecycle row before the DB goes away: a clean stop gives the
 	// gap an exact end instead of one inferred at the next boot.
 	hubLifecycle.Close(shutdownCtx)
+	if vpnServer != nil {
+		vpnServer.Stop()
+	}
 	// Scans write to the DB; stop them before it closes.
 	uc.NodePools.Stop()
 	setup.Server.Stop()
@@ -1262,6 +1281,10 @@ type routerModeDeps struct {
 	PanelURL func(host string) string
 	// SetupState remembers that the router was set up.
 	SetupState networkDomain.StateMarker
+	// HomeVPN hears how a setup goes and tells what is set up.
+	HomeVPN homeVPNJob
+	// TunnelEnds is where this router's own tunnels go over the domestic lines.
+	TunnelEnds func(ctx context.Context) ([]netip.AddrPort, error)
 }
 
 func panelURL(host string, port int, basePath string, tls bool) string {
@@ -1322,6 +1345,9 @@ func startRouterMode(ctx context.Context, deps routerModeDeps) (networkUsecase.N
 		PoolSettings: deps.PoolSettings,
 		PanelURL:     deps.PanelURL,
 		SetupState:   deps.SetupState,
+		HomeVPN:      deps.HomeVPN,
+		HomeVPNState: deps.HomeVPN,
+		TunnelEnds:   deps.TunnelEnds,
 		PanelPort:    deps.PanelPort,
 		HubPort:      deps.HubPort,
 		Backend:      backend,

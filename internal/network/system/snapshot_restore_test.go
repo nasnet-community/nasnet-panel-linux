@@ -2,6 +2,8 @@ package system
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -275,5 +277,35 @@ func TestRestore_NoLANInSnapshotIsNotAnError(t *testing.T) {
 	s := &Snapshotter{Backend: NewFakeBackend(), Paths: tmpPaths(t)}
 	if err := s.Restore(context.Background(), &Snapshot{Version: 1}); err != nil {
 		t.Errorf("restore without a captured LAN: %v", err)
+	}
+}
+
+// Only a setup says who the panel opened for before. Anything else, and every
+// snapshot from before this, leaves it alone.
+func TestRestore_WhoThePanelOpensFor(t *testing.T) {
+	yes, no := true, false
+	for name, before := range map[string]*bool{"nobody said": nil, "from home": &yes, "from everywhere": &no} {
+		var got *bool
+		s := &Snapshotter{Backend: NewFakeBackend(), Paths: tmpPaths(t),
+			RestorePanelAccess: func(_ context.Context, on bool) error { got = &on; return nil }}
+		body, err := json.Marshal(&Snapshot{Version: snapshotVersion, PanelHomeOnly: before})
+		if err != nil {
+			t.Fatal(err)
+		}
+		var snap Snapshot
+		if err := json.Unmarshal(body, &snap); err != nil {
+			t.Fatal(err)
+		}
+		if err := s.Restore(context.Background(), &snap); err != nil {
+			t.Fatal(err)
+		}
+		if (got == nil) != (before == nil) || (got != nil && *got != *before) {
+			t.Errorf("%s: restored %v", name, got)
+		}
+	}
+	s := &Snapshotter{Backend: NewFakeBackend(), Paths: tmpPaths(t),
+		RestorePanelAccess: func(context.Context, bool) error { return errors.New("disk full") }}
+	if err := s.Restore(context.Background(), &Snapshot{Version: snapshotVersion, PanelHomeOnly: &no}); err == nil {
+		t.Error("the panel stays closed and nobody hears of it")
 	}
 }

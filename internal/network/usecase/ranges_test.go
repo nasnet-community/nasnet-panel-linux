@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -44,6 +45,16 @@ func TestIsDomesticAddr_UsesTheLiveList(t *testing.T) {
 		if got := u.IsDomesticAddr(context.Background(), netip.MustParseAddr(c.ip)); got != c.want {
 			t.Errorf("IsDomesticAddr(%s) = %v, want %v", c.ip, got, c.want)
 		}
+	}
+}
+
+func TestDomesticPrefixesIsTheLiveList(t *testing.T) {
+	u := newRangesUsecase(t, nil)
+	cacheRanges(t, u, "198.51.100.0/24")
+	_, _, err := u.domesticSets(context.Background())
+	skipWithoutGeoIP(t, err)
+	if got := u.DomesticPrefixes(context.Background()); !slices.Contains(got, netip.MustParsePrefix("198.51.100.0/24")) {
+		t.Errorf("the list has %d ranges, not the cached one", len(got))
 	}
 }
 

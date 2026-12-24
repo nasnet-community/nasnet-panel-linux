@@ -81,7 +81,9 @@ func (u *nodeUsecase) CreateReverseTunnel(ctx context.Context, in *domain.Revers
 	}); err != nil {
 		return nil, err
 	}
-	u.pushReverseTunnelNodes(t.PortalNodeID, t.BridgeNodeID)
+	if !ShouldSkipPush(ctx) {
+		u.pushReverseTunnelNodes(t.PortalNodeID, t.BridgeNodeID)
+	}
 	return u.reverseTunnelView(ctx, t, map[uint]string{}), nil
 }
 
@@ -138,7 +140,9 @@ func (u *nodeUsecase) DeleteReverseTunnel(ctx context.Context, id uint) error {
 		return err
 	}
 	u.forgetReverseTunnel(t)
-	u.pushReverseTunnelNodes(t.PortalNodeID, t.BridgeNodeID)
+	if !ShouldSkipPush(ctx) {
+		u.pushReverseTunnelNodes(t.PortalNodeID, t.BridgeNodeID)
+	}
 	return nil
 }
 
@@ -560,7 +564,7 @@ func (u *nodeUsecase) reverseTunnelEnds(ctx context.Context, node *domain.Node) 
 				log.WithError(err).Warnf("[ReverseTunnel] %q: bridge end left out", t.Name)
 				continue
 			}
-			bridges = append(bridges, xray.ReverseBridge{Tag: t.BridgeTag, Outbound: out, ExitOutboundTag: t.ExitOutboundTag, ExitBalancerTag: t.ExitBalancerTag})
+			bridges = append(bridges, xray.ReverseBridge{Tag: t.BridgeTag, Outbound: out, Domestic: u.domesticPortal(ctx, out), ExitOutboundTag: t.ExitOutboundTag, ExitBalancerTag: t.ExitBalancerTag})
 		}
 	}
 	return portals, bridges, nil

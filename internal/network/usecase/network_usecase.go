@@ -133,6 +133,7 @@ type NetworkUsecase interface {
 	RefreshDomesticRanges(ctx context.Context) error
 	// IsDomesticAddr reports whether addr falls in the LAN split's domestic ranges.
 	IsDomesticAddr(ctx context.Context, addr netip.Addr) bool
+	DomesticPrefixes(ctx context.Context) []netip.Prefix
 	SetLabel(ctx context.Context, key, label string) error
 	IngressUplinkIfName() string
 	RouterWANs(ctx context.Context) []RouterWANView
@@ -303,11 +304,21 @@ type Deps struct {
 	// other outbound the panel makes.
 	RangesClient *http.Client
 
+	// TunnelEnds says where this router's own tunnels go over the domestic
+	// lines. Nil means there are none.
+	TunnelEnds func(ctx context.Context) ([]netip.AddrPort, error)
+	// EndTCP ends our connections to those places. Nil uses the live kernel.
+	EndTCP func(ctx context.Context, to []netip.AddrPort) (int, error)
+
 	// PanelURL is the panel's full address on a host of this router. Asked late:
 	// the port, the secret path and HTTPS are settled after this is built.
 	PanelURL func(host string) string
 	// SetupState remembers that this router is set up. Nil remembers nothing.
 	SetupState domain.StateMarker
+	// HomeVPN and HomeVPNState are the VPN server for people away from home. Nil
+	// leaves it out of the setup.
+	HomeVPN      domain.HomeVPNHook
+	HomeVPNState domain.HomeVPNState
 }
 
 type networkUsecase struct {
@@ -373,6 +384,9 @@ type networkUsecase struct {
 	// viaByIf is where each domestic table's default points: "" its own
 	// gateway, a sibling's if_name, or "pool". A change is a failover event.
 	viaByIf map[string]string
+	// domesticWay is what carries domestic traffic now: a line, "pool", or ""
+	// before the first look.
+	domesticWay string
 	// lastTransport is the deal as applied, so a tick only re-marks what moved.
 	lastTransport map[string]string
 	// A challenger has to hold fastestHoldTicks, or a blinking probe moves
@@ -408,6 +422,8 @@ type networkUsecase struct {
 	// detect is the search for the lines; asker is a seam for its questions.
 	detect detector
 	asker  lineAsker
+	// homeVPN is the line people come in by, see homevpn_lines.go.
+	homeVPN homeVPNLine
 
 	setup setupRunner
 	// installed says whether a program is on this box. Nil looks for it.
@@ -617,6 +633,9 @@ func (u *networkUsecase) Reconcile(ctx context.Context) error {
 	}
 	err := u.reconcile(ctx)
 	u.start.note(err)
+	if err != nil {
+		u.warnOpenLogin(context.WithoutCancel(ctx))
+	}
 	return err
 }
 
@@ -648,7 +667,7 @@ func (u *networkUsecase) reconcile(ctx context.Context) error {
 	if len(uplinks) == 0 && domain.SetupKindOf(rows) == "" {
 		// Nothing assigned: netplan still owns the network. Touching kernel
 		// state here would be a change outside the two-phase apply.
-		return nil
+		return u.openPanelAgain(ctx, lan)
 	}
 
 	groups, err := u.GroupRepo.List(ctx)
@@ -698,6 +717,7 @@ func (u *networkUsecase) reconcile(ctx context.Context) error {
 func (u *networkUsecase) fence(ctx context.Context, lan *domain.LANConfig, uplinks []Uplink,
 	rows []domain.NetworkInterface, vpn VPNRouteState) error {
 
+	guard := u.panelGuard(ctx, lan, uplinks, rows, vpn)
 	exits := uplinks
 	var sets []nft.Set
 	var setsErr error
@@ -727,7 +747,10 @@ func (u *networkUsecase) fence(ctx context.Context, lan *domain.LANConfig, uplin
 		if err := ApplyPortForwards(ctx, m, forwards, uplinks); err != nil {
 			return err
 		}
-		return ApplyLANNftState(ctx, m, lan, exits, sets, vpn)
+		if err := ApplyLANNftState(ctx, m, lan, exits, sets, vpn); err != nil {
+			return err
+		}
+		return m.Update(ctx, func(rs *nft.Ruleset) { rs.PanelGuard, rs.TargetWaits = guard, true })
 	}))
 }
 
@@ -1382,6 +1405,9 @@ func (u *networkUsecase) Confirm(ctx context.Context, planID uint) error {
 }
 
 func (u *networkUsecase) confirmLocked(ctx context.Context, planID uint) error {
+	if err := u.proves(ctx); err != nil {
+		return err
+	}
 	m, _ := system.ReadMarker(u.Paths)
 	if err := whenFree(ctx, func() error { return u.applier.Confirm(ctx, planID) }); err != nil {
 		return err
@@ -1600,7 +1626,9 @@ func (u *networkUsecase) probeOnce(ctx context.Context) {
 		}
 	}
 	if len(dom) > 0 {
-		for _, r := range domesticRoutePlan(dom, cfg.FailoverToVPN && !vpnRidesDomestic(uplinks), u.poolConnectedNow(ctx)) {
+		plan := domesticRoutePlan(dom, cfg.FailoverToVPN && !vpnRidesDomestic(uplinks), u.poolConnectedNow(ctx))
+		u.endTunnelsOnMove(ctx, plan)
+		for _, r := range plan {
 			err := u.applyDomesticRoute(ctx, r)
 			for i := range obs {
 				if obs[i].up.IfName == r.Up.IfName {
