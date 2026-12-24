@@ -35,11 +35,12 @@ export type Mark = Part & (
         state?: LineState | VpnState
         look?: "ink" | "server" | "machine" | "small"
         /** Goes over two lines instead of being cut. */
-        wrap?: boolean
+        wrap?: boolean | "detail"
         /** Latin and monospaced whatever the language: addresses, port names. */
         code?: boolean
+        tight?: boolean
     }
-    | { kind: "pill"; x: number; y: number; h: number; max: number; icon: LucideIcon; text: string; state: LineState }
+    | { kind: "pill"; x: number; y: number; h: number; max: number; icon?: LucideIcon; text: string; state: LineState; code?: boolean }
     | { kind: "portName"; x: number; y: number; text: string; full: string; tight: boolean; size?: number; onPage?: boolean }
     | { kind: "sign"; x: number; y: number; r: number; state: LineState | "" }
     | { kind: "slot"; x: number; y: number; w: number; h: number; node: ReactNode }

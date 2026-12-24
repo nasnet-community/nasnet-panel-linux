@@ -368,11 +368,20 @@
     "warpIpsPlaceholder": "geoip:ir یا 1.1.1.1/32"
   },
   "flow": {
+    "away": {
+      "label": "افراد بیرون از خانه",
+      "connected": "{{on}} از {{count}} نفر وصل",
+      "off": "خاموش",
+      "publicIP": "IP عمومی",
+      "vps": "VPS",
+      "wayIn": "راه اتصال"
+    },
     "status": {
       "ok": "سالم",
       "warn": "هشدار",
       "down": "قطع",
-      "ghost": "ناموجود"
+      "ghost": "ناموجود",
+      "off": "خاموش"
     },
     "conns": {
       "title": "اتصال های زنده",

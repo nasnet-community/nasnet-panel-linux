@@ -52,13 +52,14 @@ export function verdictText(v: Verdict): string {
     return isFarsi() && text === said ? rtl(i18n.t(`router:change.rule.${v.rule}_${v.level}`, { defaultValue: "" })) || said : text
 }
 
-export type ReviewRow = LineId | "lines" | "vpn" | "wifi" | "homePorts" | "homeAddress" | "general"
+export type ReviewRow = LineId | "lines" | "vpn" | "vpnServer" | "wifi" | "homePorts" | "homeAddress" | "general"
 
 export function rowOf(v: Verdict): ReviewRow {
     const field = v.field ?? ""
     const line = /^(domestic|starlink)\./.exec(field)?.[1]
     if (line) return line as LineId
     if (field === "domestic" || field === "starlink") return "lines"
+    if (field.startsWith("vpn_server")) return "vpnServer"
     if (field.startsWith("vpn")) return "vpn"
     if (field.startsWith("wifi")) return "wifi"
     if (field === "home.interface_ids") return "homePorts"

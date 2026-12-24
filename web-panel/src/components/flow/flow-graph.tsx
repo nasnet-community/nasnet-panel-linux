@@ -3,12 +3,14 @@ import { useTranslation } from "react-i18next"
 import { useChartPalette } from "@/lib/design/palette"
 import { formatRate } from "@/lib/flow-labels"
 import type { FlowEdge, FlowNode, FlowView, TraceView } from "@/lib/types/flow"
+import { PEOPLE_AWAY } from "@/components/flow/people-away"
 import type { Rate } from "@/components/flow/use-rates"
 
 // Fixed positions, not a layout engine: the picture must look the same every
 // time it opens, so an operator builds a memory of where things are.
 const POS: Record<string, { x: number; y: number }> = {
     dns: { x: 250, y: 16 },
+    [PEOPLE_AWAY]: { x: -226, y: 236 },
     "src-lan": { x: 24, y: 128 },
     "src-xray": { x: 24, y: 236 },
     "src-router": { x: 24, y: 344 },
@@ -31,6 +33,8 @@ const VIEW_W = 1330
 const VIEW_H = 480
 // The DNS box sits alone in the top band; without it the band is empty.
 const DNS_BAND = 72
+// People away stand left of everything, and the picture is only that wide with them.
+const AWAY_BAND = 250
 
 interface FlowGraphProps {
     flow: FlowView
@@ -56,6 +60,9 @@ export function FlowGraph({ flow, rates, selected, onSelect, trace, showDNS }: F
             ),
         [flow.edges, showDNS],
     )
+
+    const left = nodes.some((n) => n.id === PEOPLE_AWAY) ? AWAY_BAND : 0
+    const top = showDNS ? 0 : DNS_BAND
 
     const traced = useMemo(() => {
         if (!trace) return null
@@ -87,8 +94,8 @@ export function FlowGraph({ flow, rates, selected, onSelect, trace, showDNS }: F
     return (
         <div dir="ltr" className="overflow-x-auto rounded-md border p-2">
             <svg
-                viewBox={showDNS ? `0 0 ${VIEW_W} ${VIEW_H}` : `0 ${DNS_BAND} ${VIEW_W} ${VIEW_H - DNS_BAND}`}
-                className="w-full min-w-[900px]"
+                viewBox={`${-left} ${top} ${VIEW_W + left} ${VIEW_H - top}`}
+                className={left ? "w-full min-w-[1070px]" : "w-full min-w-[900px]"}
                 role="group"
                 aria-label={t("flow.graph.ariaLabel")}
             >

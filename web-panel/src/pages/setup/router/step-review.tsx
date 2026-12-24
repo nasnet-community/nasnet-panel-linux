@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from "react"
+import { useEffect, useId, useMemo, useState } from "react"
 import { CircleAlert, Clock, TriangleAlert } from "lucide-react"
 import { Alert, AlertDescription, AlertTitle, Button, Checkbox, cn } from "@nasnet-community/ui"
 import { Reveal, Swap } from "@/components/motion"
@@ -12,7 +12,10 @@ import { Screen, WHY_ID } from "./shell"
 import { Unread } from "./unread"
 import { rowOf, usePlan, verdictText, type ReviewRow } from "./use-plan"
 import { VerdictLines } from "./verdict-lines"
+import { VPNAddressDialog } from "./vpn-address-dialog"
+import { plannedAway } from "./vpn-away"
 import { VpnDialog } from "./vpn-dialog"
+import { WithIP } from "./vpn-server-public"
 import { useWizard } from "./wizard-context"
 import { useWords } from "./words"
 
@@ -23,14 +26,18 @@ export function StepReview() {
     const { answers, secrets, model: m, reading, update, setSecret, request, plan: ask, refused } = w
     const { t, vpnName } = useWords(w.detection.running)
     const id = useId()
-    const [dialog, setDialog] = useState<"vpn" | "home" | null>(null)
+    const [dialog, setDialog] = useState<"vpn" | "home" | "address" | null>(null)
     const [saving, setSaving] = useState(false)
     const [notes, setNotes] = useState<{ verdicts: Verdict[]; error: string }>({ verdicts: NO_VERDICTS, error: "" })
     const [agreed, setAgreed] = useState("")
 
     const unread = Object.values(reading).filter((r) => !r.known)
     const lineProblem = m.lines.find((l) => l.problem)
-    const ready = unread.length === 0 && !lineProblem && !m.wifiProblem && !m.vpnMissing
+    const server = m.vpnServer
+    const ready = unread.length === 0 && !lineProblem && !m.wifiProblem && !m.vpnMissing && !server?.problem
+    // It says so when the lines chosen now take away what this router has.
+    const hadServer = !!answers.vpnServer.saved?.on
+    const first = answers.vpnServer.saved ? undefined : t("vpnServer.review.first", { name: answers.vpnServer.person.trim() })
     const full = useMemo(() => (ready ? request() : null), [ready, request])
     const plan = usePlan(full, ask)
 
@@ -41,11 +48,18 @@ export function StepReview() {
     const question = questions.map((v) => v.message).join()
     const yes = question !== "" && agreed === question
 
+    // The router keeps a login for half an hour. Without it the step has to ask for it again.
+    const lostLogin = answers.vpnServer.loginId !== "" && verdicts.some((v) => v.level === "reject" && v.field === "vpn_server.vps.login_id")
+    useEffect(() => {
+        if (lostLogin) update((a) => ({ vpnServer: { ...a.vpnServer, loginId: "" } }))
+    }, [lostLogin, update])
+
     const why = () => {
         if (unread.length > 0) return t(unread.some((r) => r.failed && !r.busy) ? "why.unread" : "why.review.checking")
         if (lineProblem) return t("why.review.line", { name: lineProblem.name })
         if (m.vpnMissing) return t("why.review.vpn")
         if (m.wifiProblem) return t(`why.wifi.${m.wifiProblem}`)
+        if (server?.problem) return t("vpnServer.why.vps")
         if (plan.checking) return t("why.review.checking")
         if (rejected) return t("why.review.rejected")
         return questions.length > 0 && !yes ? t("why.review.confirm") : undefined
@@ -74,7 +88,7 @@ export function StepReview() {
             setSaving(false)
         }
     }
-    const open = (which: "vpn" | "home") => {
+    const open = (which: "vpn" | "home" | "address") => {
         setNotes({ verdicts: NO_VERDICTS, error: "" })
         setDialog(which)
     }
@@ -122,7 +136,7 @@ export function StepReview() {
                 back={<Button variant="outline" onClick={w.back} disabled={w.applying}>{t("back")}</Button>} why={stop}
                 next={<Button type="submit" disabled={!!stop} loading={w.applying} aria-describedby={WHY_ID}>{t("review.apply")}</Button>}
                 onSubmit={() => !stop && !w.applying && w.apply(request({}, {}, yes))}
-                view={{ stage: "review", current: m.steps.length - 1 }}
+                view={{ stage: "review", current: m.steps.length - 1, away: server ? plannedAway(server, answers.vpnServer, first) : undefined }}
             >
                 <Reveal open={!!refused?.message}><Alert variant="destructive"><CircleAlert /><AlertTitle>{t("review.notApplied")}</AlertTitle><AlertDescription>{refused?.message}</AlertDescription></Alert></Reveal>
                 <dl>
@@ -154,6 +168,22 @@ export function StepReview() {
                         {range && <Small>{shortRange ? t("home.rangeShort", { low: range[0].replace(/^.*\./, "."), high: range[1].replace(/^.*\./, "."), from: range[0], to: range[1] }) : t("home.range", { low: range[0], high: range[1] })}</Small>}
                         {at("homeAddress")}
                     </Fact>
+                    {(server || hadServer) && (
+                        <Fact
+                            label={t("steps.vpnServer")} tag={tag("vpnServer")}
+                            action={change(t("steps.vpnServer"), !server ? to("choose") : server.way === "public_ip" ? () => open("address") : to("vpnServer"))}
+                        >
+                            {!server ? t("vpnServer.review.off") : t(server.way === "vps" ? "vpnServer.vps.title" : "vpnServer.public.title")}
+                            {server ? (
+                                <>
+                                    <Small>{server.address ? <WithIP say="review.at" ip={server.address} port={server.port} /> : t("vpnServer.review.port", { port: server.port })}</Small>
+                                    {first && <Small>{first}</Small>}
+                                </>
+                            ) : <Small>{t("vpnServer.review.offText")}</Small>}
+                            {server?.problem === "login" && <ErrorText className="mt-1.5 font-normal">{t("vpnServer.review.loginAgain")}</ErrorText>}
+                            {at("vpnServer")}
+                        </Fact>
+                    )}
                 </dl>
                 <Reveal open={verdicts.some((v) => v.level !== "confirm" && rowOf(v) === "general")} className="-mt-3">{at("general")}</Reveal>
                 <Reveal open={questions.length > 0}>
@@ -170,12 +200,18 @@ export function StepReview() {
                     </Alert>
                 </Reveal>
                 <Reveal open={plan.failed} role="status" className="text-sm text-text-secondary">{t("review.noCheck")} <TextButton onClick={plan.again}>{t("tryAgain")}</TextButton></Reveal>
-                <Note icon={Clock}>{t("review.promise")}</Note>
+                <Note icon={Clock}>{t(server ? "vpnServer.review.promise" : "review.promise")}</Note>
             </Screen>
             {dialog === "vpn" && (
                 <VpnDialog
                     value={answers.vpn} text={secrets.vpn} busy={saving} {...notes} onClose={() => setDialog(null)}
                     onSave={({ vpn, text }) => void save({ vpn }, { vpn: text }, ["vpn"])}
+                />
+            )}
+            {dialog === "address" && (
+                <VPNAddressDialog
+                    host={answers.vpnServer.host} ip={answers.vpnServer.found} busy={saving} {...notes} onClose={() => setDialog(null)}
+                    onSave={(host) => void save({ vpnServer: { ...answers.vpnServer, host } }, {}, ["vpnServer"])}
                 />
             )}
             {dialog === "home" && (

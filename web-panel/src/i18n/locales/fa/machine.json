@@ -31,6 +31,21 @@
     "checking": "در حال بررسی",
     "unknown": "هنوز بررسی نشده"
   },
+  "away": {
+    "phones": "گوشی های بیرون از خانه",
+    "phonesShort": "گوشی ها",
+    "modem": "مودم شما",
+    "vps": "VPS ایران",
+    "connected_one": "{{n}} نفر وصل است",
+    "connected_other": "{{n}} نفر وصل هستند",
+    "nobody": "کسی وصل نیست",
+    "state": {
+      "idle": "وصل نیست",
+      "checking": "هنوز وصل نیست",
+      "live": "وصل است",
+      "down": "وصل نمی شود"
+    }
+  },
   "say": {
     "title": "{{title}}.",
     "router": "تصویر {{name}}.",

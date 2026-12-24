@@ -44,6 +44,9 @@ export type EventType =
     | 'portmap.acquired'
     | 'portmap.lost'
     | 'portmap.denied'
+    | 'portmap.outside_changed'
+    // Phones reach this router at another address now.
+    | 'home_vpn.address_changed'
     // The free VPN was added, connected or lost.
     | 'vpn.nasnet'
     // The mode or the wizard moved, maybe in another browser.
@@ -57,6 +60,13 @@ export interface PortMapPayload {
     method?: string
     count?: number
     reason?: string
+}
+
+export interface HomeAddressPayload {
+    from: string
+    to: string
+    /** Codes carry the domain then, and stay good. */
+    own_domain: boolean
 }
 
 // Event payloads

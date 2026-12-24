@@ -6,6 +6,7 @@ import {
     type Direction, type Picture, type PlacedBox, type Point, type Rect, type Socket,
 } from "./geometry"
 import { toneOf, type Art, type Mark, type Scene } from "./scene"
+import { drawWayIn, facing, long, rackAt, viaDetail, wayInLevels, type AwayInput } from "./way-in"
 import type {
     BoxSize, LineState, MachineLine, MachinePath, MachinePort, MachineVpn, PortId, PortState, SetupKind, VpnState,
 } from "./types"
@@ -18,6 +19,8 @@ export interface RouterSceneInput {
     down?: MachineLine[]
     paths?: { domestic?: MachinePath; foreign?: MachinePath }
     vpn?: MachineVpn
+    /** Takes the place of the domestic sites. */
+    away?: AwayInput
     setup?: SetupKind
     /** What is written on the box. */
     name: string
@@ -30,6 +33,8 @@ export interface RouterSceneInput {
     /** Takes the place of the Wi-Fi's circle, such as a phone with its list of networks. */
     screen?: (at: Rect, brief: boolean) => ReactNode
     screenNote?: string
+    /** The Wi-Fi's own state, for a drawing that leaves the home side out. */
+    wifiState?: LineState
 }
 
 /** Below this the box keeps its shape but gets narrower. */
@@ -76,6 +81,18 @@ export function kindOf(line: MachineLine, up: MachineLine[], setup: SetupKind, v
     if (setup === "starlink_only") return "foreign"
     if (setup === "domestic_only") return "domestic"
     return line === vpnLineOf(up, vpn) ? "foreign" : "domestic"
+}
+
+/** Nobody comes in from outside over Starlink, so there they are left out. */
+export function awayOf(input: RouterSceneInput): AwayInput | undefined {
+    return setupOf(input.up ?? [], input.setup) === "starlink_only" ? undefined : input.away
+}
+
+/** The line they come in on. */
+export function awayLineOf(up: MachineLine[], away: AwayInput, setup: SetupKind, vpn?: MachineVpn): MachineLine | undefined {
+    const { over } = away
+    return (over !== undefined && over !== null ? up.find((l) => portsOf(l).includes(over)) : undefined)
+        ?? up.find((l) => kindOf(l, up, setup, vpn) === "domestic")
 }
 
 interface Placed {
@@ -212,12 +229,17 @@ export function routerScene(input: RouterSceneInput, room: number): Scene {
     const k = small && input.dense ? 0.7 : 1
     const up = input.up ?? []
     const down = [...(input.down ?? [])].sort((a, b) => Number(a.port === "wifi") - Number(b.port === "wifi"))
-    const setup = setupOf(up, input.setup)
+    const away = awayOf(input)
+    const told = setupOf(up, input.setup)
+    // with only the home line there yet, the way in and the way out both run over it
+    const setup = away && up.length === 1 && kindOf(up[0], up, told, input.vpn) === "domestic" ? "domestic_only" : told
     const vpn = input.vpn && knownVpn(input.vpn.state) !== "none" ? input.vpn : undefined
     const vpnState = knownVpn(vpn?.state)
     const kind = (l: MachineLine) => kindOf(l, up, setup, input.vpn)
     const used = new Set([...up, ...down].flatMap(portsOf))
-    const { onBox, usb, more } = splitPorts(input.ports, used)
+    // beside a code to scan only the cables of the way there count
+    const ports = away?.code ? input.ports.map((p) => (used.has(p.id) ? p : { ...p, state: "dark" as const })) : input.ports
+    const { onBox, usb, more } = splitPorts(ports, used)
     const radio = input.wifi || used.has("wifi")
 
     const nr = k < 1 ? 18 : 22
@@ -228,12 +250,21 @@ export function routerScene(input: RouterSceneInput, room: number): Scene {
     const hang = usb.length ? 16 * k + usb.length * (USB[size].body.w + 16) * k : 0
     const W = Math.max(small ? clamp(room, 332, COMPACT_BELOW - 1) : clamp(room, 500, 740), boxW + hang + 8)
     const C = W / 2
-    const L = Math.round(W * (small ? (input.paths ? (k < 1 ? 0.253 : 0.25) : 0.19) : 0.27))
-    const R = W - L
-    const sites = [input.paths?.domestic && "domestic", input.paths?.foreign && "foreign"].filter(Boolean)
+    const order = new Map<PortId | "wifi", number>([...onBox, ...usb].map((p, i) => [p.id, i]))
+    const lines = sortUp(up, order, kind)
+    const n = lines.length
+    const way = away && wayInLevels(away, small ? (k < 1 ? "dense" : "compact") : "wide")
+    const paths = { domestic: away ? undefined : input.paths?.domestic, foreign: input.paths?.foreign }
+    const inset = Math.round(W * (small ? (away ? 0.236 : input.paths ? (k < 1 ? 0.253 : 0.25) : 0.19) : 0.27))
+    const turned = n === 2 && setup === "two_lines" && kind(lines[1]) === "domestic"
+    // names stand between the two on phones, so the way out goes further to the side
+    const other = away && small ? Math.max(Math.round(W * 0.217), k < 1 ? 0 : 78) : inset
+    const L = turned ? other : inset
+    const R = W - (turned ? inset : other)
+    const sites = [(away || paths.domestic) && "domestic", paths.foreign && "foreign"].filter(Boolean)
     const crowded = up.length > 2 && radio ? 24 : 0 // three circles in a row reach over the antennas
     const above = small && up.length > 2 ? 20 : 0
-    const lineY = sites.length ? (small ? (k < 1 ? 113 : 164) : 200) : up.length ? nr + 2 + above : 0
+    const lineY = way ? way.line : sites.length ? (small ? (k < 1 ? 113 : 164) : 200) : up.length ? nr + 2 + above : 0
     const boxY = up.length || sites.length ? lineY + (small ? (k < 1 ? 48 : 44) : 52) + crowded : radio ? (small ? 40 : 60) : 2
     const m = new Machine({ size, k, x: Math.round(Math.max(4, Math.min((W - boxW) / 2, W - boxW - hang))), y: boxY, onBox, usb, radio, showNames: k === 1 })
     const { box } = m
@@ -254,12 +285,11 @@ export function routerScene(input: RouterSceneInput, room: number): Scene {
     }
 
     // the lines, their circles and their cables
-    const order = new Map<PortId | "wifi", number>([...onBox, ...usb].map((p, i) => [p.id, i]))
-    const lines = sortUp(up, order, kind)
-    const n = lines.length
+    // Starlink alone keeps its side, the way in stands where the home line will be
+    const alone = away && setup === "two_lines" ? R : C
     const from = small ? 30 : Math.max(box.body.x, nr + 2)
     const to = W - (small ? 78 : 110)
-    const xs = lines.map((_, i) => (n === 1 ? C : n === 2 ? (i ? R : L) : from + ((to - from) * i) / (n - 1)))
+    const xs = lines.map((_, i) => (n === 1 ? alone : n === 2 ? (i ? R : L) : from + ((to - from) * i) / (n - 1)))
     const yOf = (l: MachineLine) => lineY - (small && n === 2 && setup === "two_lines" && sites.length && kind(l) === "domestic" ? (k < 1 ? 22 : 44) : 0)
     lines.forEach((l, i) => {
         const x = xs[i]
@@ -274,15 +304,18 @@ export function routerScene(input: RouterSceneInput, room: number): Scene {
         if (onWifi) art.push({ id: `arcs:${part}`, kind: "arcs", x, y, angle: 90, from: nr + 7, to: boxY - y - 5, state })
         else if (!found.length && state !== "down") wire(`wire:${part}`, `M${x} ${y + nr + 3}V${boxY}`, state)
         marks.push({ id: `node:${part}`, after, kind: "node", x, y, r: nr, icon: lineIcon(l, kind(l)), state })
-        const label = { id: `label:${part}`, after, state, kind: "label" as const, name: l.label, tone: toneOf(state, l.tone), detail: small && n > 1 && sites.length ? undefined : l.detail }
+        const label = { id: `label:${part}`, after, state, kind: "label" as const, name: l.label, tone: toneOf(state, l.tone), detail: small && (n > 1 || x > C) && sites.length ? undefined : l.detail }
         const top = (detail?: string) => y - (detail ? 17 : 9)
-        if (setup === "domestic_only" && n === 1 && sites.length) {
+        if (away && small && setup === "domestic_only" && n === 1) {
+            // too narrow between the antennas, so its name goes on top, between the way in and the way out
+            marks.push({ ...label, detail: undefined, side: "center", x, y: y - nr - 20, max: R - L - 16 })
+        } else if (setup === "domestic_only" && n === 1 && sites.length) {
             // both ways out leave this circle at its sides, so its name goes below them
             marks.push({ ...label, side: "right", x: x + 30, y: lineY + 8, max: (radio ? box.body.x + box.body.w - 46 * k : W) - x - 34 })
         } else if (n <= 2) {
-            const right = n === 1 || i === 0
-            const across = small && sites.length && n === 2 ? R - L - near - 14 : (R - L) / 2 - near - 4
-            marks.push({ ...label, side: right ? "right" : "left", x: x + (right ? near : -near), y: top(label.detail), max: n === 1 ? (radio && !sites.length ? box.body.x + box.body.w - 46 * k : W) - x - near : across })
+            const right = x <= C
+            const across = small && sites.length ? R - L - near - 14 : (R - L) / 2 - near - 4
+            marks.push({ ...label, side: right ? "right" : "left", x: x + (right ? near : -near), y: top(label.detail), max: x === C ? (radio && !sites.length ? box.body.x + box.body.w - 46 * k : W) - x - near : across })
         } else if (small) {
             // too narrow next to each other, so each name goes beside its own wire, above the circle
             marks.push({ ...label, detail: undefined, side: "right", x: x + 8, y: y - nr - 20, max: i === n - 1 ? W - x - 8 : xs[i + 1] - x - 16 })
@@ -325,15 +358,16 @@ export function routerScene(input: RouterSceneInput, room: number): Scene {
     m.finish((id) => [...up, ...down].find((l) => portsOf(l).includes(id))?.state)
     if (radio) {
         const via = up.find((l) => l.port === "wifi") ?? down.find((l) => l.port === "wifi")
-        marks.push({ id: "sign", kind: "sign", ...box.wifi, state: via ? known(via.state) : "" })
+        const state = via?.state ?? input.wifiState
+        marks.push({ id: "sign", kind: "sign", ...box.wifi, state: state ? known(state) : "" })
     }
     const bottom = !down.length ? box.bottom + 16 : screen ? homeY - nr - 2 + 130 : beside ? homeY + nr + 6 : homeY + nr + 4 + 18 + (down.some((l) => l.detail) ? 18 : 2)
     const usbBottom = usb.length ? box.bottom + 24 : 0
     return { w: W, h: Math.ceil(Math.max(bottom, usbBottom)), brief: k < 1, layers: m.layers(art), marks }
 
     function drawSites() {
-        const paths = input.paths ?? {}
-        const S = sh
+        const top = way?.pill ?? 0
+        const S = top + sh
         const main = vpnLineOf(lines, input.vpn)
         const at = (l: MachineLine): Point => ({ x: xs[lines.indexOf(l)], y: yOf(l) - nr })
         const direct = (path: LineState, line: LineState): LineState => (line === "live" ? beyond(path) : beyond(line))
@@ -346,16 +380,16 @@ export function routerScene(input: RouterSceneInput, room: number): Scene {
             const p = paths[id]
             if (!p) return
             const max = Math.min(2 * Math.min(x, W - x), others === undefined || !paths[id === "foreign" ? "domestic" : "foreign"] ? W : 2 * (Math.abs(others - x) - 76))
-            marks.push({ id: `pill:${id}`, after, kind: "pill", x, y: 0, h: sh, max: Math.max(max, 100), icon: id === "foreign" ? Globe : MapPin, text: p.label, state: known(p.state) })
+            marks.push({ id: `pill:${id}`, after, kind: "pill", x, y: top, h: sh, max: Math.max(max, 100), icon: id === "foreign" ? Globe : MapPin, text: p.label, state: known(p.state) })
         }
         const stop = (x: number, y: number, side: "right" | "left", max: number, after?: string) => {
             if (!vpn) return
             const d = vr + (k < 1 ? 7 : 10)
-            const detail = k < 1 ? undefined : vpn.detail
+            const detail = k < 1 || (way && small) ? undefined : vpn.detail
             art.push({ id: "vpn", after, kind: "shield", x, y, r: vr, state: vpnState })
             marks.push({ id: "label:vpn", after: "vpn", state: vpnState, kind: "label", side, x: x + (side === "right" ? d : -d), y: y - (detail ? 17 : 9), max, name: vpn.label, detail, tone: toneOf(vpnState) })
         }
-        const middle = Math.round((S + lineY - nr) / 2)
+        const middle = way?.vpn ?? Math.round((S + lineY - nr) / 2)
 
         if (!main) {
             for (const [id, x] of [["domestic", L], ["foreign", R]] as const) {
@@ -363,7 +397,8 @@ export function routerScene(input: RouterSceneInput, room: number): Scene {
                 wire(`site:${id}`, `M${x} ${boxY}V${S + 3}`, "idle")
                 pill(id, x, id === "domestic" ? R : L)
             }
-            if (paths.foreign) stop(R, middle, "left", R - L - near - 12)
+            wayIn(L, R)
+            if (paths.foreign) stop(R, middle, "left", clearOf(L, R, R - L - near - 12))
             return
         }
         const mainState = known(main.state)
@@ -386,6 +421,7 @@ export function routerScene(input: RouterSceneInput, room: number): Scene {
             return
         }
         if (setup === "domestic_only") {
+            wayIn(L, R)
             const bend = Math.min(50, lineY - middle - vr)
             const side = (x: number, s: 1 | -1) => n === 1
                 ? `M${C + nr * s} ${lineY}C${x} ${lineY} ${x} ${lineY - bend * 0.2} ${x} ${lineY - bend}`
@@ -399,12 +435,13 @@ export function routerScene(input: RouterSceneInput, room: number): Scene {
                 if (vpn) {
                     wire("to-vpn", `${side(R, 1)}V${middle + vr}`, toVpn(mainState), "vpn")
                     wire("site:foreign", `M${R} ${middle - vr}V${S}`, fromVpn(siteState("foreign"), mainState), "to-vpn")
-                    stop(R, middle, "left", R - L - near - 12, line)
+                    stop(R, middle, "left", clearOf(L, R, R - L - near - 12), line)
                 } else wire("site:foreign", `${side(R, 1)}V${S}`, direct(siteState("foreign"), mainState), line)
                 pill("foreign", R, L, "site:foreign")
             }
             return
         }
+        wayIn(start.x < C ? R : L, start.x)
         const homeLines = lines.filter((l) => l !== main && kind(l) === "domestic")
         const dx = homeLines.length ? homeLines.reduce((a, l) => a + at(l).x, 0) / homeLines.length : L
         if (paths.domestic) {
@@ -421,42 +458,82 @@ export function routerScene(input: RouterSceneInput, room: number): Scene {
                 const beside = homeLines.map((l) => (n > 2 ? (at(l).x + dx) / 2 : at(l).x))
                 const roomFor = left ? x - Math.max(...beside.filter((v) => v < x), 0) : Math.min(...beside.filter((v) => v > x), W) - x
                 // on phones the other line's circle reaches up to this name
-                stop(x, middle, left ? "left" : "right", roomFor - vr - (small && n === 2 ? near : 20), line)
+                stop(x, middle, left ? "left" : "right", clearOf(columnOf(x < C ? R : L), x, roomFor - vr - (small && n === 2 ? near : 20)), line)
             } else wire("site:foreign", `M${x} ${start.y}V${S}`, direct(siteState("foreign"), mainState), line)
             pill("foreign", x, dx, "site:foreign")
+        }
+
+        /** Above the line they come in on, or beside it while the VPN stands there. */
+        function columnOf(free: number) {
+            const l = away && awayLineOf(lines, away, setup, input.vpn)
+            return l && l !== main && setup !== "domestic_only" ? at(l).x : free
+        }
+
+        /** Room for the VPN's name beside what stands on the way in. */
+        function clearOf(column: number, x: number, room: number) {
+            if (!away || !way) return room
+            if (away.via === "vps") {
+                const { cx, half } = rackAt(way.size, column, W)
+                return Math.min(room, Math.abs(x - cx) - half - vr - (k < 1 ? 9 : small ? 12 : 16))
+            }
+            const between = Math.abs(x - column) - vr - (k < 1 ? 7 : 10)
+            return away.via === "modem" && !small ? facing(between - near - 10, { label: away.viaName, detail: viaDetail(away, way.size) }) : room
+        }
+
+        function wayIn(free: number, far: number) {
+            if (!away || !way) return
+            const l = awayLineOf(lines, away, setup, input.vpn)
+            const x = columnOf(free)
+            const end = l ? at(l) : { x, y: boxY }
+            const bend = Math.min(50, lineY - middle - vr)
+            drawWayIn({ art, pictures: m.plugs, lights: m.over, marks }, away, {
+                at: way, W, x, far: paths.foreign && far, side: x > C ? "left" : "right", line: known(l?.state ?? "idle"), top: end.y,
+                link: (y) => l && setup === "domestic_only" && n === 1
+                    ? `M${x} ${y}V${lineY - bend}C${x} ${lineY - bend * 0.2} ${x} ${lineY} ${C - nr} ${lineY}`
+                    : curve({ x, y }, end),
+                after: l && first("up", l), sites: paths.foreign?.label, vpn,
+            })
         }
     }
 }
 
 /** The lines, a small box without names and what is on its Wi-Fi, side by side. */
 function briefScene(input: RouterSceneInput): Scene {
-    const W = 340
-    const H = 138
-    const k = 0.55
     const up = input.up ?? []
     const down = input.down ?? []
+    const setup = setupOf(up, input.setup)
+    const away = awayOf(input)
+    const home = away && awayLineOf(up, away, setup, input.vpn)
+    const way = away && home && wayInLevels(away, "brief")
+    // whoever comes in from outside stands above the lines
+    const rise = way ? way.line - 18 : 0
+    const W = 340
+    const H = 138 + rise
+    const k = 0.55
     const used = new Set([...up, ...down].flatMap(portsOf))
     const { onBox, usb } = splitPorts(input.ports, used)
     const air = down.find((l) => l.port === "wifi")
     const wired = down.filter((l) => l !== air)
-    const setup = setupOf(up, input.setup)
     const kind = (l: MachineLine) => kindOf(l, up, setup, input.vpn)
-    const m = new Machine({ size: "compact", k, x: 8, y: 64, onBox, usb, radio: input.wifi || used.has("wifi"), showNames: false })
+    const m = new Machine({ size: "compact", k, x: 8, y: 64 + rise, onBox, usb, radio: input.wifi || used.has("wifi"), showNames: false })
     const { box } = m
     const art: Art[] = []
     const lines = sortUp(up, new Map([...onBox, ...usb].map((p, i) => [p.id, i])), kind)
-    const step = lines.length > 2 ? 200 / (lines.length - 1) : 114
+    const step = lines.length > 2 ? 200 / (lines.length - 1) : clamp(long(lines[0]?.label ?? "") + 46, 114, 140)
     lines.forEach((l, i) => {
         const x = 30 + i * step
         const state = known(l.state)
         const at = m.find(l.port)
         const part = `up:${l.id}`
         const after = at ? `cable:${part}:0` : l.port === "wifi" ? `arcs:${part}` : `wire:${part}`
-        if (at) m.connect(at, "up", state, { x, y: 36 }, undefined, `${part}:0`)
-        else if (l.port === "wifi") art.push({ id: after, kind: "arcs", x, y: 18, angle: 90, from: 24, to: 42, state })
-        else if (state !== "down") art.push({ id: after, kind: "wire", d: `M${x} 38V64`, state })
-        m.marks.push({ id: `node:${part}`, after, kind: "node", x, y: 18, r: 18, icon: lineIcon(l, kind(l)), state })
-        m.marks.push({ id: `label:${part}`, after, state, kind: "label", side: "right", x: x + 24, y: 9, max: (i === lines.length - 1 ? W - x : step) - 46, name: l.label })
+        if (at) m.connect(at, "up", state, { x, y: 36 + rise }, undefined, `${part}:0`)
+        else if (l.port === "wifi") art.push({ id: after, kind: "arcs", x, y: 18 + rise, angle: 90, from: 24, to: 42, state })
+        else if (state !== "down") art.push({ id: after, kind: "wire", d: `M${x} ${38 + rise}V${64 + rise}`, state })
+        if (l === home && way) drawWayIn({ art, pictures: m.plugs, lights: m.over, marks: m.marks }, away, {
+            at: way, W, x, side: "right", line: state, top: rise, link: (y) => `M${x} ${y}V${rise}`, after,
+        })
+        m.marks.push({ id: `node:${part}`, after, kind: "node", x, y: 18 + rise, r: 18, icon: lineIcon(l, kind(l)), state })
+        m.marks.push({ id: `label:${part}`, after, state, kind: "label", side: "right", x: x + 24, y: 9 + rise, max: (i === lines.length - 1 ? W - x : step) - 46, name: l.label })
     })
     for (const l of wired) for (const [j, p] of portsOf(l).entries()) {
         const at = m.find(p)
@@ -464,7 +541,7 @@ function briefScene(input: RouterSceneInput): Scene {
         if (at && !(at.state === "dark" && known(l.state) !== "live")) m.connect(at, "down", known(l.state), { x: at.socket.x, y: H + 10 }, undefined, `down:${l.id}:${j}`)
     }
     const right = box.body.x + box.body.w
-    const mid = 80
+    const mid = 80 + rise
     if (air || input.screen) {
         const state = known(air?.state ?? "idle")
         const end = input.screen ? 214 : 250
@@ -472,7 +549,7 @@ function briefScene(input: RouterSceneInput): Scene {
         const after = `arcs:${part}`
         art.push({ id: after, kind: "arcs", x: right - 4, y: mid, angle: 0, from: 12, to: Math.min(42, end - right - 2), state })
         if (input.screen) {
-            const at = { x: 214, y: 30, w: 122, h: H - 30 }
+            const at = { x: 214, y: 30 + rise, w: 122, h: 108 }
             m.marks.push({ id: "screen", kind: "slot", ...at, node: input.screen(at, true) })
         } else if (air) {
             m.marks.push({ id: `node:${part}`, after, kind: "node", x: 268, y: mid, r: 18, icon: lineIcon(air, "down"), state })

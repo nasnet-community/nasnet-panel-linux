@@ -169,6 +169,7 @@
       "lanForwards": "router open port nat",
       "wifi": "wi-fi wireless wlan router ssid password",
       "vpn": "router wireguard nasnet pool tunnels",
+      "vpnServer": "router people phone qr code public ip vps away from home",
       "flow": "trace developers network routing",
       "server": "this server vps",
       "backup": "database restore",
@@ -207,7 +208,11 @@
     "portClosed": "{{port}} closed upstream",
     "retrying": "Retrying on the next pass.",
     "portmapDenied": "The upstream router refuses port mapping",
-    "portmapDeniedHint": "Turn UPnP on there, or forward the ports by hand."
+    "portmapDeniedHint": "Turn UPnP on there, or forward the ports by hand.",
+    "outsideChanged": "Your public address is now {{address}}",
+    "outsideChangedHint": "Links with the old address stop working.",
+    "homeAddressChanged": "Your home got a new address",
+    "homeAddressChangedHint": "Everyone needs a new QR code."
   },
   "notFound": {
     "title": "Page Not Found",

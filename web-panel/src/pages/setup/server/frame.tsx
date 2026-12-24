@@ -75,7 +75,7 @@ export function Frame({ current, leave, screen, at, celebrate, children }: Frame
                 <Card screen={screen} at={at} celebrate={celebrate}>{children}</Card>
             </main>
             <AppFooter>
-                <span>{t("layout:footer", { year: new Date().getFullYear(), brand: t("layout:brand") })}{version ? <span dir="ltr"> {version}</span> : null}</span>
+                <span>{t("layout:footer", { year: new Date().getFullYear(), brand: t("layout:brand") })}{version ? <> <span dir="ltr">{version}</span></> : null}</span>
             </AppFooter>
         </div>
     )

@@ -1,13 +1,15 @@
 import { defaultWAN } from "@/lib/wan-config"
 import type { NetworkInterfaceView, RadioView } from "@/lib/types/network"
 import type { DetectPort, DetectView, SetupKind, SetupLine, SetupRequest } from "@/lib/types/setup"
+import type { HomeVPNWay, VPNServerRequest } from "@/lib/types/home-vpn"
 import type { Answers, LineId, Secrets } from "./answers"
 import {
     byHandConfig, byHandProblems, goodPassword, homeProblem, leases, maskBits, nameTooLong, netOf, overlap, readHome,
     refusedWord, type ByHandField, type Net,
 } from "./rules"
+import type { Away } from "./shown"
 
-export const FORM_STEPS = ["choose", "wan", "wifi", "review"] as const
+export const FORM_STEPS = ["choose", "wan", "wifi", "vpnServer", "review"] as const
 export type FormStep = (typeof FORM_STEPS)[number]
 export type Step = FormStep | "apply" | "done"
 
@@ -33,6 +35,19 @@ export interface Line {
     empty: boolean
     /** A line in use whose cable is out right now. The router takes it that way. */
     unplugged: boolean
+}
+
+/** What the VPN server still needs. `login` is one the router no longer holds. */
+export type VPNServerProblem = "way" | "vps" | "login" | "person"
+
+export interface VPNServerModel {
+    way: HomeVPNWay | null
+    /** What stands between a phone and this router. */
+    via: Away["via"]
+    /** Where phones go. Empty while nobody knows it. */
+    address: string
+    port: number
+    problem: VPNServerProblem | null
 }
 
 export type WifiProblem = "name" | "word" | "long" | "password" | "again" | "short"
@@ -61,6 +76,8 @@ export interface Model {
     wifiProblem: WifiProblem | null
     /** A pasted VPN that was lost in a reload. */
     vpnMissing: boolean
+    /** null when it is off, or this home has no line for it. */
+    vpnServer: VPNServerModel | null
     steps: FormStep[]
 }
 
@@ -102,6 +119,25 @@ function wifiProblemOf(a: Answers, psk: string, have: string[]): WifiProblem | n
     if (psk) return goodPassword(psk) ? null : "short"
     if (a.wifi.known) return null
     return a.typed.psk ? "again" : "password"
+}
+
+/** The usual port of a site, so nothing on the way finds it odd. */
+export const VPN_PORT = 443
+
+function vpnServerOf(a: Answers, lines: Line[]): VPNServerModel | null {
+    const v = a.vpnServer
+    const line = lines.find((l) => l.id === "domestic")
+    if (!v.on || !line) return null
+    const onVPS = v.way === "vps"
+    const same = v.saved?.way === "vps" && v.saved.address === v.vps.address
+    const vps = !v.vps.address ? "vps" : v.loginId || same ? null : "login"
+    return {
+        way: v.way,
+        via: onVPS ? "vps" : !v.way || (v.found !== "" && v.found === line.address) ? "direct" : "modem",
+        address: v.host || (onVPS ? v.vps.address : v.found),
+        port: (onVPS ? v.vps.port : v.port) || VPN_PORT,
+        problem: !v.way ? "way" : (onVPS ? vps : null) ?? (v.person.trim() ? null : "person"),
+    }
 }
 
 /** The home address nobody chose: the first one no line already uses. */
@@ -174,6 +210,8 @@ export function buildModel(a: Answers, s: Secrets, known: Known, names: Record<L
         .filter((r) => r.supports_ap && r.interface_id && !joined.includes(r.phy))
         .sort((x, y) => Number(y.mode === "ap") - Number(x.mode === "ap") || Number(!!y.can_both_bands) - Number(!!x.can_both_bands))[0] ?? null
 
+    const vpnServer = vpnServerOf(a, lines)
+
     const wifiNames = radios.flatMap((r) => (r.config?.mode === "ap" && r.config.ssid ? [r.config.ssid] : []))
 
     return {
@@ -193,17 +231,20 @@ export function buildModel(a: Answers, s: Secrets, known: Known, names: Record<L
         wifiNames,
         wifiProblem: card && !a.wifi.off ? wifiProblemOf(a, s.psk, wifiNames) : null,
         vpnMissing: a.vpn.source === "own" && !s.vpn && !a.vpn.known,
-        steps: FORM_STEPS.filter((step) => step !== "wifi" || card !== null),
+        vpnServer,
+        steps: FORM_STEPS.filter((step) => (step !== "wifi" || card !== null) && (step !== "vpnServer" || vpnServer !== null)),
     }
 }
 
 /** The furthest step the answers allow, for an address that asks for more. */
 export function stepFor(asked: FormStep, a: Answers, m: Model): FormStep {
     const at = m.steps.indexOf(asked)
-    if (at < 0) return "review"
+    // A step this home doesn't have leads to the one after it.
+    if (at < 0) return FORM_STEPS.slice(FORM_STEPS.indexOf(asked)).find((step) => m.steps.includes(step)) ?? "review"
     if (at > 0 && !a.setup) return "choose"
     if (at > 1 && m.lines.some((l) => l.portId === null || l.problem === "pickWifi")) return "wan"
     if (asked === "review" && ["name", "word", "password"].includes(m.wifiProblem ?? "")) return "wifi"
+    if (asked === "review" && ["way", "vps", "person"].includes(m.vpnServer?.problem ?? "")) return "vpnServer"
     return asked
 }
 
@@ -224,10 +265,22 @@ function lineRequest(line: Line, a: Answers, s: Secrets): SetupLine {
     }
 }
 
+export function vpnServerRequest(a: Answers, m: Model): VPNServerRequest | null {
+    const v = a.vpnServer
+    const onVPS = v.way === "vps"
+    // Left out it stays as it is. Without a home internet line the router turns it off and says so.
+    if (!v.way || !m.line("domestic") || (!v.on && !v.saved)) return null
+    return {
+        on: v.on, way: v.way, person: v.person.trim(), host: v.host, port: onVPS ? v.vps.port : v.port || VPN_PORT, site: v.site,
+        vps: onVPS ? { address: v.vps.address, ssh_port: v.vps.sshPort, user: v.vps.user, login_id: v.loginId } : null,
+    }
+}
+
 export function toRequest(a: Answers, s: Secrets, m: Model, requestId: string, confirmed = false): SetupRequest {
     const domestic = m.line("domestic")
     const starlink = m.line("starlink")
     const own = a.vpn.source === "own"
+    const vpnServer = vpnServerRequest(a, m)
     return {
         request_id: requestId,
         setup: m.setup ?? "two_lines",
@@ -248,11 +301,12 @@ export function toRequest(a: Answers, s: Secrets, m: Model, requestId: string, c
               }
             : null,
         vpn: own ? { source: "own", text: s.vpn, name: a.vpn.name } : { source: "nasnet" },
+        ...(vpnServer ? { vpn_server: vpnServer } : {}),
         confirmed,
     }
 }
 
-export type Part = "lines" | "vpn" | "wifi" | "homePorts" | "homeAddress"
+export type Part = "lines" | "vpn" | "wifi" | "homePorts" | "homeAddress" | "vpnServer"
 
 interface Whole {
     answers: Answers
@@ -268,11 +322,12 @@ export function stayingParts(next: Whole, now: Whole): Record<Part, boolean> {
             lines: [r.setup, r.domestic, r.starlink], vpn: r.vpn, wifi: r.wifi, homePorts: r.home.interface_ids,
             // The range as it comes out, because leaving it empty means the usual one.
             homeAddress: [r.home.cidr, model.home.range],
+            vpnServer: r.vpn_server,
         }
     }
     const [a, b] = [parts(next), parts(now)]
     const same = (part: Part) => JSON.stringify(a[part]) === JSON.stringify(b[part])
-    return { lines: same("lines"), vpn: same("vpn"), wifi: same("wifi"), homePorts: same("homePorts"), homeAddress: same("homeAddress") }
+    return { lines: same("lines"), vpn: same("vpn"), wifi: same("wifi"), homePorts: same("homePorts"), homeAddress: same("homeAddress"), vpnServer: same("vpnServer") }
 }
 
 /** Good enough to pick ports by when the check itself can't run. */

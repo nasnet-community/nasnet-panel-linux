@@ -93,7 +93,7 @@ export function PathRow({ title, sub, end, more, tone = "quiet", to }: {
             <Link to={to} className="group -mx-2 grid grid-cols-[minmax(0,1fr)_auto_16px] items-center gap-x-3 rounded-md px-2 py-3.5 hover:bg-surface-alt">
                 <span className="min-w-0">
                     <b className="block text-base leading-5 font-semibold">{title}</b>
-                    <span className="block truncate text-sm text-text-secondary" title={sub}>{sub}</span>
+                    <span className="block text-sm text-text-secondary md:truncate" title={sub}>{sub}</span>
                 </span>
                 <span className={cn("text-end text-sm leading-[18px] tabular-nums", tone === "quiet" && "text-text-secondary")}>
                     {/* plain numbers change silently, a state gives way to the next one */}

@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react"
 import type { WANConfig } from "@/lib/types/network"
+import type { HomeVPNWay, VPNServerRequest } from "@/lib/types/home-vpn"
 import type { SetupKind, SetupLine, SetupRequest, VPNSource } from "@/lib/types/setup"
 import { ipText, maskBits, readHome, type ByHand } from "./rules"
 
@@ -19,6 +20,42 @@ export interface LineAnswer {
     saved: WANConfig | null
 }
 
+/** How people away from home get in. The VPS password and key are never in here. */
+export interface VPNServerAnswer {
+    on: boolean
+    way: HomeVPNWay | null
+    person: string
+    host: string
+    /** 0 lets the panel choose. */
+    port: number
+    site: string
+    vps: {
+        address: string
+        sshPort: number
+        user: string
+        system: string
+        /** Where phones come in, and what holds 443 there when it is another one. */
+        port: number
+        port443By: string
+    }
+    /** Names the login the panel holds, so it may survive a reload. */
+    loginId: string
+    /** The public address the check found. */
+    found: string
+    /** Which lines and port the last check was about, so a look back doesn't start another. */
+    checked: string
+    /** "Check again" was pressed for these, which opens the way on. */
+    again: boolean
+    /** Goes on without a public address, for two modems in a row. */
+    anyway: boolean
+    /** The one this router has already. Its VPS needs no login again. */
+    saved: { on: boolean; way: HomeVPNWay; host: string; address: string } | null
+}
+
+/** A domain that leads home is no use for a VPS, and the other way round. */
+export const onWay = (v: VPNServerAnswer, way: HomeVPNWay): VPNServerAnswer =>
+    v.way === way ? v : { ...v, way, host: v.saved?.way === way ? v.saved.host : "" }
+
 export interface Answers {
     /** The router is set up already and this changes it. */
     again: boolean
@@ -30,6 +67,7 @@ export interface Answers {
     home: { ports: number[] | null; address: string; low: string; high: string }
     wifi: { ssid: string; both: boolean; country: string; off: boolean; known: boolean }
     vpn: { source: VPNSource; name: string; server: string; known: boolean }
+    vpnServer: VPNServerAnswer
     /** Secrets typed so far. They don't survive a reload, and then have to be typed again. */
     typed: { psk: boolean; vpn: boolean; domestic: boolean; starlink: boolean }
 }
@@ -53,6 +91,10 @@ export const NO_ANSWERS: Answers = {
     home: { ports: null, address: "", low: "", high: "" },
     wifi: { ssid: "", both: true, country: "", off: false, known: false },
     vpn: { source: "nasnet", name: "", server: "", known: false },
+    vpnServer: {
+        on: false, way: null, person: "", host: "", port: 0, site: "", vps: { address: "", sshPort: 22, user: "root", system: "", port: 0, port443By: "" }, loginId: "",
+        found: "", checked: "", again: false, anyway: false, saved: null,
+    },
     typed: { psk: false, vpn: false, domestic: false, starlink: false },
 }
 
@@ -73,6 +115,7 @@ export function readAnswers(): Answers | null {
             home: { ...NO_ANSWERS.home, ...v.home },
             wifi: { ...NO_ANSWERS.wifi, ...v.wifi },
             vpn: { ...NO_ANSWERS.vpn, ...v.vpn },
+            vpnServer: { ...NO_ANSWERS.vpnServer, ...v.vpnServer, vps: { ...NO_ANSWERS.vpnServer.vps, ...v.vpnServer?.vps } },
             typed: { ...NO_ANSWERS.typed, ...v.typed },
         }
     } catch {
@@ -115,6 +158,17 @@ function lineOf(line: SetupLine | null, known: boolean): LineAnswer {
     }
 }
 
+function vpnServerOf(req: VPNServerRequest | null | undefined, known: boolean): VPNServerAnswer {
+    const none = NO_ANSWERS.vpnServer
+    if (!req?.way) return none
+    const { on, way, person, host, port, site, vps } = req
+    return {
+        ...none, on, way, person, host, site, port: vps ? 0 : port,
+        vps: vps ? { ...none.vps, address: vps.address, sshPort: vps.ssh_port || 22, user: vps.user || "root", port } : none.vps,
+        saved: known ? { on, way, host, address: vps?.address ?? "" } : null,
+    }
+}
+
 /** The router's settings in one line, to see later whether they changed. Never with a secret in it. */
 export const originOf = (current: SetupRequest | undefined) =>
     current ? JSON.stringify(current, (key, value: unknown) => (key === "psk" || key === "text" ? undefined : value)) : ""
@@ -147,6 +201,7 @@ export function fromRequest(req: SetupRequest, known: boolean): Answers {
             known: known && !!req.wifi,
         },
         vpn: { source: own ? "own" : "nasnet", name: own ? (req.vpn.name ?? "") : "", server: "", known: known && own },
+        vpnServer: vpnServerOf(req.vpn_server, known),
         typed: {
             psk: !known && !!req.wifi,
             vpn: !known && own,

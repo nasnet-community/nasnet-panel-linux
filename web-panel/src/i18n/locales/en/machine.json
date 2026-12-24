@@ -31,6 +31,21 @@
     "checking": "checking",
     "unknown": "not checked yet"
   },
+  "away": {
+    "phones": "Phones away from home",
+    "phonesShort": "Phones",
+    "modem": "Your modem",
+    "vps": "VPS in Iran",
+    "connected_one": "{{n}} connected",
+    "connected_other": "{{n}} connected",
+    "nobody": "nobody connected",
+    "state": {
+      "idle": "not connected",
+      "checking": "not connected yet",
+      "live": "connected",
+      "down": "can't connect"
+    }
+  },
   "say": {
     "title": "{{title}}.",
     "router": "Drawing of {{name}}.",

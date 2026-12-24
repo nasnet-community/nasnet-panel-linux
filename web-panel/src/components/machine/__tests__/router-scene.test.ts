@@ -64,6 +64,13 @@ describe("router drawing, cables", () => {
         expect(marks(s, "sign")[0].state).toBe("live")
     })
 
+    it.each([700, 350])("lights the Wi-Fi sign where the home side is left out, $0 px", (room) => {
+        const s = draw({ up: [fiber(), dish()], down: [], wifiState: "live" }, room)
+        expect(marks(s, "sign")[0].state).toBe("live")
+        expect(marks(draw({ up: [fiber(), dish()], down: [] }, room), "sign")[0].state).toBe("")
+        expect(marks(draw({ up: [fiber(), dish()], down: [line("air", "wifi", "idle")], wifiState: "live" }, room), "sign")[0].state).toBe("idle")
+    })
+
     it("crosses out a dead cable, so red isn't the only sign", () => {
         expect(art(draw({ up: [fiber("down")] }), "cable")[0].cut).toBeDefined()
         expect(art(draw({ up: [fiber("live")] }), "cable")[0].cut).toBeUndefined()

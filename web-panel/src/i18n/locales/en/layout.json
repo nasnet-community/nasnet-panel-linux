@@ -8,6 +8,7 @@
     "lan": "LAN",
     "wifi": "WIFI",
     "vpn": "VPN",
+    "vpnServer": "VPN server",
     "users": "Users",
     "subscriptions": "Subscriptions",
     "flow": "Traffic flow",

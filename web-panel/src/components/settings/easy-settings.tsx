@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from "react"
 import { Link, useLocation } from "react-router"
 import { useTranslation } from "react-i18next"
-import { Archive, Lock, Send, type LucideIcon } from "lucide-react"
+import { Archive, Lock, Send, Smartphone, type LucideIcon } from "lucide-react"
 import { AlertRulesCard } from "@/components/alerts/alert-rules-card"
 import { useModeSwitch } from "@/components/mode/mode-switch"
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog"
@@ -16,6 +16,8 @@ import { ChangePasswordDialog } from "./password-card"
 import { PlainRow, RowButton } from "./plain-row"
 import { usePage } from "./settings-card"
 import { SetupRow } from "./setup-row"
+import { useVPNServerSetting } from "./use-vpn-server-setting"
+import { VPNServerRow } from "./vpn-server-row"
 
 /** Settings in Easy: today's cards as one list, each behind its button. */
 export function EasySettings() {
@@ -25,6 +27,7 @@ export function EasySettings() {
     const { hash } = useLocation()
     const [open, setOpen] = useState<EasyRow | null>(null)
     const hidden = hiddenSettings(role, ctx.values)
+    const vpnServer = useVPNServerSetting(role === "router")
 
     // /settings#bot from the search opens that row.
     useEffect(() => {
@@ -45,7 +48,7 @@ export function EasySettings() {
         <div className="space-y-6">
             <div className="divide-y divide-border rounded-2xl border border-border bg-card shadow-sm">
                 <Group icon={Lock} title={t("easy.groups.signIn")}>
-                    <AddressRow ctx={ctx} onChange={() => setOpen("address")} />
+                    <AddressRow ctx={ctx} router={role === "router"} onChange={() => setOpen("address")} />
                     <PlainRow
                         title={t("easy.password.title")}
                         value={t("easy.signedInAs", { name: ctx.status?.admin.username ?? "admin" })}
@@ -57,6 +60,7 @@ export function EasySettings() {
                     <BotRow ctx={ctx} onChange={() => setOpen("bot")} />
                     <AlertsRow ctx={ctx} onChoose={() => setOpen("alerts")} />
                 </Group>
+                {vpnServer && <Group icon={Smartphone} title={t("easy.groups.away")}><VPNServerRow /></Group>}
                 <Group icon={Archive} title={t("easy.groups.upkeep")}>
                     <BackupRow ctx={ctx} />
                     <UpdatesRow ctx={ctx} onOpen={() => setOpen("updates")} />
@@ -105,9 +109,10 @@ function Group({ icon: Icon, title, children }: { icon: LucideIcon; title: strin
 
 const HTTPS_TEXT = { "self-signed": "selfSigned", acme: "acme", files: "files", plain: "plain" } as const
 
-function AddressRow({ ctx, onChange }: { ctx: Ctx; onChange: () => void }) {
+function AddressRow({ ctx, router, onChange }: { ctx: Ctx; router: boolean; onChange: () => void }) {
     const { t } = useTranslation("settings")
-    const base = (ctx.values.app_base_url || window.location.origin).replace(/\/$/, "")
+    // A router's setup moves the panel to the home network, and the saved address is from before it.
+    const base = ((!router && ctx.values.app_base_url) || window.location.origin).replace(/\/$/, "")
     const https = ctx.status?.https.mode
     return (
         <PlainRow

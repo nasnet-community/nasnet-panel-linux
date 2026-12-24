@@ -1,4 +1,6 @@
+import type { ReactNode } from "react"
 import { House, Laptop, Smartphone } from "lucide-react"
+import { QrCard } from "@/components/home-vpn/connect"
 import {
     PhoneScreen, RouterDrawing,
     type LineState, type MachineLine, type MachinePort, type MachineVpn, type RouterDrawingProps,
@@ -9,7 +11,7 @@ import type { DetectPort, SetupRun, SetupStep, SetupStepId } from "@/lib/types/s
 import type { Answers } from "./answers"
 import type { Line, Model, Part } from "./model"
 import { joinNames } from "./names"
-import type { Shown, Stage } from "./shown"
+import type { Away, Shown, Stage } from "./shown"
 import type { Standing } from "./standing"
 import { NASNET, notFetched, online, useWords, type Words } from "./words"
 
@@ -83,8 +85,11 @@ function standingVpn(now: Standing["vpn"], stage: Stage, { t }: Words): Pick<Mac
     }
 }
 
+/** How large the code to scan is drawn. */
+const CODE = 267
+
 /** The same machine on every page, further along each time. */
-export function WizardDrawing({ stage, model, answers, standing, run, celebrate, markEmpty, marked, refused, wifiDevices, vpnNow }: DrawingProps) {
+export function WizardDrawing({ stage, model, answers, standing, run, celebrate, markEmpty, marked, refused, wifiDevices, vpnNow, away, code }: DrawingProps) {
     const phone = useIsMobile()
     // Nobody knows yet what is off again.
     const half = stage === "back" && notAllBack(run)
@@ -149,6 +154,9 @@ export function WizardDrawing({ stage, model, answers, standing, run, celebrate,
         case "wifi":
             down = [...cable(t("draw.wired")), { id: "air", port: "wifi", label: "", state: "idle" }]
             break
+        case "vpnServer":
+            down = [...cable(t("draw.wired")), ...air(undefined, stays("wifi") ? "live" : "idle")]
+            break
         case "review": {
             const old = standing?.model.wifi
             down = [
@@ -179,7 +187,10 @@ export function WizardDrawing({ stage, model, answers, standing, run, celebrate,
         case "done":
             down = atHome(wifiDevices)
     }
-    if (phone && stage === "choose") down = []
+    // How a phone gets in needs the room of what hangs on the home side.
+    const upOnly = phone && (stage === "choose" || stage === "vpnServer" || (stage === "done" && !!away))
+    const wifiState = down.find((l) => l.port === "wifi")?.state
+    if (upOnly || code) down = []
 
     const vpnLine = words.vpnLine(m)
     const over = vpnLine?.via === "wifi" ? "wifi" : vpnLine?.portId
@@ -203,11 +214,12 @@ export function WizardDrawing({ stage, model, answers, standing, run, celebrate,
         foreign: { label: throughVpn === "down" ? t("draw.foreignBlocked") : t("draw.foreignSites"), state: throughVpn },
     }
 
-    const props: RouterDrawingProps = {
-        ports, wifi: m.hasRadio, up, down, setup: m.setup ?? "two_lines", celebrate,
-        ...(phone && stage !== "choose" ? {} : { paths, vpn }),
-        ...(phone && stage === "choose" ? { dense: true } : {}),
-        ...(phone && stage !== "choose" && stage !== "wan" && stage !== "looking" ? { brief: true } : {}),
+    const scan = code && { width: CODE, height: CODE, node: <QrCard fill value={code.link} size={CODE - 40} label={t("vpnServer.scan.qr", { name: code.name })} /> }
+    const props: RouterDrawingProps & { away?: Away & { code?: { width: number; height: number; node: ReactNode } } } = {
+        away: away && { ...away, code: scan }, ports, wifi: m.hasRadio, up, down, setup: m.setup ?? "two_lines", celebrate,
+        ...(phone && !upOnly ? {} : { paths, vpn }),
+        ...(upOnly ? { dense: true, wifiState: code ? undefined : wifiState } : {}),
+        ...(phone && !upOnly && stage !== "wan" && stage !== "looking" ? { brief: true } : {}),
         ...(stage === "wifi"
             ? {
                   screen: () => <PhoneScreen heading={t("review.wifi")} network={a.wifi.ssid.trim() || t("draw.noName")} hidden={refused} />,

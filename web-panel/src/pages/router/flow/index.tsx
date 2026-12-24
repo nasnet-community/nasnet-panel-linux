@@ -12,10 +12,12 @@ import { FlowDetailPanel } from "@/components/flow/flow-detail-panel"
 import { FlowGraph } from "@/components/flow/flow-graph"
 import { FlowTimeline } from "@/components/flow/flow-timeline"
 import { MismatchStrip } from "@/components/flow/mismatch-strip"
+import { withPeopleAway } from "@/components/flow/people-away"
 import { TraceBar } from "@/components/flow/trace-bar"
 import { exportDebugBundle } from "@/components/flow/flow-export"
 import { useRates } from "@/components/flow/use-rates"
 import { useFlowConns, useFlowEvents, useFlowGraph } from "@/lib/queries/use-flow"
+import { useHomeVPN } from "@/lib/queries/use-home-vpn"
 import { usePageTitle } from "@/hooks/use-page-title"
 import type { TraceView } from "@/lib/types/flow"
 
@@ -28,6 +30,8 @@ export default function TrafficFlowPage() {
     const conns = useFlowConns()
     const events = useFlowEvents()
     const rates = useRates(flow.data)
+    const homeVPN = useHomeVPN({ poll: true })
+    const graph = useMemo(() => flow.data && withPeopleAway(flow.data, homeVPN.data), [flow.data, homeVPN.data])
 
     const [selected, setSelected] = useState<string | null>(null)
     const [trace, setTrace] = useState<TraceView | null>(null)
@@ -36,8 +40,8 @@ export default function TrafficFlowPage() {
     )
 
     const selectedNode = useMemo(
-        () => flow.data?.nodes.find((n) => n.id === selected) ?? null,
-        [flow.data, selected],
+        () => graph?.nodes.find((n) => n.id === selected) ?? null,
+        [graph, selected],
     )
     const selectedMismatches = useMemo(
         () => (flow.data?.mismatches ?? []).filter((m) => m.node_id === selected),
@@ -112,9 +116,9 @@ export default function TrafficFlowPage() {
                     )}
                     <TraceBar onResult={setTrace} onClear={() => setTrace(null)} />
 
-                    {flow.data && (
+                    {graph && (
                         <FlowGraph
-                            flow={flow.data}
+                            flow={graph}
                             rates={rates}
                             selected={selected}
                             onSelect={setSelected}

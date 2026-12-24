@@ -36,6 +36,7 @@ const NETWORK_EVENTS = new Set([
     "portmap.acquired",
     "portmap.lost",
     "portmap.denied",
+    "portmap.outside_changed",
 ])
 
 export interface RouterData {

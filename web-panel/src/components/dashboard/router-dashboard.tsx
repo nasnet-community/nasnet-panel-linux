@@ -9,8 +9,9 @@ import { Loaded, Reveal, Swap } from "@/components/motion"
 import { Button } from "@/components/ui/button"
 import { QueryError } from "@/components/ui/query-error"
 import { useIsMobile } from "@/hooks/use-is-mobile"
-import { useNetworkHistory, useNetworkInterfaces, useNetworkOverview, useRetryVPN } from "@/lib/queries"
+import { useHomeVPN, useNetworkHistory, useNetworkInterfaces, useNetworkOverview, useRetryVPN } from "@/lib/queries"
 import { toast } from "@/lib/toast"
+import type { HomeVPNView } from "@/lib/types/home-vpn"
 import type { NetworkInterfaceView } from "@/lib/types/network"
 import type { NetworkHistory, NetworkOverview, PanelMode, PathId } from "@/lib/types/setup"
 import { Band, BandSkeleton } from "./band"
@@ -20,6 +21,7 @@ import { deviceIcon, mainVPN, routerDrawing } from "./drawing"
 import { clock, countdown, duration, named, rate, size, sizeDownUp, sizeTicks } from "./format"
 import { CheckRow, HERO_GAP, Heading, Hero, HeroSkeleton, IconRow, Lead, Mono, PAGE, PathRow, TextButton, TextLink } from "./parts"
 import { pathWords, routerStory, theVPN } from "./router-story"
+import { RouterVPNServer, VPNServerBand } from "./router-vpn-server"
 import { byHour, todayLane } from "./timeline"
 import { clockOffset, useNow } from "./use-clock"
 import { isMissing } from "./use-events-feed"
@@ -38,6 +40,7 @@ export function RouterDashboard({ mode }: { mode: PanelMode }) {
     const interfaces = useNetworkInterfaces()
     const o = overview.data
     const setUp = !!o && o.state !== "not_set_up"
+    const { data: vpnServer } = useHomeVPN({ poll: true, enabled: setUp })
     const offset = clockOffset(history.data?.to, history.dataUpdatedAt)
     // Coming back to this page, everything is known already and nothing has to arrive.
     const [arriving] = useState(!o || history.isPending)
@@ -48,7 +51,8 @@ export function RouterDashboard({ mode }: { mode: PanelMode }) {
                 <>
                     {/* Signing in at a new address ends up here. */}
                     <PendingChange />
-                    <RouterHero o={o} interfaces={interfaces.data ?? []} offset={offset} />
+                    <VPNServerBand view={vpnServer} />
+                    <RouterHero o={o} vpnServer={vpnServer} interfaces={interfaces.data ?? []} offset={offset} />
                     {setUp ? <Today o={o} history={history.data} waiting={history.isPending} arriving={arriving} offset={offset} /> : <Restore />}
                     {setUp && mode === "advanced" && <Suspense fallback={null}><RouterTables overview={o} offset={offset} /></Suspense>}
                 </>
@@ -60,12 +64,12 @@ export function RouterDashboard({ mode }: { mode: PanelMode }) {
     return <Loaded ready={!!o || !!overview.error} className={PAGE} skeleton={<><HeroSkeleton role="router" /><BandSkeleton rows={2} /></>}>{page()}</Loaded>
 }
 
-function RouterHero({ o, interfaces, offset }: { o: NetworkOverview; interfaces: NetworkInterfaceView[]; offset: number }) {
+function RouterHero({ o, vpnServer, interfaces, offset }: { o: NetworkOverview; vpnServer: HomeVPNView | undefined; interfaces: NetworkInterfaceView[]; offset: number }) {
     const { t } = useTranslation("dashboard")
     const now = useNow(5000, offset)
-    const story = routerStory(o, now)
+    const story = routerStory(o, now, vpnServer)
     const phone = useIsMobile()
-    const calm = story.kind === "fine" || story.kind === "attention" || story.kind === "add_vpn"
+    const calm = ["fine", "attention", "add_vpn", "people", "new_codes"].includes(story.kind)
     return (
         <Hero
             story={story.kind}
@@ -74,6 +78,8 @@ function RouterHero({ o, interfaces, offset }: { o: NetworkOverview; interfaces:
                     <Swap as="div" fit on={story.title}><Lead title={story.title}>{story.lead}</Lead></Swap>
                     {story.kind === "setup" && <Button asChild className={MAIN}><Link to="/setup">{t("setup.finish")}</Link></Button>}
                     {story.kind === "add_vpn" && <Button asChild className={MAIN}><Link to="/vpn?add=1">{t("addVpn")}</Link></Button>}
+                    {story.kind === "people" && <Button asChild className={MAIN}><Link to="/vpn-server">{t("vpnServer.open")}</Link></Button>}
+                    {story.kind === "new_codes" && <Button asChild className={MAIN}><Link to="/vpn-server">{t("vpnServer.newCodes")}</Link></Button>}
                     <Reveal open={story.kind === "vpn"}><VPNActions o={o} offset={offset} /></Reveal>
                     <Reveal open={story.kind === "line"}><LineActions /></Reveal>
                 </>
@@ -88,6 +94,7 @@ function RouterHero({ o, interfaces, offset }: { o: NetworkOverview; interfaces:
                             <ul>
                                 {o.paths.map((p) => <PathRow key={p.id} title={t(`path.${p.id}`)} {...pathWords(p, o)} />)}
                                 {!calm && <PathRow title={t("home.title")} sub={homeWords(o, t)} end={t("devices", { count: o.home.wired + o.home.wifi, n: String(o.home.wired + o.home.wifi) })} to="/lan" />}
+                                <RouterVPNServer view={vpnServer} />
                             </ul>
                         </div>
                         {calm && <Devices o={o} />}

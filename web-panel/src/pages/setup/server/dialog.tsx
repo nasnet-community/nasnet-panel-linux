@@ -1,6 +1,6 @@
 import type { ReactNode, SyntheticEvent } from "react"
 import { useTranslation } from "react-i18next"
-import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@nasnet-community/ui"
+import { Button, Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle, cn } from "@nasnet-community/ui"
 
 interface ChangeDialogProps {
     title: string
@@ -16,11 +16,12 @@ interface ChangeDialogProps {
     closeText?: string
     /** Left of the buttons. */
     extra?: ReactNode
+    className?: string
     children: ReactNode
 }
 
 /** A dialog that changes one answer. On phones it comes up from the bottom. */
-export function ChangeDialog({ title, desc, save, onSave, onClose, busy, disabled, danger, closeText, extra, children }: ChangeDialogProps) {
+export function ChangeDialog({ title, desc, save, onSave, onClose, busy, disabled, danger, closeText, extra, className, children }: ChangeDialogProps) {
     const { t } = useTranslation("setupServer")
     const submit = (e: SyntheticEvent) => {
         e.preventDefault()
@@ -33,7 +34,7 @@ export function ChangeDialog({ title, desc, save, onSave, onClose, busy, disable
             <DialogContent
                 closeLabel={t("dialogClose")}
                 {...(desc ? {} : { "aria-describedby": undefined })}
-                className="max-w-[560px] gap-5 max-md:top-auto max-md:bottom-0 max-md:pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-md:w-full max-md:max-w-none max-md:translate-y-0 max-md:rounded-b-none max-md:border-b-0"
+                className={cn("max-w-[560px] gap-5 max-md:top-auto max-md:bottom-0 max-md:pb-[calc(1.5rem+env(safe-area-inset-bottom))] max-md:w-full max-md:max-w-none max-md:translate-y-0 max-md:rounded-b-none max-md:border-b-0", className)}
             >
                 <form noValidate onSubmit={submit} className="contents">
                     <div>

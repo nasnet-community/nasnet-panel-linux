@@ -12,7 +12,7 @@ const PAUSE_MS = 600
 export type DomainState = "empty" | "typing" | "checking" | "failed" | DomainCheck["state"]
 
 /** Checks where a domain leads, once the typing pauses. */
-function useDomain(text: string, enabled: boolean) {
+export function useDomain(text: string, enabled: boolean) {
     const domain = cleanDomain(text)
     const { mutate, data, variables, isError } = useDomainCheck()
     // A domain that was there already needs no pause.

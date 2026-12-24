@@ -326,6 +326,10 @@
         "effectOff": "Domestic traffic waits for the domestic line instead of using the VPN.",
         "effect": "Applies at the next health check, within seconds."
       },
+      "panel-login": {
+        "title": "Panel login",
+        "description": "Whether the panel opens only from home, or from anywhere."
+      },
       "node-connectivity": {
         "title": "Node connectivity",
         "description": "When a node counts as offline.",
@@ -1186,6 +1190,7 @@
     "groups": {
       "signIn": "Signing in",
       "messages": "Messages",
+      "away": "Away from home",
       "upkeep": "Upkeep"
     },
     "change": "Change",
@@ -1297,6 +1302,40 @@
       "count": "{{on}} on, {{off}} off",
       "detail": "They are on the LAN tab.",
       "open": "Open LAN"
+    },
+    "vpnServer": {
+      "title": "VPN server",
+      "notSetUp": "Not set up",
+      "lead": "People away from home connect to this router and use its internet.",
+      "no_domestic_line": "It needs a home internet line.",
+      "not_router_setup": "Set up this router first.",
+      "setUp": "Set up",
+      "open": "Open",
+      "openTab": "Open VPN server",
+      "on": {
+        "public_ip": "On, through the public IP",
+        "vps": "On, through a VPS in Iran"
+      },
+      "detail": "VLESS with REALITY and XHTTP on port {{port}}. People and their codes are on its own tab."
+    },
+    "panelLogin": {
+      "title": "Panel login",
+      "label": "Open the panel only from home",
+      "home": "Only from home",
+      "anywhere": "From anywhere",
+      "homeDetail": "Nobody on the internet can open this page. Turn this off to sign in from anywhere.",
+      "homeLinks": "Subscription links open only at home while this is on.",
+      "anywhereDetail": "Anyone on the internet can reach the login page. Turn this on to keep it at home.",
+      "anywhereLinks": "Subscription links then open only at home too.",
+      "closed": "The panel opens only from home now",
+      "opened": "The panel opens from anywhere now",
+      "failed": "The panel login wasn’t changed",
+      "ask": {
+        "title": "Open the panel only from home?",
+        "text": "After this the panel opens only from home. Connect to the home network to go on.",
+        "cancel": "Cancel",
+        "confirm": "Only from home"
+      }
     },
     "unknown": "Didn’t load",
     "developers": "For developers:",

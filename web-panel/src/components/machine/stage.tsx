@@ -66,7 +66,7 @@ function MarkView({ mark: m, w, dir }: { mark: Mark; w: number; dir: "ltr" | "rt
         case "label":
             return (
                 <div
-                    {...own} className="mc-label" data-side={m.side} data-look={m.look} data-tone={m.tone} data-wrap={m.wrap || undefined}
+                    {...own} className="mc-label" data-side={m.side} data-look={m.look} data-tone={m.tone} data-wrap={m.wrap || undefined} data-tight={m.tight || undefined}
                     style={{ top: px(m.y), maxWidth: Math.max(24, px(m.max)), ...(m.side === "left" ? { right: px(w - m.x) } : { left: px(m.x) }) }}
                 >
                     {m.name && <b dir="auto" title={m.name}>{m.name}</b>}
@@ -76,8 +76,8 @@ function MarkView({ mark: m, w, dir }: { mark: Mark; w: number; dir: "ltr" | "rt
         case "pill":
             return (
                 <div {...own} className="mc-pill" data-state={m.state} dir={dir} style={{ left: px(m.x), top: px(m.y), height: m.h, maxWidth: px(m.max) }}>
-                    <m.icon size={16} aria-hidden />
-                    <span dir="auto" title={m.text}>{m.text}</span>
+                    {m.icon && <m.icon size={16} aria-hidden />}
+                    <span className={cn(m.code && "mc-code")} dir={m.code ? "ltr" : "auto"} title={m.text}>{m.text}</span>
                 </div>
             )
         case "portName":

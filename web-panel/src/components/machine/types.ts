@@ -98,6 +98,40 @@ export interface MachineDomain {
     people?: { label: string; detail?: string }
 }
 
+export type AwayState = "idle" | "wait" | "live" | "down"
+
+/** People away from home and their way in: over the home internet line, past a modem or a VPS. */
+export interface MachineAway {
+    via: "modem" | "direct" | "vps"
+    /** "Phones away from home" when left out. */
+    name?: string
+    /** Under the name. How many are connected when left out. */
+    sub?: string
+    /** Colour of sub. Follows the state when left out. */
+    tone?: Tone
+    state: AwayState
+    /** How many are connected. */
+    count?: number
+    /** "Your modem" or "VPS in Iran" when left out. */
+    viaName?: string
+    /** Of the modem or the VPS. */
+    address?: string
+    /** What stands between, with the wire from there to the line. Works while people do when left out. */
+    viaState?: AwayState
+    /** The VPS answers: its light is on, also while nothing runs over it yet. */
+    answers?: boolean
+    /** What is wrong or new there: at the modem's name, or on the wire below the VPS. */
+    note?: string
+    /** The port of the line they come in on. The home internet line when left out. */
+    over?: PortId | "wifi" | null
+    /** A QR code where the phone will be. */
+    code?: { width: number; height: number; node: ReactNode }
+    /** What stops people in front of the VPS. */
+    block?: { label: string; detail?: string }
+    /** Who still looks for the old address. */
+    lost?: { name: string; address: string; note: string }
+}
+
 /** Something of the page's own at the end of the tunnel, such as a QR code. */
 export interface MachineSlot {
     /** Of the person it is for, so their tunnel stays when the code goes. */

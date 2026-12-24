@@ -18,6 +18,7 @@ const WAN = lazy(() => import("@/pages/wan"))
 const LAN = lazy(() => import("@/pages/lan"))
 const WIFI = lazy(() => import("@/pages/wifi"))
 const VPN = lazy(() => import("@/pages/vpn"))
+const VPNServer = lazy(() => import("@/pages/vpn-server"))
 const RouterFlow = lazy(() => import("@/pages/router/flow"))
 const Users = lazy(() => import("@/pages/users"))
 const UserDetail = lazy(() => import("@/pages/users/[id]"))
@@ -77,6 +78,7 @@ export const router = createBrowserRouter([
         { path: "/lan", element: r(<LAN />) },
         { path: "/wifi", element: r(<WIFI />) },
         { path: "/vpn", element: r(<VPN />) },
+        { path: "/vpn-server", element: r(<VPNServer />) },
         { path: "/router/flow", element: r(<RouterFlow />) },
         // Old addresses; bookmarks and shared trace links must keep working.
         { path: "/router", element: <RouterRedirect /> },

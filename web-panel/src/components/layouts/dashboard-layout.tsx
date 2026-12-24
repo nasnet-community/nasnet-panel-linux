@@ -27,7 +27,7 @@ import { ConfirmDialogProvider } from "@/components/ui/confirm-dialog"
 import { ErrorBoundary } from "@/components/ui/error-boundary"
 import { AdvancedLine } from "@/components/mode/advanced-line"
 import { ModeMenuRows, ModePicker, ModeSwitchProvider } from "@/components/mode/mode-switch"
-import { useMode, useSettings } from "@/lib/queries"
+import { useHasHomeVPN, useMode, useSettings } from "@/lib/queries"
 import { queryKeys } from "@/lib/queries/keys"
 import { settingsApi } from "@/lib/api/settings"
 import { TabStrip } from "@/components/motion"
@@ -140,6 +140,7 @@ export function DashboardLayout() {
     const isLoading = useAuthStore((state) => state.isLoading)
     const { t } = useTranslation("layout")
     const { role, mode, known } = useMode()
+    const hasHomeVPN = useHasHomeVPN()
     const badges = useNavBadges()
     const setPaletteOpen = useCommandPalette((s) => s.setOpen)
     // Same query as the nav badges, so no extra request.
@@ -163,7 +164,7 @@ export function DashboardLayout() {
         navigate("/login")
     }
 
-    const tabs = navFor(role, mode)
+    const tabs = navFor(role, mode, hasHomeVPN)
     const items = tabs.map((item) => toUiItem(item, badges))
     const activeId = activeNavHref([...tabs, ...ACCOUNT_ITEMS], pathname)
     const hiddenPage = mode === "easy" ? advancedPage(role, pathname) : undefined
@@ -243,7 +244,7 @@ export function DashboardLayout() {
                 </main>
 
                 <AppFooter>
-                    <span>{t("footer", { year: new Date().getFullYear(), brand: t("brand") })}{version ? <span dir="ltr"> {version}</span> : null}</span>
+                    <span>{t("footer", { year: new Date().getFullYear(), brand: t("brand") })}{version ? <> <span dir="ltr">{version}</span></> : null}</span>
                 </AppFooter>
 
                 <ShortcutsDialog />

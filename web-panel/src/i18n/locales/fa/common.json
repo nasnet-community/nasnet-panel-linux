@@ -169,6 +169,7 @@
       "lanForwards": "router open port nat روتر پورت",
       "wifi": "wi-fi wireless router ssid password وای فای روتر رمز",
       "vpn": "router wireguard nasnet pool tunnels روتر وی پی ان",
+      "vpnServer": "router people phone qr code public ip vps روتر افراد گوشی بیرون از خانه وی پی ان",
       "flow": "flow trace developers network جریان شبکه",
       "server": "this server vps این سرور",
       "backup": "database restore پایگاه داده",
@@ -207,7 +208,11 @@
     "portClosed": "{{port}} در روتر بالادستی بسته شد",
     "retrying": "در نوبت بعدی دوباره تلاش می شود.",
     "portmapDenied": "روتر بالادستی نگاشت پورت را نمی پذیرد",
-    "portmapDeniedHint": "لطفاً UPnP را در آن روتر فعال کنید یا پورت ها را به صورت دستی فوروارد کنید."
+    "portmapDeniedHint": "لطفاً UPnP را در آن روتر فعال کنید یا پورت ها را به صورت دستی فوروارد کنید.",
+    "outsideChanged": "آدرس عمومی شما حالا {{address}} است",
+    "outsideChangedHint": "لینک هایی که آدرس قبلی را دارند دیگر کار نمی کنند.",
+    "homeAddressChanged": "خانه شما آدرس تازه گرفت",
+    "homeAddressChangedHint": "همه به کد QR تازه نیاز دارند."
   },
   "notFound": {
     "title": "صفحه یافت نشد",

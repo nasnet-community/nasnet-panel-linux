@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest"
 import i18n from "@/i18n"
 import type { NetworkOverview, OverviewPath } from "@/lib/types/setup"
+import { viewAddressChanged, viewNoModem, viewOn, viewOwnDomain, viewPortClosed, viewSettingUp, viewSwitchedOff, viewVPSDown } from "@/test/fixtures/home-vpn"
 import {
     NOW, overviewLineDown, overviewNotSetUp, overviewTwoVPNs, overviewVPNDown, overviewWorking,
 } from "@/test/fixtures/setup"
@@ -56,6 +57,57 @@ describe("routerStory", () => {
 
     it("asks for the setup first", () => {
         expect(routerStory(overviewNotSetUp, now).kind).toBe("setup")
+    })
+})
+
+describe("routerStory with a VPN server", () => {
+    const story = (view: typeof viewOn) => routerStory(overviewWorking, now, view)
+
+    it("stays the same while people can connect", () => {
+        for (const view of [viewOn, viewSwitchedOff, viewSettingUp]) expect(story(view)).toEqual(routerStory(overviewWorking, now))
+    })
+
+    it("tells who needs a new code, and since when", () => {
+        expect(story(viewAddressChanged)).toEqual({
+            kind: "new_codes",
+            title: "3 people need a new code",
+            lead: `Home internet got a new public IP at ${at("2026-12-22T20:10:00Z")}. QR codes made before that stopped working.`,
+        })
+        const one = { ...viewAddressChanged, people: viewAddressChanged.people.map((p, i) => ({ ...p, needs_new_code: !i })) }
+        expect(story(one).title).toBe("1 person needs a new code")
+    })
+
+    it("has nothing to tell once everybody has the new code", () => {
+        const people = viewAddressChanged.people.map((p) => ({ ...p, needs_new_code: false }))
+        expect(story({ ...viewAddressChanged, people }).kind).toBe("fine")
+    })
+
+    it("asks to point an own domain to the new address", () => {
+        const moved = story({ ...viewOwnDomain, health: "address_changed", address_changed: viewAddressChanged.address_changed })
+        expect(moved).toMatchObject({ kind: "people", title: "Nobody away from home can connect" })
+        expect(moved.lead).toMatch(/Point vpn\.example\.org to it, and people keep their codes\.$/)
+    })
+
+    it("tells where the port is closed", () => {
+        expect(story(viewPortClosed)).toEqual({ kind: "people", title: "Nobody away from home can connect", lead: "Port 443 is closed on your modem. At home everything works." })
+        expect(story({ ...viewNoModem, health: "port_closed" }).lead).toMatch(/^Port 443 can’t be reached from outside\./)
+    })
+
+    it("tells when the VPS went silent, or leaves the time out", () => {
+        expect(story(viewVPSDown).lead).toBe(`The VPS stopped answering at ${at("2026-12-22T21:02:00Z")}. At home everything works.`)
+        expect(story({ ...viewVPSDown, vps: { ...viewVPSDown.vps!, since: null } }).lead).toBe("The VPS stopped answering. At home everything works.")
+    })
+
+    it("lets the home go first", () => {
+        for (const o of [overviewVPNDown, overviewLineDown, overviewNotSetUp]) {
+            expect(routerStory(o, now, viewPortClosed)).toEqual(routerStory(o, now))
+        }
+    })
+
+    it("speaks Persian", async () => {
+        await i18n.changeLanguage("fa")
+        expect(story(viewAddressChanged).title).toBe("3 نفر به کد تازه نیاز دارند")
+        expect(story(viewPortClosed).lead).toBe("پورت 443 روی مودم شما بسته است. در خانه همه چیز کار می کند.")
     })
 })
 

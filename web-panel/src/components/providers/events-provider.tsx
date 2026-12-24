@@ -8,6 +8,7 @@ import type {
     EventType,
     ServerEvent,
     NodeStatusPayload,
+    HomeAddressPayload,
     PortMapPayload,
     NodeStatsPayload,
     SubscriptionEventPayload,
@@ -15,6 +16,8 @@ import type {
 } from '@/lib/hooks/use-events'
 import { queryKeys } from '@/lib/queries/keys'
 import type { NodeStats } from '@/lib/types'
+import type { HomeVPNView } from '@/lib/types/home-vpn'
+import type { SetupView } from '@/lib/types/setup'
 import type { NodeStatsBulkMap } from '@/lib/api/nodes'
 import i18n from '@/i18n'
 
@@ -97,6 +100,48 @@ function createCoalescedInvalidator(): CoalescedInvalidator {
     }
 }
 
+// ─── One toast for one new address ──────────────────────────────────────────
+// The modem's watch and the VPN server both tell about it. Only the VPN server
+// says what to do, so its toast stays.
+
+// It looks twice, 10 seconds apart, before it says anything.
+const HOME_TOAST_WAIT_MS = 30_000
+// The modem is only asked every two minutes, so it can also be the later one.
+const HOME_TOAST_COUNTS_MS = 180_000
+
+function createAddressToasts() {
+    const modem = new Map<string, { id: string; timer?: ReturnType<typeof setTimeout> }>()
+    let home = { address: '', at: 0 }
+
+    return {
+        modemSays(address: string, id: string, show: (id: string) => void, homeFollows: boolean) {
+            if (address === home.address && Date.now() - home.at < HOME_TOAST_COUNTS_MS) return
+            modem.set(address, { id, timer: homeFollows ? setTimeout(() => show(id), HOME_TOAST_WAIT_MS) : undefined })
+            if (!homeFollows) show(id)
+        },
+        homeSays(address: string) {
+            home = { address, at: Date.now() }
+            const other = modem.get(address)
+            if (!other) return
+            clearTimeout(other.timer)
+            toast.dismiss(other.id)
+            modem.delete(address)
+        },
+        cleanup() {
+            modem.forEach(({ timer }) => clearTimeout(timer))
+            modem.clear()
+        },
+    }
+}
+
+type AddressToasts = ReturnType<typeof createAddressToasts>
+
+/** Whether the VPN server will tell about a new address on this line too. */
+function homeWillTell(queryClient: QueryClient, ifName: string): boolean {
+    const view = queryClient.getQueryData<HomeVPNView>(queryKeys.homeVPNView())
+    return view?.state === 'on' && view.way === 'public_ip' && !view.own_domain && view.line?.if_name === ifName
+}
+
 /**
  * Global provider for handling real-time server events.
  * Displays toast notifications and invalidates relevant queries.
@@ -124,6 +169,7 @@ export function EventsProvider({ children }: EventsProviderProps) {
 
     // Debounced invalidator for high-frequency events (node.stats_updated)
     const invalidatorRef = useRef<CoalescedInvalidator>(createCoalescedInvalidator())
+    const addressToastsRef = useRef<AddressToasts>(createAddressToasts())
 
     // Raw event listeners — components subscribe via useEventListener()
     const listenersRef = useRef<Set<RawEventListener>>(new Set())
@@ -183,7 +229,8 @@ export function EventsProvider({ children }: EventsProviderProps) {
             'wan.applied', 'wan.apply_rolled_back', 'wan.lease_warning',
             'vpn.up', 'vpn.down', 'vpn.degraded', 'vpn.pool_changed', 'vpn.tunnel_rehomed',
             'wan.gateway_changed',
-            'portmap.acquired', 'portmap.lost', 'portmap.denied',
+            'portmap.acquired', 'portmap.lost', 'portmap.denied', 'portmap.outside_changed',
+            'home_vpn.address_changed',
             'vpn.nasnet', 'setup.changed',
         ]
 
@@ -191,7 +238,7 @@ export function EventsProvider({ children }: EventsProviderProps) {
             es.addEventListener(eventType, (e) => {
                 try {
                     const event: ServerEvent = JSON.parse(e.data)
-                    handleEvent(eventType, event, queryClientRef.current, navigateRef.current, invalidatorRef.current)
+                    handleEvent(eventType, event, queryClientRef.current, navigateRef.current, invalidatorRef.current, addressToastsRef.current)
                     // Notify raw listeners (ActivityFeed, etc.)
                     listenersRef.current.forEach((fn) => fn(eventType, event))
                 } catch (error) {
@@ -217,10 +264,12 @@ export function EventsProvider({ children }: EventsProviderProps) {
 
     // Connect on mount only
     useEffect(() => {
+        const addressToasts = addressToastsRef.current
         connect()
 
         return () => {
             invalidatorRef.current.cleanup()
+            addressToasts.cleanup()
             if (reconnectTimeoutRef.current) {
                 clearTimeout(reconnectTimeoutRef.current)
             }
@@ -309,12 +358,20 @@ const OVERVIEW_EVENTS = new Set<EventType>([
 ])
 const overviewKeys = [queryKeys.serverOverview(), [...queryKeys.setup, 'events-feed'], [...queryKeys.network, 'events-feed']]
 
+// Easy mode has no nodes, tunnels or alert rules: the VPN server's tab says how
+// its VPS is doing, in words that fit there.
+function easyRouter(queryClient: QueryClient): boolean {
+    const view = queryClient.getQueryData<SetupView>(queryKeys.setupView())
+    return view?.role === 'router' && view.mode === 'easy'
+}
+
 function handleEvent(
     eventType: EventType,
     event: ServerEvent,
     queryClient: QueryClient,
     navigate: NavigateFunction,
     invalidator: CoalescedInvalidator,
+    addressToasts: AddressToasts,
 ) {
     if (USERS_LIST_EVENTS.has(eventType)) {
         invalidator.schedule(queryClient, [...queryKeys.users, 'list'], 1000)
@@ -326,7 +383,7 @@ function handleEvent(
     switch (eventType) {
         case 'node.online': {
             const payload = event.payload as NodeStatusPayload
-            toast.success(i18n.t('common:events.nodeOnline', { name: payload.node_name }), {
+            if (!easyRouter(queryClient)) toast.success(i18n.t('common:events.nodeOnline', { name: payload.node_name }), {
                 id: `node-${payload.node_id}`,
                 description: i18n.t('common:events.ip', { ip: payload.ip }),
                 action: { label: i18n.t('common:events.viewNode'), onClick: () => navigate(`/nodes/${payload.node_id}`) },
@@ -341,7 +398,7 @@ function handleEvent(
         }
         case 'node.offline': {
             const payload = event.payload as NodeStatusPayload
-            toast.error(i18n.t('common:events.nodeOffline', { name: payload.node_name }), {
+            if (!easyRouter(queryClient)) toast.error(i18n.t('common:events.nodeOffline', { name: payload.node_name }), {
                 id: `node-${payload.node_id}`,
                 description: payload.message || i18n.t('common:events.ip', { ip: payload.ip }),
                 action: { label: i18n.t('common:events.viewNode'), onClick: () => navigate(`/nodes/${payload.node_id}`) },
@@ -466,6 +523,31 @@ function handleEvent(
             break
         }
 
+        case 'portmap.outside_changed': {
+            const p = event.payload as PortMapPayload
+            const show = (id: string) => void toast.warning(i18n.t('common:events.outsideChanged', { address: p.external }), {
+                id, description: i18n.t('common:events.outsideChangedHint'),
+            })
+            addressToasts.modemSays(p.external ?? '', `portmap-outside-${p.if_name}`, show, homeWillTell(queryClient, p.if_name))
+            queryClient.invalidateQueries({ queryKey: queryKeys.networkPortMapStatus() })
+            // It may need new codes now.
+            queryClient.invalidateQueries({ queryKey: queryKeys.homeVPNView() })
+            break
+        }
+
+        case 'home_vpn.address_changed': {
+            const p = event.payload as HomeAddressPayload
+            if (!p.own_domain) {
+                addressToasts.homeSays(p.to)
+                toast.warning(i18n.t('common:events.homeAddressChanged'), {
+                    id: 'home-vpn-address',
+                    description: i18n.t('common:events.homeAddressChangedHint'),
+                })
+            }
+            queryClient.invalidateQueries({ queryKey: queryKeys.homeVPN })
+            break
+        }
+
         case 'vpn.nasnet':
             queryClient.invalidateQueries({ queryKey: queryKeys.network })
             break
@@ -475,6 +557,7 @@ function handleEvent(
             break
 
         case 'system.alert': {
+            if (easyRouter(queryClient)) break
             const payload = event.payload as SystemAlertPayload
             const toastFn = payload.level === 'error' ? toast.error : payload.level === 'warning' ? toast.warning : toast.info
             toastFn(payload.title, { description: payload.message, duration: 10000 })

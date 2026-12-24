@@ -15,7 +15,7 @@ import type { SetupRequest, SetupRun, SetupView } from "@/lib/types/setup"
 import { generateUUID } from "@/lib/utils"
 import { setupGotThrough, useFinish } from "../finish"
 import type { AfterProps } from "./after-props"
-import { NO_ANSWERS, fromRequest, originOf, readAnswers, storeAnswers, useAnswers, type Answers } from "./answers"
+import { NO_ANSWERS, fromRequest, onWay, originOf, readAnswers, storeAnswers, useAnswers, type Answers } from "./answers"
 import { newName } from "./rules"
 import { ArrivalContext } from "./arrival"
 import type { Handover } from "./handover"
@@ -28,6 +28,8 @@ import { StepChoose } from "./step-choose"
 import { StepDone } from "./step-done"
 import { StepReconnect } from "./step-reconnect"
 import { StepReview } from "./step-review"
+import { StepVPNRun } from "./step-vpn-run"
+import { StepVPNServer } from "./step-vpn-server"
 import { StepWan } from "./step-wan"
 import { StepWifi } from "./step-wifi"
 import { UnreadPage } from "./unread"
@@ -41,7 +43,7 @@ const moving = (run: SetupRun | undefined) => run?.phase === "applying" || run?.
 const undone = (run: SetupRun | undefined) => run?.phase === "rolled_back" || run?.phase === "failed"
 
 /** Where every page stands on the way, so the next one comes from the right side. */
-const PLACE = { choose: 0, wan: 1, wifi: 2, review: 3, back: 3.5, apply: 4, reconnect: 5, done: 6 }
+const PLACE = { choose: 0, wan: 1, wifi: 2, vpnServer: 2.5, review: 3, back: 3.5, apply: 4, reconnect: 5, done: 6 }
 
 /** Seconds without an answer, then the address has changed for this page too. */
 const LOST_AFTER = 8
@@ -58,6 +60,7 @@ function isHere(urls: string[]): boolean {
 
 export default function RouterSetup() {
     const { data: view } = useSetup()
+    const [params] = useSearchParams()
     // As it was when this page opened: applying makes a first setup look like a second one.
     const [again] = useState(() => !!view?.setup)
     const { data: known } = useSetupRun()
@@ -87,7 +90,14 @@ export default function RouterSetup() {
         if (run.data?.request && (midway || (!again && undone(run.data)))) return { ...fromRequest(run.data.request, false), again, from: originOf(now) }
         return now ? fromRequest(now, true) : { ...NO_ANSWERS, again }
     }
-    return <Flow view={view} first={() => named(first())} />
+    return <Flow view={view} first={() => wanted(named(first()), params.get("step"), params.get("way"))} />
+}
+
+/** Whoever opens the VPN server's page wants one, so its switch is on. The link may name the way too. */
+function wanted(a: Answers, step: string | null, way: string | null): Answers {
+    if (step !== "vpnServer") return a
+    const on = { ...a.vpnServer, on: true }
+    return { ...a, vpnServer: way === "vps" || way === "public_ip" ? onWay(on, way) : on }
 }
 
 /** The home Wi-Fi has a name from the start, so nobody has to think of one. */
@@ -140,9 +150,12 @@ function Flow({ view, first }: { view: SetupView; first: () => Answers }) {
     }, [setParams])
 
     const url = after === "done" ? "done" : after ? "apply" : settled ? formStep : step
+    // It moves from the link to the answers: a reload keeps it, and doesn't undo what is picked next.
+    const hasWay = params.has("way")
     useEffect(() => {
-        if (asked !== url) go(url, false, true)
-    }, [asked, url, go])
+        if (hasWay) storeAnswers(answers)
+        if (asked !== url || hasWay) go(url, false, true)
+    }, [asked, url, hasWay, answers, go])
 
     const { mutate: report } = useSetWizard()
     const reported = useRef("")
@@ -261,25 +274,29 @@ function Flow({ view, first }: { view: SetupView; first: () => Answers }) {
 
     const standing = useStanding({ answers, secrets, model, known, names, undone: after === "back", quiet: after === "apply" || after === "done" })
 
-    const order = FORM_STEPS.indexOf(formStep)
+    // Until the Wi-Fi card is known its page counts as there, or it would be passed over.
+    const steps = FORM_STEPS.filter((s) => model.steps.includes(s) || (s === "wifi" && !wifi.known && !wifi.failed))
+    const order = steps.indexOf(formStep)
     const wizard: Wizard = {
         answers, secrets, update, setSecret, model, detection, standing, reading: { ports: detection.reading, wifi }, request, plan,
         go,
-        next: () => go(fromReview ? "review" : FORM_STEPS[Math.min(order + 1, FORM_STEPS.length - 1)]),
-        back: () => go(fromReview ? "review" : (model.steps[model.steps.indexOf(formStep) - 1] ?? "choose")),
+        next: () => go(fromReview ? "review" : steps[order + 1] ?? "review"),
+        back: () => go(fromReview ? "review" : steps[order - 1] ?? "choose"),
         apply: (req) => void apply(req), applying: sending,
         refused: refused?.answers === answers ? refused.verdicts : null,
         leave, leaving: skip.isPending,
     }
 
+    // Turning it off is held and started too, but nobody connects after that. Without a home line the request leaves it out.
+    const hasVPNServer = !!run?.request?.vpn_server?.on && (run.vpn_server?.state === "held" || run.vpn_server?.state === "started")
     const screen = after === "apply" && reconnect ? "reconnect" : after ?? formStep
     let body: ReactNode = null
     if (after && run) {
         const props: AfterProps = { run, model, answers, secrets, handover, lost: silent, applying: sending, apply: (req) => void apply(req) }
-        const missing = !wifi.known || !detection.reading.known || !!model.wifiProblem || model.vpnMissing || model.lines.some((l) => l.problem)
+        const missing = !wifi.known || !detection.reading.known || !!model.wifiProblem || model.vpnMissing || !!model.vpnServer?.problem || model.lines.some((l) => l.problem)
         const why = refused ? refused.verdicts.message || refused.verdicts.verdicts.map(verdictText).join(" ") : ""
         if (after === "apply") body = reconnect ? <StepReconnect {...props} left={left ?? WINDOW_SECONDS} /> : <StepApply {...props} />
-        else if (after === "done") body = <StepDone {...props} />
+        else if (after === "done") body = hasVPNServer ? <StepVPNRun {...props} /> : <StepDone {...props} />
         else body = (
             <StepBack
                 {...props} refused={why} onChange={() => go("review")} onLater={leave} leaving={skip.isPending}
@@ -287,7 +304,7 @@ function Flow({ view, first }: { view: SetupView; first: () => Answers }) {
             />
         )
     } else if (settled || formStep === "choose" || step === formStep) {
-        body = formStep === "choose" ? <StepChoose /> : formStep === "wan" ? <StepWan /> : formStep === "wifi" ? <StepWifi /> : <StepReview />
+        body = formStep === "choose" ? <StepChoose /> : formStep === "wan" ? <StepWan /> : formStep === "wifi" ? <StepWifi /> : formStep === "vpnServer" ? <StepVPNServer /> : <StepReview />
     }
 
     return (

@@ -199,6 +199,9 @@ export function Fact({ label, value, detail, problem, onChange, disabled }: Fact
 
 // ── Values to type somewhere else ────────────────────────────────────────
 
+// Stays in one piece. On a narrow phone the labels give way.
+const IPV4 = /^[\d., ]+$/
+
 export interface RecordRow {
     label: string
     value: string
@@ -212,17 +215,22 @@ export interface RecordRow {
 
 export function RecordTable({ rows }: { rows: RecordRow[] }) {
     return (
-        <dl className="overflow-hidden rounded-lg border border-border">
+        <dl className="@container grid grid-cols-[minmax(min-content,7.5rem)_minmax(auto,1fr)_auto] gap-x-3 overflow-hidden rounded-lg border border-border">
             {rows.map((row) => (
                 <div
                     key={row.label}
                     className={cn(
-                        "flex min-h-11 flex-wrap items-center gap-x-3 border-border-subtle py-1.5 ps-4 pe-2 text-sm not-first:border-t",
+                        "col-span-full grid min-h-11 grid-cols-subgrid items-center border-border-subtle py-1.5 ps-4 pe-2 text-sm not-first:border-t",
                         row.main && "bg-surface-alt font-semibold",
                     )}
                 >
-                    <dt className={cn("w-26 shrink-0", !row.main && "text-muted-foreground")}>{row.label}</dt>
-                    <dd className={cn("min-w-16 flex-1 [overflow-wrap:anywhere]", !row.plain && "font-mono", row.wrong && "text-destructive-text")}>
+                    <dt className={cn(!row.main && "text-muted-foreground")}>{row.label}</dt>
+                    <dd
+                        className={cn(
+                            !IPV4.test(row.value) && "min-w-16 [overflow-wrap:anywhere]",
+                            !row.copy && "col-span-2", !row.plain && "font-mono", row.wrong && "text-destructive-text",
+                        )}
+                    >
                         <bdi dir={row.plain ? undefined : "ltr"}>{row.value}</bdi>
                     </dd>
                     {row.copy ? <dd><CopyValue value={row.value} /></dd> : null}
@@ -237,7 +245,7 @@ function CopyValue({ value }: { value: string }) {
     const [copied, copy] = useCopy()
     return (
         <Button variant="ghost" size="sm" className="max-md:h-11" aria-label={t("copyWhat", { what: value })} onClick={() => void copy(value)}>
-            <CopyIcon copied={copied} /> {t("copy")}
+            <CopyIcon copied={copied} /> <span className="@max-[300px]:hidden">{t("copy")}</span>
         </Button>
     )
 }

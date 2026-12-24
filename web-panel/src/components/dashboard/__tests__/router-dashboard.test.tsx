@@ -8,6 +8,9 @@ import { ApiError } from "@/lib/api"
 import { toast } from "@/lib/toast"
 import DashboardPage from "@/pages/dashboard"
 import { answerApi } from "@/test/answers"
+import {
+    viewAddressChanged, viewFailed, viewNeedsLogin, viewOn, viewPortClosed, viewSettingUp, viewSwitchedOff, viewVPS,
+} from "@/test/fixtures/home-vpn"
 import { networkState } from "@/test/fixtures/network"
 import {
     NOW, blockedSites, historyVPNDown, overviewNotSetUp, overviewTwoVPNs, overviewVPNDown, overviewWorking, routerAdvanced, routerEasy, routerSkipped, serverOverviewGood,
@@ -29,6 +32,86 @@ afterEach(async () => {
     vi.restoreAllMocks()
     vi.unstubAllGlobals()
     await i18n.changeLanguage("en")
+})
+
+describe("a router with a VPN server", () => {
+    const withView = (view: unknown, answers = {}) => {
+        const api = answerApi(routerEasy, { "GET /home-vpn": view, ...answers })
+        return { ...api, ...show(<DashboardPage />) }
+    }
+    const row = () => screen.findByRole("link", { name: /^VPN server/ })
+
+    it("has a row for the people away from home, for both ways", async () => {
+        for (const view of [viewOn, viewVPS]) {
+            const { unmount } = withView(view)
+            expect(await row()).toHaveAttribute("href", "/vpn-server")
+            expect(await row()).toHaveAccessibleName(/2 of 3 people connected.*Working.*5\.8 Mb\/s/)
+            expect(screen.getByRole("heading", { level: 1, name: "Everything is working" })).toBeInTheDocument()
+            unmount()
+        }
+    })
+
+    it("keeps the row while it is off", async () => {
+        withView(viewSwitchedOff)
+        expect(await row()).toHaveAccessibleName(/Nobody can connect from outside.*Off/)
+    })
+
+    it("has no row without one, with an older panel or after an error", async () => {
+        for (const view of [undefined, missing, new ApiError("Broken", undefined, 500)]) {
+            const { calls, unmount } = view ? withView(view) : (() => ({ ...answerApi(routerEasy), ...show(<DashboardPage />) }))()
+            await screen.findByRole("heading", { level: 1, name: "Everything is working" })
+            await waitFor(() => expect(calls.some((c) => c.key === "GET /home-vpn")).toBe(true))
+            expect(screen.queryByText("VPN server")).not.toBeInTheDocument()
+            unmount()
+        }
+    })
+
+    it.each([
+        ["still runs", viewSettingUp, "The VPN server is being set up. This goes on by itself.", "See how far it is"],
+        ["stopped", viewFailed, "Setup of the VPN server stopped before the end.", "See why"],
+        ["waits for a login", viewNeedsLogin, "Sign in to the VPS again, then setup of the VPN server goes on.", "Sign in"],
+    ])("says above the page that its setup %s", async (_, view, text, link) => {
+        withView(view)
+        const band = (await screen.findByText(text)).parentElement!
+        expect(within(band).getByRole("link", { name: link })).toHaveAttribute("href", "/vpn-server")
+        // One place says it.
+        expect(screen.queryByRole("link", { name: /^VPN server/ })).not.toBeInTheDocument()
+    })
+
+    it("takes the band away when the setup is done", async () => {
+        let view = viewSettingUp
+        const { client } = withView(() => view)
+        await screen.findByText(/^The VPN server is being set up/)
+        view = viewOn
+        await act(() => client.invalidateQueries())
+        expect(await row()).toBeInTheDocument()
+        expect(screen.queryByRole("link", { name: "See how far it is" })).not.toBeInTheDocument()
+    })
+
+    it("leads to the new codes after the address changed", async () => {
+        withView(viewAddressChanged)
+        expect(await screen.findByRole("heading", { level: 1, name: "3 people need a new code" })).toBeInTheDocument()
+        expect(screen.getByRole("link", { name: "Show the new codes" })).toHaveAttribute("href", "/vpn-server")
+        expect(screen.getByText("Kids tablet")).toBeInTheDocument()
+    })
+
+    it("leads to its tab when the port is closed", async () => {
+        withView(viewPortClosed)
+        expect(await screen.findByRole("heading", { level: 1, name: "Nobody away from home can connect" })).toBeInTheDocument()
+        expect(screen.getByRole("link", { name: "Open VPN server" })).toHaveAttribute("href", "/vpn-server")
+    })
+
+    it("isn't asked for before the router is set up", async () => {
+        const { calls } = withView(viewOn, { "GET /network/overview": overviewNotSetUp })
+        await screen.findByRole("heading", { level: 1, name: "This router isn’t set up yet" })
+        expect(calls.some((c) => c.key === "GET /home-vpn")).toBe(false)
+    })
+
+    it("speaks Persian", async () => {
+        await i18n.changeLanguage("fa")
+        withView(viewOn)
+        expect(await screen.findByRole("link", { name: /^سرور VPN.*2 نفر از 3 نفر وصل هستند.*کار می کند/ })).toBeInTheDocument()
+    })
 })
 
 describe("a router that works", () => {

@@ -55,6 +55,19 @@ describe("/setup/keep", () => {
         expect(screen.getByRole("link", { name: "Sign in" })).toBeInTheDocument()
     })
 
+    it("sends somebody outside to the home network, then keeps it by itself", async () => {
+        vi.useFakeTimers({ shouldAdvanceTime: true })
+        let home = false
+        open("#sample-token", () => {
+            if (!home) throw new ApiError("open the panel from the home network to keep this change", undefined, 409)
+            return { kept: true }
+        })
+        await heading("Join the home network first")
+        home = true
+        await act(() => vi.advanceTimersByTimeAsync(2500))
+        await heading("The setup is kept")
+    })
+
     it("asks nothing without a token", async () => {
         const api = open("")
         expect(await screen.findByRole("link", { name: "Sign in" })).toBeInTheDocument()

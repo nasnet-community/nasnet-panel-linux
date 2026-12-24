@@ -1,3 +1,4 @@
+import type { SetupRunVPNServer, VPNServerRequest } from "./home-vpn"
 import type { UplinkSlot, Verdict, WANConfig } from "./network"
 
 // ── Panel state ──────────────────────────────────────────────────────────
@@ -136,6 +137,8 @@ export interface SetupRequest {
     home: SetupHome
     wifi: SetupWifi | null
     vpn: SetupVPN
+    /** Left out or null keeps the VPN server as it is. */
+    vpn_server?: VPNServerRequest | null
     confirmed: boolean
 }
 
@@ -187,6 +190,7 @@ export interface SetupRun {
     error: { step: string; message: string } | null
     /** What was asked for, passwords and keys left out. */
     request: SetupRequest | null
+    vpn_server?: SetupRunVPNServer | null
 }
 
 // ── Overview and history ─────────────────────────────────────────────────

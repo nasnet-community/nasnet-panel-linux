@@ -124,6 +124,8 @@ export interface LANConfig {
     lease_hours: number
     enabled: boolean
     input_firewall: boolean
+    /** The panel opens only from home. Missing on an older backend. */
+    panel_home_only?: boolean
 }
 
 /** The stored LAN plus which classification layers this build can actually run. */
@@ -405,6 +407,8 @@ export interface PortMapLeaseView {
     renews_at: string
     expires_at: string
     warning?: string
+    /** The box in front said yes, but its own list doesn't show it. */
+    unlisted?: boolean
 }
 
 export interface PortMapFailureView {

@@ -110,7 +110,8 @@ class ApiClient {
                     },
                     signal,
                 })
-                const data = await this.parseJson<ApiResponse<T>>(response)
+                // 204 is a success with nothing in it.
+                const data = response.status === 204 ? { success: true } : await this.parseJson<ApiResponse<T>>(response)
                 return { response, data }
             }, timeoutMs)
 
@@ -165,11 +166,11 @@ class ApiClient {
         }, false, timeoutMs)
     }
 
-    async put<T>(endpoint: string, body?: unknown): Promise<ApiResponse<T>> {
+    async put<T>(endpoint: string, body?: unknown, timeoutMs?: number): Promise<ApiResponse<T>> {
         return this.request<T>(endpoint, {
             method: "PUT",
             body: body ? JSON.stringify(body) : undefined,
-        })
+        }, false, timeoutMs)
     }
 
     async patch<T>(endpoint: string, body?: unknown, timeoutMs?: number): Promise<ApiResponse<T>> {
@@ -179,8 +180,11 @@ class ApiClient {
         }, false, timeoutMs)
     }
 
-    async delete<T>(endpoint: string): Promise<ApiResponse<T>> {
-        return this.request<T>(endpoint, { method: "DELETE" })
+    async delete<T>(endpoint: string, body?: unknown, timeoutMs?: number): Promise<ApiResponse<T>> {
+        return this.request<T>(endpoint, {
+            method: "DELETE",
+            body: body ? JSON.stringify(body) : undefined,
+        }, false, timeoutMs)
     }
 
     // Raw request that returns the full JSON response including meta fields
