@@ -15,6 +15,7 @@ import (
 	"time"
 
 	pb "github.com/nasnet-community/nasnet-panel-linux/pkg/agent/pb"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent/wanted"
 	"google.golang.org/grpc"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/credentials/insecure"
@@ -641,5 +642,43 @@ func TestSpoolStopsAGzipThatNeverEnds(t *testing.T) {
 	wantCode(t, err, codes.ResourceExhausted, "limit")
 	if entries := listNames(t, dir); len(entries) != 0 {
 		t.Fatalf("files left: %v", entries)
+	}
+}
+
+// The hub's call broke off, and it takes the build back by taking a file away.
+func TestPushOfABuildTheHubTookBackStaysOut(t *testing.T) {
+	for _, whileWriting := range []bool{false, true} {
+		n := newXrayNode(t, "26.10.10")
+		n.start(t)
+		old, pid := n.installed(t), n.s.xrayMgr.PID()
+		if whileWriting {
+			if err := os.WriteFile(n.bin+wanted.Suffix, nil, 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+		looks := 0
+		n.s.xrayCheck = func(head []byte) error {
+			if looks++; looks == 2 { // right before it is written
+				_ = os.Remove(n.bin + wanted.Suffix)
+			}
+			return scriptOnly(head)
+		}
+		next := build(t, "26.11.1")
+		ctx, cancel := context.WithTimeout(wanted.Only(context.Background()), 30*time.Second)
+		defer cancel()
+		stream, err := n.pushClient(t).PushXrayBinary(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_ = stream.Send(header("26.11.1", sum(next), true, false))
+		_ = stream.Send(data(next))
+		if resp, err := stream.CloseAndRecv(); err != nil || resp.Success || !strings.Contains(resp.Message, "took this build back") {
+			t.Errorf("while writing %v: %+v, %v", whileWriting, resp, err)
+		}
+		if !whileWriting {
+			n.untouched(t, old, pid)
+		} else if !bytes.Equal(n.installed(t), old) || !n.s.xrayMgr.IsRunning() {
+			t.Error("the old build doesn't run")
+		}
 	}
 }

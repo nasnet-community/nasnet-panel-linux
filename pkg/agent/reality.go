@@ -12,6 +12,11 @@ type RealityDestClient interface {
 	ProbeRealityDest(context.Context, *pb.RealityDestProbeRequest) (*pb.RealityDestProbeResponse, error)
 }
 
+// RealityScanClient is optional for the same reason.
+type RealityScanClient interface {
+	ScanRealityTargets(context.Context, *pb.RealityScanRequest) (*pb.RealityScanResponse, error)
+}
+
 func (c *Client) ProbeRealityDest(ctx context.Context, req *pb.RealityDestProbeRequest) (*pb.RealityDestProbeResponse, error) {
 	return c.client.ProbeRealityDest(ctx, req)
 }

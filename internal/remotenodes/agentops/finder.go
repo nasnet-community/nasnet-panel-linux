@@ -9,48 +9,20 @@ import (
 	"math/rand/v2"
 	"net"
 	"net/netip"
-	"slices"
 	"strings"
 	"time"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/model"
+	"github.com/nasnet-community/nasnet-panel-linux/internal/sitefinder"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent"
 	pb "github.com/nasnet-community/nasnet-panel-linux/pkg/agent/pb"
-	"github.com/nasnet-community/nasnet-panel-linux/pkg/sitename"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
 )
 
-// A node finds its own Reality target, in three stages, and stops at the first
-// that gives one:
-//
-//  1. next to it: the sites in its own /24, which a watcher sees as the
-//     node's neighbours;
-//  2. in Iranian hosting ranges the plugin carries (iran_ranges.txt), a few
-//     of them, shuffled for each search;
-//  3. among popular Iranian sites the plugin carries (iran_sites.txt), a
-//     random handful.
-//
-// Everything it picks is in Iran: REALITY reaches its target on every
-// connection, and a node in Iran keeps reaching an Iranian site when
-// international traffic is cut. An agent too old to scan starts at stage 3.
-
-const (
-	// maxRangeScans is how many of the Iranian ranges one search scans, so
-	// that a search stays a minute or a few, not a sweep of the whole list.
-	maxRangeScans = 4
-	// scanWant is how many usable names a scan stops at: enough to choose
-	// among, and to step past one that won't keep the old links.
-	scanWant = 6
-	// maxKeepTries is how many candidates are asked whether they keep the old
-	// links working before the search gives up on keeping them: each is one
-	// quick handshake, and a handful of sites that refuse a name they don't
-	// host shouldn't hide one that answers it.
-	maxKeepTries = maxCandidates
-	// scanTimeout bounds one range's scan from here, past the agent's own
-	// budget.
-	scanTimeout = 230 * time.Second
-)
+// A node finds its own Reality target with internal/sitefinder: next to it, then
+// in Iranian hosting ranges, then among popular Iranian sites. Here are the
+// plugin's own rules and words. An agent too old to scan starts at the sites.
 
 // FindInput is what a search for a node's Reality target needs.
 type FindInput struct {
@@ -119,224 +91,116 @@ func (e *UnkeptError) Is(target error) bool { return target == ErrUnkept }
 // whose finds all fail Keep is an *UnkeptError.
 func (e *Env) FindTarget(ctx context.Context, c *agent.Client, in FindInput) (_ Found, err error) {
 	defer func() { err = ctxErr(ctx, err) }()
-	f := &finder{env: e, c: c, p: agentProber(c), in: in, passed: 0}
-	return f.run(ctx)
-}
-
-type finder struct {
-	env    *Env
-	c      *agent.Client
-	p      prober
-	in     FindInput
-	noScan bool // the agent predates ScanRealityTargets
-	passed int  // targets that passed but didn't keep the old name
-}
-
-func (f *finder) say(s string) {
-	if f.in.Progress != nil {
-		f.in.Progress(s)
-	}
-}
-
-func (f *finder) run(ctx context.Context) (Found, error) {
-	own, ok := f.ownAddr(ctx)
-	var ownRange netip.Prefix
-	if ok {
-		ownRange = netip.PrefixFrom(own, 24).Masked()
-		f.say("Looking next to this server, in " + ownRange.String())
-		found, err := f.scan(ctx, ownRange, []netip.Addr{own}, model.TargetNearby)
-		if err != nil || found.Target != "" {
-			return found, err
+	p := agentProber(c)
+	p.scan = func(ctx context.Context, req *pb.RealityScanRequest) (*pb.RealityScanResponse, error) {
+		resp, err := c.ScanRealityTargets(ctx, req)
+		if err == nil {
+			e.log().Info("scanned for a Reality target", "range", req.GetCidr(), "tried", resp.GetTried(), "answered", resp.GetAnswered(), "usable", usable(resp))
 		}
+		return resp, err
 	}
-	if f.noScan && f.in.RequireScan {
+	s := in.search(p)
+	s.Own = e.ownAddr(ctx, in)
+	s.MustScan = in.RequireScan
+	s.Looking = in.looking
+	res, err := s.Run(ctx)
+	if errors.Is(err, sitefinder.ErrCantScan) {
 		return Found{}, newErr(ErrAgentOutdated, nil, "This node's agent is too old to look for a Reality target nearby. Update the agent first.")
 	}
-	if !f.noScan {
-		ranges := f.in.Ranges
-		if ranges == nil {
-			ranges = IranRanges()
-		}
-		tried := 0
-		for _, r := range rangeOrder(ranges, f.in.Rand) {
-			if tried == maxRangeScans || f.noScan {
-				break
-			}
-			if r.Prefix == ownRange {
-				continue
-			}
-			tried++
-			f.say("Looking in " + r.Prefix.String())
-			found, err := f.scan(ctx, r.Prefix, nil, model.TargetRange)
-			if err != nil || found.Target != "" {
-				return found, err
-			}
+	return in.found(p, res, err)
+}
+
+func usable(resp *pb.RealityScanResponse) int {
+	n := 0
+	for _, h := range resp.GetHits() {
+		if sitefinder.Fits(h.GetCheck()) {
+			n++
 		}
 	}
-	f.say("Trying popular Iranian sites")
-	return f.sites(ctx)
+	return n
+}
+
+func (in FindInput) search(p prober) sitefinder.Search {
+	s := sitefinder.Search{Server: p, Avoid: in.Avoid, Ranges: in.Ranges, Sites: in.Sites, Rand: in.Rand}
+	if in.Keep != "" {
+		s.Keep = []string{in.Keep}
+	}
+	return s
+}
+
+func (in FindInput) looking(stage sitefinder.Stage, r netip.Prefix) {
+	if in.Progress == nil {
+		return
+	}
+	switch stage {
+	case sitefinder.Nearby:
+		in.Progress("Looking next to this server, in " + r.String())
+	case sitefinder.Hosting:
+		in.Progress("Looking in " + r.String())
+	case sitefinder.Known:
+		in.Progress("Trying popular Iranian sites")
+	}
+}
+
+// found words the search's result. The names a node keeps are a must here.
+func (in FindInput) found(p prober, res sitefinder.Result, err error) (Found, error) {
+	if err != nil {
+		return Found{}, p.noAnswer(err)
+	}
+	f := res.Found
+	switch {
+	case f.Dest != "" && (in.Keep == "" || f.Keeps):
+		out := Found{Target: f.Dest, Name: f.Name, Check: handshakeCheck(f.Check)}
+		switch f.Stage {
+		case sitefinder.Known:
+			out.Source = model.TargetSite
+			return out, nil
+		case sitefinder.Nearby:
+			out.Source = model.TargetNearby
+		default:
+			out.Source = model.TargetRange
+		}
+		out.SNI, out.Range = f.Name, f.Range.String()
+		return out, nil
+	case res.Fit > 0:
+		return Found{}, &UnkeptError{Name: in.Keep, Passed: res.Fit}
+	}
+	none := &NoTargetError{}
+	for _, c := range res.Checked {
+		none.Results = append(none.Results, TargetResult{Target: c.Dest, Check: handshakeCheck(c.Check)})
+	}
+	return Found{}, none
 }
 
 // ownAddr is the node's IPv4 address: its host, or what the host's name
-// resolves to.
-func (f *finder) ownAddr(ctx context.Context) (netip.Addr, bool) {
-	if a, err := netip.ParseAddr(f.in.Node.Host); err == nil {
-		return a.Unmap(), a.Unmap().Is4()
+// resolves to. Zero when there is none.
+func (e *Env) ownAddr(ctx context.Context, in FindInput) netip.Addr {
+	if a, err := netip.ParseAddr(in.Node.Host); err == nil {
+		return onlyV4(a)
 	}
-	resolve := f.in.Resolve
+	resolve := in.Resolve
 	if resolve == nil {
-		resolve = f.env.resolve
+		resolve = e.resolve
 	}
 	lctx, cancel := context.WithTimeout(ctx, 10*time.Second)
 	defer cancel()
-	addrs, err := resolve(lctx, f.in.Node.Host)
+	addrs, err := resolve(lctx, in.Node.Host)
 	if err != nil {
-		return netip.Addr{}, false
+		return netip.Addr{}
 	}
 	for _, a := range addrs {
-		if a = a.Unmap(); a.Is4() {
-			return a, true
+		if a = onlyV4(a); a.IsValid() {
+			return a
 		}
 	}
-	return netip.Addr{}, false
+	return netip.Addr{}
 }
 
-// scan has the node scan one range and picks from what it found. A range with
-// nothing is no error; an agent too old to scan sets noScan.
-func (f *finder) scan(ctx context.Context, r netip.Prefix, skip []netip.Addr, source string) (Found, error) {
-	req := &pb.RealityScanRequest{Cidr: r.String(), Want: scanWant}
-	for _, a := range skip {
-		req.Skip = append(req.Skip, a.String())
+func onlyV4(a netip.Addr) netip.Addr {
+	if a = a.Unmap(); a.Is4() {
+		return a
 	}
-	sctx, cancel := context.WithTimeout(ctx, scanTimeout)
-	resp, err := f.c.ScanRealityTargets(sctx, req)
-	cancel()
-	if err != nil {
-		if unknownCall(err) {
-			f.noScan = true
-			return Found{}, nil
-		}
-		return Found{}, probeFailure(err, f.c)
-	}
-	var cands []Found
-	for _, h := range resp.GetHits() {
-		chk := handshakeCheck(h.GetCheck())
-		if !chk.Picked() {
-			continue
-		}
-		cands = append(cands, Found{
-			Target: net.JoinHostPort(h.GetAddress(), "443"), SNI: h.GetServerName(), Name: h.GetServerName(),
-			Source: source, Range: r.String(), Check: chk,
-		})
-	}
-	f.env.log().Info("scanned for a Reality target", "range", r, "tried", resp.GetTried(), "answered", resp.GetAnswered(), "usable", len(cands))
-	return f.pick(ctx, cands)
-}
-
-// sites tries a random handful of the popular Iranian sites.
-func (f *finder) sites(ctx context.Context) (Found, error) {
-	list := f.in.Sites
-	if list == nil {
-		list = defaultSample(f.in.Rand)
-	} else {
-		list = slices.Clone(list)
-		shuffle(f.in.Rand, list)
-		if len(list) > maxCandidates {
-			list = list[:maxCandidates]
-		}
-	}
-	var choice TargetChoice
-	if len(list) > 0 { // an empty list is none to try, where probeTargets would take the defaults
-		var err error
-		if choice, err = probeTargets(ctx, f.p, list); err != nil {
-			return Found{}, err
-		}
-	}
-	var cands []Found
-	for _, r := range choice.Results {
-		if r.Check.Picked() {
-			host, _, _ := net.SplitHostPort(r.Target)
-			cands = append(cands, Found{Target: r.Target, Name: host, Source: model.TargetSite, Check: r.Check})
-		}
-	}
-	found, err := f.pick(ctx, cands)
-	if err != nil || found.Target != "" {
-		return found, err
-	}
-	if f.passed > 0 {
-		return Found{}, &UnkeptError{Name: f.in.Keep, Passed: f.passed}
-	}
-	return Found{}, &NoTargetError{Results: choice.Results}
-}
-
-// pick orders the candidates and takes the first that keeps the old name, if
-// there is one to keep. The order: a site's own name before other names and
-// those before a server's own; a name no other node uses; then, for found
-// names, the smaller handshake and the quicker. Sites from the list are
-// already in a random order, which is kept among equals.
-func (f *finder) pick(ctx context.Context, cands []Found) (Found, error) {
-	if len(cands) == 0 {
-		return Found{}, nil
-	}
-	avoid := func(n string) int {
-		if slices.Contains(f.in.Avoid, n) {
-			return 1
-		}
-		return 0
-	}
-	slices.SortStableFunc(cands, func(a, b Found) int {
-		if d := sitename.Class(a.Name) - sitename.Class(b.Name); d != 0 {
-			return d
-		}
-		if d := avoid(a.Name) - avoid(b.Name); d != 0 {
-			return d
-		}
-		if a.Source == model.TargetSite {
-			return 0
-		}
-		if d := a.Check.HandshakeBytes - b.Check.HandshakeBytes; d != 0 {
-			return d
-		}
-		return a.Check.LatencyMs - b.Check.LatencyMs
-	})
-	if f.in.Keep == "" {
-		return cands[0], nil
-	}
-	for i, cand := range cands {
-		if i == maxKeepTries {
-			break
-		}
-		ok, err := f.keeps(ctx, cand)
-		if err != nil {
-			return Found{}, err
-		}
-		if ok {
-			return cand, nil
-		}
-	}
-	f.passed += len(cands)
-	return Found{}, nil
-}
-
-// keeps is whether a candidate answers the old name with a handshake REALITY
-// can take over. Its certificate won't be for that name, which is fine: a
-// client with an old link is let in by REALITY and never sees it.
-func (f *finder) keeps(ctx context.Context, cand Found) (bool, error) {
-	if cand.Name == f.in.Keep {
-		return true, nil
-	}
-	ctx, cancel := context.WithTimeout(ctx, probeTimeout+6*time.Second)
-	defer cancel()
-	resp, err := f.p.probe(ctx, &pb.RealityDestProbeRequest{
-		Dest: cand.Target, ServerNames: []string{f.in.Keep}, TimeoutMs: int32(probeTimeout / time.Millisecond),
-	})
-	if err != nil {
-		return false, f.p.failed(err)
-	}
-	if resp == nil || len(resp.Checks) != 1 {
-		return false, nil
-	}
-	return handshakeCheck(resp.Checks[0]).OK, nil
+	return netip.Addr{}
 }
 
 // CanScan is whether the node's agent can look for targets nearby. It asks
@@ -368,8 +232,11 @@ func unknownCall(err error) bool {
 // stage 3 a node ends with, and the same errors.
 func FindTargetHere(ctx context.Context, probe LocalProbe, in FindInput) (_ Found, err error) {
 	defer func() { err = ctxErr(ctx, err) }()
-	f := &finder{p: localProber(probe), in: in}
-	return f.sites(ctx)
+	p := localProber(probe)
+	s := in.search(p)
+	s.Ranges = []IranRange{} // none to scan
+	res, err := s.Run(ctx)
+	return in.found(p, res, err)
 }
 
 // resolve looks a node's name up the way the hub reaches the node: through

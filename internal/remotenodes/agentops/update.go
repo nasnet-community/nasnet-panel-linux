@@ -83,14 +83,13 @@ func (e *Env) UpdateAgent(ctx context.Context, c *agent.Client, node model.Node,
 	if err != nil {
 		return Versions{}, done("", err)
 	}
-	if err := proveManaged(ctx, nc, v.Agent); err != nil {
-		var nm *NotManagedError
-		if errors.As(err, &nm) {
+	if err := e.proveProfile(ctx, nc, v.Agent); err != nil {
+		if wrongProfile(err) {
 			return Versions{}, done("", err)
 		}
 		return Versions{}, done("", callFailure(err, node))
 	}
-	done(v.Agent+", managed profile", nil)
+	done(v.Agent+", "+e.Profile.name()+" profile", nil)
 	return v, nil
 }
 

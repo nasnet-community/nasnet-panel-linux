@@ -2,6 +2,7 @@ package server
 
 import (
 	"compress/gzip"
+	"context"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -13,6 +14,7 @@ import (
 	"syscall"
 
 	pb "github.com/nasnet-community/nasnet-panel-linux/pkg/agent/pb"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent/wanted"
 	"github.com/sirupsen/logrus"
 	"google.golang.org/grpc/codes"
 	"google.golang.org/grpc/status"
@@ -80,12 +82,12 @@ func (s *Server) PushXrayBinary(stream pb.NodeAgent_PushXrayBinaryServer) error 
 	if err := stream.Context().Err(); err != nil {
 		return status.FromContextError(err).Err()
 	}
-	return stream.SendAndClose(s.installPushed(f, sum, hdr))
+	return stream.SendAndClose(s.installPushed(stream.Context(), f, sum, hdr))
 }
 
 // installPushed swaps the spooled build in, unless that very build is already
 // installed.
-func (s *Server) installPushed(build io.Reader, sum string, hdr *pb.XrayBinaryHeader) *pb.CommandResponse {
+func (s *Server) installPushed(ctx context.Context, build io.Reader, sum string, hdr *pb.XrayBinaryHeader) *pb.CommandResponse {
 	s.xrayUpdateMu.Lock()
 	defer s.xrayUpdateMu.Unlock()
 
@@ -97,11 +99,19 @@ func (s *Server) installPushed(build io.Reader, sum string, hdr *pb.XrayBinaryHe
 		}
 	}
 
+	if wanted.Gone(ctx, s.xrayMgr.BinaryPath()) {
+		return xrayTakenBack()
+	}
 	sw, failed := s.beginXraySwap()
 	if failed != nil {
 		return failed
 	}
-	return sw.install(build, hdr.RestartAfter)
+	return sw.install(ctx, build, hdr.RestartAfter)
+}
+
+func xrayTakenBack() *pb.CommandResponse {
+	logrus.Warn("[UpdateXrayBinary] The hub took this build back")
+	return &pb.CommandResponse{Success: false, Message: "The hub took this build back"}
 }
 
 // xrayHasBuild reports whether the installed xray is the build with this

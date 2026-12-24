@@ -137,11 +137,10 @@ func (e *Env) checkEntry(ctx context.Context, c *agent.Client, port int) error {
 		return err
 	}
 	addr := net.JoinHostPort(host, strconv.Itoa(port))
-	d := e.dialer()
 	err = poll(ctx, e.settleTime(entryWait), 500*time.Millisecond, func(ctx context.Context) (bool, error) {
 		dctx, cancel := context.WithTimeout(ctx, 3*time.Second)
 		defer cancel()
-		conn, err := d.DialContext(dctx, "tcp", addr)
+		conn, err := e.dialContext(dctx, "tcp", addr)
 		if err != nil {
 			return false, err
 		}

@@ -4,15 +4,16 @@ package agentops
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"math/rand/v2"
 	"net"
+	"slices"
 	"strconv"
 	"strings"
-	"sync"
-	"time"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/model"
+	"github.com/nasnet-community/nasnet-panel-linux/internal/sitefinder"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent"
 	pb "github.com/nasnet-community/nasnet-panel-linux/pkg/agent/pb"
 )
@@ -22,16 +23,6 @@ import (
 // itself, answer with TLS 1.3 and an X25519 key exchange, and keep its handshake
 // small: REALITY reads at most 8 KB of it. Only the node can say, so the
 // checks run there, through the agent.
-
-// maxHandshakeBytes is what REALITY reads of the target's side of the
-// handshake. The agent refuses a single record over it and only warns about
-// a handshake that adds up to more, which is the one that breaks a link when
-// it reconnects, so over it counts as failing here.
-const maxHandshakeBytes = 8192
-
-// probeTimeout is how long the node may take to connect to and shake hands
-// with one target; the call is given a little more.
-const probeTimeout = 6 * time.Second
 
 // HandshakeCheck is what the node found out about one target. The fields are
 // the API's, which the page reads.
@@ -104,18 +95,11 @@ func lowerFirst(s string) string {
 func DefaultTargets() []string { return IranSites() }
 
 // maxCandidates is how many targets one choice looks at.
-const maxCandidates = 16
+const maxCandidates = sitefinder.MaxSites
 
 // defaultSample is maxCandidates of DefaultTargets, in random order, so that
 // nodes and routers spread over the list instead of all taking the same site.
-func defaultSample(rnd *rand.Rand) []string {
-	list := DefaultTargets()
-	shuffle(rnd, list)
-	if len(list) > maxCandidates {
-		list = list[:maxCandidates]
-	}
-	return list
-}
+func defaultSample(rnd *rand.Rand) []string { return sitefinder.Sample(rnd) }
 
 // parseTarget reads host or host:port, with 443 for the port, and returns the
 // target as host:port.
@@ -146,8 +130,42 @@ type prober struct {
 	// who ran it, for the messages: "node" or "router".
 	who   string
 	probe func(context.Context, *pb.RealityDestProbeRequest) (*pb.RealityDestProbeResponse, error)
+	// scan is nil on the router itself, which can't scan yet.
+	scan func(context.Context, *pb.RealityScanRequest) (*pb.RealityScanResponse, error)
 	// failed words what stopped a check.
 	failed func(error) error
+}
+
+var _ sitefinder.Server = prober{}
+
+func (p prober) ProbeRealityDest(ctx context.Context, req *pb.RealityDestProbeRequest) (*pb.RealityDestProbeResponse, error) {
+	resp, err := p.probe(ctx, req)
+	if err != nil {
+		return nil, p.failed(err)
+	}
+	return resp, nil
+}
+
+func (p prober) ScanRealityTargets(ctx context.Context, req *pb.RealityScanRequest) (*pb.RealityScanResponse, error) {
+	if p.scan == nil {
+		return nil, sitefinder.ErrCantScan
+	}
+	resp, err := p.scan(ctx, req)
+	switch {
+	case err == nil:
+		return resp, nil
+	case unknownCall(err):
+		return nil, sitefinder.ErrCantScan
+	}
+	return nil, p.failed(err)
+}
+
+// noAnswer words a check that came back empty, and leaves other errors alone.
+func (p prober) noAnswer(err error) error {
+	if errors.Is(err, sitefinder.ErrNoAnswer) {
+		return &opError{msg: fmt.Sprintf("The %s's check of the target didn't come back with an answer.", p.who), cause: nil}
+	}
+	return err
 }
 
 func agentProber(c *agent.Client) prober {
@@ -217,20 +235,11 @@ func checkTarget(ctx context.Context, p prober, host string, port int) (Handshak
 
 // checkNamed has p check dest with sni as the name in the hello.
 func checkNamed(ctx context.Context, p prober, dest, sni string) (HandshakeCheck, error) {
-	ctx, cancel := context.WithTimeout(ctx, probeTimeout+6*time.Second)
-	defer cancel()
-	resp, err := p.probe(ctx, &pb.RealityDestProbeRequest{
-		Dest:        dest,
-		ServerNames: []string{sni},
-		TimeoutMs:   int32(probeTimeout / time.Millisecond),
-	})
+	c, err := sitefinder.Check(ctx, p, dest, sni)
 	if err != nil {
-		return HandshakeCheck{}, p.failed(err)
+		return HandshakeCheck{}, p.noAnswer(err)
 	}
-	if resp == nil || len(resp.Checks) != 1 {
-		return HandshakeCheck{}, &opError{msg: fmt.Sprintf("The %s's check of the target didn't come back with an answer.", p.who), cause: nil}
-	}
-	return handshakeCheck(resp.Checks[0]), nil
+	return handshakeCheck(c), nil
 }
 
 func probeFailure(err error, c *agent.Client) error {
@@ -259,7 +268,7 @@ func handshakeCheck(c *pb.RealityDestCheck) HandshakeCheck {
 		H2:             c.Alpn == "h2",
 		CertOK:         c.Ok && c.CertError == "",
 	}
-	if h.OK && h.HandshakeBytes > maxHandshakeBytes {
+	if h.OK && h.HandshakeBytes > sitefinder.MaxHandshake {
 		h.OK = false
 		h.Error = fmt.Sprintf("Its side of the handshake is %d bytes, and Xray reads at most 8 KB of it. A site with a smaller certificate would do.", h.HandshakeBytes)
 	}
@@ -310,54 +319,27 @@ func probeTargets(ctx context.Context, p prober, candidates []string) (_ TargetC
 	if len(candidates) == 0 {
 		candidates = defaultSample(nil)
 	}
-	type cand struct {
-		host   string
-		port   int
-		target string
-	}
-	var list []cand
-	seen := map[string]bool{}
+	var list []string
 	for _, s := range candidates {
 		host, port, err := parseTarget(s)
 		if err != nil {
 			return TargetChoice{}, err
 		}
-		t := net.JoinHostPort(host, strconv.Itoa(port))
-		if !seen[t] {
-			seen[t] = true
-			list = append(list, cand{host, port, t})
+		if t := net.JoinHostPort(host, strconv.Itoa(port)); !slices.Contains(list, t) {
+			list = append(list, t)
 		}
 	}
 	if len(list) > maxCandidates {
 		return TargetChoice{}, &model.InvalidError{Msg: fmt.Sprintf("at most %d targets can be checked at once", maxCandidates)}
 	}
-
+	checks, err := sitefinder.CheckAll(ctx, p, list)
+	if err != nil {
+		return TargetChoice{}, p.noAnswer(err)
+	}
 	results := make([]TargetResult, len(list))
-	errs := make([]error, len(list))
-	slots := make(chan struct{}, 4) // the agent does the same with the names of one call
-	var wg sync.WaitGroup
-	for i, cd := range list {
-		wg.Add(1)
-		go func() {
-			defer wg.Done()
-			select {
-			case slots <- struct{}{}:
-				defer func() { <-slots }()
-			case <-ctx.Done():
-				errs[i] = ctx.Err()
-				return
-			}
-			chk, err := checkTarget(ctx, p, cd.host, cd.port)
-			results[i], errs[i] = TargetResult{Target: cd.target, Check: chk}, err
-		}()
+	for i, c := range checks {
+		results[i] = TargetResult{Target: list[i], Check: handshakeCheck(c)}
 	}
-	wg.Wait()
-	for _, err := range errs {
-		if err != nil {
-			return TargetChoice{}, err
-		}
-	}
-
 	return TargetChoice{Best: bestOf(results), Results: results}, nil
 }
 

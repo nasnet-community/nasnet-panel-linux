@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"net"
 	"net/netip"
 	"sync/atomic"
 	"time"
@@ -13,6 +14,12 @@ import (
 	"google.golang.org/grpc/status"
 )
 
+// SetRealityDialer is for a router, where a plain dial takes the VPN and Xray
+// doesn't. Call it before anybody can ask for a check.
+func (s *Server) SetRealityDialer(dial func(ctx context.Context, network, address string) (net.Conn, error)) {
+	s.realityDial = dial
+}
+
 // ProbeRealityDest runs the REALITY dest check from the node's own network,
 // which is the vantage point that matters: the dest is dialled from here when
 // the inbound serves clients.
@@ -20,7 +27,9 @@ func (s *Server) ProbeRealityDest(ctx context.Context, req *pb.RealityDestProbeR
 	if len(req.GetServerNames()) > realitydest.MaxServerNames {
 		return nil, status.Errorf(codes.InvalidArgument, "at most %d server names per check", realitydest.MaxServerNames)
 	}
-	report, err := realitydest.Probe(ctx, realitydest.FromProtoRequest(req))
+	pr := realitydest.FromProtoRequest(req)
+	pr.Dial = s.realityDial
+	report, err := realitydest.Probe(ctx, pr)
 	if err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())
 	}
@@ -50,6 +59,7 @@ func (s *Server) ScanRealityTargets(ctx context.Context, req *pb.RealityScanRequ
 		Prefix: prefix, Port: int(req.GetPort()), Skip: skip,
 		Workers: int(req.GetWorkers()), Connect: time.Duration(req.GetConnectTimeoutMs()) * time.Millisecond,
 		MaxNames: int(req.GetMaxNames()), Want: int(req.GetWant()),
+		Dial: s.realityDial,
 	}
 	if err := sr.Validate(); err != nil {
 		return nil, status.Error(codes.InvalidArgument, err.Error())

@@ -2,6 +2,10 @@ package server
 
 import (
 	"context"
+	"errors"
+	"net"
+	"slices"
+	"sync"
 	"testing"
 
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent/pb"
@@ -41,5 +45,28 @@ func TestScanRealityTargetsEndsWithItsCaller(t *testing.T) {
 	}
 	if scanning.Load() {
 		t.Fatal("a cancelled scan still holds the turn")
+	}
+}
+
+func TestRealityChecksGoOutThroughTheGivenDialer(t *testing.T) {
+	var mu sync.Mutex
+	var dialed []string
+	s := &Server{}
+	s.SetRealityDialer(func(_ context.Context, _, address string) (net.Conn, error) {
+		mu.Lock()
+		defer mu.Unlock()
+		dialed = append(dialed, address)
+		return nil, errors.New("closed")
+	})
+	resp, err := s.ProbeRealityDest(context.Background(), &pb.RealityDestProbeRequest{Dest: "192.0.2.9:443", ServerNames: []string{"www.example.org"}})
+	if err != nil || resp.GetOk() {
+		t.Fatalf("a check nobody answers: %v, %v", resp, err)
+	}
+	if _, err := s.ScanRealityTargets(context.Background(), &pb.RealityScanRequest{Cidr: "192.0.2.0/31"}); err != nil {
+		t.Fatal(err)
+	}
+	slices.Sort(dialed)
+	if want := []string{"192.0.2.0:443", "192.0.2.1:443", "192.0.2.9:443"}; !slices.Equal(dialed, want) {
+		t.Fatalf("dialed %v, want %v", dialed, want)
 	}
 }

@@ -3,6 +3,8 @@
 package agentops
 
 import (
+	"errors"
+	"fmt"
 	"maps"
 	"os/exec"
 	"path/filepath"
@@ -165,6 +167,56 @@ func TestTheMarkerRoundTripsAndIsPlain(t *testing.T) {
 	}
 	if out, err = parseMarker(`{"version": 1, "node_id": 3, "agent": true}`); err != nil || out == nil || out.TCPRetries2Was != "" {
 		t.Errorf("a marker from before the setting: %+v, %v", out, err)
+	}
+}
+
+// What a server says ends up on a page and in the log.
+func TestWhatAServerSaysIsKeptShort(t *testing.T) {
+	long := strings.Repeat("é", 5000)
+	for in, want := range map[string]string{
+		" two\nlines\r\n": "two lines", "a \x1b[31mred\x07 word": "a [31mred word", "plain": "plain", "": "",
+	} {
+		if got := Said(in, 40); got != want {
+			t.Errorf("Said(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if got := Said(long, 41); got != strings.Repeat("é", 20)+"…" {
+		t.Errorf("cut to %q", got)
+	}
+	if s, m := parseUname(long + " " + long); len(s) > 50 || len(m) > 50 {
+		t.Errorf("parseUname gives %d and %d bytes", len(s), len(m))
+	}
+	if v := ParseXrayVersion("Xray 26." + long); v != "" {
+		t.Errorf("a version of %d bytes", len(v))
+	}
+	if got := len(sentence(long)); got > maxText+5 {
+		t.Errorf("a sentence of %d bytes", got)
+	}
+	if got := len(tidyCause(errors.New(long))); got > maxText+5 {
+		t.Errorf("a cause of %d bytes", got)
+	}
+
+	var users strings.Builder
+	for n := range 50 {
+		fmt.Fprintf(&users, `("p%d%s",pid=1,fd=1),`, n, strings.Repeat("x", 100))
+	}
+	line := "LISTEN 0 1 0.0.0.0:443 0.0.0.0:* users:(" + users.String() + ")"
+	for name, got := range map[string][]string{"ports": parseListeners(line)[443], "holder": strings.Split(parseAllListeners("tcp " + line)[0].Process, ", ")} {
+		if len(got) > 8 || len(got) == 0 || len(got[0]) > 40 {
+			t.Errorf("%s: %d names, %q", name, len(got), got)
+		}
+	}
+}
+
+// Each rule in a marker is a command to run.
+func TestAMarkerNobodyWroteLikeThat(t *testing.T) {
+	for name, m := range map[string]*marker{
+		"too many ports": {Version: markerVersion, Firewall: make([]int, maxMarkerRules+1)},
+		"too long":       {Version: markerVersion, XrayWas: strings.Repeat("x", maxMarker)},
+	} {
+		if got, err := parseMarker(string(m.bytes())); got != nil || err == nil {
+			t.Errorf("%s: it was read", name)
+		}
 	}
 }
 

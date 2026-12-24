@@ -41,6 +41,10 @@ const (
 // cancelled ctx is answered at once and the client that comes up late is
 // closed.
 func (e *Env) dialAgent(ctx context.Context, node model.Node, wait time.Duration, seen func(*x509.Certificate)) (*agent.Client, error) {
+	return e.dialAgentOver(ctx, node, wait, seen, e.dialContext)
+}
+
+func (e *Env) dialAgentOver(ctx context.Context, node model.Node, wait time.Duration, seen func(*x509.Certificate), dial dialFunc) (*agent.Client, error) {
 	host, err := model.CleanHost(node.Host)
 	if err != nil {
 		return nil, err
@@ -56,7 +60,6 @@ func (e *Env) dialAgent(ctx context.Context, node model.Node, wait time.Duration
 	if seen != nil {
 		cfg.VerifyLeaf = func(leaf *x509.Certificate) error { seen(leaf); return nil }
 	}
-	d := e.dialer()
 	type result struct {
 		c   *agent.Client
 		err error
@@ -71,7 +74,7 @@ func (e *Env) dialAgent(ctx context.Context, node model.Node, wait time.Duration
 			// filtered port that only times out still gets all of it.
 			grpc.FailOnNonTempDialError(true),
 			grpc.WithContextDialer(func(ctx context.Context, addr string) (net.Conn, error) {
-				return d.DialContext(ctx, "tcp", addr)
+				return dial(ctx, "tcp", addr)
 			}))
 		done <- result{c, err}
 	}()
@@ -146,14 +149,42 @@ func proveManaged(ctx context.Context, c *agent.Client, version string) error {
 	return &NotManagedError{AgentVersion: version}
 }
 
+// proveProfile shows that an agent runs the profile this hub installs: the
+// managed one as proveManaged says, and the full one by an answer to the call
+// that a managed agent refuses.
+func (e *Env) proveProfile(ctx context.Context, c *agent.Client, version string) error {
+	err := proveManaged(ctx, c, version)
+	if e.Profile != ProfileFull {
+		return err
+	}
+	var nm *NotManagedError
+	switch {
+	case err == nil:
+		return newErr(ErrNotFull, nil, "This agent runs the managed profile, so it can't be run from here. Install the agent again.")
+	case errors.As(err, &nm):
+		return nil
+	}
+	return err
+}
+
+// wrongProfile says whether an error of proveProfile is an answer about the
+// profile, and not a link that failed.
+func wrongProfile(err error) bool {
+	return errors.Is(err, ErrNotManaged) || errors.Is(err, ErrNotFull)
+}
+
 // Connect opens the hub's link to a node's agent: mutual TLS from the bound
 // address, the agent's version, and the proof that it runs the managed
 // profile. The manager keeps the client open to poll and to call the other
 // operations, and closes it. An agent that doesn't prove managed is refused
 // with ErrNotManaged, and one that can't be reached with ErrUnreachable.
-func (e *Env) Connect(ctx context.Context, node model.Node) (_ *agent.Client, err error) {
+func (e *Env) Connect(ctx context.Context, node model.Node) (*agent.Client, error) {
+	return e.connect(ctx, node, e.dialContext)
+}
+
+func (e *Env) connect(ctx context.Context, node model.Node, dial dialFunc) (_ *agent.Client, err error) {
 	defer func() { err = ctxErr(ctx, err) }()
-	c, err := e.dialAgent(ctx, node, e.dialTimeout(), nil)
+	c, err := e.dialAgentOver(ctx, node, e.dialTimeout(), nil, dial)
 	if err != nil {
 		return nil, err
 	}
@@ -162,10 +193,9 @@ func (e *Env) Connect(ctx context.Context, node model.Node) (_ *agent.Client, er
 		c.Close()
 		return nil, callFailure(err, node)
 	}
-	if err := proveManaged(ctx, c, info.AgentVersion); err != nil {
+	if err := e.proveProfile(ctx, c, info.AgentVersion); err != nil {
 		c.Close()
-		var nm *NotManagedError
-		if errors.As(err, &nm) {
+		if wrongProfile(err) {
 			return nil, err
 		}
 		return nil, callFailure(err, node)
@@ -200,9 +230,8 @@ func (e *Env) verifyAgent(ctx context.Context, node model.Node, want *artifacts.
 	if !sameVersion(info.AgentVersion, want.Version) {
 		return Versions{}, &VersionMismatchError{What: "agent", Want: want.Version, Got: info.AgentVersion}
 	}
-	if err := proveManaged(ctx, c, info.AgentVersion); err != nil {
-		var nm *NotManagedError
-		if errors.As(err, &nm) {
+	if err := e.proveProfile(ctx, c, info.AgentVersion); err != nil {
+		if wrongProfile(err) {
 			return Versions{}, err
 		}
 		return Versions{}, callFailure(err, node)
@@ -225,7 +254,7 @@ func ParseXrayVersion(line string) string {
 		return ""
 	}
 	v := strings.TrimPrefix(f[1], "v")
-	if v == "" || v[0] < '0' || v[0] > '9' {
+	if v == "" || len(v) > 40 || v[0] < '0' || v[0] > '9' {
 		return ""
 	}
 	return v

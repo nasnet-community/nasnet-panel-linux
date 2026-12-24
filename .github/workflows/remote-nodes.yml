@@ -15,6 +15,7 @@ on:
       - 'cmd/remote-nodes/**'
       - 'cmd/remote-nodes-bridge/**'
       - 'internal/remotenodes/**'
+      - 'internal/sitefinder/**'
       - 'pkg/agent/**'
       - 'pkg/release/**'
       - 'pkg/signing/**'
@@ -33,6 +34,7 @@ on:
       - 'cmd/remote-nodes/**'
       - 'cmd/remote-nodes-bridge/**'
       - 'internal/remotenodes/**'
+      - 'internal/sitefinder/**'
       - 'pkg/agent/**'
       - 'pkg/release/**'
       - 'pkg/signing/**'
@@ -130,10 +132,10 @@ jobs:
           cache: true
 
       - name: Build
-        run: go build ./cmd/remote-nodes/... ./cmd/remote-nodes-bridge/... ./internal/remotenodes/...
+        run: go build ./cmd/remote-nodes/... ./cmd/remote-nodes-bridge/... ./internal/remotenodes/... ./internal/sitefinder/...
 
       - name: Vet
-        run: go vet ./cmd/remote-nodes/... ./cmd/remote-nodes-bridge/... ./internal/remotenodes/...
+        run: go vet ./cmd/remote-nodes/... ./cmd/remote-nodes-bridge/... ./internal/remotenodes/... ./internal/sitefinder/...
 
       # deps_test.go in cmd/remote-nodes checks the same under go test. This
       # prints the answer, so the log shows it.
@@ -166,7 +168,7 @@ jobs:
           exit $fail
 
       - name: Test (race)
-        run: go test -race -count=1 ./cmd/remote-nodes/... ./cmd/remote-nodes-bridge/... ./internal/remotenodes/...
+        run: go test -race -count=1 ./cmd/remote-nodes/... ./cmd/remote-nodes-bridge/... ./internal/remotenodes/... ./internal/sitefinder/...
 
       # xray-core has two known data races upstream, which show up in process:
       # the reverse outbound's constructor against its first dial, and Vision's

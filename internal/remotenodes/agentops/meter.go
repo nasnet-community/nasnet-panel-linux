@@ -82,8 +82,9 @@ func (m *meter) add(n int64) {
 		return
 	}
 	m.last = now
-	detail := m.detailLocked(now)
+	detail, sent := m.detailLocked(now), m.sent
 	m.mu.Unlock()
+	m.st.bytes(sent, m.total)
 	m.st.progress(m.step, detail)
 }
 

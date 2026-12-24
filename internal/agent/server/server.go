@@ -39,6 +39,7 @@ import (
 	"github.com/nasnet-community/nasnet-panel-linux/internal/agent/traffic"
 	agentxray "github.com/nasnet-community/nasnet-panel-linux/internal/agent/xray"
 	pb "github.com/nasnet-community/nasnet-panel-linux/pkg/agent/pb"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent/wanted"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/nft"
 	"github.com/sirupsen/logrus"
 	"google.golang.org/grpc"
@@ -104,6 +105,9 @@ type Server struct {
 	trafficStore     traffic.Store
 	trafficCollector *traffic.Collector
 
+	// realityDial reaches the sites REALITY pairs with. Nil dials plainly.
+	realityDial func(ctx context.Context, network, address string) (net.Conn, error)
+
 	// coreRegistry holds the tunnel cores (ssh, mtproto).
 	coreRegistry *agentcore.Registry
 
@@ -135,7 +139,8 @@ type Server struct {
 	accessLogCollector *accesslog.Collector
 
 	// Guards overlapping Wipe/Nuke/Uninstall calls; once set, the agent is
-	// on its way to self-destruct and no further teardown RPCs should run.
+	// on its way to self-destruct and no further teardown RPCs should run, and
+	// none that would bring Xray back (see leaving).
 	nukeInFlight atomic.Bool
 
 	// Serializes UpdateXrayBinary so two concurrent admin-triggered updates
@@ -496,8 +501,20 @@ func (s *Server) GetStatus(ctx context.Context, _ *pb.Empty) (*pb.NodeStatus, er
 	}, nil
 }
 
+// leaving refuses what would bring Xray back while the agent takes everything
+// away. The panel sees Xray stop and sends its config again at once.
+func (s *Server) leaving() error {
+	if s.nukeInFlight.Load() {
+		return status.Error(codes.FailedPrecondition, "the agent is being removed from this server")
+	}
+	return nil
+}
+
 // StartXray starts the xray process
 func (s *Server) StartXray(ctx context.Context, _ *pb.Empty) (*pb.CommandResponse, error) {
+	if err := s.leaving(); err != nil {
+		return nil, err
+	}
 	if err := s.xrayMgr.Start(); err != nil {
 		// Include tail logs for context on what went wrong
 		tailLogs := s.xrayMgr.TailLogs(20)
@@ -556,6 +573,9 @@ func (s *Server) StopXray(ctx context.Context, req *pb.StopRequest) (*pb.Command
 
 // RestartXray restarts the xray process
 func (s *Server) RestartXray(ctx context.Context, req *pb.RestartRequest) (*pb.CommandResponse, error) {
+	if err := s.leaving(); err != nil {
+		return nil, err
+	}
 	timeout := time.Duration(req.GracefulTimeoutSeconds) * time.Second
 	if timeout == 0 {
 		timeout = s.cfg.Process.GracefulTimeout
@@ -687,6 +707,9 @@ func (s *Server) WriteFile(ctx context.Context, req *pb.FilePayload) (*pb.Comman
 func (s *Server) PushConfig(ctx context.Context, req *pb.ConfigPayload) (*pb.CommandResponse, error) {
 	s.pushMu.Lock()
 	defer s.pushMu.Unlock()
+	if err := s.leaving(); err != nil {
+		return nil, err
+	}
 
 	// Plan against the config Xray is running before the file is replaced.
 	var plan *agentxray.HotPlan
@@ -1816,7 +1839,7 @@ func (w *xraySwap) rollback(reason string) {
 // install checks the new build, writes it over the old one, restarts xray and
 // probes its version; any failure rolls back. It takes a reader so a push can
 // hand over its spool file instead of loading it into memory.
-func (w *xraySwap) install(r io.Reader, restartAfter bool) *pb.CommandResponse {
+func (w *xraySwap) install(ctx context.Context, r io.Reader, restartAfter bool) *pb.CommandResponse {
 	s := w.s
 
 	// Validate ELF + arch matches this host before writing.
@@ -1835,6 +1858,11 @@ func (w *xraySwap) install(r io.Reader, restartAfter bool) *pb.CommandResponse {
 	if err := writeFileAtomicFrom(w.bin, br, 0755); err != nil {
 		w.rollback("write failed")
 		return &pb.CommandResponse{Success: false, Message: fmt.Sprintf("Failed to write binary: %v", err)}
+	}
+	// Writing takes a while, and nobody may be left who watches over this build.
+	if wanted.Gone(ctx, w.bin) {
+		w.rollback("taken back")
+		return xrayTakenBack()
 	}
 
 	// Clear cached version so next GetVersion fetches fresh.
@@ -1934,7 +1962,7 @@ func (s *Server) updateXrayFromHub(ctx context.Context, req *pb.UpdateXrayReques
 	}
 	logrus.Info("[UpdateXrayBinary] Checksum verified")
 
-	return sw.install(bytes.NewReader(data), req.RestartAfter), nil
+	return sw.install(ctx, bytes.NewReader(data), req.RestartAfter), nil
 }
 
 // updateXrayFromGitHub: official XTLS install script. Caller holds
@@ -2360,9 +2388,11 @@ func (s *Server) runSelfDestructInline() {
 		os.Remove(executable)
 	}
 	logrus.Info("Disabling agent systemd service")
-	exec.Command("systemctl", "disable", "--now", "nasnet-agent").Run()
+	exec.Command("systemctl", "disable", "nasnet-agent").Run()
 	removePathLogged("/etc/systemd/system/nasnet-agent.service", false)
 	removePathLogged("/etc/systemd/system/nasnet-agent.service.d", true)
+	// Stopping comes after the files: systemd ends this process with it.
+	exec.Command("systemctl", "stop", "--no-block", "nasnet-agent").Run()
 	exec.Command("systemctl", "daemon-reload").Run()
 	logrus.Info("Uninstall complete. Exiting...")
 	os.Exit(0)

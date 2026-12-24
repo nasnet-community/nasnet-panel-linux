@@ -9,6 +9,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"encoding/pem"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
@@ -16,6 +17,9 @@ import (
 	"strings"
 	"text/template"
 	"time"
+
+	"github.com/nasnet-community/nasnet-panel-linux/internal/setup/system"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent/wanted"
 )
 
 // Where things go on a node. They are what the Linux panel's own node install
@@ -33,6 +37,8 @@ const (
 	caPath     = confDir + "/ca.crt"
 	certPath   = confDir + "/server.crt"
 	keyPath    = confDir + "/server.key"
+	bootPath   = confDir + "/firewall.sh" // puts our nftables rules back at boot
+	cleanPath  = confDir + "/remove.sh"
 	dataDir    = "/var/lib/nasnet-agent"
 	logDir     = "/var/log/nasnet-agent"
 
@@ -45,6 +51,8 @@ const (
 	xrayConfDir  = "/usr/local/etc/xray"
 	xrayConfPath = xrayConfDir + "/config.json"
 	xrayUnitPath = "/etc/systemd/system/xray.service"
+	xrayDataDir  = "/usr/local/share/xray"
+	xrayLogDir   = "/var/log/xray"
 
 	// xrayDropIn is the agent's own doing: in service mode it points Xray at
 	// its data files with a drop-in, each time it starts Xray.
@@ -56,6 +64,16 @@ const (
 	retries2Path = "/proc/sys/net/ipv4/tcp_retries2"
 	sysctlDir    = "/etc/sysctl.d"
 	sysctlPath   = sysctlDir + "/60-nasnet-agent.conf"
+)
+
+// Where the two programs are, for the panel's own VPS.
+const AgentBinary, XrayBinary = agentBin, xrayBin
+
+// While the panel's own VPS tries a new build, the old one has a second name,
+// and a unit of this name waits to take it again.
+const (
+	PutBackUnit = "nasnet-put-back"
+	OldBuild    = ".before"
 )
 
 // How many times the kernel resends what nobody acknowledges before it gives
@@ -74,6 +92,19 @@ const sysctlText = `# Written by the V2ray/Xray plugin with the agent, and remov
 # fifteen. The kernel's default is 15.
 net.ipv4.tcp_retries2 = ` + retries2Want + `
 `
+
+const fullSysctlText = `# Written by NasNet Panel with the agent, and removed with it.
+# A connection whose other end has gone away is given up after about a minute.
+# The kernel's default is 15, which is about fifteen minutes.
+net.ipv4.tcp_retries2 = ` + retries2Want + `
+`
+
+func (p Profile) sysctl() string {
+	if p == ProfileFull {
+		return fullSysctlText
+	}
+	return sysctlText
+}
 
 // shq quotes s for a POSIX shell.
 func shq(s string) string { return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'" }
@@ -108,7 +139,10 @@ var (
 	// cmdUpload unpacks the agent as it arrives, to a file only root can
 	// read, so nothing can run a half-written binary.
 	cmdUpload = "umask 077 && gzip -dc > " + shq(agentUpload)
-	cmdHash   = "sha256sum " + shq(agentUpload)
+	// cmdUploadNew never goes into a file that a session cut off before still
+	// has open.
+	cmdUploadNew = "rm -f " + shq(agentUpload) + " && " + cmdUpload
+	cmdHash      = "sha256sum " + shq(agentUpload)
 	// cmdInstallBin makes the upload executable and puts it in place with one
 	// rename, so the agent is the old one or the new one and never a part of one.
 	cmdInstallBin = "chmod 0755 " + shq(agentUpload) + " && mv -f " + shq(agentUpload) + " " + shq(agentBin)
@@ -249,6 +283,10 @@ const xrayBinSpool = "/usr/local/bin/.xray-push-"
 // Uninstall's commands. Each stands on its own and none fails over something
 // that is already gone, so a half-installed node comes clean.
 var (
+	// cmdStopPutBack comes first of all: a program that goes away looks like a
+	// new build to it, and it would put the old one back.
+	cmdStopPutBack = "systemctl stop " + PutBackUnit + " 2>/dev/null; rm -f " + quoted(
+		xrayBin+OldBuild, xrayBin+OldBuild+".2", xrayBin+wanted.Suffix, agentBin+OldBuild, agentBin+OldBuild+".2", agentBin+wanted.Suffix)
 	cmdStopAgent = "systemctl disable --now " + agentUnit + " 2>/dev/null || true"
 	cmdStopXray  = "systemctl disable --now xray 2>/dev/null || true"
 	cmdRmAgent   = "rm -f " + quoted(agentUnitPath, agentUnitPath+".new", agentBin, agentBin+".new", agentBin+".old", agentUpload)
@@ -294,7 +332,7 @@ var presentPaths = []string{agentBin, agentUnitPath, xrayBin, xrayUnitPath, xray
 func parseUname(out string) (osName, machine string) {
 	f := strings.Fields(out)
 	if len(f) >= 2 {
-		return f[0], f[1]
+		return Said(f[0], 40), Said(f[1], 40)
 	}
 	return "", ""
 }
@@ -311,6 +349,17 @@ func archOf(machine string) (string, bool) {
 }
 
 var procName = regexp.MustCompile(`\("([^"]+)"`)
+
+// addNames adds the programs that ss names to those that are known already. A
+// few are enough to say who has a port.
+func addNames(names []string, users string) []string {
+	for _, sub := range procName.FindAllStringSubmatch(users, 64) {
+		if name := Said(sub[1], 32); len(names) < 8 && !slices.Contains(names, name) {
+			names = append(names, name)
+		}
+	}
+	return names
+}
 
 // parseListeners reads `ss -ltnp` into the TCP ports in use and who holds
 // each, where ss says. Several processes can share a port.
@@ -331,11 +380,7 @@ func parseListeners(out string) map[int][]string {
 		}
 		names := m[port] // the same process listens on IPv4 and IPv6 in two lines
 		if len(f) > 5 {
-			for _, sub := range procName.FindAllStringSubmatch(strings.Join(f[5:], " "), -1) {
-				if !slices.Contains(names, sub[1]) {
-					names = append(names, sub[1])
-				}
-			}
+			names = addNames(names, strings.Join(f[5:], " "))
 		}
 		m[port] = names
 	}
@@ -421,6 +466,9 @@ type marker struct {
 	XrayUnit   bool  `json:"xray_unit"`   // the service file for Xray
 	XrayConfig bool  `json:"xray_config"` // Xray's config file
 	Firewall   []int `json:"firewall,omitempty"`
+	// FirewallRules are the rules an install with Env.AnyFirewall added, in
+	// whichever firewall the server has.
+	FirewallRules []system.Rule `json:"firewall_rules,omitempty"`
 
 	// XrayTakenOver says the Xray on the server was the server's own and the
 	// install took it over on purpose (stopped it, removed its config, service
@@ -440,14 +488,23 @@ type marker struct {
 
 const markerVersion = 1
 
+// A marker is about 1 KB, and each of its rules is a command to take it back.
+const maxMarker, maxMarkerRules = 64 << 10, 100
+
 func parseMarker(out string) (*marker, error) {
 	out = strings.TrimSpace(out)
 	if out == "" {
 		return nil, nil
 	}
+	if len(out) > maxMarker {
+		return nil, errors.New("the marker on the server can't be read: it is too long")
+	}
 	var m marker
 	if err := json.Unmarshal([]byte(out), &m); err != nil {
 		return nil, fmt.Errorf("the marker on the server can't be read: %w", err)
+	}
+	if len(m.Firewall)+len(m.FirewallRules) > maxMarkerRules {
+		return nil, errors.New("the marker on the server can't be read: it has too many firewall rules")
 	}
 	return &m, nil
 }
@@ -472,9 +529,9 @@ func union(a, b []int) []int {
 // internal/agent/config reads, and a test loads the result with it. The
 // profile line is what keeps a shell, file writes, mode switches and
 // uninstalls off this node: no call can change it, only this file.
-var agentConfigTmpl = template.Must(template.New("config.yaml").Parse(`# Written by the V2ray/Xray plugin. The hub writes this file again when it
+var agentConfigTmpl = template.Must(template.New("config.yaml").Parse(`# Written by {{.Writer}}. The hub writes this file again when it
 # installs the agent again, so changes made here don't last.
-profile: managed
+profile: {{.Profile}}
 
 listen_addr: ":{{.Port}}"
 node_uuid: "{{.UUID}}"
@@ -513,12 +570,16 @@ traffic:
   store_path: "` + dataDir + `/traffic.json"
 `))
 
-func renderAgentConfig(nodeUUID string, agentPort, apiPort int) []byte {
+func renderAgentConfig(profile Profile, nodeUUID string, agentPort, apiPort int) []byte {
+	writer := "the V2ray/Xray plugin"
+	if profile == ProfileFull {
+		writer = "NasNet Panel"
+	}
 	var b bytes.Buffer
 	if err := agentConfigTmpl.Execute(&b, struct {
-		Port, APIPort int
-		UUID          string
-	}{agentPort, apiPort, nodeUUID}); err != nil {
+		Port, APIPort         int
+		UUID, Writer, Profile string
+	}{agentPort, apiPort, nodeUUID, writer, profile.name()}); err != nil {
 		panic(err) // the template and its data are fixed
 	}
 	return b.Bytes()
@@ -544,6 +605,14 @@ LimitNOFILE=65535
 [Install]
 WantedBy=multi-user.target
 `
+
+// agentUnitWith is the agent's service, which runs the script at bootPath first when there is one.
+func agentUnitWith(withBoot bool) string {
+	if !withBoot {
+		return agentUnitText
+	}
+	return strings.Replace(agentUnitText, "ExecStart=", "ExecStartPre=-/bin/sh "+bootPath+"\nExecStart=", 1)
+}
 
 // xrayUnitText is the service the agent starts Xray through, written only
 // where the server has none. It is the Linux panel's own, and it is not

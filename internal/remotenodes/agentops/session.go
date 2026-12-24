@@ -4,11 +4,13 @@ package agentops
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/x509"
 	"errors"
 	"io"
 	"net"
+	"os"
 	"slices"
 	"strconv"
 	"strings"
@@ -17,6 +19,7 @@ import (
 	"time"
 
 	"github.com/nasnet-community/mtproto-remote-plugin/installer"
+	"golang.org/x/crypto/ssh"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/model"
 )
@@ -26,12 +29,14 @@ import (
 // sentence, and no login in it.
 type session struct {
 	secrets []string
+	limits  lineLimits
 	// reopen signs in again, to the same server with the same login and pinned
 	// key. Nil for a session that has no way to.
 	reopen func(context.Context) (Shell, error)
 
-	mu sync.Mutex
-	sh Shell
+	mu   sync.Mutex
+	sh   Shell
+	gone error // why there is no connection any more
 }
 
 // keepAliveEvery is how often keepAlive speaks to the server. It is a
@@ -44,7 +49,7 @@ func (e *Env) openSession(ctx context.Context, node model.Node, login Login) (*s
 		return nil, err
 	}
 	return &session{
-		sh: sh, secrets: login.secrets(),
+		sh: sh, secrets: login.secrets(), limits: e.limits(),
 		reopen: func(ctx context.Context) (Shell, error) { return e.openShell(ctx, node, login) },
 	}, nil
 }
@@ -71,12 +76,29 @@ func connectionGone(err error) bool {
 		return false
 	case errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return false
-	case errors.Is(err, io.EOF), errors.Is(err, net.ErrClosed), errors.Is(err, syscall.EPIPE), errors.Is(err, syscall.ECONNRESET):
+	case lineEnded(err):
 		return true
 	}
 	msg := err.Error()
 	return strings.Contains(msg, "unexpected packet in response to channel open") || strings.Contains(msg, "ssh: disconnect") ||
 		strings.Contains(msg, "use of closed network connection") || strings.Contains(msg, "broken pipe") || strings.Contains(msg, "connection reset by peer")
+}
+
+func lineEnded(err error) bool {
+	for _, end := range []error{io.EOF, net.ErrClosed, syscall.EPIPE, syscall.ECONNRESET, os.ErrDeadlineExceeded} {
+		if errors.Is(err, end) {
+			return true
+		}
+	}
+	return false
+}
+
+// cutOff says whether the connection ended under a command that was running,
+// so nobody knows how far it got.
+func cutOff(err error) bool {
+	var ce *installer.CommandError
+	var noStatus *ssh.ExitMissingError
+	return errors.As(err, &ce) && (errors.As(ce.Err, &noStatus) || lineEnded(ce.Err))
 }
 
 // reconnect replaces a connection that is gone with a new one, unless
@@ -105,58 +127,90 @@ func (s *session) reconnect(ctx context.Context, gone Shell) error {
 // connection. A connection found dead is made again here, not by the next real
 // command.
 func (s *session) keepAlive(ctx context.Context) (stop func()) {
-	kctx, cancel := context.WithCancel(ctx)
-	done := make(chan struct{})
+	quit, done := make(chan struct{}), make(chan struct{})
 	go func() {
 		defer close(done)
 		t := time.NewTicker(keepAliveEvery)
 		defer t.Stop()
 		for {
 			select {
-			case <-kctx.Done():
+			case <-quit:
+				return
+			case <-ctx.Done():
 				return
 			case <-t.C:
-			}
-			sh := s.shell()
-			cctx, release := context.WithTimeout(kctx, sshTimeout)
-			_, err := sh.Run(cctx, "true", nil)
-			release()
-			if kctx.Err() == nil && connectionGone(err) {
-				s.reconnect(kctx, sh)
+				s.ping(ctx)
 			}
 		}
 	}()
 	return func() {
-		cancel()
+		close(quit)
 		<-done
 	}
 }
 
-// run executes cmd as the login user.
+func (s *session) ping(ctx context.Context) {
+	cctx, cancel := context.WithTimeout(ctx, s.limits.dial)
+	defer cancel()
+	sh := s.shell()
+	_, err := bounded(cctx, sh, func(ctx context.Context, sh Shell) (string, error) { return sh.Run(ctx, "true", nil) })
+	if ctx.Err() == nil && (connectionGone(err) || cutOff(err) || errors.Is(err, context.DeadlineExceeded)) {
+		s.reconnect(ctx, sh)
+	}
+}
+
+// run executes cmd as the login user. It is for commands that only read, so
+// one that was cut off runs again.
 func (s *session) run(ctx context.Context, what, cmd string) (string, error) {
-	return s.exec(ctx, cmdTimeout, what, func(ctx context.Context) (string, error) { return s.shell().Run(ctx, cmd, nil) })
+	return s.exec(ctx, s.limits.command, what, true, func(ctx context.Context, sh Shell) (string, error) { return sh.Run(ctx, cmd, nil) })
+}
+
+// look is run as root.
+func (s *session) look(ctx context.Context, what, cmd string) (string, error) {
+	return s.exec(ctx, s.limits.command, what, true, func(ctx context.Context, sh Shell) (string, error) { return sh.Root(ctx, cmd, nil) })
 }
 
 // root executes cmd as root, with stdin when there is some.
 func (s *session) root(ctx context.Context, what, cmd string, stdin io.Reader) (string, error) {
-	return s.exec(ctx, cmdTimeout, what, func(ctx context.Context) (string, error) { return s.shell().Root(ctx, cmd, stdin) })
+	return s.exec(ctx, s.limits.command, what, false, func(ctx context.Context, sh Shell) (string, error) { return sh.Root(ctx, cmd, stdin) })
 }
 
-// has says whether a command that only asks a question answered yes.
-func (s *session) has(ctx context.Context, cmd string) bool {
-	_, err := s.run(ctx, "", cmd)
-	return err == nil
+// ask runs a command that answers with its exit status. A broken line is no answer.
+func (s *session) ask(ctx context.Context, cmd string) (bool, error) {
+	_, err := s.run(ctx, "Couldn't look at the server", cmd)
+	var ce *installer.CommandError
+	if errors.As(err, &ce) && !errors.Is(err, ErrConnectionLost) {
+		return false, nil
+	}
+	return err == nil, err
 }
 
-func (s *session) exec(ctx context.Context, limit time.Duration, what string, call func(context.Context) (string, error)) (string, error) {
+// upload streams stdin into cmd, for as long as the server takes some of it.
+func (s *session) upload(ctx context.Context, what, cmd string, stdin io.Reader) error {
+	_, err := s.exec(ctx, uploadTimeout, what, false, func(ctx context.Context, sh Shell) (string, error) {
+		if w, ok := sh.(interface{ watch(time.Duration) func() }); ok {
+			defer w.watch(s.limits.quiet)()
+		}
+		return sh.Root(ctx, cmd, stdin)
+	})
+	return err
+}
+
+type shellCall func(context.Context, Shell) (string, error)
+
+// exec makes a call within limit. One that never reached the server is made
+// again on a new connection, and so is one that was cut off when again says so.
+func (s *session) exec(ctx context.Context, limit time.Duration, what string, again bool, call shellCall) (string, error) {
+	if err := s.lost(); err != nil {
+		return "", err
+	}
 	cctx, cancel := context.WithTimeout(ctx, limit)
 	defer cancel()
 	used := s.shell()
-	out, err := call(cctx)
-	if err != nil && ctx.Err() == nil && connectionGone(err) {
-		// the command never started: sign in again and run it once more
-		if rerr := s.reconnect(ctx, used); rerr == nil {
-			out, err = call(cctx)
+	out, err := bounded(cctx, used, call)
+	if ctx.Err() == nil && (connectionGone(err) || again && cutOff(err)) {
+		if s.reconnect(ctx, used) == nil {
+			out, err = bounded(cctx, s.shell(), call)
 		}
 	}
 	if err == nil {
@@ -165,7 +219,31 @@ func (s *session) exec(ctx context.Context, limit time.Duration, what string, ca
 	if ctx.Err() != nil {
 		return out, ctx.Err() // the job was cancelled, which isn't the command's doing
 	}
-	return out, s.fail(what, err)
+	err = s.fail(what, err)
+	if errors.Is(err, ErrConnectionLost) {
+		s.mu.Lock()
+		s.gone = err
+		s.mu.Unlock()
+	}
+	return out, err
+}
+
+// lost is the end of the connection, for callers that only hear that something failed.
+func (s *session) lost() error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.gone
+}
+
+// bounded ends the connection with ctx: on a dead line nothing less gets a call back.
+func bounded(ctx context.Context, sh Shell, call shellCall) (string, error) {
+	release := context.AfterFunc(ctx, func() { sh.Close() })
+	defer release()
+	out, err := call(ctx, sh)
+	if err != nil && ctx.Err() != nil {
+		err = ctx.Err()
+	}
+	return out, err
 }
 
 // sudoSaid is what sudo prints when it won't do it.
@@ -183,6 +261,9 @@ func (s *session) fail(what string, err error) error {
 				return newErr(ErrNeedsRoot, err, "This login can't act as root: sudo didn't accept the password, or the user isn't allowed to use it.")
 			}
 		}
+	}
+	if connectionGone(err) || cutOff(err) {
+		return newErr(ErrConnectionLost, err, "%s: the connection to the server was lost.", cmp.Or(what, "Couldn't go on"))
 	}
 	if what == "" {
 		return err
@@ -203,14 +284,21 @@ func (s *session) write(ctx context.Context, path, mode string, data []byte) err
 // the server says. ss is asked first, then the kernel's own table; a server
 // that answers neither is taken to have nothing in the way, which a busy port
 // then shows up as later.
-func (s *session) listeners(ctx context.Context) map[int][]string {
-	if out, err := s.root(ctx, "", cmdListeners, nil); err == nil {
-		return parseListeners(out)
+func (s *session) listeners(ctx context.Context) (map[int][]string, error) {
+	const what = "Couldn't see which ports are in use"
+	out, err := s.look(ctx, what, cmdListeners)
+	if err == nil {
+		return parseListeners(out), nil
 	}
-	if out, err := s.root(ctx, "", cmdProcNet, nil); err == nil {
-		return parseProcNet(out)
+	if !errors.Is(err, ErrConnectionLost) {
+		if out, err = s.look(ctx, what, cmdProcNet); err == nil {
+			return parseProcNet(out), nil
+		}
 	}
-	return nil
+	if errors.Is(err, ErrConnectionLost) {
+		return nil, err
+	}
+	return nil, nil
 }
 
 // serverState is what the server says about an earlier install.
@@ -227,16 +315,16 @@ type serverState struct {
 // it, and a path taken for free is a path that gets written over.
 func (s *session) readState(ctx context.Context) (serverState, error) {
 	var st serverState
-	out, err := s.root(ctx, "Couldn't look at the server", cmdPresent(presentPaths), nil)
+	out, err := s.look(ctx, "Couldn't look at the server", cmdPresent(presentPaths))
 	if err != nil {
 		return st, err
 	}
 	st.present = parsePresent(out)
-	if out, err = s.root(ctx, "Couldn't read the agent's CA file", cmdCA, nil); err != nil {
+	if out, err = s.look(ctx, "Couldn't read the agent's CA file", cmdCA); err != nil {
 		return st, err
 	}
 	st.nodeCA = []byte(out)
-	if out, err = s.root(ctx, "Couldn't read what the install left", cmdMarker, nil); err != nil {
+	if out, err = s.look(ctx, "Couldn't read what the install left", cmdMarker); err != nil {
 		return st, err
 	}
 	if st.marker, err = parseMarker(out); err != nil {

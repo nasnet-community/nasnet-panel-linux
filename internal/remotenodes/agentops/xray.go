@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"net"
 	"time"
 
 	"google.golang.org/grpc/codes"
@@ -36,7 +37,27 @@ const (
 // ErrAgentOutdated: update the agent first.
 func (e *Env) PushXray(ctx context.Context, c *agent.Client, node model.Node, restart bool, progress Progress) (err error) {
 	defer func() { err = ctxErr(ctx, err) }()
-	return e.pushXray(ctx, c, node, restart, false, newStepper(progress))
+	return e.pushXray(ctx, c, node, restart, false, e.stepper(progress))
+}
+
+// InstallXray is PushXray on a link of its own, for a node that was just
+// installed. A line that goes silent under it is given up.
+func (e *Env) InstallXray(ctx context.Context, node model.Node, progress Progress) error {
+	ctx, cancel := context.WithTimeout(ctx, uploadTimeout)
+	defer cancel()
+	c, err := e.connect(ctx, node, func(ctx context.Context, network, addr string) (net.Conn, error) {
+		conn, err := e.dialContext(ctx, network, addr)
+		if err != nil {
+			return nil, err
+		}
+		conn.(*lineConn).watch(e.limits().quiet)
+		return conn, nil
+	})
+	if err != nil {
+		return err
+	}
+	defer c.Close()
+	return e.PushXray(ctx, c, node, false, progress)
 }
 
 // pushXray is PushXray's work. kept says the build on the node is known to be
