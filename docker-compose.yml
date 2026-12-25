@@ -1,12 +1,8 @@
 services:
   app:
-    build:
-      context: .
-      dockerfile: Dockerfile
-      args:
-        VERSION: ${VERSION:-dev}
-        COMMIT: ${COMMIT:-unknown}
-        BUILD_TIME: ${BUILD_TIME:-unknown}
+    # The finished panel of the latest release. PANEL_VERSION in .env picks another
+    # one, docker-compose.build.yml builds it from this checkout.
+    image: ghcr.io/nasnet-community/nasnet-panel-linux:${PANEL_VERSION:-latest}
     container_name: nasnet_panel_backend
     init: true
     ports:

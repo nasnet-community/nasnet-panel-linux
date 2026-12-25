@@ -54,7 +54,7 @@ func thisHost(version, root string) host {
 func kindOf(h host) Kind {
 	if h.docker {
 		return Kind{Name: KindDocker, Why: "Docker installs update through Docker.",
-			Command: "git pull && docker compose up -d --build"}
+			Command: "git pull && docker compose pull && docker compose up -d"}
 	}
 	if _, err := release.Parse(h.version); err != nil {
 		return Kind{Name: KindSource, Why: "This panel was built from source.", Command: "sudo nasnet"}

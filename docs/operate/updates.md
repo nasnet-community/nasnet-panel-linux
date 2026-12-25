@@ -67,7 +67,7 @@ Only an install made by the installer from release binaries updates itself. For 
 
 | Install | Update with |
 |---------|-------------|
-| Docker | `git pull && docker compose up -d --build` |
+| Docker | `git pull && docker compose pull && docker compose up -d` |
 | Built from source | `sudo nasnet` → **Update** |
 
 ## If an update is refused

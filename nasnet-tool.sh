@@ -59,7 +59,7 @@ PGSQL_SERVICE="nasnet-postgresql"
 # The script runs alone — a single curl'd nasnet-tool.sh, no repo clone — for
 # the release-binary and offline installs; everything then lives in
 # INSTALL_DIR. A checkout next to the script keeps the classic behavior.
-# Docker and source builds still need the repo; the wizard offers to clone it.
+# Source builds need the repo, and Docker its compose files; the wizard clones it.
 STANDALONE_MODE=false
 if [[ ! -f "$SCRIPT_DIR/go.mod" ]]; then
     STANDALONE_MODE=true
@@ -587,15 +587,25 @@ wizard_verify_install() {
     return 1
 }
 
-# Export VERSION/COMMIT/BUILD_TIME so compose can interpolate them
-# into build.args for the app service.
-_export_build_env() {
-    local v c
-    v=$(git -C "$PROJECT_DIR" describe --tags --always --dirty 2>/dev/null || echo "dev")
-    c=$(git -C "$PROJECT_DIR" rev-parse --short HEAD 2>/dev/null || echo "unknown")
-    export VERSION="$v"
-    export COMMIT="$c"
-    export BUILD_TIME="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+# The finished panel, the same image docker-compose.yml names.
+PANEL_IMAGE="ghcr.io/nasnet-community/nasnet-panel-linux"
+
+# Compose downloads an image by itself only while there is none yet.
+_pull_panel_image() {
+    run_logged "Downloading the panel" _compose_cmd_with_files pull app
+}
+
+# True while the panel doesn't run the image that is downloaded.
+_docker_panel_outdated() {
+    local running wanted
+    running=$(docker inspect --format '{{.Image}}' "$CONTAINER_BACKEND" 2>/dev/null) || return 0
+    wanted=$(docker image inspect --format '{{.Id}}' "${PANEL_IMAGE}:${PANEL_VERSION:-latest}" 2>/dev/null) || return 0
+    [[ "$running" != "$wanted" ]]
+}
+
+# The version of the panel that runs, empty for one that was built here.
+_docker_panel_version() {
+    docker inspect --format '{{index .Config.Labels "org.opencontainers.image.version"}}' "$CONTAINER_BACKEND" 2>/dev/null || true
 }
 
 # UID/GID baked into the Dockerfile for the appuser. Host bind mounts must
@@ -2126,16 +2136,13 @@ wizard_deploy_artifacts() {
 }
 
 wizard_build_start_docker() {
-    draw_header "Building & Starting Services (Docker)"
+    draw_header "Downloading & Starting Services (Docker)"
 
     _prepare_docker_bind_mounts
-    _export_build_env
 
-    if run_logged "Building backend image" _compose_cmd_with_files build app; then
-        true
-    else
-        step_fail "Backend build failed"
-        step_info "Run manually: docker compose build app"
+    if ! _pull_panel_image; then
+        step_fail "Could not download the panel"
+        step_info "Check the connection to ghcr.io and retry"
         return 1
     fi
 
@@ -2448,6 +2455,9 @@ AGENT_HUB_URL=${WIZ_AGENT_HUB_URL-${AGENT_HUB_URL:-}}
 # Database
 DB_DRIVER=${db_driver}
 ENVEOF
+    if [[ "$deploy_mode" == "docker" ]]; then
+        echo "PANEL_VERSION=${PANEL_VERSION:-}" >> "$ENV_FILE" || { rm -f "$env_tmp"; return 1; }
+    fi
 
     if [[ "$db_driver" == "sqlite" ]]; then
         local db_path
@@ -4156,6 +4166,13 @@ wizard_update() {
     local current_commit
     current_commit=$(cd "$PROJECT_DIR" && git rev-parse --short HEAD 2>/dev/null || echo "unknown")
 
+    # In Docker the panel comes with the releases, not with the commits here.
+    if [[ "$deploy_mode" == "docker" ]]; then
+        local image_version
+        image_version=$(_docker_panel_version)
+        [[ -z "$image_version" ]] || current_version="$image_version"
+    fi
+
     step_info "Version:  ${BOLD}${current_version}${RESET}"
     step_info "Branch:   ${current_branch}"
     step_info "Commit:   ${current_commit}"
@@ -4192,18 +4209,26 @@ wizard_update() {
                 needs_rebuild=true
             fi
         else
-            # Docker mode: check if images exist
-            local app_image
-            app_image=$(_compose_cmd_with_files images app --format '{{.ID}}' 2>/dev/null || true)
-            if [[ -z "$app_image" ]]; then
+            if ! _pull_panel_image; then
+                step_fail "Could not download the panel; nothing was changed"
+                press_any_key
+                return
+            fi
+            if _docker_panel_outdated; then
                 needs_rebuild=true
             fi
         fi
 
         if $needs_rebuild; then
-            step_info "Code is up to date but artifacts need rebuilding"
+            local question="Rebuild and redeploy?"
+            if [[ "$deploy_mode" == "docker" ]]; then
+                step_info "Another version of the panel was downloaded"
+                question="Switch to it now?"
+            else
+                step_info "Code is up to date but artifacts need rebuilding"
+            fi
             echo ""
-            if ! confirm_action "Rebuild and redeploy?"; then
+            if ! confirm_action "$question"; then
                 step_info "Cancelled"
                 press_any_key
                 return
@@ -4232,8 +4257,10 @@ wizard_update() {
         latest_version=$(cd "$PROJECT_DIR" && git describe --tags --always "origin/${current_branch}" 2>/dev/null || echo "$remote_hash")
 
         echo ""
-        echo -e "  ${BOLD}${current_version}${RESET} → ${GREEN}${BOLD}${latest_version}${RESET}"
-        echo ""
+        if [[ "$deploy_mode" != "docker" ]]; then
+            echo -e "  ${BOLD}${current_version}${RESET} → ${GREEN}${BOLD}${latest_version}${RESET}"
+            echo ""
+        fi
 
         if ! confirm_action "Apply update?"; then
             step_info "Cancelled"
@@ -4297,15 +4324,14 @@ wizard_update() {
     fi
 
     # ── Rebuild & Restart ─────────────────────────────────────────────────
-    draw_header "Rebuilding"
+    draw_header "Updating the panel"
 
     if [[ "$deploy_mode" == "docker" ]]; then
         _prepare_docker_bind_mounts
-        _export_build_env
-        if run_logged "Building backend image" _compose_cmd_with_files build app; then
-            true
-        else
-            step_fail "Backend build failed"
+        if ! _pull_panel_image; then
+            step_fail "Could not download the panel; the one you have keeps running"
+            press_any_key
+            return
         fi
 
         if run_logged "Recreating containers" _compose_cmd_with_files up -d --force-recreate; then
@@ -4340,6 +4366,10 @@ wizard_update() {
 
     local new_version
     new_version=$(cd "$PROJECT_DIR" && git describe --tags --always 2>/dev/null || echo "unknown")
+    if [[ "$deploy_mode" == "docker" ]]; then
+        image_version=$(_docker_panel_version)
+        [[ -z "$image_version" ]] || new_version="$image_version"
+    fi
 
     echo -e "  ${BOLD}${current_version}${RESET} → ${GREEN}${BOLD}${new_version}${RESET}"
     echo ""
@@ -5726,7 +5756,7 @@ action_disk_usage() {
 
         # Docker images
         local img_total
-        img_total=$(docker images --filter "reference=*nasnet*" --format '{{.Repository}}:{{.Tag}} {{.Size}}' 2>/dev/null | head -5)
+        img_total=$(docker images --filter "reference=*nasnet*" --filter "reference=${PANEL_IMAGE}" --format '{{.Repository}}:{{.Tag}} {{.Size}}' 2>/dev/null | head -5)
         if [[ -n "$img_total" ]]; then
             while IFS= read -r line; do
                 [[ -n "$line" ]] && rows+=("Image: $(echo "$line" | awk '{print $1}')|$(echo "$line" | awk '{print $2}')")
@@ -6148,7 +6178,7 @@ action_uninstall_docker() {
     echo ""
     if confirm_action "Also remove Docker images?"; then
         step_info "Removing images..."
-        docker images --filter "reference=*nasnet*" -q 2>/dev/null | xargs -r docker rmi -f 2>/dev/null || true
+        docker images --filter "reference=*nasnet*" --filter "reference=${PANEL_IMAGE}" -q 2>/dev/null | xargs -r docker rmi -f 2>/dev/null || true
         step_ok "Images removed"
     fi
 
@@ -7054,7 +7084,7 @@ print_usage() {
     --domain NAME      Serve the panel on NAME with Let's Encrypt (VPN server)
     --email ADDRESS    Your address for Let's Encrypt, with --domain
     --postgres         PostgreSQL instead of SQLite
-    --docker           Run in Docker, built from source (VPN server)
+    --docker           Run in Docker, with the finished image (VPN server)
     --source           Build from source instead of release binaries
     --yes              Skip the review screen
 

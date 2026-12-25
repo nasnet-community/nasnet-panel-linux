@@ -1,0 +1,20 @@
+# Builds the panel from this checkout instead of downloading a release:
+#   docker compose -f docker-compose.yml -f docker-compose.build.yml up -d --build
+# @nasnet-community/ui comes from GitHub Packages, so NODE_AUTH_TOKEN has to hold a
+# GitHub token with read:packages.
+services:
+  app:
+    image: nasnet-panel-linux:dev
+    build:
+      context: .
+      dockerfile: Dockerfile
+      args:
+        VERSION: ${VERSION:-dev}
+        COMMIT: ${COMMIT:-unknown}
+        BUILD_TIME: ${BUILD_TIME:-unknown}
+      secrets:
+        - npm_token
+
+secrets:
+  npm_token:
+    environment: NODE_AUTH_TOKEN
