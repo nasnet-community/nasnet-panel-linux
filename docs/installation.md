@@ -16,7 +16,7 @@ bash <(curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-pane
 | `--domain NAME` | Serve the panel on NAME with a Let's Encrypt certificate. VPN server only. Needs `--email`. |
 | `--email ADDRESS` | Your address for Let's Encrypt |
 | `--postgres` | PostgreSQL instead of SQLite |
-| `--docker` | Run in Docker, built from source. VPN server only. |
+| `--docker` | Run in Docker, with the finished image. VPN server only. |
 | `--source` | Build on the machine instead of downloading release binaries |
 | `--offline` | Install from an [offline bundle](#offline-bundle) |
 | `--yes` | Skip the review screen |
@@ -84,7 +84,7 @@ SQLite is the default and needs nothing. `--postgres` installs PostgreSQL on the
 
 ## Docker
 
-Docker runs the **VPN server** role only, and builds the panel from source. The installer does it for you with `--docker`, or do it by hand:
+Docker runs the **VPN server** role only. It downloads the finished panel of the latest release, for amd64 and arm64. The installer does it for you with `--docker`, or do it by hand:
 
 ```bash
 git clone https://github.com/nasnet-community/nasnet-panel-linux.git
@@ -123,7 +123,9 @@ Good to know:
 - This start is plain HTTP. For HTTPS see [Panel HTTPS](./operate/tls.md). A Let's Encrypt certificate also needs `-f docker-compose.acme.yml`, which publishes port 80.
 - Data lives in named volumes: `postgres_data` (or `sqlite_data`), `backups_data`, `acme_data`, `xray_config` and `prometheus_data`.
 - Prometheus starts alongside, on host port 9090.
-- Update with `git pull && docker compose up -d --build`.
+- Update with `git pull && docker compose pull && docker compose up -d`.
+- To stay on one version, set `PANEL_VERSION` in `.env`, for example `PANEL_VERSION=v1.4.0`.
+- To build the panel yourself, add `-f docker-compose.build.yml` and `--build`. This needs a GitHub token with `read:packages` in `NODE_AUTH_TOKEN`, because the panel's design package can't be downloaded without one.
 
 ## Offline bundle
 

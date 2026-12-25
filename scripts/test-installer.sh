@@ -708,6 +708,44 @@ test_reset_password_postgres_systemd() {
     contains 'args=set-admin-password-hash' "$EVENT_LOG" && absent 'args=set-admin-password-hash db-s3cret' "$EVENT_LOG" || return 1
     contains 'It works now' "$PROJECT_DIR/reset-screen"
 }
+# The panel comes finished from ghcr.io: nothing gets built, and no token is needed.
+test_docker_downloads_the_panel() {
+    answers; DEPLOY_MODE=docker; WIZ_DEPLOY_MODE=docker
+    get_compose_cmd() { echo compose; }
+    compose() { echo "compose $*" >> "$EVENT_LOG"; [[ "${pull_fails:-}" != true || "$*" != *' pull app' ]]; }
+    wizard_verify_install() { :; }
+    wizard_build_start_docker > /dev/null || return 1
+    logged_before ' pull app' ' up -d' "$EVENT_LOG" || return 1
+    absent ' build' "$EVENT_LOG" || return 1
+    : > "$EVENT_LOG"; local pull_fails=true
+    if wizard_build_start_docker > /dev/null; then fail 'started without the panel'; return 1; fi
+    absent ' up -d' "$EVENT_LOG" || return 1
+    contains "image: $PANEL_IMAGE:" "$ROOT/docker-compose.yml"
+}
+test_docker_sees_a_new_image() {
+    local runs=sha256:old newest=sha256:old
+    docker() {
+        echo "docker $*" >> "$EVENT_LOG"
+        case "$1" in
+            inspect) [[ -n "$runs" ]] && echo "$runs" ;;
+            image) echo "$newest" ;;
+        esac
+    }
+    if _docker_panel_outdated; then fail 'the same image is seen as another'; return 1; fi
+    contains "$PANEL_IMAGE:latest" "$EVENT_LOG" || return 1
+    newest=sha256:new; _docker_panel_outdated || return 1
+    runs=''; _docker_panel_outdated || return 1
+    runs=sha256:old; PANEL_VERSION=v1.4.0; _docker_panel_outdated || return 1
+    contains "$PANEL_IMAGE:v1.4.0" "$EVENT_LOG"
+}
+# A rerun of the installer writes .env again and keeps the version somebody picked.
+test_docker_keeps_the_picked_version() {
+    answers; PANEL_VERSION=v1.4.0
+    wizard_write_env docker test > /dev/null || return 1
+    contains 'PANEL_VERSION=v1.4.0' "$ENV_FILE" || return 1
+    wizard_write_env systemd test > /dev/null || return 1
+    absent PANEL_VERSION "$ENV_FILE"
+}
 test_reset_password_docker() {
     reset_fixture; DEPLOY_MODE=docker; DB_DRIVER=postgres
     local running="nasnet_panel_backend" panel_binary=new
@@ -911,6 +949,6 @@ test_install_yes_skips_review() {
     wizard_install < /dev/null > "$PROJECT_DIR/out" 2>&1 || return 1
     contains applied "$EVENT_LOG" && contains fixture-generated-password "$PROJECT_DIR/out"
 }
-for case_name in first_run_default_yes router_address_detection router_defaults_and_credentials password_masking navigation_access_preserves_urls navigation_install_after_review install_flags cloud_guard install_vpn_domain install_docker_postgres saved_engine_change_blocked install_yes_skips_review navigation_text_commands navigation_access_back navigation_access_tls navigation_access_cancel navigation_saved_back navigation_menu_keys root_sudo tls_probe panel_marker readiness_failure path_validation config_roundtrip config_failure cancel_before_changes template_rejected prereq_stops_install write_stops_install start_failure deploy_failure no_access_bypass xray_dirs offline_xray pg_preserves_role existing_pg_dependency unit_runs_as_root router_unit_caps old_unit_switched_to_root root_unit_left_alone docker_unit_ignored update_system_writes_units auto_update_delegates menu_reads_the_panel_check release_manifest_fields unverifiable_signature_is_said release_signature_checked cli_fetch_takes_the_release_copy file_run_copies_itself pipe_run_fetches_its_copy runs_from_a_pipe sources_without_home reset_password_takes_effect reset_password_failure_changes_nothing reset_password_before_first_start reset_password_sql_fallback_sqlite reset_password_postgres_systemd reset_password_docker security_menu_has_no_create_admin wizard_new_password_systemd_sqlite wizard_new_password_systemd_postgres wizard_new_password_docker wizard_generated_password_router wizard_password_fresh_install wizard_saved_settings_keep_panel_password wizard_password_store_retry; do
+for case_name in first_run_default_yes router_address_detection router_defaults_and_credentials password_masking navigation_access_preserves_urls navigation_install_after_review install_flags cloud_guard install_vpn_domain install_docker_postgres saved_engine_change_blocked install_yes_skips_review navigation_text_commands navigation_access_back navigation_access_tls navigation_access_cancel navigation_saved_back navigation_menu_keys root_sudo tls_probe panel_marker readiness_failure path_validation config_roundtrip config_failure cancel_before_changes template_rejected prereq_stops_install write_stops_install start_failure deploy_failure no_access_bypass xray_dirs offline_xray pg_preserves_role existing_pg_dependency unit_runs_as_root router_unit_caps old_unit_switched_to_root root_unit_left_alone docker_unit_ignored docker_downloads_the_panel docker_sees_a_new_image docker_keeps_the_picked_version update_system_writes_units auto_update_delegates menu_reads_the_panel_check release_manifest_fields unverifiable_signature_is_said release_signature_checked cli_fetch_takes_the_release_copy file_run_copies_itself pipe_run_fetches_its_copy runs_from_a_pipe sources_without_home reset_password_takes_effect reset_password_failure_changes_nothing reset_password_before_first_start reset_password_sql_fallback_sqlite reset_password_postgres_systemd reset_password_docker security_menu_has_no_create_admin wizard_new_password_systemd_sqlite wizard_new_password_systemd_postgres wizard_new_password_docker wizard_generated_password_router wizard_password_fresh_install wizard_saved_settings_keep_panel_password wizard_password_store_retry; do
     if (setup; "test_$case_name"); then echo "PASS $case_name"; else echo "FAIL $case_name" >&2; exit 1; fi
 done
