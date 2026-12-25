@@ -44,6 +44,8 @@ type RadioView struct {
 
 	// Config is the stored intent, PSK elided by the model's json:"-"
 	Config *domain.WifiConfig `json:"config,omitempty"`
+	// Live is what the card really does, see wifi_state.go
+	Live WifiLive `json:"live"`
 }
 
 // Radios reports every radio with its probed capability and current role
@@ -103,7 +105,7 @@ func (u *networkUsecase) Radios(ctx context.Context) ([]RadioView, error) {
 		}
 		out = append(out, v)
 	}
-	return out, nil
+	return u.addLive(ctx, out, rows), nil
 }
 
 // wantsLANMemberUnit reports whether renderAll should write a Bridge= unit for a
@@ -290,12 +292,18 @@ func (u *networkUsecase) wifiByCard(ctx context.Context) (map[uint]*domain.WifiC
 }
 
 // lostAP is true when hostapd runs on without its card, as after a stick that
-// was out for a second. Not on every tick: some cards never get there.
-func (u *networkUsecase) lostAP() bool {
-	if u.hostapd == nil || time.Now().Before(u.lostAPNext) || !u.hostapd.Lost() {
+// was out for a second. One that doesn't run at all is systemd's to start again:
+// a try here restarts the home's DNS too, so they also get rarer.
+func (u *networkUsecase) lostAP(ctx context.Context) bool {
+	if u.hostapd == nil || time.Now().Before(u.lostAPNext) {
 		return false
 	}
-	u.lostAPNext = time.Now().Add(ownWifiAgain)
+	if !u.hostapd.Lost() || !u.hostapd.IsRunning(ctx) {
+		u.lostAPTries = 0
+		return false
+	}
+	u.lostAPNext = time.Now().Add(min(ownWifiAgain<<min(u.lostAPTries, 10), startEvery))
+	u.lostAPTries++
 	return true
 }
 

@@ -1,6 +1,6 @@
 import { Laptop, MonitorSmartphone, Tv } from "lucide-react"
 import { describe, expect, it } from "vitest"
-import type { NetworkInterfaceView } from "@/lib/types/network"
+import type { NetworkInterfaceView, WifiLive } from "@/lib/types/network"
 import type { OverviewServer } from "@/lib/types/setup"
 import {
     overviewLineDown, overviewNotSetUp, overviewVPNDown, overviewWorking, serverOverviewEmpty, serverOverviewGood, serverOverviewThree,
@@ -9,9 +9,9 @@ import { deviceIcon, routerDrawing, serverDrawing } from "../drawing"
 import { condition } from "../names"
 
 const port = (n: number, over: Partial<NetworkInterfaceView> = {}) => ({
-    id: n, if_name: `enp${n}s0`, phy: "", carrier: true, usb_speed_mbit: 0, role: "unassigned", present: true, healthy: true, addrs: [], ...over,
+    id: n, if_name: `enp${n}s0`, phy: "", source: "eth_pci", carrier: true, usb_speed_mbit: 0, role: "unassigned", present: true, healthy: true, addrs: [], ...over,
 }) as unknown as NetworkInterfaceView
-const HOME = [port(10, { carrier: false }), port(2, { role: "wan" }), port(1, { role: "wan" }), port(3, { role: "lan" }), port(5, { if_name: "wlp4s0", phy: "phy0", role: "lan" })]
+const HOME = [port(10, { carrier: false }), port(2, { role: "wan" }), port(1, { role: "wan" }), port(3, { role: "lan" }), port(5, { if_name: "wlp4s0", phy: "phy0", source: "wifi_pci", role: "lan" })]
 const states = (o: typeof overviewWorking, interfaces = HOME) => Object.fromEntries(routerDrawing(o, interfaces).ports.map((p) => [p.name, p.state]))
 
 describe("routerDrawing", () => {
@@ -34,6 +34,22 @@ describe("routerDrawing", () => {
     it("draws a line over Wi-Fi from the antenna", () => {
         const o = { ...overviewWorking, lines: [{ ...overviewWorking.lines[1], if_name: "wlp4s0" }] }
         expect(routerDrawing(o, HOME).up![0].port).toBe("wifi")
+        // The card is unplugged, so it has no radio any more. It doesn't become a cable port.
+        const gone = [...HOME.slice(0, 4), port(5, { if_name: "wlp4s0", source: "wifi_usb", role: "wan", present: false })]
+        expect(routerDrawing(o, gone).up![0].port).toBe("wifi")
+        expect(routerDrawing(o, gone).ports.map((p) => p.name)).not.toContain("wlp4s0")
+    })
+
+    it.each<[WifiLive["state"], number, string, string]>([
+        ["on", 6, "live", "6 devices, 7.8 Mb/s now"],
+        ["on", 0, "plain", "nobody yet"],
+        ["starting", 0, "checking", "starting"],
+        ["failed", 0, "down", "not working"],
+        ["unknown", 0, "plain", "not known right now"],
+        ["off", 0, "idle", "off"],
+    ])("draws the home Wi-Fi as it is: %s with %i devices", (state, wifi, line, detail) => {
+        const o = { ...overviewWorking, home: { ...overviewWorking.home, wifi, wifi_live: { state, reason: "" as const, network: "" } } }
+        expect(routerDrawing(o, HOME).down!.find((l) => l.id === "wifi")).toMatchObject({ state: line, detail })
     })
 
     it("tells a VPN that doesn't answer apart from its line", () => {

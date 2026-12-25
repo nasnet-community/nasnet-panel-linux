@@ -446,6 +446,19 @@ describe("when it's done", () => {
         expect(w.router.state.location.pathname).toBe("/dashboard")
     })
 
+    it("doesn't say that all is well while the home Wi-Fi isn't there", async () => {
+        const wifi = (wifi_live: typeof overviewWorking.home.wifi_live) => ({ ...overviewWorking, home: { ...overviewWorking.home, wifi_live } })
+        const r = router(runKept)
+        const first = done({ answers: { "GET /network/setup/run": r.run, "GET /network/overview": wifi({ state: "failed", reason: "not_started", network: "" }) } })
+        await page("Setup applied, but the home Wi-Fi isn’t working")
+        expect(screen.getByText("Rahimi Home isn’t working")).toBeInTheDocument()
+        expect(picture()).toMatch(/Rahimi Home, not working, over Wi-Fi: not working/)
+        first.unmount()
+        done({ answers: { "GET /network/overview": wifi({ state: "starting", reason: "", network: "" }) } })
+        await page("Setup applied")
+        expect(await screen.findByText("Rahimi Home is starting")).toBeInTheDocument()
+    })
+
     it("stays calm while the VPN is on its first tries, and warns once one failed", async () => {
         const vpn = (state: SetupRun["vpn"]["state"]): SetupRun => ({
             ...runKept, steps: runKept.steps.map((s) => (s.id === "vpn" ? { ...s, state: state === "failed" ? "failed" : "working", latency_ms: null } : s)),

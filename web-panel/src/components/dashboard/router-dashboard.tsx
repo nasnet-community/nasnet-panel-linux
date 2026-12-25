@@ -106,7 +106,9 @@ function RouterHero({ o, vpnServer, interfaces, offset }: { o: NetworkOverview; 
 }
 
 function homeWords({ home }: NetworkOverview, t: TFunction<"dashboard">): string {
-    if (!home.wifi_name) return t("home.cableOnly", { n: String(home.wired) })
+    const live = home.wifi_live.state
+    if (!home.wifi_name || live === "off") return t("home.cableOnly", { n: String(home.wired) })
+    if (live === "starting" || live === "failed") return t(live === "failed" ? "home.wifiFailed" : "home.wifiStarting", { wired: String(home.wired), name: named(home.wifi_name) })
     return t("home.both", { wired: String(home.wired), wifi: String(home.wifi), name: named(home.wifi_name) })
 }
 
@@ -114,10 +116,11 @@ function Devices({ o }: { o: NetworkOverview }) {
     const { t } = useTranslation("dashboard")
     const { home } = o
     const n = home.wired + home.wifi
+    const joins = home.wifi_name && (home.wifi_live.state === "on" || home.wifi_live.state === "unknown")
     return (
         <div className="lg:mt-auto">
             <Heading right={<TextLink to="/lan">{t("home.all")}</TextLink>}>{n ? t("home.connected", { count: n, n: String(n) }) : t("home.none")}</Heading>
-            {n === 0 && <p className="text-sm text-text-secondary">{home.wifi_name ? t("home.howBoth", { name: home.wifi_name }) : t("home.howCable")}</p>}
+            {n === 0 && <p className="text-sm text-text-secondary">{joins ? t("home.howBoth", { name: home.wifi_name }) : t("home.howCable")}</p>}
             <ul>
                 {home.devices.slice(0, SHOWN_DEVICES).map((d) => (
                     <IconRow

@@ -84,6 +84,8 @@ export function routerStory(o: NetworkOverview, now: number, vpnServer?: HomeVPN
     }
     const spare = o.lines.find((l) => l.state === "down")
     if (spare) return text("attention", "spareDown", { line: named(spare.label || spare.if_name) })
+    const { state: wifi, reason } = o.home.wifi_live
+    if (wifi === "failed") return { kind: "attention", title: t("story.wifiFailed.title"), lead: t(`story.wifiFailed.${reason === "unplugged" ? reason : "not_started"}`) }
     const people = vpnServer && peopleStory(vpnServer, now)
     if (people) return people
     const checked = Math.max(0, (now - Date.parse(o.checked_at)) / 1000)

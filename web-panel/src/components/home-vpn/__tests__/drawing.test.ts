@@ -128,6 +128,6 @@ describe("the rest of the tab's drawing", () => {
 
     it("still shows that the Wi-Fi at home is on", () => {
         expect(tab()!.wifiState).toBe("live")
-        expect(tab({ overview: { ...overviewWorking, home: { ...overviewWorking.home, wifi_name: "" } } })!.wifiState).toBe("idle")
+        expect(tab({ overview: { ...overviewWorking, home: { ...overviewWorking.home, wifi_name: "", wifi_live: { state: "off", reason: "", network: "" } } } })!.wifiState).toBe("idle")
     })
 })

@@ -171,6 +171,26 @@ func TestCatchUp_BringsTheHomeWifiBack(t *testing.T) {
 	if n := started(); n != before+1 {
 		t.Errorf("restarted %d times", n-before)
 	}
+	// A card that never gets there: each wait is longer than the last
+	b.uc.lostAPNext = time.Time{}
+	b.uc.catchUp(context.Background())
+	if wait := time.Until(b.uc.lostAPNext); wait < ownWifiAgain+time.Second {
+		t.Errorf("tries again in %s", wait)
+	}
+}
+
+// systemd starts a dead hostapd again. Every try of the panel's own would take
+// the home's DNS down with it.
+func TestCatchUp_LeavesADeadHostapdToSystemd(t *testing.T) {
+	b := newSetupBox(t)
+	b.settled(b.request())
+	b.uc.hostapd.LostCard = func(string) bool { return true }
+	_ = os.Remove(filepath.Join(b.dir, "units", "hostapd"))
+	before := b.calls()
+	b.uc.catchUp(context.Background())
+	if after := strings.TrimPrefix(b.calls(), before); strings.Contains(after, "restart") {
+		t.Errorf("did %s", after)
+	}
 }
 
 func TestConnectWifi_ForgetsTheOldNetwork(t *testing.T) {

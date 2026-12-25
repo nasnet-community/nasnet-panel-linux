@@ -1,6 +1,7 @@
 import { Laptop, Monitor, MonitorSmartphone, Printer, Server, Smartphone, Speaker, Tablet, Tv, type LucideIcon } from "lucide-react"
 import i18n from "@/i18n"
 import type { LineState, MachineLine, MachinePort, MachineVpn, PortId, RouterDrawingProps, ServerDrawingProps } from "@/components/machine"
+import { isRadio } from "@/lib/router-ports"
 import type { NetworkInterfaceView } from "@/lib/types/network"
 import type { NetworkOverview, OverviewDevice, OverviewLine, OverviewPath, OverviewVPN, ServerOverview } from "@/lib/types/setup"
 import { rate } from "./format"
@@ -40,14 +41,14 @@ export const pathState = (p: OverviewPath | undefined): LineState => {
 }
 
 function portsOf(o: NetworkOverview, interfaces: NetworkInterfaceView[]): MachinePort[] {
-    const wired = interfaces.filter((i) => !i.phy && i.present)
+    const wired = interfaces.filter((i) => !isRadio(i) && i.present)
     const ports = new Map<string, MachinePort>()
     for (const i of wired) {
         const works = i.carrier && i.healthy && i.role !== "unassigned"
         ports.set(i.if_name, { id: i.if_name, name: i.if_name, state: works ? "works" : i.carrier ? "cable" : "dark", usb: i.usb_speed_mbit > 0 })
     }
     // The ports in use are known from the overview too, should the list be missing.
-    const radio = new Set(interfaces.filter((i) => i.phy).map((i) => i.if_name))
+    const radio = new Set(interfaces.filter(isRadio).map((i) => i.if_name))
     for (const l of o.lines) {
         if (radio.has(l.if_name)) continue
         const known = ports.get(l.if_name)
@@ -85,7 +86,7 @@ function vpnOf(o: NetworkOverview, foreign: OverviewPath | undefined, portOf: (n
 /** This router as it is now, for the drawing. */
 export function routerDrawing(o: NetworkOverview, interfaces: NetworkInterfaceView[], phone = false): RouterDrawingProps {
     const ports = portsOf(o, interfaces)
-    const radio = interfaces.some((i) => i.phy && i.present)
+    const radio = interfaces.some((i) => isRadio(i) && i.present)
     const setUp = o.state !== "not_set_up"
     if (!setUp) {
         const idle = { state: "idle" as const, detail: t("notSet") }
@@ -98,7 +99,7 @@ export function routerDrawing(o: NetworkOverview, interfaces: NetworkInterfaceVi
             vpn: { state: "outline", label: "NasNet VPN", detail: t("notSet") },
         }
     }
-    const air = new Set(interfaces.filter((i) => i.phy).map((i) => i.if_name))
+    const air = new Set(interfaces.filter(isRadio).map((i) => i.if_name))
     const portOf = (name: string): PortId | "wifi" => (air.has(name) ? "wifi" : name)
     const domestic = o.paths.find((p) => p.id === "domestic")
     const foreign = o.paths.find((p) => p.id === "foreign")
@@ -108,7 +109,7 @@ export function routerDrawing(o: NetworkOverview, interfaces: NetworkInterfaceVi
     const lines = new Set(o.lines.map((l) => l.if_name))
     const homePorts = [...new Set([
         ...home.devices.filter((d) => d.by === "cable" && d.port).map((d) => d.port),
-        ...interfaces.filter((i) => !i.phy && i.carrier && (i.role === "lan" || i.role === "lan_member") && !lines.has(i.if_name)).map((i) => i.if_name),
+        ...interfaces.filter((i) => !isRadio(i) && i.carrier && (i.role === "lan" || i.role === "lan_member") && !lines.has(i.if_name)).map((i) => i.if_name),
     ])]
     const down: MachineLine[] = [{
         id: "wired",
@@ -120,13 +121,14 @@ export function routerDrawing(o: NetworkOverview, interfaces: NetworkInterfaceVi
         tone: "muted",
     }]
     if (radio || home.wifi_name) {
-        const on = !!home.wifi_name
+        const live = home.wifi_live.state
         down.push({
             id: "wifi",
             port: "wifi",
             label: home.wifi_name || t("wifi"),
-            detail: !on ? t("off") : home.wifi ? t("wifiNow", { devices: people("devices", home.wifi), rate: rate(home.wifi_bps) }) : t("nobody"),
-            state: !on ? "idle" : home.wifi ? "live" : "plain",
+            detail: live === "off" ? t("off") : live === "failed" ? t("lineDown") : live === "starting" ? t("wifiStarting")
+                : home.wifi ? t("wifiNow", { devices: people("devices", home.wifi), rate: rate(home.wifi_bps) }) : t(live === "on" ? "nobody" : "wifiUnknown"),
+            state: live === "off" ? "idle" : live === "failed" ? "down" : live === "starting" ? "checking" : home.wifi ? "live" : "plain",
             tone: "muted",
         })
     }

@@ -7,6 +7,7 @@ import {
 } from "@/components/machine"
 import { useIsMobile } from "@/hooks/use-is-mobile"
 import { notAllBack } from "@/lib/queries/use-setup"
+import type { WifiLive } from "@/lib/types/network"
 import type { DetectPort, SetupRun, SetupStep, SetupStepId } from "@/lib/types/setup"
 import type { Answers } from "./answers"
 import type { Line, Model, Part } from "./model"
@@ -56,6 +57,8 @@ function searchedLine(l: Line, ports: DetectPort[], { t }: Words): Pick<MachineL
 
 const STEP_STATE: Record<SetupStep["state"], LineState> = { next: "idle", working: "checking", waiting: "checking", ok: "live", failed: "down" }
 
+const WIFI_STATE: Record<WifiLive["state"], LineState> = { on: "live", starting: "checking", failed: "down", off: "idle", unknown: "plain" }
+
 function runVpn(run: SetupRun, { t }: Words): Pick<MachineVpn, "state" | "detail"> {
     const ms = run.steps.find((s) => s.id === "vpn")?.latency_ms
     switch (run.vpn.state) {
@@ -89,7 +92,7 @@ function standingVpn(now: Standing["vpn"], stage: Stage, { t }: Words): Pick<Mac
 const CODE = 267
 
 /** The same machine on every page, further along each time. */
-export function WizardDrawing({ stage, model, answers, standing, run, celebrate, markEmpty, marked, refused, wifiDevices, vpnNow, away, code }: DrawingProps) {
+export function WizardDrawing({ stage, model, answers, standing, run, celebrate, markEmpty, marked, refused, wifiDevices, wifiIs, vpnNow, away, code }: DrawingProps) {
     const phone = useIsMobile()
     // Nobody knows yet what is off again.
     const half = stage === "back" && notAllBack(run)
@@ -135,10 +138,12 @@ export function WizardDrawing({ stage, model, answers, standing, run, celebrate,
     const air = (detail: string | undefined, state: LineState, icon?: typeof House): MachineLine[] =>
         m.wifi ? [{ id: "air", port: "wifi", label: m.wifi.ssid || t("review.wifi"), detail, state, icon }] : []
 
-    const atHome = (devices?: number) => [
+    const atHome = ({ wifiDevices: devices, wifiIs: is }: Pick<Shown, "wifiDevices" | "wifiIs">) => [
         ...cable(t("draw.wired"), t("draw.readyOn", { ports: portWords("and") })),
-        ...air(devices ? t("draw.devices", { count: devices }) : t("draw.wifiOn"), "live"),
+        ...air(is === "failed" ? t("draw.wifiFailed") : is === "starting" ? t("draw.starting") : devices ? t("draw.devices", { count: devices }) : is === "on" ? t("draw.wifiOn") : undefined, WIFI_STATE[is ?? "unknown"]),
     ]
+    // One that stays isn't on for that: it may not have worked before.
+    const wifiNow = WIFI_STATE[standing?.wifiIs ?? "unknown"]
 
     let down: MachineLine[]
     switch (stage) {
@@ -155,13 +160,13 @@ export function WizardDrawing({ stage, model, answers, standing, run, celebrate,
             down = [...cable(t("draw.wired")), { id: "air", port: "wifi", label: "", state: "idle" }]
             break
         case "vpnServer":
-            down = [...cable(t("draw.wired")), ...air(undefined, stays("wifi") ? "live" : "idle")]
+            down = [...cable(t("draw.wired")), ...air(undefined, stays("wifi") ? wifiNow : "idle")]
             break
         case "review": {
             const old = standing?.model.wifi
             down = [
                 ...cable(t("draw.wired"), portWords("and")),
-                ...air(stays("wifi") ? t("draw.wifiStays") : old ? t("draw.changes") : t("draw.wifiStarts"), old && old.ssid === m.wifi?.ssid ? "live" : "idle"),
+                ...air(stays("wifi") ? t(wifiNow === "live" ? "draw.wifiStays" : "draw.stays") : old ? t("draw.changes") : t("draw.wifiStarts"), old && old.ssid === m.wifi?.ssid ? wifiNow : "idle"),
             ]
             break
         }
@@ -182,10 +187,10 @@ export function WizardDrawing({ stage, model, answers, standing, run, celebrate,
             ]
             break
         case "back":
-            down = before ? atHome(before.wifiDevices) : half ? [...cable(t("draw.wired")), ...air(undefined, "idle")] : [...cable(t("draw.wired"), t("draw.notSetUp")), ...air(t("draw.offAgain"), "idle")]
+            down = before ? atHome(before) : half ? [...cable(t("draw.wired")), ...air(undefined, "idle")] : [...cable(t("draw.wired"), t("draw.notSetUp")), ...air(t("draw.offAgain"), "idle")]
             break
         case "done":
-            down = atHome(wifiDevices)
+            down = atHome({ wifiDevices, wifiIs })
     }
     // How a phone gets in needs the room of what hangs on the home side.
     const upOnly = phone && (stage === "choose" || stage === "vpnServer" || (stage === "done" && !!away))

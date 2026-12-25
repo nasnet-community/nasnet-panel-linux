@@ -427,6 +427,9 @@ export function useRadios(enabled = true) {
         },
         enabled,
         staleTime: 10 * 1000,
+        // A card can be pulled out or put in while the page is open.
+        refetchInterval: ({ state: { data } }) => (data?.some((r) => r.live.state === "starting" || !r.interface_id) ? 5 * 1000 : 10 * 1000),
+        refetchIntervalInBackground: false,
         retry: false,
     })
 }

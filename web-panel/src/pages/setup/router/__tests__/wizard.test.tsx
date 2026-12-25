@@ -7,7 +7,7 @@ import type { SetupRequest } from "@/lib/types/setup"
 import { defaultWAN } from "@/lib/wan-config"
 import {
     currentSetup, detectGuess, detectOneLine, detectRunning, detectTwoLines, detectUnplugged, planGood, planRefused,
-    routerEasy, routerSkipped, setupWifiNetworks, wifiPort,
+    overviewWorking, routerEasy, routerSkipped, setupWifiNetworks, wifiPort,
 } from "@/test/fixtures/setup"
 import { checkDirect } from "@/test/fixtures/home-vpn"
 import { NO_ANSWERS, fromRequest } from "../answers"
@@ -615,6 +615,13 @@ describe("going back, reloading and leaving", () => {
         await w.user.click(button("Close"))
         await screen.findByText("Another page")
         expect(w.sent("PUT /setup/wizard")).toEqual([])
+    })
+
+    it("doesn't say the Wi-Fi stays on when it isn't", async () => {
+        const home = { ...overviewWorking.home, wifi_live: { state: "failed" as const, reason: "not_started" as const, network: "" } }
+        openWizard({ view: routerEasy, url: "/setup?step=review", answers: { "GET /network/overview": { ...overviewWorking, home } } })
+        await page(REVIEW)
+        await waitFor(() => expect(picture()).toMatch(/Rahimi Home, stays as it is, over Wi-Fi: not working/))
     })
 
     it("says what stays when a second setup changes nothing", async () => {

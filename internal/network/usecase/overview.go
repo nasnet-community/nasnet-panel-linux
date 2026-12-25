@@ -93,6 +93,7 @@ type OverviewHome struct {
 	WiredBps int64            `json:"wired_bps"`
 	WifiBps  int64            `json:"wifi_bps"`
 	WifiName string           `json:"wifi_name"`
+	WifiLive WifiLive         `json:"wifi_live"`
 	Devices  []OverviewDevice `json:"devices"`
 }
 
@@ -355,14 +356,7 @@ func (u *networkUsecase) lastHour(ifName string) hourQuality {
 
 func (u *networkUsecase) homeNow(ctx context.Context) OverviewHome {
 	out := OverviewHome{Devices: []OverviewDevice{}}
-	if u.WifiRepo != nil {
-		aps, _ := u.WifiRepo.List(ctx)
-		for _, ap := range aps {
-			if ap.Enabled && ap.Mode == "ap" && out.WifiName == "" {
-				out.WifiName = ap.SSID
-			}
-		}
-	}
+	out.WifiName, out.WifiLive = u.homeWifi(ctx)
 	list, err := u.ListDevices(ctx)
 	if err != nil {
 		return out

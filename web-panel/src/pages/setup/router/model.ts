@@ -229,7 +229,7 @@ export function buildModel(a: Answers, s: Secrets, known: Known, names: Record<L
             range: home && !homeProblem(address) ? (a.home.low && a.home.high ? [a.home.low, a.home.high] : leases(home)) : null,
         },
         card,
-        hasRadio: radios.length > 0,
+        hasRadio: radios.some((r) => r.phy),
         joinCard: (id) => cardOf[id],
         wifi: card && !a.wifi.off ? { ssid: a.wifi.ssid.trim(), both: a.wifi.both && !!card.can_both_bands } : null,
         wifiNames,

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { bandsOf, homeBandsOf, homeRadio, joinCode, wifiDraft, wifiErrors, wifiRequest } from "@/lib/wifi"
+import { bandsOf, homeBandsOf, homeRadio, homeState, homeTrouble, joinCode, wifiDraft, wifiErrors, wifiRequest } from "@/lib/wifi"
+import type { WifiLive } from "@/lib/types/network"
 import { radio } from "@/test/fixtures/network"
 
 const config = radio().config!
@@ -91,6 +92,33 @@ describe("which card makes the home Wi-Fi", () => {
     it("offers a free card, but not one whose radio is taken", () => {
         expect(homeRadio([radio({ mode: "station" }), unused])?.key).toBe("k8")
         expect(homeRadio([{ ...unused, sibling_role: "wan" }])).toBeUndefined()
+    })
+
+    it("keeps the one that is unplugged, and waits for a new one until it can be used", () => {
+        const gone = radio({ phy: "", supports_ap: false, bands: {}, live: { state: "failed", reason: "unplugged", network: "" } })
+        expect(homeRadio([unused, gone])?.key).toBe("k5")
+        expect(homeRadio([{ ...unused, interface_id: 0, key: "" }])).toBeUndefined()
+    })
+})
+
+describe("how the home Wi-Fi is", () => {
+    const live = (state: WifiLive["state"], reason: WifiLive["reason"] = "") => ({ state, reason, network: "" })
+    const main = radio({ live: live("failed", "unplugged") })
+    const second = (over: Partial<typeof config>, is = live("on")) => radio({ key: "k8", config: { ...config, id: 2, band: "2g", follows_id: 1, ...over }, live: is })
+
+    it("works when one of its two cards does, and says which doesn't", () => {
+        const both = [main, second({})]
+        expect(homeState(both, main)).toBe("on")
+        expect(homeTrouble(both, main)).toEqual(["5 GHz isn't working. The Wi-Fi card wlp5s0 isn't plugged in. Plug it back in."])
+    })
+
+    it("doesn't take another Wi-Fi for it", () => {
+        expect(homeState([main, second({ ssid: "Garden", follows_id: 0 })], main)).toBe("failed")
+    })
+
+    it("doesn't call it off or broken when nobody can tell", () => {
+        expect(homeState([radio({ live: live("unknown") })], main)).toBe("unknown")
+        expect(homeTrouble([radio({ live: live("unknown") })], main)).toEqual([])
     })
 })
 

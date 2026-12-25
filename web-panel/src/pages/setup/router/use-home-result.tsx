@@ -39,6 +39,10 @@ export function useHomeResult({ run, model: m, answers }: Pick<AfterProps, "run"
     const starting = !vpnUp && vpnBusy && (!!later || !(gaveUp || late))
     const badLine = m.lines.find((l) => step(l.id)?.state === "failed")
     const homeBad = (["home", "wifi"] as const).find((id) => step(id)?.state === "failed")
+    // The step only says that it was set up, not that it works.
+    const wifi = m.wifi && !homeBad ? overview?.home.wifi_live.state : undefined
+    const wifiBad = wifi === "failed"
+    const wifiText = wifiBad ? t("done.wifiFailed", { name: m.wifi!.ssid }) : wifi === "starting" ? t("done.wifiStarting", { name: m.wifi!.ssid }) : ""
 
     const row = (id: LineId) => {
         const l = m.line(id)!
@@ -48,9 +52,9 @@ export function useHomeResult({ run, model: m, answers }: Pick<AfterProps, "run"
     const vpnState: CheckState = vpnUp ? "ok" : vpnBusy ? "busy" : "bad"
     const domesticBad = m.line("domestic") && badLine?.id === "domestic"
 
-    const title = badLine ? t("done.titleLine", { name: badLine.name }) : homeBad ? t("done.titleHome") : vpnUp || starting ? t("done.title") : t("done.titleVpn")
+    const title = badLine ? t("done.titleLine", { name: badLine.name }) : homeBad ? t("done.titleHome") : wifiBad ? t("done.titleWifi") : vpnUp || starting ? t("done.title") : t("done.titleVpn")
     const lead = badLine ? t("done.leadLine") : homeBad ? panelSays(step(homeBad)?.detail ?? "") || t("done.leadLine")
-        : vpnUp ? t("done.lead") : starting ? t("done.leadBusy", { name }) : notFetched(run) && !later ? t("done.leadVpn") : t("done.leadOwn", { name })
+        : wifiBad ? t("done.leadWifi") : vpnUp ? t("done.lead") : starting ? t("done.leadBusy", { name }) : notFetched(run) && !later ? t("done.leadVpn") : t("done.leadOwn", { name })
 
     const devices = overview ? overview.home.wired + overview.home.wifi : null
     const cables = m.home.ports.length > 0 ? t("done.cables", { count: m.home.ports.length }) : ""
@@ -58,10 +62,10 @@ export function useHomeResult({ run, model: m, answers }: Pick<AfterProps, "run"
     const homeText = m.wifi && cables ? t("done.wifiAndCables", { name: m.wifi.ssid, ports: cables }) : m.wifi?.ssid || cables
     const good = (text: ReactNode) => (short ? undefined : text)
 
-    const view: Pick<Shown, "wifiDevices" | "vpnNow"> = { wifiDevices: overview?.home.wifi, vpnNow: connected && vpnNow === vpnName(answers) ? undefined : vpnNow }
+    const view: Pick<Shown, "wifiDevices" | "wifiIs" | "vpnNow"> = { wifiDevices: overview?.home.wifi, wifiIs: overview?.home.wifi_live.state, vpnNow: connected && vpnNow === vpnName(answers) ? undefined : vpnNow }
     return {
         title, lead, view,
-        good: !badLine && !homeBad && (vpnUp || starting),
+        good: !badLine && !homeBad && !wifiBad && (vpnUp || starting),
         vpn: { up: vpnUp, busy: vpnBusy, starting, own: !!later },
         silentLine: silentLine && row("starlink"),
         sites: [
@@ -76,7 +80,7 @@ export function useHomeResult({ run, model: m, answers }: Pick<AfterProps, "run"
                 text={vpnUp ? good(t("done.vpnOver", { vpn: name, name: over })) : starting ? t("done.opensSoon") : t("done.blockedText")} end={vpnUp ? ms("vpn") : starting ? "" : t("done.blocked")}
             />,
         ],
-        home: <CheckRow key="home" state={homeBad ? "bad" : "ok"} title={t("undone.home")} text={good(<bdi>{homeText}</bdi>)} end={homeBad ? t("apply.failed") : devices !== null && t("draw.devices", { count: devices })} />,
+        home: <CheckRow key="home" state={homeBad ? "bad" : wifiBad ? "warn" : wifi === "starting" ? "busy" : "ok"} title={t("undone.home")} text={wifiText || good(<bdi>{homeText}</bdi>)} end={homeBad ? t("apply.failed") : devices !== null && t("draw.devices", { count: devices })} />,
     }
 }
 

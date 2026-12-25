@@ -26,6 +26,7 @@ const radio: RadioView = {
     ax_supported: true,
     sae_supported: true,
     sibling_role: "",
+    live: { state: "off", reason: "", network: "" },
 }
 
 describe("signal display", () => {

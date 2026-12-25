@@ -45,17 +45,19 @@ function Air({ data: { interfaces } }: { data: RouterData }) {
 
     const main = homeRadio(list)
     const lines = list.filter((r) => r.mode === "station")
+    const here = list.filter((r) => r.phy)
+    const lineHere = here.some((r) => r.mode === "station")
     const assignable = interfaces.filter((i) => i.assignable).length
-    const note = list.map((r) => describeRadioTradeoff(r, assignable, list.length)).find(Boolean)
+    const note = here.map((r) => describeRadioTradeoff(r, assignable, here.length)).find(Boolean)
     return (
         <Loaded ready className="space-y-6">
             {main
-                ? <WifiHomeCard key={main.key} radio={main} interfaces={interfaces} homeOn={lan.data?.enabled ?? false} devices={overview.data?.home?.wifi} mode={mode} />
+                ? <WifiHomeCard key={main.key} radio={main} radios={list} interfaces={interfaces} homeOn={lan.data?.enabled ?? false} devices={overview.data?.home?.wifi} mode={mode} />
                 : (
                     <Section title={t("wifi.noHome")}>
                         <p className="text-sm text-text-secondary">
-                            {t(lines.length > 0 ? "wifi.noHomeLine" : "wifi.noHomeCard")}{" "}
-                            {lines.length > 0 && <Link to="/wan" className={TEXT_ACTION}>{t("wifi.openWan")}</Link>}
+                            {t(here.some((r) => r.supports_ap && !r.interface_id) ? "wifi.notReady" : lineHere ? "wifi.noHomeLine" : here.length > 0 ? "wifi.noHomeCard" : "wifi.noCardHint")}{" "}
+                            {lineHere && <Link to="/wan" className={TEXT_ACTION}>{t("wifi.openWan")}</Link>}
                         </p>
                     </Section>
                 )}

@@ -1,5 +1,6 @@
 import { useMemo } from "react"
 import { useCurrentSetup, useNetworkOverview } from "@/lib/queries"
+import type { WifiLive } from "@/lib/types/network"
 import { NO_SECRETS, fromRequest, type Answers, type LineId, type Secrets } from "./answers"
 import { buildModel, stayingParts, type Known, type Model, type Part } from "./model"
 
@@ -12,6 +13,8 @@ export interface Standing {
     /** How its VPN does right now, null while nobody knows. */
     vpn: "working" | "connecting" | "down" | null
     wifiDevices?: number
+    /** What the home Wi-Fi really does, when that is known. */
+    wifiIs?: WifiLive["state"]
 }
 
 const VPN_NOW = { working: "working", waiting: "connecting", blocked: "down", down: "down", not_set: null } as const
@@ -39,5 +42,5 @@ export function useStanding({ answers, secrets, model, known, names, undone, qui
     const stays = useMemo(() => old && stayingParts({ answers, secrets, model }, { ...old, secrets: NO_SECRETS }), [old, answers, secrets, model])
     if (!old || !stays) return null
     const path = overview?.paths.find((p) => p.id === "foreign")
-    return { ...old, stays, vpn: path ? VPN_NOW[path.state] : null, wifiDevices: overview?.home.wifi }
+    return { ...old, stays, vpn: path ? VPN_NOW[path.state] : null, wifiDevices: overview?.home.wifi, wifiIs: overview?.home.wifi_live.state }
 }

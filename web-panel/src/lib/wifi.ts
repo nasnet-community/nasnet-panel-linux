@@ -1,7 +1,7 @@
 import i18n from "@/i18n"
 import { ltr } from "@/lib/net-format"
 import { beaconableChannels } from "@/lib/api/network"
-import type { RadioView, WifiAPRequest, WifiBand, WifiChannel } from "@/lib/types/network"
+import type { RadioView, WifiAPRequest, WifiBand, WifiChannel, WifiLive } from "@/lib/types/network"
 
 const BANDS: Record<WifiBand, string> = { "2g": "2.4 GHz", "5g": "5 GHz", "6g": "6 GHz" }
 export const bandLabel = (band: WifiBand) => ltr(BANDS[band] ?? band)
@@ -82,14 +82,41 @@ export function wifiErrors(draft: WifiDraft, stored: boolean): Record<string, st
     return errors
 }
 
-/** The one that carries the home Wi-Fi, or could. */
+/** The one that carries the home Wi-Fi, or could. One that is unplugged still carries it. */
 export function homeRadio(radios: RadioView[]): RadioView | undefined {
-    const makes = radios.filter((r) => r.mode === "ap" && r.supports_ap)
+    const makes = radios.filter((r) => r.mode === "ap" && (r.supports_ap || !r.phy))
     return makes.find((r) => r.config?.enabled && !r.config.follows_id)
         ?? makes.find((r) => r.config?.ssid && !r.config.follows_id)
         ?? makes[0]
-        ?? radios.find((r) => r.supports_ap && r.mode === "" && !r.sibling_role)
+        ?? radios.find((r) => r.supports_ap && r.interface_id && r.mode === "" && !r.sibling_role)
 }
+
+/** The cards that should be sending out this name: one, or one for each band. */
+const homeCards = (radios: RadioView[], main: RadioView) => radios.filter((r) => r.mode === "ap" && r.config?.enabled && r.config.ssid === main.config?.ssid)
+
+const BEST: WifiLive["state"][] = ["on", "starting", "unknown", "failed"]
+
+/** Two cards can carry the home Wi-Fi, and one that works is enough. */
+export function homeState(radios: RadioView[], main: RadioView): WifiLive["state"] {
+    const cards = homeCards(radios, main)
+    return BEST.find((s) => cards.some((r) => r.live.state === s)) ?? "off"
+}
+
+/** What is wrong with the home Wi-Fi and what to do, for each card that doesn't work. */
+export function homeTrouble(radios: RadioView[], main: RadioView): string[] {
+    const cards = homeCards(radios, main)
+    const other = radios.some((r) => r.supports_ap && r.mode === "" && !r.sibling_role)
+    return cards.filter((r) => r.live.state === "failed").map((r) => [
+        cards.length > 1 && i18n.t("router:wifi.bandFailed", { band: bandLabel(r.config!.band) }),
+        wifiWhy(r),
+        r.live.reason === "unplugged" && other && i18n.t("router:wifi.useOther"),
+    ].filter(Boolean).join(" "))
+}
+
+/** Why a card doesn't do its job, and what to do about it. */
+export const wifiWhy = (r: RadioView) => (r.mode === "station"
+    ? i18n.t(`router:wifi.lineWhy.${r.live.reason}`, { ssid: r.config?.ssid })
+    : i18n.t(`router:wifi.why.${r.live.reason}`, { port: ltr(r.if_name) }))
 
 const escaped = (text: string) => text.replace(/([\\;,:"])/g, "\\$1")
 

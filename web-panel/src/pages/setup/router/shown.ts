@@ -1,4 +1,5 @@
 import { createContext, useContext, useLayoutEffect } from "react"
+import type { WifiLive } from "@/lib/types/network"
 
 type AwayState = "idle" | "wait" | "live" | "down"
 
@@ -37,6 +38,8 @@ export interface Shown {
     refused?: boolean
     /** How many are on the home Wi-Fi, when that is known. */
     wifiDevices?: number
+    /** What the home Wi-Fi really does, when that is known. */
+    wifiIs?: WifiLive["state"]
     /** The VPN in use now, when it's not the one the setup turned on. */
     vpnNow?: string
     /** Only with a VPN server. */
@@ -48,15 +51,15 @@ export interface Shown {
 export const ShowContext = createContext<(shown: Shown) => void>(() => {})
 
 /** Before the browser paints, so words and drawing change together. */
-export function useShow({ stage, current, markEmpty, marked, refused, wifiDevices, vpnNow, away, code }: Shown) {
+export function useShow({ stage, current, markEmpty, marked, refused, wifiDevices, wifiIs, vpnNow, away, code }: Shown) {
     const show = useContext(ShowContext)
     // By what it says: every page writes it anew each time.
     const way = away && JSON.stringify(away)
     const { link, name = "" } = code ?? {}
     useLayoutEffect(() => {
         show({
-            stage, current, markEmpty, marked, refused, wifiDevices, vpnNow,
+            stage, current, markEmpty, marked, refused, wifiDevices, wifiIs, vpnNow,
             away: way ? JSON.parse(way) as Away : undefined, code: link ? { link, name } : undefined,
         })
-    }, [show, stage, current, markEmpty, marked, refused, wifiDevices, vpnNow, way, link, name])
+    }, [show, stage, current, markEmpty, marked, refused, wifiDevices, wifiIs, vpnNow, way, link, name])
 }
