@@ -36,9 +36,10 @@ func (bl *Blacklist) Revoke(ctx context.Context, tokenID string, expiresAt time.
 	}).Error
 }
 
-func (bl *Blacklist) IsRevoked(ctx context.Context, tokenID string) bool {
+// IsRevoked is true when any of the IDs (a token's, its session's) is on the list.
+func (bl *Blacklist) IsRevoked(ctx context.Context, ids ...string) bool {
 	var count int64
-	bl.db.WithContext(ctx).Model(&RevokedToken{}).Where("token_id = ?", tokenID).Count(&count)
+	bl.db.WithContext(ctx).Model(&RevokedToken{}).Where("token_id IN ?", ids).Count(&count)
 	return count > 0
 }
 

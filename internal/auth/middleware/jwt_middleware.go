@@ -1,8 +1,10 @@
 package middleware
 
 import (
+	"context"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/jwt"
@@ -45,6 +47,9 @@ func (m *JWTMiddleware) RequireAuth() gin.HandlerFunc {
 			if err == jwt.ErrExpiredToken {
 				message = "token expired"
 			}
+			if err == jwt.ErrSessionEnded {
+				message = "session ended"
+			}
 
 			c.AbortWithStatusJSON(statusCode, jsonResponse{
 				Success: false,
@@ -60,8 +65,37 @@ func (m *JWTMiddleware) RequireAuth() gin.HandlerFunc {
 		c.Set("username", claims.Username)
 		c.Set("is_admin", claims.IsAdmin)
 
+		if c.Request.Method == http.MethodGet {
+			stop := m.endWithSession(c, claims)
+			defer stop()
+		}
 		c.Next()
 	}
+}
+
+// sessionCheckEvery is how soon an open terminal, chat or event stream ends
+// after its login did.
+const sessionCheckEvery = 2 * time.Second
+
+// endWithSession cancels the request once its session is over. Only streams
+// and sockets, all of them GETs, live long enough to be asked; a write such as
+// a restore must run to its end even if it changes the password.
+func (m *JWTMiddleware) endWithSession(c *gin.Context, claims *jwt.Claims) (stop func()) {
+	ctx, cancel := context.WithCancel(c.Request.Context())
+	c.Request = c.Request.WithContext(ctx)
+	var check func()
+	check = func() {
+		if ctx.Err() != nil {
+			return
+		}
+		if !m.jwtManager.SessionAlive(claims) {
+			cancel()
+			return
+		}
+		time.AfterFunc(sessionCheckEvery, check)
+	}
+	time.AfterFunc(sessionCheckEvery, check)
+	return cancel
 }
 
 // RequireAdmin middleware ensures the user is an admin

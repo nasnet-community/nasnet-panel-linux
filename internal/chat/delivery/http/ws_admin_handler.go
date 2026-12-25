@@ -87,6 +87,8 @@ func (h *WSAdminHandler) HandleAdminWS(c *gin.Context) {
 
 	ctx, cancel := context.WithCancel(c.Request.Context())
 	defer cancel()
+	// the reader below only wakes up when the socket closes
+	context.AfterFunc(ctx, func() { conn.Close() })
 
 	// Publish admin online on connect
 	h.eventBus.Publish(events.Event{
