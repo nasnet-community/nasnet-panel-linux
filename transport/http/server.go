@@ -69,7 +69,6 @@ import (
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/runtimestatus"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/selfsigned"
 	httpMiddleware "github.com/nasnet-community/nasnet-panel-linux/transport/http/middleware"
-	"github.com/prometheus/client_golang/prometheus/promhttp"
 	"gorm.io/gorm"
 )
 
@@ -173,23 +172,19 @@ func NewServer(deps ServerDeps) *Server {
 	engine.Use(CORSMiddleware(deps.Config.AppConfig.CORSOrigins))
 	engine.Use(maintenanceMiddleware(basePath))
 
-	// Prometheus metrics middleware and endpoint
+	// Prometheus metrics middleware and endpoint; the switch in the settings
+	// decides at run time whether they do anything
 	var metricsPath string
-	if deps.Config.MetricsConfig.Enabled && metrics.Registry != nil {
-		engine.Use(metrics.GinMiddleware())
+	if metrics.Registry != nil {
+		engine.Use(metrics.GinMiddleware(basePath))
 		metricsPath = deps.Config.MetricsConfig.Path
 		if metricsPath == "" {
 			metricsPath = "/metrics"
 		}
-		metricsHandler := gin.WrapH(promhttp.HandlerFor(metrics.Registry, promhttp.HandlerOpts{}))
-		if deps.Config.MetricsConfig.Username != "" && deps.Config.MetricsConfig.Password != "" {
-			metricsGroup := engine.Group(metricsPath, gin.BasicAuth(gin.Accounts{
-				deps.Config.MetricsConfig.Username: deps.Config.MetricsConfig.Password,
-			}))
-			metricsGroup.GET("", metricsHandler)
-		} else {
-			engine.GET(metricsPath, metricsHandler)
-		}
+		engine.GET(metricsPath, metrics.Endpoint(metrics.Access{
+			Username: deps.Config.MetricsConfig.Username, Password: deps.Config.MetricsConfig.Password,
+			ScrapePassword: deps.Config.MetricsConfig.ScrapePassword,
+		}))
 	}
 
 	// /health under the base path too, for whatever only knows the panel's URL

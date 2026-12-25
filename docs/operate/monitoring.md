@@ -93,16 +93,15 @@ Both sit at the root of the site, outside the panel path. With a self-made certi
 
 ## Prometheus
 
-The panel can serve metrics at `/metrics`. Two switches must be on:
+The panel can serve metrics at `/metrics`. Turn them on in **Settings** → **Panel** → **Logging & metrics** → **Prometheus**. They are off by default, and the switch works at once.
 
-1. `METRICS_ENABLED=true` in `.env`. The installer writes this.
-2. **Settings** → **Panel** → **Logging & metrics** → **Prometheus**. Off by default.
+**Without a metrics user and password, only the panel's own machine can read them**, for example `curl -k https://127.0.0.1:9761/metrics`. Requests that come through a reverse proxy don't count as this machine. To read them from elsewhere, set **Metrics user** and **Metrics password** on the same card, then restart the panel.
 
-> ⚠️ **Without a sign-in, the metrics are open to anyone who can reach the port.** Set **Metrics user** and **Metrics password** on the same card, then restart the panel.
+> 💡 If your proxy adds no forwarding headers and rewrites `Host` to `127.0.0.1`, don't let it pass `/metrics`, or set a password.
 
 Metric names start with `nasnet_`. They cover HTTP requests, users and subscriptions, each node's CPU, memory, disk, connections and traffic, certificate expiry, and the database.
 
-A Docker install starts a Prometheus container alongside the panel, on port 9090. Other installs bring their own.
+A Docker install starts a Prometheus container alongside the panel. The panel makes a password for it, so it can read the metrics without opening them to anyone else. Prometheus has no login of its own, so its port 9090 answers on the host only. From another computer, use an SSH tunnel: `ssh -L 9090:127.0.0.1:9090 you@server`. Other installs bring their own Prometheus.
 
 ## How long data is kept
 

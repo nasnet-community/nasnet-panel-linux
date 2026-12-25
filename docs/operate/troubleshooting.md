@@ -29,6 +29,8 @@ nasnet config                          # the panel's address and settings
 - **Forgot the password**: on the server, run `nasnet` → **Security** → **Reset Admin Password**. It works at once.
 - **Never changed it**: the generated password is in `/usr/local/nasnet-panel/admin-credentials.env`.
 - **Too many failed attempts**: five wrong tries lock the login for 5 minutes. Wait.
+- **Everyone was logged out**: changing or resetting the admin password ends every other login, and so does restoring a backup with another password.
+- **"requests from other websites are refused"**: the panel only takes logged-in requests from its own pages. Behind a reverse proxy that changes the `Host` header, set **Base URL** in **Settings** → **URLs & endpoints** to the address you open, or pass `Host` on.
 - **Editing the password in `.env` did nothing**: a password changed in the panel is stored in the database and wins. Use the reset above.
 
 The username is `admin` unless you changed `ADMIN_USERNAME`.
@@ -58,6 +60,8 @@ More in [Configuration](../reference/configuration.md#if-the-panel-does-not-star
 - On a VPN server: open the port in the provider's firewall.
 
 Your settings are kept. Fix the cause and run the same install command again.
+
+**A router needs Ubuntu 24.04** means the machine runs something else, and nothing was changed. Install Ubuntu 24.04, or a VPN server with `--vpn-server`.
 
 **This looks like a cloud server** means you ran the default (router) install on a rented server. Add `--vpn-server`.
 

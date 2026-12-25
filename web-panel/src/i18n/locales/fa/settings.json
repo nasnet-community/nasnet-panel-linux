@@ -260,14 +260,13 @@
           },
           "metrics_username": {
             "label": "کاربر متریک‌ها",
-            "placeholder": "خالی = بدون ورود"
+            "placeholder": "خالی = فقط همین دستگاه"
           },
           "metrics_password": {
             "label": "رمز عبور متریک‌ها"
           }
         },
         "served": "در /metrics ارائه می‌شود",
-        "needsEnv": "نقطه پایانی /metrics به METRICS_ENABLED در .env نیز نیاز دارد",
         "effectRestart": "ورود به متریک‌ها پس از راه‌اندازی مجدد پنل تغییر می‌کند."
       },
       "update-panel": {

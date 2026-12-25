@@ -407,7 +407,7 @@ func wizardWriteEnv(cfg *Config, wv *wizardVars, deployMode, comment string) {
 	sb.WriteString(fmt.Sprintf("JWT_COOKIE_SECURE=%s\n", wv.CookieSecure))
 	sb.WriteString("\n")
 	sb.WriteString("# Metrics\n")
-	sb.WriteString("METRICS_ENABLED=true\n")
+	sb.WriteString("METRICS_ENABLED=false\n")
 	sb.WriteString("METRICS_PATH=/metrics\n")
 	sb.WriteString("METRICS_USERNAME=\n")
 	sb.WriteString("METRICS_PASSWORD=\n")

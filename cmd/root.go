@@ -568,7 +568,7 @@ func runServe(cmd *cobra.Command, args []string) {
 	// What the settings page reports as in effect (GET /settings/status).
 	runtimeStatus := runtimestatus.New(Version, cfg.App.Port)
 	runtimeStatus.SetProxyConfigured(httpFactory.IsProxyConfigured)
-	runtimeStatus.SetMetricsEndpoint(cfg.Metrics.Enabled)
+	runtimeStatus.SetMetricsEndpoint(true)
 	runtimeStatus.SetBot(func(b *runtimestatus.Bot) { b.TokenSet = cfg.Telegram.BotToken != "" })
 	if all, err := repos.Setting.GetAll(context.Background()); err == nil {
 		boot := make(map[string]string)
@@ -805,31 +805,39 @@ func runServe(cmd *cobra.Command, args []string) {
 	}
 
 	// Prometheus metrics
-	var metricsCollector *metrics.Collector
-	if cfg.Metrics.Enabled {
-		metrics.Init()
-
-		sqlDB, _ := db.DB()
-		statsProvider := metrics.NewDefaultStatsProvider(db)
-		metricsCollector = metrics.NewCollector(sqlDB, statsProvider, uc.Setting)
-
-		eventBus.OnPublish = func(eventType string) {
-			if metrics.Enabled.Load() {
-				metrics.EventsPublished.WithLabelValues(eventType).Inc()
-			}
-		}
-		eventBus.OnDrop = func(eventType string, subscriberID string) {
-			if metrics.Enabled.Load() {
-				metrics.EventsDropped.WithLabelValues(eventType, subscriberID).Inc()
-			}
-		}
-		eventBus.OnSubscriberChange = func(count int) {
-			metrics.EventBusSubscribers.Set(float64(count))
-		}
-
-		metrics.StartEventListener(eventBus)
-		log.Info("Prometheus metrics enabled")
+	metrics.Init()
+	// the switch counts from the first request, not from the first collection
+	if val, err := uc.Setting.GetByKey(context.Background(), metrics.SettingKey); err == nil {
+		metrics.Enabled.Store(val == "true")
 	}
+	if path := cfg.Metrics.ScrapePasswordFile; path != "" {
+		if pass, err := metrics.SharedPassword(path); err != nil {
+			log.WithError(err).Warn("The bundled Prometheus can't log in: no shared password")
+		} else {
+			cfg.Metrics.ScrapePassword = pass
+		}
+	}
+
+	statsDB, _ := db.DB()
+	statsProvider := metrics.NewDefaultStatsProvider(db)
+	metricsCollector := metrics.NewCollector(statsDB, statsProvider, uc.Setting)
+
+	eventBus.OnPublish = func(eventType string) {
+		if metrics.Enabled.Load() {
+			metrics.EventsPublished.WithLabelValues(eventType).Inc()
+		}
+	}
+	eventBus.OnDrop = func(eventType string, subscriberID string) {
+		if metrics.Enabled.Load() {
+			metrics.EventsDropped.WithLabelValues(eventType, subscriberID).Inc()
+		}
+	}
+	eventBus.OnSubscriberChange = func(count int) {
+		metrics.EventBusSubscribers.Set(float64(count))
+	}
+
+	metrics.StartEventListener(eventBus)
+	log.WithField("enabled", metrics.Enabled.Load()).Info("Prometheus metrics ready")
 
 	// JWT Blacklist (created early so scheduler can use its cleanup)
 	blacklist := jwt.NewBlacklist(db)

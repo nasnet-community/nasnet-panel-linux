@@ -260,14 +260,13 @@
           },
           "metrics_username": {
             "label": "Metrics user",
-            "placeholder": "Empty = no sign-in"
+            "placeholder": "Empty = this machine only"
           },
           "metrics_password": {
             "label": "Metrics password"
           }
         },
         "served": "Served at /metrics",
-        "needsEnv": "The /metrics endpoint also needs METRICS_ENABLED in .env",
         "effectRestart": "The metrics sign-in changes after a panel restart."
       },
       "update-panel": {

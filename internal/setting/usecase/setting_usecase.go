@@ -3,12 +3,14 @@ package usecase
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 
 	auditDomain "github.com/nasnet-community/nasnet-panel-linux/internal/audit/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/setting/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/httpclient"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/logger"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/metrics"
 	"golang.org/x/crypto/bcrypt"
 )
 
@@ -27,6 +29,7 @@ type InitialConfig struct {
 	TLSKeyFile      string
 	TLSSelfSigned   bool
 	AgentHubURL     string
+	MetricsEnabled  bool
 	MetricsUsername string
 	MetricsPassword string
 	LogLevel        string
@@ -199,6 +202,8 @@ func (u *settingUsecase) UpdateMany(ctx context.Context, settings []*domain.Sett
 			}
 		}
 		switch s.Key {
+		case metrics.SettingKey:
+			metrics.Enabled.Store(s.Value == "true")
 		case "maintenance_mode_enabled", "maintenance_mode_message", "maintenance_mode_since":
 			maintenanceTouched = true
 		}
@@ -565,6 +570,8 @@ func (u *settingUsecase) SeedDefaults(ctx context.Context) error {
 
 	// Server/Infrastructure settings seeded from environment config
 	if u.initialCfg != nil {
+		// not in buildEnvSettings: a restored backup keeps its own switch
+		defaults = append(defaults, &domain.Setting{Key: metrics.SettingKey, Value: strconv.FormatBool(u.initialCfg.MetricsEnabled), Type: "bool", Category: "server", Description: "Collect Prometheus metrics and serve them at /metrics", Label: "Metrics Enabled"})
 		defaults = append(defaults, u.buildEnvSettings()...)
 	}
 
@@ -648,9 +655,8 @@ func (u *settingUsecase) buildEnvSettings() []*domain.Setting {
 		{Key: "tls_cert_file", Value: u.initialCfg.TLSCertFile, Type: "string", Category: "server", Description: "Path to TLS certificate PEM file (for manual HTTPS without ACME)", Label: "TLS Certificate File", RequiresRestart: true},
 		{Key: "tls_key_file", Value: u.initialCfg.TLSKeyFile, Type: "string", Category: "server", Description: "Path to TLS private key PEM file (for manual HTTPS without ACME)", Label: "TLS Key File", RequiresRestart: true},
 		{Key: "tls_self_signed", Value: boolStr(u.initialCfg.TLSSelfSigned), Type: "bool", Category: "server", Description: "Serve HTTPS on a certificate the panel makes itself, when neither certificate files nor Let's Encrypt are set", Label: "Self-signed HTTPS", RequiresRestart: true},
-		{Key: "metrics_enabled", Value: "false", Type: "bool", Category: "server", Description: "Enable Prometheus metrics collection and /metrics endpoint", Label: "Metrics Enabled"},
-		{Key: "metrics_username", Value: u.initialCfg.MetricsUsername, Type: "string", Category: "server", Description: "Username for /metrics Basic Auth (empty = public)", Label: "Metrics Username", RequiresRestart: true},
-		{Key: "metrics_password", Value: u.initialCfg.MetricsPassword, Type: "string", Category: "server", Description: "Password for /metrics Basic Auth (empty = public)", Label: "Metrics Password", RequiresRestart: true, Sensitive: true},
+		{Key: "metrics_username", Value: u.initialCfg.MetricsUsername, Type: "string", Category: "server", Description: "Username for /metrics Basic Auth (empty = only this machine can read it)", Label: "Metrics Username", RequiresRestart: true},
+		{Key: "metrics_password", Value: u.initialCfg.MetricsPassword, Type: "string", Category: "server", Description: "Password for /metrics Basic Auth (empty = only this machine can read it)", Label: "Metrics Password", RequiresRestart: true, Sensitive: true},
 		{Key: "log_level", Value: u.initialCfg.LogLevel, Type: "string", Category: "server", Description: "Application log level (debug, info, warn, error)", Label: "Log Level"},
 		{Key: "panel_base_path", Value: u.initialCfg.PanelBasePath, Type: "string", Category: "server", Description: "URL path prefix for the admin panel (e.g., /x7k2m9). Requires restart.", Label: "Panel Base Path", RequiresRestart: true},
 		{Key: "hub_enabled", Value: "false", Type: "bool", Category: "server", Description: "Accept connections from nodes in reverse mode, which dial this panel", Label: "Reverse Connections", RequiresRestart: true},
