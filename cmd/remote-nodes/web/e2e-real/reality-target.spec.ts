@@ -114,7 +114,7 @@ test('the form has the Reality target under Advanced and no take-over option any
   await form.getByRole('button', { name: 'Advanced' }).click()
   await expect(form.getByLabel('Entry port')).toBeVisible()
   await expect(form.getByLabel('Reality target')).toHaveAttribute('placeholder', 'www.example.com:443')
-  await expect(form).toContainText('Optional. Left empty, the node picks one that works.')
+  await expect(form).toContainText('Optional. Left empty, the node looks for a site in its own network, then elsewhere in Iran.')
   await expect(form.getByRole('checkbox')).toHaveCount(0)
   await expect(form.getByText(/take over|taking over/i)).toHaveCount(0)
   await shot(page, '2-add-node-advanced')

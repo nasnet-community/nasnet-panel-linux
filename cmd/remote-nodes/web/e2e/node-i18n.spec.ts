@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
 import { attention, dialog, expect, reset, test, toast } from './fixtures'
-import { confirmDialog, finishJob, menuItem, openMenu, openNode, overflow, panel, row, setNode, verdictChip } from './node-helpers'
+import { confirmDialog, finishJob, nodeButton, openNode, openTab, overflow, panel, row, setNode, start, verdictChip } from './node-helpers'
 
 // no Latin digit in the prose; machine values (versions, ports, hosts) keep theirs
 const LATIN_DIGITS = /[0-9]/
@@ -25,7 +25,7 @@ test.describe('the node page in Persian', () => {
     await expect(page.getByText('Xray 26.10.21', { exact: true })).toHaveAttribute('dir', 'ltr')
     await expect(page.getByText(/^[۰-۹]+ روز و [۰-۹]+ ساعت روشن$/)).toBeVisible()
     await expect(page.getByRole('button', { name: 'بررسی به‌روزرسانی' })).toBeVisible()
-    await expect(page.getByRole('button', { name: 'اقدام‌های بیشتر' })).toBeVisible()
+    await expect(page.getByRole('button', { name: 'تغییر نام نود' })).toBeVisible()
     await expect(page.getByRole('link', { name: 'همهٔ نودها' })).toBeVisible()
     await expect(page.getByRole('group', { name: 'اقدام‌های نود' })).toBeVisible()
 
@@ -41,15 +41,17 @@ test.describe('the node page in Persian', () => {
     expect(check.x).toBeLessThan(name.x)
   })
 
-  test('moves between the tabs with the arrow keys the way the page reads: the next tab is on the left', async ({ page }) => {
+  test('moves between the tabs with the arrow keys the way the page reads: the next tab is on the left', async ({ page, isMobile }) => {
+    // on a wide screen the tabs are a column, where left and right have no meaning
+    if (!isMobile) await page.setViewportSize({ width: 700, height: 900 })
     await openNode(page, 1)
-    const tabs = await Promise.all(['اشتراک‌ها', 'وضعیت', 'تنظیمات'].map((n) => page.getByRole('tab', { name: n }).boundingBox()))
+    const tabs = await Promise.all(['عمومی', 'اشتراک‌ها', 'تنظیمات'].map((n) => page.getByRole('tab', { name: n }).boundingBox()))
     expect(tabs[0]!.x).toBeGreaterThan(tabs[1]!.x)
     expect(tabs[1]!.x).toBeGreaterThan(tabs[2]!.x)
-    await page.getByRole('tab', { name: 'اشتراک‌ها' }).focus()
+    await page.getByRole('tab', { name: 'عمومی' }).focus()
     await page.keyboard.press('ArrowLeft')
-    await expect(page).toHaveURL(/#\/nodes\/1\/status$/)
-    await expect(page.getByRole('tab', { name: 'وضعیت' })).toBeFocused()
+    await expect(page).toHaveURL(/#\/nodes\/1\/subscriptions$/)
+    await expect(page.getByRole('tab', { name: 'اشتراک‌ها' })).toBeFocused()
     await page.keyboard.press('ArrowRight')
     await expect(page).toHaveURL(/#\/nodes\/1$/)
   })
@@ -88,23 +90,17 @@ test.describe('the node page in Persian', () => {
     await expect(note).toContainText(/آخرین دیده‌شدن: ([۰-۹]{2}:[۰-۹]{2}|[۰-۹]+ \S+)، ۲۲ دقیقه پیش\./)
     await expect(note.getByRole('button', { name: 'بررسی دوباره' })).toBeVisible()
     await expect(page.getByRole('button', { name: 'بررسی به‌روزرسانی' })).toBeDisabled()
-    await openMenu(page)
-    await expect(menuItem(page, 'به‌روزرسانی ایجنت')).toHaveAttribute('aria-disabled', 'true')
-    await expect(menuItem(page, 'به‌روزرسانی ایجنت')).toContainText('روتر باید به این نود دسترسی داشته باشد')
-    await expect(menuItem(page, 'حذف نود…')).not.toHaveAttribute('aria-disabled', 'true')
-    // the menu opens under the button, from its end: the left in this language
-    const menu = (await page.getByRole('menu').boundingBox())!
-    const trigger = (await page.getByRole('button', { name: 'اقدام‌های بیشتر' }).boundingBox())!
-    expect(menu.x).toBeLessThan(trigger.x + trigger.width)
-    expect(menu.x).toBeGreaterThanOrEqual(0)
+    const update = page.getByRole('button', { name: 'به‌روزرسانی به 1.3.0', exact: true })
+    await expect(update).toBeDisabled()
+    await expect(update).toHaveAttribute('title', 'روتر باید به این نود دسترسی داشته باشد')
+    await expect(nodeButton.remove(page)).toBeEnabled()
   })
 })
 
-test.describe('the Status tab in Persian', () => {
+test.describe('the General tab in Persian', () => {
   test('reads in Persian, in Persian digits', async ({ page }) => {
     await openNode(page, 1, 'status')
     await expect(page.getByRole('heading', { level: 2, name: 'همه‌چیز کار می‌کند' })).toBeVisible()
-    await expect(page.getByText(/^آخرین گزارش [۰-۹]+ ثانیه پیش$/)).toBeVisible()
     await expect(verdictChip(page, 'پورتال', 'در حال گوش دادن')).toBeVisible()
     await expect(verdictChip(page, 'تونل', /[۰-۹]+ روز و [۰-۹]+ ساعت برقرار/)).toBeVisible()
     await expect(verdictChip(page, 'Xray روتر', 'در حال اجرا')).toBeVisible()
@@ -125,11 +121,9 @@ test.describe('the Status tab in Persian', () => {
     await expect(row(tunnel, 'آپلود')).toContainText('۴۱۲ گیگابایت')
     await expect(row(tunnel, 'اتصال به اینترنت برقرار نشد')).toContainText('۳')
     await expect(row(tunnel, 'اتصال به اینترنت برقرار نشد')).toContainText('روتر نتوانست اتصالی باز کند. گاه‌به‌گاه چند مورد عادی است.')
-    const cert = panel(page, 'گواهی')
-    await expect(row(cert, 'اعتبار باقی‌مانده')).toContainText(/[۰-۹]+ روز/)
-    await expect(row(cert, 'معتبر تا')).toContainText(/[۰-۹]+ \S+ ۱۴۰[۶۷]/)
-    await expect(row(cert, 'تمدید')).toContainText('۳۰ روز پیش از پایان')
-    const events = panel(page, 'رویدادهای اخیر').getByRole('listitem')
+    await openTab(page, 'Events')
+    await expect(page.getByRole('columnheader')).toHaveText(['زمان', 'رویداد', 'جزئیات'])
+    const events = page.getByRole('region', { name: 'رویدادهای اخیر' }).locator('tbody').getByRole('row')
     await expect(events.nth(0)).toContainText('تونل برقرار شد')
     await expect(events.nth(1)).toContainText('ایجنت به‌روزرسانی شد')
     await expect(events.nth(2)).toContainText('گواهی تمدید شد')
@@ -138,12 +132,12 @@ test.describe('the Status tab in Persian', () => {
 
   test('draws a chart that is still a timeline, with its words and numbers in Persian', async ({ page, isMobile }) => {
     await openNode(page, 1, 'status')
-    const traffic = panel(page, 'ترافیک، ۱۵ دقیقهٔ اخیر')
+    const traffic = panel(page, 'سرعت اشتراک‌ها روی این نود در ۱۵ دقیقهٔ گذشته')
     await expect(traffic).toBeVisible()
     await expect(traffic).toContainText(/دانلود\s*[۰-۹٫]+ (کیلوبایت|مگابایت) بر ثانیه/)
     await expect(traffic).toContainText(/آپلود\s*[۰-۹٫]+ (کیلوبایت|مگابایت) بر ثانیه/)
 
-    const chart = page.getByRole('img', { name: /^دانلود اکنون .+، حداکثر .+ در ۱۵ دقیقهٔ اخیر\. آپلود اکنون .+\.$/ })
+    const chart = page.getByRole('group', { name: /^دانلود اکنون .+، حداکثر .+ در ۱۵ دقیقهٔ اخیر\. آپلود اکنون .+\.$/ })
     await expect(chart).toBeVisible()
     // the timeline is placed from the left whatever the page's direction: oldest at the left, now at the right
     const oldestLabel = chart.getByText('۱۵ دقیقه پیش', { exact: true })
@@ -252,45 +246,23 @@ test.describe('the Settings tab and its dialogs in Persian', () => {
 })
 
 test.describe('the router\'s Settings tab in Persian', () => {
-  test('reads in Persian, with the routes and the backup', async ({ page }) => {
-    await page.goto('/#/settings')
-    await expect(panel(page, 'ورودی')).toBeVisible()
-    const entry = panel(page, 'ورودی')
-    await expect(row(entry, 'آپ‌لینک داخلی')).toContainText('آنلاین')
-    await expect(row(entry, 'وی پی ان')).toContainText('وایرگارد · آنلاین')
-    await expect(row(entry, 'RouterOS')).toContainText('7.24.5')
-    await expect(row(entry, 'RouterOS')).toContainText('به نسخهٔ 7.20 یا جدیدتر نیاز دارد.')
-    await expect(row(entry, 'بررسی')).toContainText('۲ دقیقه پیش')
-    const routes = panel(page, 'مسیرهای روتر')
+  test('reads in Persian, with the routes on top of the page', async ({ page }) => {
+    await page.goto('/#/backup')
+    await expect(panel(page, 'پشتیبان')).toContainText('پشتیبان شامل مرجع صدور گواهی است که همهٔ نودها به آن اعتماد دارند.')
+    await page.getByRole('button', { name: 'مسیرها', exact: true }).click()
+    const routes = dialog(page, 'مسیرهای روتر')
     await expect(routes).toContainText('هر آدرس قاعدهٔ خودش را دارد. اگر مسیری نباشد، آن ترافیک مسدود می‌شود.')
+    // a table on a wide screen, a list on a phone
     await expect(routes.getByText('دانلودها').filter({ visible: true })).toBeVisible()
     await expect(routes.getByText('نودها و تونل').filter({ visible: true })).toBeVisible()
     await expect(routes.getByText('آماده', { exact: true }).filter({ visible: true })).toHaveCount(3)
-    const about = panel(page, 'درباره')
-    await expect(about).toContainText('این افزونه را از صفحهٔ افزونه‌ها در نسنت پنل به‌روزرسانی کنید.')
-    await expect(about.getByRole('link', { name: 'کد منبع' })).toBeVisible()
-    await expect(about.getByRole('link', { name: 'اطلاعیه‌های مجوز' })).toBeVisible()
-    // the version, commit and licence are what they are in any language
-    await expect(row(about, 'نسخه')).toContainText('V2ray/Xray 0.1.0')
-    await expect(row(about, 'مجوز')).toContainText('AGPL-3.0')
-  })
-
-  test('opens the notices in a tab of their own: the hub serves the same text in any language', async ({ page, context }) => {
-    await page.goto('/#/settings')
-    const notices = panel(page, 'درباره').getByRole('link', { name: 'اطلاعیه‌های مجوز' })
-    await expect(notices).toHaveAttribute('href', 'licenses')
-    await expect(notices).toHaveAttribute('target', '_blank')
-    await expect(notices).toHaveAttribute('rel', /noopener noreferrer/)
-    const [tab] = await Promise.all([context.waitForEvent('page'), notices.click()])
-    await expect(tab).toHaveURL(/\/licenses$/)
-    await expect(tab.locator('body')).toContainText('Sample licence text for NOTICES')
-    expect(await tab.evaluate(() => document.contentType)).toBe('text/plain')
-    await expect(page).toHaveURL(/#\/settings$/)
-    await tab.close()
+    await routes.getByRole('button', { name: 'بستن' }).click()
+    // the version and commit are what they are in any language
+    await expect(page.locator('footer')).toContainText('V2ray/Xray v0.1.0')
   })
 
   test('exports and imports a backup, with its warnings and errors in Persian', async ({ page, request }) => {
-    await page.goto('/#/settings')
+    await page.goto('/#/backup')
     const backup = panel(page, 'پشتیبان')
     await expect(backup).toContainText('هنوز پشتیبانی نیست.')
     await backup.getByRole('button', { name: 'گرفتن پشتیبان' }).click()
@@ -322,15 +294,14 @@ test.describe('the router\'s Settings tab in Persian', () => {
 test.describe('removing a node in Persian', () => {
   test('asks for the login first, and says why, in Persian', async ({ page }) => {
     await openNode(page, 2)
-    await openMenu(page)
-    await menuItem(page, 'حذف نود…').click()
+    await start(page, 'remove')
     const d = dialog(page, 'Node 2 حذف شود؟')
     await expect(d).toContainText('ایجنت و Xray از نود پاک می‌شوند و لینک همهٔ اشتراک‌ها به آن از کار می‌افتد.')
     // no confirmation in between: the login form is what opens, with the reason for it
-    await expect(d.getByText('حذف ایجنت و Xray از سرور به دسترسی SSH نیاز دارد. برای این کار وارد شوید.')).toBeVisible()
+    await expect(d.getByText('به‌روزرسانی‌ها از طریق ایجنت انجام می‌شود، اما حذف آن از سرور به اطلاعات ورود SSH سرور نیاز دارد.')).toBeVisible()
     await expect(d.getByRole('button', { name: 'ورود و حذف' })).toBeVisible()
-    await expect(d.getByText('ورود ندارید؟ بعداً ایجنت را دستی پاک کنید.')).toBeVisible()
-    await d.getByRole('button', { name: 'فراموش کردن بدون حذف' }).click()
+    await expect(d.getByText('سرور در دسترس نیست یا اطلاعات ورود را ندارید؟ به‌جای آن، Node 2 را فراموش کنید.')).toBeVisible()
+    await d.getByRole('button', { name: 'فقط فراموش کردن' }).click()
     // one short step: the job may be over before its dialog is up
     await expect(dialog(page, /^(در حال حذف نود|نود حذف شد)/)).toBeVisible()
     await expect(dialog(page, /^نود حذف شد/)).toBeVisible({ timeout: 20000 })
@@ -339,14 +310,14 @@ test.describe('removing a node in Persian', () => {
 })
 
 test('no page of the node or the router\'s settings scrolls sideways in Persian', async ({ page, request }) => {
-  for (const path of ['/#/nodes/1', '/#/nodes/1/status', '/#/nodes/1/settings', '/#/nodes/2/status', '/#/nodes/3', '/#/settings']) {
+  for (const path of ['/#/nodes/1', '/#/nodes/1/subscriptions', '/#/nodes/1/events', '/#/nodes/1/settings', '/#/nodes/2', '/#/nodes/3', '/#/backup']) {
     await page.goto(path)
     await page.reload()
     await expect(page.getByRole('tablist').first()).toBeVisible()
     expect(await overflow(page), path).toBeLessThanOrEqual(0)
   }
   await setNode(request, { id: 1, xrayVersion: '26.10.18' })
-  await page.goto('/#/nodes/1/status')
+  await page.goto('/#/nodes/1')
   await page.reload()
   await expect(attention(page)).toBeVisible()
   expect(await overflow(page)).toBeLessThanOrEqual(0)

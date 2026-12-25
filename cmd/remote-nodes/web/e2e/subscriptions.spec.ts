@@ -1,22 +1,22 @@
 import type { Page } from '@playwright/test'
-import { PAGE, dialog, expect, liftLimit, reset, test, toast } from './fixtures'
-import { addButton, addViaApi, fillToLimit, flipper, isTable, listed, openNodeSubscriptions, openSubscriptions, pick, placeTabs, row } from './subs'
+import { PAGE, dialog, expect, liftLimit, popover, reset, test, toast } from './fixtures'
+import { addButton, addViaApi, fillToLimit, flip, flipper, listed, openEditWith, openNodeSubscriptions, openSubscriptions, pick, placeTabs, row, statusDot } from './subs'
 
 const tile = (page: Page, label: string) => page.locator('main .grid > div').filter({ hasText: label })
 const add = (page: Page) => page.getByRole('button', { name: 'Add subscription' })
 
-// what the design board shows: who is on which node (Node 1, Node 2), how each is doing (the line under its name), what it moved
+// what the design board shows: who is on which node (Node 1, Node 2), how each is doing (the words behind its dot), what it moved
 const SAMPLE: [name: string, on: [boolean, boolean], status: string, today: string, month: string][] = [
-  ['Sara', [true, true], 'Online on Node 1 · 3 connections', '1.2 GB', '38.0 GB in 30 days'],
-  ['Ali', [true, false], 'Online on Node 1 · 2 connections', '640 MB', '21.0 GB in 30 days'],
-  ['Reza', [true, true], 'Online on Node 1 · 4 connections', '1.9 GB', '52.0 GB in 30 days'],
-  ['Mina', [true, false], 'Offline · last seen 3 hours ago', '310 MB', '9.4 GB in 30 days'],
-  ['Parsa', [true, false], 'Offline · last seen yesterday', '0 B', '1.1 GB in 30 days'],
-  ['Dana', [true, true], 'Offline · last seen 2 days ago', '0 B', '600 MB in 30 days'],
-  ['Kian', [false, true], 'Offline · last seen 25 minutes ago', '210 MB', '5.2 GB in 30 days'],
+  ['Sara', [true, true], 'Online. on Node 1 · 3 connections', '1.2 GB', '38.0 GB in 30 days'],
+  ['Ali', [true, false], 'Online. on Node 1 · 2 connections', '640 MB', '21.0 GB in 30 days'],
+  ['Reza', [true, true], 'Online. on Node 1 · 4 connections', '1.9 GB', '52.0 GB in 30 days'],
+  ['Mina', [true, false], 'Offline. last seen 3 hours ago', '310 MB', '9.4 GB in 30 days'],
+  ['Parsa', [true, false], 'Offline. last seen yesterday', '0 B', '1.1 GB in 30 days'],
+  ['Dana', [true, true], 'Offline. last seen 2 days ago', '0 B', '600 MB in 30 days'],
+  ['Kian', [false, true], 'Offline. last seen 25 minutes ago', '210 MB', '5.2 GB in 30 days'],
 ]
 
-test('the tab shows the sample data: the tiles, the toolbar, and every subscription with its switches, status and traffic', async ({ page, isMobile }) => {
+test('the tab shows the sample data: the tiles, the toolbar, and every subscription with its status and traffic', async ({ page, isMobile }) => {
   await openSubscriptions(page)
 
   await expect(tile(page, 'Subscriptions')).toHaveText('Subscriptions 7 of 10 3 places left', { useInnerText: true })
@@ -24,84 +24,106 @@ test('the tab shows the sample data: the tiles, the toolbar, and every subscript
   await expect(tile(page, 'Today')).toHaveText('Today 4.3 GB ↑ 1.1 GB · ↓ 3.2 GB', { useInnerText: true })
   await expect(tile(page, 'Last 30 days')).toHaveText('Last 30 days 127 GB ↑ 31.8 GB · ↓ 95.5 GB', { useInnerText: true })
 
-  await expect(page.getByText(/^Updated \d+ s ago$/)).toBeVisible()
-  await expect(page.getByText('7 of 10 subscriptions')).toBeVisible()
+  await expect(page.getByRole('searchbox', { name: 'Search subscriptions' })).toBeVisible()
   await expect(add(page)).toBeVisible()
   await expect(add(page)).not.toHaveAttribute('aria-disabled', 'true')
 
-  for (const [name, on, status, today, month] of SAMPLE) {
+  for (const [name, , status, today, month] of SAMPLE) {
     const r = row(page, name)
     await expect(r, name).toBeVisible()
-    await expect(r).toContainText(status)
+    await expect(statusDot(page, name)).toHaveAccessibleName(status)
     await expect(r).toContainText(`${today} today`)
     await expect(r).toContainText(month)
-    await expect(flipper(page, name, 'Node 1'), `${name} on Node 1`).toHaveAttribute('aria-checked', String(on[0]))
-    await expect(flipper(page, name, 'Node 2'), `${name} on Node 2`).toHaveAttribute('aria-checked', String(on[1]))
-    // a row has two actions and no menu: the rest is in the Edit dialog
+    // a row has two actions beside its dot and no menu: the rest is in the Edit dialog
     await expect(r.getByRole('button', { name: 'Share', exact: true })).toBeVisible()
     await expect(r.getByRole('button', { name: `Edit ${name}`, exact: true })).toBeVisible()
-    await expect(r.getByRole('button')).toHaveCount(2)
+    await expect(r.getByRole('button')).toHaveCount(3)
   }
 
-  // Node 2 can't be reached, and says so where its switches are
-  if (isMobile) await expect(row(page, 'Sara')).toContainText(/Node 2\s*unreachable/)
-  else {
-    // the nodes sit under one heading, with the other columns beside it
-    const heads = page.getByRole('columnheader')
-    await expect(heads).toHaveText(['Subscription', 'Switched on for', 'Traffic', 'Traffic limit', 'Days left', 'Actions', 'Node 1', /^Node 2\s*unreachable$/])
-    // a dot for how each node is doing
-    await expect(heads.nth(6).locator('[aria-hidden]')).toHaveClass(/bg-success/)
-    await expect(heads.nth(7).locator('[aria-hidden]')).toHaveClass(/bg-destructive/)
-  }
-  // where a switch is on for the node that is down, it says when it takes effect
-  await expect(row(page, 'Sara')).toContainText('when it is back')
-  await expect(row(page, 'Ali')).not.toContainText('when it is back')
-  // a green dot beside the switch of the place a subscription is connected at, and nowhere else
-  await expect(row(page, 'Sara').getByText('connected here')).toHaveCount(1)
-  await expect(row(page, 'Mina').getByText('connected here')).toHaveCount(0)
-  await expect(page.getByText('A green dot beside a switch shows where it is connected now.')).toBeVisible()
+  if (!isMobile) await expect(page.getByRole('columnheader')).toHaveText(['Subscription', 'Traffic', 'Traffic limit', 'Days left', 'Actions'])
+  // green while connected, and only then
+  await expect(statusDot(page, 'Sara').locator('[data-status]')).toHaveAttribute('data-status', 'online')
+  await expect(statusDot(page, 'Mina').locator('[data-status]')).toHaveAttribute('data-status', 'unknown')
+})
 
-  // a node still installing has no switches yet, and the page says it will
-  await expect(page.getByText("Node 3 is installing. It shows up here when it's ready.")).toBeVisible()
-  await expect(page.getByRole('switch', { name: /on Node 3/ })).toHaveCount(0)
+test('the dot before a name says in words how the subscription is doing', async ({ page, isMobile }) => {
+  await openSubscriptions(page)
+  await expect(popover(page)).toHaveCount(0)
+  if (isMobile) await statusDot(page, 'Sara').tap()
+  else await statusDot(page, 'Sara').hover()
+  await expect(popover(page)).toContainText('Online')
+  await expect(popover(page)).toContainText('on Node 1 · 3 connections')
+})
+
+test('the Edit dialog has a switch for every place, and says which can\'t be reached', async ({ page }) => {
+  await openSubscriptions(page)
+  for (const [name, on] of SAMPLE) {
+    await pick(page, name, 'Edit')
+    const d = dialog(page, `Edit ${name}`)
+    await expect(flipper(page, name, 'Node 1'), `${name} on Node 1`).toHaveAttribute('aria-checked', String(on[0]))
+    await expect(flipper(page, name, 'Node 2'), `${name} on Node 2`).toHaveAttribute('aria-checked', String(on[1]))
+    const places = d.getByRole('group', { name: 'Switched on for' })
+    await expect(places).toContainText(/Node 2\s*unreachable/)
+    // where a switch is on for the node that is down, it says when it takes effect
+    if (on[1]) await expect(places).toContainText('when it is back')
+    else await expect(places).not.toContainText('when it is back')
+    // a node still installing has no switch yet
+    await expect(d.getByRole('switch')).toHaveCount(2)
+    await d.getByRole('button', { name: 'Cancel' }).click()
+    await expect(d).toHaveCount(0)
+  }
+})
+
+test('the search keeps the names that hold it, and says so when none does', async ({ page }) => {
+  await openSubscriptions(page)
+  const search = page.getByRole('searchbox', { name: 'Search subscriptions' })
+  await search.fill('AR')
+  await expect.poll(() => listed(page)).toEqual(['Parsa', 'Sara'])
+  await search.fill('zz')
+  await expect(page.getByText('zz')).toBeVisible()
+  expect(await listed(page)).toEqual([])
+  await search.fill('')
+  await expect.poll(() => listed(page)).toHaveLength(7)
 })
 
 test('a table on wide screens, cards on phones', async ({ page, isMobile }) => {
   await openSubscriptions(page)
   if (isMobile) {
     await expect(page.getByRole('table')).toHaveCount(0)
-    // one card each, with a row of switch per node
+    // one card each
     const card = row(page, 'Sara')
-    await expect(card.getByRole('switch')).toHaveCount(2)
     await expect(card).toContainText('1.2 GB today · 38.0 GB in 30 days')
   } else {
     await expect(page.getByRole('table')).toHaveCount(1)
-    // two rows of headings, then one per subscription
-    await expect(page.getByRole('row')).toHaveCount(9)
+    // the headings, then one row per subscription
+    await expect(page.getByRole('row')).toHaveCount(8)
   }
 })
 
-test('the table gives way to cards below 768 px, and neither makes the page scroll sideways', async ({ page, isMobile }) => {
+test('the table gives way to cards below 1024 px, and neither scrolls sideways or hides its buttons', async ({ page, isMobile }) => {
   test.skip(isMobile, 'sets its own widths')
   for (const open of [() => openSubscriptions(page), () => openNodeSubscriptions(page, 1)]) {
-    for (const [width, table] of [[1280, true], [768, true], [767, false], [360, false]] as const) {
+    for (const [width, table] of [[1280, true], [1024, true], [1023, false], [768, false], [360, false]] as const) {
       await page.setViewportSize({ width, height: 900 })
       await open()
       await expect(page.getByRole('table'), `${width} px`).toHaveCount(table ? 1 : 0)
       expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth), `${width} px`).toBeLessThanOrEqual(0)
+      // the last button of a row is in sight without scrolling the table sideways
+      await page.getByRole('button', { name: 'Edit Ali' }).evaluate((el) => window.scrollTo(0, el.getBoundingClientRect().top + window.scrollY - 400))
+      await expect(page.getByRole('button', { name: 'Edit Ali' }), `${width} px`).toBeInViewport({ ratio: 1 })
     }
   }
 })
 
 test('the subscriptions are in order of name, whatever the order they were added in', async ({ page }) => {
   await openSubscriptions(page)
-  expect(await listed(page, 'Node 1')).toEqual(['Ali', 'Dana', 'Kian', 'Mina', 'Parsa', 'Reza', 'Sara'])
+  expect(await listed(page)).toEqual(['Ali', 'Dana', 'Kian', 'Mina', 'Parsa', 'Reza', 'Sara'])
   // a new one finds its place, and "Extra 2" comes before "Extra 10"
   await addViaApi(page.request, 'extra 10')
   await addViaApi(page.request, 'Extra 2')
   await page.reload()
-  await expect(flipper(page, 'Extra 2', 'Node 1')).toBeVisible()
-  expect(await listed(page, 'Node 1')).toEqual(['Ali', 'Dana', 'Extra 2', 'extra 10', 'Kian', 'Mina', 'Parsa', 'Reza', 'Sara'])
+  await expect(row(page, 'Extra 2')).toBeVisible()
+  expect(await listed(page)).toEqual(['Ali', 'Dana', 'Extra 2', 'extra 10', 'Kian', 'Mina', 'Parsa', 'Reza', 'Sara'])
 })
 
 test('adds a subscription on the nodes ticked, then offers its link', async ({ page }) => {
@@ -133,13 +155,12 @@ test('adds a subscription on the nodes ticked, then offers its link', async ({ p
   await share.getByRole('button', { name: 'Close', exact: true }).click()
 
   // the list and the count follow, with Nika on Node 1 only
-  await expect(page.getByText('8 of 10 subscriptions')).toBeVisible()
-  await expect(tile(page, 'Subscriptions')).toContainText('8 of 10')
+  await expect(tile(page, 'Subscriptions')).toContainText('8 of 10', { useInnerText: true })
   await expect(tile(page, 'Subscriptions')).toContainText('2 places left')
-  await expect(flipper(page, 'Nika', 'Node 1')).toHaveAttribute('aria-checked', 'true')
-  await expect(flipper(page, 'Nika', 'Node 2')).toHaveAttribute('aria-checked', 'false')
-  await expect(row(page, 'Nika')).toContainText('never connected')
+  await expect(statusDot(page, 'Nika')).toHaveAccessibleName(/never connected/)
   await expect(row(page, 'Nika')).toContainText('0 B today')
+  await openEditWith(page, 'Nika', 'Node 1', true)
+  await expect(flipper(page, 'Nika', 'Node 2')).toHaveAttribute('aria-checked', 'false')
 })
 
 test('ticking the unreachable node too gives one link for each, and the picker says which node is down', async ({ page }) => {
@@ -171,10 +192,10 @@ test('a subscription on no node is allowed: it has no link to share yet', async 
   await addButton(d).click()
   expect((await sent).postDataJSON()).toEqual({ name: 'Nika', nodeIds: [] })
   await expect(toast(page, 'Nika added')).toBeVisible()
-  // nothing to share, so no dialog and no Share button, and its line says why
+  // nothing to share, so no dialog and no Share button, and its dot says why
   await expect(page.getByRole('dialog')).toHaveCount(0)
   const r = row(page, 'Nika')
-  await expect(r).toContainText('Off on every node')
+  await expect(statusDot(page, 'Nika')).toHaveAccessibleName('Off. on every node')
   await expect(r.getByRole('button', { name: 'Share', exact: true })).toHaveCount(0)
   await expect(r.getByRole('button', { name: 'Edit Nika', exact: true })).toBeVisible()
 })
@@ -215,49 +236,44 @@ test('Enter in the name field adds it', async ({ page }) => {
 })
 
 test.describe('at the limit', () => {
-  test('the count, a badge and a tooltip on the disabled button say why', async ({ page, request, isMobile }) => {
+  test('the count and a popover on the dimmed button say why', async ({ page, request, isMobile }) => {
     await fillToLimit(request)
     await openSubscriptions(page)
-    await expect(page.getByText('10 of 10 subscriptions')).toBeVisible()
-    await expect(page.getByText('Limit reached')).toBeVisible()
+    await expect(tile(page, 'Subscriptions')).toContainText('10 of 10', { useInnerText: true })
     await expect(tile(page, 'Subscriptions')).toContainText('0 places left')
     // aria-disabled, not disabled: it can take focus, so keyboards and touch can reach the reason
     await expect(add(page)).toHaveAttribute('aria-disabled', 'true')
-    await expect(add(page)).toHaveAttribute('aria-describedby', 'sub-cap-tip')
-    await expect(page.getByRole('tooltip')).toBeHidden()
+    await expect(add(page)).toHaveAccessibleDescription(/This router holds at most 10 subscriptions/)
+    await expect(popover(page)).toHaveCount(0)
 
     if (!isMobile) {
       await add(page).hover()
-      await expect(page.getByRole('tooltip')).toBeVisible()
-      await expect(page.getByRole('tooltip')).toContainText(
-        'Local node holds at most 10 subscriptions. Each subscription is a client on every node it is on. Remove one to add another.',
-      )
+      await expect(popover(page)).toHaveText('This router holds at most 10 subscriptions. Each subscription is a client on every node it is on. Remove one to add another.')
       await page.mouse.move(2, 2)
-      await expect(page.getByRole('tooltip')).toBeHidden()
+      await expect(popover(page)).toHaveCount(0)
     }
 
-    // by keyboard: Tab from the last tab lands on the button
-    await page.getByRole('tab', { name: 'Settings' }).focus()
+    // by keyboard: Tab from the search lands on the button
+    await page.getByRole('searchbox', { name: 'Search subscriptions' }).focus()
     await page.keyboard.press('Tab')
     await expect(add(page)).toBeFocused()
-    await expect(page.getByRole('tooltip')).toBeVisible()
-    await expect(add(page)).toHaveAccessibleDescription(/Local node holds at most 10 subscriptions/)
+    await expect(popover(page)).toBeVisible()
 
-    // pressing it opens nothing, and keeps the reason in view
-    await add(page).click({ force: true })
-    await expect(page.getByRole('dialog')).toHaveCount(0)
-    await expect(page.getByRole('tooltip')).toBeVisible()
-    // the tooltip stays on the screen, whatever the width
-    const box = (await page.getByRole('tooltip').boundingBox())!
+    // pressing it opens no form, and keeps the reason in view
+    if (isMobile) await add(page).tap({ force: true })
+    else await add(page).click({ force: true })
+    await expect(dialog(page, 'Add a subscription')).toHaveCount(0)
+    await expect(popover(page)).toBeVisible()
+    // the popover stays on the screen, whatever the width
+    const box = (await popover(page).boundingBox())!
     expect(box.x).toBeGreaterThanOrEqual(0)
     expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
   })
 
-  test('with room left the button is live and the badge is gone', async ({ page, request }) => {
+  test('with room left the button is live again', async ({ page, request }) => {
     await fillToLimit(request, 9)
     await openSubscriptions(page)
-    await expect(page.getByText('9 of 10 subscriptions')).toBeVisible()
-    await expect(page.getByText('Limit reached')).toHaveCount(0)
+    await expect(tile(page, 'Subscriptions')).toContainText('9 of 10', { useInnerText: true })
     await expect(add(page)).not.toHaveAttribute('aria-disabled', 'true')
     await add(page).click()
     // one place left, in the singular
@@ -273,7 +289,7 @@ test.describe('at the limit', () => {
     // somebody else takes the last place
     expect((await addViaApi(request, 'Taken')).ok()).toBe(true)
     await addButton(d).click()
-    await expect(d.getByRole('alert')).toHaveText('Local node has reached its limit of subscriptions. Remove one to add another.')
+    await expect(d.getByRole('alert')).toHaveText('This router has reached its limit of subscriptions. Remove one to add another.')
     // the name is kept, and nothing was added
     await expect(d.getByLabel('Name')).toHaveValue('Nika')
     await expect(toast(page, 'Nika added')).toHaveCount(0)
@@ -302,8 +318,10 @@ test('edits the name of a subscription: the list and the link carry the new name
   await expect(toast(page, 'Renamed to Sarah')).toBeVisible()
   await expect(row(page, 'Sarah')).toBeVisible()
   await expect(row(page, 'Sara')).toHaveCount(0)
-  // sorted again, and its switches are the same ones
+  // still on the node it was on
+  await pick(page, 'Sarah', 'Edit')
   await expect(flipper(page, 'Sarah', 'Node 1')).toHaveAttribute('aria-checked', 'true')
+  await dialog(page, 'Edit Sarah').getByRole('button', { name: 'Cancel' }).click()
 
   await row(page, 'Sarah').getByRole('button', { name: 'Share', exact: true }).click()
   await expect(page.locator('[data-link]')).toHaveText(/^vless:\/\/3f0c9a52-7d1e-4b8a-9c44-0e5b2a1d6f73@.*#Sarah$/)
@@ -385,7 +403,7 @@ test('deletes a subscription after asking, and the count drops', async ({ page }
   await sent
   await expect(toast(page, 'Sara deleted')).toBeVisible()
   await expect(row(page, 'Sara')).toHaveCount(0)
-  await expect(page.getByText('6 of 10 subscriptions')).toBeVisible()
+  await expect(tile(page, 'Subscriptions')).toContainText('6 of 10', { useInnerText: true })
   await expect(tile(page, 'Subscriptions')).toContainText('4 places left')
   await expect(add(page)).not.toHaveAttribute('aria-disabled', 'true')
 })
@@ -401,23 +419,53 @@ test('deleting what is already gone says so inside the dialog', async ({ page, r
   await expect(d).toHaveCount(0)
 })
 
-test('a switch turns a subscription off for a node, and Undo turns it back on with the same link', async ({ page }) => {
+test('Edit opened before the list of nodes has come still knows where the subscription is on', async ({ page }) => {
+  let come = () => {}
+  const held = new Promise<void>((done) => (come = done))
+  await page.route('**/api/nodes', async (route) => {
+    await held
+    await route.continue()
+  })
   await openSubscriptions(page)
-  const sw = flipper(page, 'Sara', 'Node 1')
-  await expect(sw).toHaveAttribute('aria-checked', 'true')
-  const sent = page.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith('/api/subscriptions/1/nodes/1'))
-  await sw.click()
-  expect((await sent).postDataJSON()).toEqual({ enabled: false })
-  const note = toast(page, 'Sara switched off on Node 1')
-  await expect(note).toBeVisible()
-  await expect(sw).toHaveAttribute('aria-checked', 'false')
-  // Sara is still on Node 2, so she stays online-able; Node 1 shows nothing for her
+  await pick(page, 'Sara', 'Edit')
+  const d = dialog(page, 'Edit Sara')
+  await expect(d).toBeVisible()
+  await expect(d.getByRole('switch')).toHaveCount(0)
+  come()
+  await expect(flipper(page, 'Sara', 'Node 1')).toHaveAttribute('aria-checked', 'true')
   await expect(flipper(page, 'Sara', 'Node 2')).toHaveAttribute('aria-checked', 'true')
+})
 
-  await note.getByRole('button', { name: 'Undo' }).click()
-  await expect(toast(page, 'Sara switched on for Node 1')).toBeVisible()
-  await expect(sw).toHaveAttribute('aria-checked', 'true')
+test('a switch in Edit turns a subscription off for a node on Save, and on again with the same link', async ({ page }) => {
+  await openSubscriptions(page)
+  let puts = 0
+  page.on('request', (r) => r.method() === 'PUT' && (puts += 1))
+  await pick(page, 'Sara', 'Edit')
+  const d = dialog(page, 'Edit Sara')
+  await expect(flipper(page, 'Sara', 'Node 1')).toHaveAttribute('aria-checked', 'true')
+  await flipper(page, 'Sara', 'Node 1').click()
+  await expect(flipper(page, 'Sara', 'Node 1')).toHaveAttribute('aria-checked', 'false')
+  // like the other fields it is marked as changed, and waits for Save
+  await expect(d.getByRole('group', { name: 'Switched on for' }).locator('.bg-info')).toHaveCount(1)
+  await page.waitForTimeout(300)
+  expect(puts).toBe(0)
+  const sent = page.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith('/api/subscriptions/1/nodes/1'))
+  await d.getByRole('button', { name: 'Save' }).click()
+  expect((await sent).postDataJSON()).toEqual({ enabled: false })
+  await expect(toast(page, 'Sara saved')).toBeVisible()
+  await expect(d).toHaveCount(0)
+  // only what changed was sent
+  expect(puts).toBe(1)
 
+  // Sara is still on Node 2, and off on Node 1
+  await openEditWith(page, 'Sara', 'Node 1', false)
+  await expect(flipper(page, 'Sara', 'Node 2')).toHaveAttribute('aria-checked', 'true')
+  await d.getByRole('button', { name: 'Cancel' }).click()
+
+  await flip(page, 'Sara', 'Node 1', true)
+  await expect(d).toHaveCount(0)
+  await openEditWith(page, 'Sara', 'Node 1', true)
+  await d.getByRole('button', { name: 'Cancel' }).click()
   // the link is the one she had
   await row(page, 'Sara').getByRole('button', { name: 'Share', exact: true }).click()
   await expect(page.locator('[data-link]')).toHaveText(
@@ -425,43 +473,41 @@ test('a switch turns a subscription off for a node, and Undo turns it back on wi
   )
 })
 
-test('switching one on has no Undo, and the switch waits for the answer', async ({ page }) => {
+test('Cancel leaves the switches as they were', async ({ page }) => {
   await openSubscriptions(page)
-  const sw = flipper(page, 'Kian', 'Node 1')
-  await expect(sw).toHaveAttribute('aria-checked', 'false')
-  await sw.click()
-  const note = toast(page, 'Kian switched on for Node 1')
-  await expect(note).toBeVisible()
-  await expect(note.getByRole('button')).toHaveCount(0)
-  await expect(sw).toHaveAttribute('aria-checked', 'true')
-  await expect(sw).toBeEnabled()
+  let puts = 0
+  page.on('request', (r) => r.method() === 'PUT' && (puts += 1))
+  await pick(page, 'Kian', 'Edit')
+  await flipper(page, 'Kian', 'Node 1').click()
+  await dialog(page, 'Edit Kian').getByRole('button', { name: 'Cancel' }).click()
+  await pick(page, 'Kian', 'Edit')
+  await expect(flipper(page, 'Kian', 'Node 1')).toHaveAttribute('aria-checked', 'false')
+  expect(puts).toBe(0)
 })
 
-test('a switch for the node that is down is accepted, and the toast says when it takes effect', async ({ page }) => {
+test('a switch for the node that is down is accepted, and the dialog says when it takes effect', async ({ page }) => {
   await openSubscriptions(page)
+  await pick(page, 'Ali', 'Edit')
+  const d = dialog(page, 'Edit Ali')
+  await expect(d).not.toContainText('when it is back')
   await flipper(page, 'Ali', 'Node 2').click()
-  await expect(toast(page, 'Ali switched on for Node 2. It takes effect when the node is back.')).toBeVisible()
-  await expect(flipper(page, 'Ali', 'Node 2')).toHaveAttribute('aria-checked', 'true')
-  await flipper(page, 'Ali', 'Node 2').click()
-  const off = toast(page, 'Ali switched off on Node 2. It takes effect when the node is back.')
-  await expect(off).toBeVisible()
-  await expect(off.getByRole('button', { name: 'Undo' })).toBeVisible()
+  await expect(d.getByRole('group', { name: 'Switched on for' })).toContainText(/Node 2\s*unreachable\s*· when it is back/)
+  await d.getByRole('button', { name: 'Save' }).click()
+  await expect(toast(page, 'Ali saved')).toBeVisible()
+  await openEditWith(page, 'Ali', 'Node 2', true)
 })
 
-test('a switch that fails says why in a toast, and the switch stays where it was', async ({ page, request }) => {
+test('a switch that fails says why in the dialog, which stays open with what was chosen', async ({ page, request }) => {
   await openSubscriptions(page)
   // the subscription goes away behind the page's back
   expect((await request.delete('/api/subscriptions/1', { headers: PAGE })).ok()).toBe(true)
+  await pick(page, 'Sara', 'Edit')
+  const d = dialog(page, 'Edit Sara')
   await flipper(page, 'Sara', 'Node 1').click()
-  const note = toast(page, 'It no longer exists. Reload the page.')
-  await expect(note).toBeVisible()
-  await expect(note).toHaveAttribute('role', 'alert')
-  // an error stays until it is dismissed
-  await page.waitForTimeout(500)
-  await expect(note).toBeVisible()
-  await expect(flipper(page, 'Sara', 'Node 1')).toHaveAttribute('aria-checked', 'true')
-  await note.getByRole('button', { name: 'Dismiss' }).click()
-  await expect(note).toHaveCount(0)
+  await d.getByRole('button', { name: 'Save' }).click()
+  await expect(d.getByRole('alert')).toContainText('It no longer exists. Reload the page.')
+  await expect(flipper(page, 'Sara', 'Node 1')).toHaveAttribute('aria-checked', 'false')
+  await expect(toast(page, 'Sara saved')).toHaveCount(0)
 })
 
 test('nobody can be told apart from unknown: when no node answers, the status is Unknown and the tile has no number', async ({ page }) => {
@@ -475,8 +521,7 @@ test('nobody can be told apart from unknown: when no node answers, the status is
   await openSubscriptions(page)
   await expect(tile(page, 'Online now')).toContainText('–')
   await expect(tile(page, 'Online now')).toContainText('unknown while unreachable')
-  await expect(row(page, 'Sara')).toContainText('Unknown')
-  await expect(row(page, 'Sara')).toContainText('node unreachable')
+  await expect(statusDot(page, 'Sara')).toHaveAccessibleName(/^Unknown\..*node unreachable/)
   await expect(row(page, 'Sara')).not.toContainText('Online')
 })
 
@@ -487,7 +532,7 @@ test.describe('before there is anything', () => {
     await expect(page.getByRole('heading', { name: 'No subscriptions yet' })).toBeVisible()
     await expect(page.getByText('A subscription is a name with one link for each place it is on. Add one, then share its link.')).toBeVisible()
     await expect(page.getByText('Turn on Local node or add a node first: subscriptions connect through them.')).toBeVisible()
-    await expect(tile(page, 'Subscriptions')).toContainText('0 of 10')
+    await expect(tile(page, 'Subscriptions')).toContainText('0 of 10', { useInnerText: true })
     await expect(tile(page, 'Online now')).toContainText('no connections now')
     await page.getByRole('button', { name: 'Add your first subscription' }).click()
     const d = dialog(page, 'Add a subscription')
@@ -496,7 +541,7 @@ test.describe('before there is anything', () => {
     await d.getByLabel('Name').fill('Nika')
     await addButton(d).click()
     await expect(toast(page, 'Nika added')).toBeVisible()
-    await expect(row(page, 'Nika')).toContainText('Off on every node')
+    await expect(statusDot(page, 'Nika')).toHaveAccessibleName('Off. on every node')
   })
 
   test('with nodes but no subscriptions, the empty state offers the first one', async ({ page, request }) => {
@@ -504,7 +549,7 @@ test.describe('before there is anything', () => {
     await page.goto('/#/subscriptions')
     await expect(page.getByRole('heading', { name: 'No subscriptions yet' })).toBeVisible()
     await expect(page.getByText('add a node first')).toHaveCount(0)
-    await expect(page.getByText('0 of 10 subscriptions')).toBeVisible()
+    await expect(tile(page, 'Subscriptions')).toContainText('0 of 10', { useInnerText: true })
     await page.getByRole('button', { name: 'Add your first subscription' }).click()
     await dialog(page, 'Add a subscription').getByLabel('Name').fill('Nika')
     await page.keyboard.press('Enter')
@@ -513,7 +558,7 @@ test.describe('before there is anything', () => {
   })
 })
 
-test('a node that finishes installing gets its switches', async ({ page, request }) => {
+test('a node that finishes installing gets its switch', async ({ page, request }) => {
   // two nodes of three: room for one more, which installs while the page is open
   await reset(request, { nodes: 2, pace: 1 })
   const started = await request.post('/api/nodes', {
@@ -522,9 +567,11 @@ test('a node that finishes installing gets its switches', async ({ page, request
   })
   expect(started.status()).toBe(202)
   await openSubscriptions(page)
-  await expect(page.getByText("Node 3 is installing. It shows up here when it's ready.")).toBeVisible()
-  await expect(page.getByRole('switch', { name: /on Node 3/ })).toHaveCount(0)
-  // the note is shown while Node 3 can't take a subscription: the add dialog lists it, disabled
+  // while Node 3 can't take a subscription the Edit dialog leaves it out, and the Add dialog lists it disabled
+  await pick(page, 'Sara', 'Edit')
+  await expect(flipper(page, 'Sara', 'Node 1')).toBeVisible()
+  await expect(flipper(page, 'Sara', 'Node 3')).toHaveCount(0)
+  await dialog(page, 'Edit Sara').getByRole('button', { name: 'Cancel' }).click()
   await add(page).click()
   await expect(dialog(page, 'Add a subscription').getByRole('checkbox', { name: 'Node 3 installing' })).toBeDisabled()
   await page.keyboard.press('Escape')
@@ -535,10 +582,7 @@ test('a node that finishes installing gets its switches', async ({ page, request
     })
     .toBeUndefined()
   await page.reload()
-  await expect(flipper(page, 'Sara', 'Node 3')).toBeVisible()
-  await expect(flipper(page, 'Sara', 'Node 3')).toHaveAttribute('aria-checked', 'false')
-  await expect(page.getByText(/is installing/)).toHaveCount(0)
-  if (isTable(page)) await expect(page.getByRole('columnheader', { name: 'Node 3' })).toBeVisible()
-  await flipper(page, 'Sara', 'Node 3').click()
-  await expect(toast(page, 'Sara switched on for Node 3')).toBeVisible()
+  await flip(page, 'Sara', 'Node 3', true)
+  await expect(toast(page, 'Sara saved')).toBeVisible()
+  await openEditWith(page, 'Sara', 'Node 3', true)
 })

@@ -59,9 +59,10 @@ test.describe('an install whose cleanup fails too', () => {
     await expect(failed).toContainText('Cleaning up the server failed too, so the install is kept as unfinished. Clean it up or forget it on the Nodes tab.')
     // its server waits for a cleanup, so there is no Try again
     await expect(failed.getByRole('button', { name: 'Try again' })).toHaveCount(0)
-    await expect(page.getByRole('region', { name: UNFINISHED })).toContainText('Stuck')
+    // behind the dialog, which hides the page from screen readers
+    await expect(page.getByRole('region', { name: UNFINISHED, includeHidden: true })).toContainText('Stuck')
     // it isn't a node: no card (a card's link says more than the name), and the count is the two nodes there are
-    await expect(page.getByRole('link', { name: /^Stuck\s/ })).toHaveCount(0)
+    await expect(page.getByRole('link', { name: /^Stuck\s/, includeHidden: true })).toHaveCount(0)
     await expect(nodeCards(page)).toHaveCount(2)
     await failed.getByRole('button', { name: 'Clean up or forget' }).click()
     await expect(page).toHaveURL(/#\/nodes\/3$/)

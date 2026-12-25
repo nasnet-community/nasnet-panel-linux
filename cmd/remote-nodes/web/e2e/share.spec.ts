@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test'
-import { PAGE, dialog, expect, test, toast } from './fixtures'
+import { dialog, expect, PAGE, question, settled, test, toast } from './fixtures'
 import { addViaApi, linkText, openNodeSubscriptions, openSubscriptions, pick, placeTabs, qrPath, row, shownQrPath } from './subs'
 
 // Sara's link on Node 1, as the design board shows it
@@ -30,6 +30,7 @@ test('shows a subscription on a node as a QR code and a link, and copies the lin
   // a link reads left to right in any language
   await expect(link).toHaveAttribute('dir', 'ltr')
   // it is long, so it shows as one line until it is asked for whole
+  await settled(d)
   const oneLine = (await link.boundingBox())!.height
   expect(oneLine).toBeLessThan(40)
   await d.getByRole('button', { name: 'Show', exact: true }).click()
@@ -147,11 +148,13 @@ test.describe('replacing a link', () => {
     // on two nodes, it says which one this is about
     await expect(c).toContainText('This only changes the link for Node 1.')
     await expect(c.getByRole('button', { name: 'Replace link' })).not.toHaveClass(/bg-destructive/)
+    await expect(c.getByRole('button', { name: 'Cancel' })).toBeFocused()
 
     await c.getByRole('button', { name: 'Cancel' }).click()
     await expect(c).toHaveCount(0)
     expect(await linkText(page)).toBe(old)
     await replace.click()
+    await question(page)
     await page.keyboard.press('Escape')
     await expect(c).toHaveCount(0)
     // only the question closed

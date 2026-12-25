@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
 import { PAGE, dialog, expect, test, toast } from './fixtures'
-import { addButton, isTable, openNodeSubscriptions, openSubscriptions, pick, row } from './subs'
+import { addButton, flip, flipper, isTable, openNodeSubscriptions, openSubscriptions, pick, row, statusDot } from './subs'
 
 const edit = (page: Page, who: string) => dialog(page, `Edit ${who}`)
 const patches = (page: Page) => {
@@ -116,8 +116,8 @@ test('each row has an Edit button that opens the dialog with what is set', async
   await expect(d.getByRole('button', { name: 'Reset usage', exact: true })).toBeVisible()
   await expect(d.getByRole('button', { name: 'Delete subscription…' })).toBeVisible()
   await d.getByRole('button', { name: 'Cancel' }).click()
-  // the row itself has Share and Edit, and no menu
-  await expect(row(page, 'Sara').getByRole('button')).toHaveCount(2)
+  // the row itself has its dot, Share and Edit, and no menu
+  await expect(row(page, 'Sara').getByRole('button')).toHaveCount(3)
   await expect(page.getByRole('button', { name: /^Actions for/ })).toHaveCount(0)
 })
 
@@ -142,9 +142,8 @@ test('a limit below what was used stops the subscription, and a higher one start
   // only what changed is sent
   expect((await sent).postDataJSON()).toEqual({ trafficLimit: 20_000_000_000 })
   await expect(toast(page, 'Ali saved')).toBeVisible()
-  await expect(row(page, 'Ali').locator('[data-status]')).toHaveText('Stopped · limit reached')
-  // a stopped subscription is connected nowhere
-  await expect(row(page, 'Ali').getByText('connected here')).toHaveCount(0)
+  // a stopped subscription is connected nowhere: its dot has no place
+  await expect(statusDot(page, 'Ali')).toHaveAccessibleName('Stopped. limit reached')
   await expect(row(page, 'Ali')).toContainText('21.0 GB of 20.0 GB')
   await expect(row(page, 'Ali').getByRole('progressbar', { name: 'Traffic limit' })).toHaveAttribute('aria-valuenow', '100')
 
@@ -163,7 +162,7 @@ test('a limit below what was used stops the subscription, and a higher one start
   await expect(limitField(again)).toHaveValue('20')
   await again.getByRole('button', { name: '+20 GB' }).click()
   await again.getByRole('button', { name: 'Save' }).click()
-  await expect(row(page, 'Ali').locator('[data-status]')).toHaveText('Online on Node 1 · 2 connections')
+  await expect(statusDot(page, 'Ali')).toHaveAccessibleName('Online. on Node 1 · 2 connections')
 })
 
 test('the name, the limit and the date go in one save', async ({ page }) => {
@@ -325,7 +324,7 @@ test('an expired subscription is renewed from today, and says why it stopped', a
     await route.fulfill({ json: renewed ? subs : subs.map((x) => (x.id === 6 ? { ...x, expiresAt: at(-2), stopped: 'expired' } : x)) })
   })
   await openSubscriptions(page)
-  await expect(row(page, 'Dana').locator('[data-status]')).toHaveText(/^Stopped · expired \d{1,2} \w{3} 20\d\d$/)
+  await expect(statusDot(page, 'Dana')).toHaveAccessibleName(/^Stopped\. expired \d{1,2} \w{3} 20\d\d$/)
   await expect(row(page, 'Dana').getByText(/^Ended( \d{1,2} \w{3} 20\d\d)?$/)).toBeVisible()
   await pick(page, 'Dana', 'Edit')
   const d = edit(page, 'Dana')
@@ -337,7 +336,7 @@ test('an expired subscription is renewed from today, and says why it stopped', a
   await expect(d).toContainText('Dana works again once you save.')
   await d.getByRole('button', { name: 'Save' }).click()
   await expect(toast(page, 'Dana saved')).toBeVisible()
-  await expect(row(page, 'Dana').locator('[data-status]')).not.toContainText('Stopped')
+  await expect(statusDot(page, 'Dana')).not.toHaveAccessibleName(/Stopped/)
   await expect(row(page, 'Dana').getByText(/^30 days( left)?$/)).toBeVisible()
 })
 
@@ -345,18 +344,14 @@ test('switching an expired subscription on again takes its end date away, so it 
   expect((await request.patch('/api/subscriptions/6', { headers: PAGE, data: { expiresAt: new Date(Date.now() + 2000).toISOString() } })).ok()).toBe(true)
   await page.waitForTimeout(2500)
   await openNodeSubscriptions(page, 1)
-  const status = row(page, 'Dana').locator('[data-status]')
-  await expect(status).toContainText('Stopped')
+  await expect(statusDot(page, 'Dana')).toHaveAccessibleName(/^Stopped\. expired/)
   // its switch stays as it was when it stopped; off and on again is the admin saying it should work
-  const on = page.getByRole('switch', { name: 'Dana on Node 1', exact: true })
-  await expect(on).toHaveAttribute('aria-checked', 'true')
-  await on.click()
-  await expect(on).toHaveAttribute('aria-checked', 'false')
-  const sent = page.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith('/api/subscriptions/6/nodes/1'))
-  await on.click()
+  await flip(page, 'Dana', 'Node 1', false)
+  await expect(toast(page, 'Dana saved')).toBeVisible()
+  const sent = page.waitForRequest((r) => r.method() === 'PUT' && r.url().endsWith('/api/subscriptions/6/nodes/1') && r.postDataJSON().enabled)
+  await flip(page, 'Dana', 'Node 1', true)
   expect((await sent).postDataJSON()).toEqual({ enabled: true })
-  await expect(on).toHaveAttribute('aria-checked', 'true')
-  await expect(status).not.toContainText('Stopped')
+  await expect(statusDot(page, 'Dana')).toHaveAccessibleName(/^(Online|Offline)/)
   const after = (await (await request.get('/api/subscriptions', { headers: PAGE })).json()) as { id: number; expiresAt: string | null; stopped: string }[]
   expect(after.find((x) => x.id === 6)).toMatchObject({ expiresAt: null, stopped: '' })
   if (isTable(page)) await expect(row(page, 'Dana').getByText('No end date', { exact: true })).toBeVisible()
@@ -393,7 +388,7 @@ test('resetting the usage waits for Save, and starts the count again', async ({ 
   await pick(page, 'Reza', 'Edit')
   await limitField(edit(page, 'Reza')).fill('50')
   await edit(page, 'Reza').getByRole('button', { name: 'Save' }).click()
-  await expect(row(page, 'Reza').locator('[data-status]')).toHaveText('Stopped · limit reached')
+  await expect(statusDot(page, 'Reza')).toHaveAccessibleName('Stopped. limit reached')
 
   const resets: string[] = []
   page.on('request', (r) => r.method() === 'POST' && r.url().endsWith('/reset-usage') && resets.push(r.url()))
@@ -415,7 +410,7 @@ test('resetting the usage waits for Save, and starts the count again', async ({ 
   await sent
   await expect(toast(page, 'Usage of Reza reset')).toBeVisible()
   await expect(d).toHaveCount(0)
-  await expect(row(page, 'Reza').locator('[data-status]')).not.toContainText('Stopped')
+  await expect(statusDot(page, 'Reza')).not.toHaveAccessibleName(/Stopped/)
   await expect(row(page, 'Reza')).toContainText('0 B of 50.0 GB')
 
   // the same for one that isn't stopped
@@ -459,17 +454,18 @@ test('a plain add sends no limits', async ({ page }) => {
 test('a node\'s own list shows the limit columns, a stopped subscription, and edits it the same way', async ({ page, request }) => {
   expect((await request.patch('/api/subscriptions/2', { headers: PAGE, data: { trafficLimit: 20_000_000_000 } })).ok()).toBe(true)
   await openNodeSubscriptions(page, 1)
-  await expect(row(page, 'Ali').locator('[data-status]')).toHaveText('Stopped · limit reached')
+  await expect(statusDot(page, 'Ali')).toHaveAccessibleName('Stopped. limit reached')
   await expect(row(page, 'Ali')).toContainText('21.0 GB of 20.0 GB')
-  await expect(page.getByRole('switch', { name: 'Ali on Node 1', exact: true })).toHaveAttribute('aria-checked', 'true')
   if (isTable(page)) await expect(page.getByRole('columnheader', { name: 'Traffic limit', exact: true })).toBeVisible()
   await row(page, 'Ali').getByRole('button', { name: 'Edit Ali', exact: true }).click()
   const d = edit(page, 'Ali')
+  // stopped is not switched off
+  await expect(flipper(page, 'Ali', 'Node 1')).toHaveAttribute('aria-checked', 'true')
   await expect(limitField(d)).toHaveValue('20')
   await limitField(d).fill('30')
   await d.getByRole('button', { name: 'Save' }).click()
   await expect(toast(page, 'Ali saved')).toBeVisible()
-  await expect(row(page, 'Ali').locator('[data-status]')).toHaveText('Online · 2 connections')
+  await expect(statusDot(page, 'Ali')).toHaveAccessibleName('Online. 2 connections')
 })
 
 test('the hub\'s own refusal shows in the dialog', async ({ page }) => {

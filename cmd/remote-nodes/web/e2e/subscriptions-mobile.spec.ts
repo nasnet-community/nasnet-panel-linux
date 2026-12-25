@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
-import { dialog, expect, test, toast } from './fixtures'
-import { addButton, fillToLimit, flipper, openNodeSubscriptions, openSubscriptions, row } from './subs'
+import { dialog, expect, popover, question, settled, test, toast, touchHeight } from './fixtures'
+import { addButton, fillToLimit, flip, openNodeSubscriptions, openSubscriptions, row, statusDot } from './subs'
 
 // These only mean something at phone width; the other specs run there too, as the same flows.
 test.beforeEach(({ isMobile }) => {
@@ -36,7 +36,7 @@ for (const lang of ['en', 'fa'] as const) {
       expect(await overflow(page)).toBeLessThanOrEqual(0)
       await page.keyboard.press('Escape')
 
-      // the share sheet, its link and its question
+      // the share dialog, its link and its question
       await row(page, 'Sara').getByRole('button', { name: w.share, exact: true }).click()
       await expect(page.locator('[data-link]')).toBeVisible()
       expect(await overflow(page)).toBeLessThanOrEqual(0)
@@ -44,17 +44,19 @@ for (const lang of ['en', 'fa'] as const) {
       await page.getByRole('button', { name: w.show, exact: true }).click()
       expect(await overflow(page)).toBeLessThanOrEqual(0)
       await page.getByRole('button', { name: w.replace }).click()
-      await expect(page.getByRole('alertdialog')).toBeVisible()
+      const replace = await question(page)
       expect(await overflow(page)).toBeLessThanOrEqual(0)
       await page.keyboard.press('Escape')
-      await page.keyboard.press('Escape')
+      await expect(replace).toHaveCount(0)
+      await page.getByRole('dialog').getByRole('button', { name: /^(Close|بستن)$/ }).click()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
 
       // the edit dialog, and the question its delete button asks
       await page.getByRole('button', { name: w.edit, exact: true }).click()
       await expect(page.getByRole('dialog')).toBeVisible()
       expect(await overflow(page)).toBeLessThanOrEqual(0)
       await page.getByRole('button', { name: w.remove }).click()
-      await expect(page.getByRole('alertdialog')).toBeVisible()
+      await question(page)
       expect(await overflow(page)).toBeLessThanOrEqual(0)
       await page.keyboard.press('Escape')
     }
@@ -64,23 +66,22 @@ for (const lang of ['en', 'fa'] as const) {
 test('the controls are big enough to tap', async ({ page }) => {
   await openSubscriptions(page)
   const controls: [string, Locator][] = [
-    ['a switch', flipper(page, 'Sara', 'Node 1')],
-    ['the unreachable one', flipper(page, 'Sara', 'Node 2')],
     ['Share', row(page, 'Sara').getByRole('button', { name: 'Share', exact: true })],
     ['Edit', row(page, 'Sara').getByRole('button', { name: 'Edit Sara', exact: true })],
     ['Add subscription', page.getByRole('button', { name: 'Add subscription' })],
   ]
   for (const [what, c] of controls) expect(await height(c), what).toBeGreaterThanOrEqual(44)
-  // every switch sits in a cell as tall as a finger, two to a row
-  for (const li of await row(page, 'Sara').locator('ul > li').all()) expect(await height(li)).toBeGreaterThanOrEqual(44)
 
   await page.getByRole('button', { name: 'Add subscription' }).click()
   const add = dialog(page, 'Add a subscription')
-  const sheet = (await add.boundingBox())!
+  await settled(add)
+  const box = (await add.boundingBox())!
   const view = page.viewportSize()!
-  // a sheet from the bottom, as wide as the screen
-  expect(sheet.width).toBeGreaterThanOrEqual(view.width - 2)
-  expect(sheet.y + sheet.height).toBeGreaterThanOrEqual(view.height - 2)
+  // nearly as wide as the screen, and all of it in sight
+  expect(box.width).toBeGreaterThan(view.width * 0.85)
+  expect(box.x + box.width).toBeLessThanOrEqual(view.width)
+  expect(box.y).toBeGreaterThanOrEqual(0)
+  expect(box.y + box.height).toBeLessThanOrEqual(view.height)
   for (const [what, c] of [
     ['the name', add.getByLabel('Name')],
     ['a node to tick', add.locator('label').filter({ hasText: 'Node 1' })],
@@ -95,6 +96,7 @@ test('the controls are big enough to tap', async ({ page }) => {
   await row(page, 'Sara').getByRole('button', { name: 'Share', exact: true }).click()
   const share = dialog(page, "Share Sara's link")
   await expect(share.locator('[data-link]')).toBeVisible()
+  await settled(share)
   for (const [what, c] of [
     ['the tabs', share.getByRole('tablist', { name: 'Place' })],
     ['Show', share.getByRole('button', { name: 'Show', exact: true })],
@@ -109,6 +111,7 @@ test('the controls are big enough to tap', async ({ page }) => {
   // the edit dialog holds what the row's menu did
   await row(page, 'Sara').getByRole('button', { name: 'Edit Sara', exact: true }).click()
   const edit = dialog(page, 'Edit Sara')
+  await settled(edit)
   for (const [what, c] of [
     ['Reset usage', edit.getByRole('button', { name: 'Reset usage', exact: true })],
     ['No limit', edit.getByRole('button', { name: 'No limit', exact: true })],
@@ -119,37 +122,33 @@ test('the controls are big enough to tap', async ({ page }) => {
     ['Save', edit.getByRole('button', { name: 'Save' })],
   ] as [string, Locator][])
     expect(await height(c), what).toBeGreaterThanOrEqual(44)
+  // a switch looks small, and takes a touch around it
+  for (const node of ['Node 1', 'Node 2']) expect(await touchHeight(edit.getByRole('switch', { name: `Sara on ${node}` })), node).toBeGreaterThanOrEqual(44)
 })
 
 test("a node's tab has its controls big enough too", async ({ page }) => {
   await openNodeSubscriptions(page, 1)
   const controls: [string, Locator][] = [
-    ['a switch', flipper(page, 'Sara', 'Node 1')],
     ['Share', row(page, 'Sara').getByRole('button', { name: 'Share', exact: true })],
     ['Edit', row(page, 'Sara').getByRole('button', { name: 'Edit Sara', exact: true })],
-    ['All subscriptions', page.getByRole('link', { name: 'All subscriptions' })],
     ['Add subscription', page.getByRole('button', { name: 'Add subscription' })],
   ]
   for (const [what, c] of controls) expect(await height(c), what).toBeGreaterThanOrEqual(44)
 })
 
-test('cards stack in one column, the switches of each two to a row, the tiles two by two', async ({ page }) => {
+test('cards stack in one column, the tiles two by two', async ({ page }) => {
   await openSubscriptions(page)
   const boxes = await Promise.all(['Ali', 'Dana', 'Kian'].map((n) => row(page, n).boundingBox()))
   expect(new Set(boxes.map((b) => Math.round(b!.x))).size).toBe(1)
   expect(boxes[1]!.y).toBeGreaterThan(boxes[0]!.y + boxes[0]!.height - 1)
   expect(boxes[2]!.y).toBeGreaterThan(boxes[1]!.y + boxes[1]!.height - 1)
-  // the places of a card: Node 1 and Node 2 side by side, each with its switch, and the status line above them
-  const cells = await Promise.all((await row(page, 'Sara').locator('ul > li').all()).map((li) => li.boundingBox()))
-  expect(cells).toHaveLength(2)
-  expect(Math.round(cells[0]!.y)).toBe(Math.round(cells[1]!.y))
-  expect(cells[1]!.x).toBeGreaterThan(cells[0]!.x + cells[0]!.width - 1)
-  await expect(row(page, 'Sara').locator('[data-status]')).toHaveText('Online on Node 1 · 3 connections')
-  // the node that is down says so to a screen reader, and under its name when a switch waits for it
-  await expect(row(page, 'Sara').locator('ul > li').nth(1)).toContainText(/Node 2\s*unreachable\s*when it is back/)
-  await expect(row(page, 'Ali').locator('ul > li').nth(1)).not.toContainText('when it is back')
-  // one Share button and one Edit button to a card
-  await expect(row(page, 'Sara').getByRole('button')).toHaveCount(2)
+  // the dot says how it is doing; a tap opens it
+  await expect(statusDot(page, 'Sara')).toHaveAccessibleName('Online. on Node 1 · 3 connections')
+  await statusDot(page, 'Sara').tap()
+  await expect(popover(page)).toContainText('on Node 1 · 3 connections')
+  await page.keyboard.press('Escape')
+  // beside it one Share button and one Edit button to a card
+  await expect(row(page, 'Sara').getByRole('button')).toHaveCount(3)
   const tiles = await page.locator('main .grid > div').all()
   expect(tiles).toHaveLength(4)
   const t = await Promise.all(tiles.map((x) => x.boundingBox()))
@@ -160,16 +159,17 @@ test('cards stack in one column, the switches of each two to a row, the tiles tw
   for (const x of tiles) expect(await x.evaluate((el) => Array.from(el.querySelectorAll('div')).every((d) => d.scrollWidth <= d.clientWidth + 1))).toBe(true)
 })
 
-test('the share sheet fits the screen, and everything in it can be reached', async ({ page }) => {
+test('the share dialog fits the screen, and everything in it can be reached', async ({ page }) => {
   await openSubscriptions(page)
   await row(page, 'Sara').getByRole('button', { name: 'Share', exact: true }).click()
   const d = dialog(page, "Share Sara's link")
   await expect(d.locator('[data-link]')).toBeVisible()
+  await settled(d)
   const view = page.viewportSize()!
   const box = (await d.boundingBox())!
   expect(box.height).toBeLessThanOrEqual(view.height * 0.92 + 2)
   expect(box.y).toBeGreaterThanOrEqual(0)
-  // the long link stays inside the sheet, on one line and shown whole
+  // the long link stays inside the dialog, on one line and shown whole
   for (const show of [false, true]) {
     if (show) await d.getByRole('button', { name: 'Show', exact: true }).click()
     const link = (await d.locator('[data-link]').boundingBox())!
@@ -185,18 +185,18 @@ test('the share sheet fits the screen, and everything in it can be reached', asy
   expect(r.x + r.width).toBeLessThanOrEqual(view.width)
 })
 
-test('a toast moves up while a sheet is open, clear of its buttons, and sits at the bottom when none is', async ({ page }) => {
+test('a toast sits at the bottom, clear of the buttons of a dialog that opens with it', async ({ page }) => {
   await openSubscriptions(page)
-  // no sheet: the bottom
-  await flipper(page, 'Kian', 'Node 1').click()
-  const first = toast(page, 'Kian switched on for Node 1')
+  await flip(page, 'Kian', 'Node 1', true)
+  const first = toast(page, 'Kian saved')
   await expect(first).toBeVisible()
   const view = page.viewportSize()!
+  await settled(first)
   const b = (await first.boundingBox())!
   expect(b.y).toBeGreaterThan(view.height / 2)
-  expect(b.y + b.height).toBeLessThanOrEqual(view.height - 12)
+  expect(b.y + b.height).toBeLessThanOrEqual(view.height)
+  await expect(first).toHaveCount(0)
 
-  // a sheet: the top, above it
   await page.getByRole('button', { name: 'Add subscription' }).click()
   const add = dialog(page, 'Add a subscription')
   await add.getByLabel('Name').fill('Nika')
@@ -204,10 +204,14 @@ test('a toast moves up while a sheet is open, clear of its buttons, and sits at 
   const note = toast(page, 'Nika added')
   await expect(note).toBeVisible()
   const share = dialog(page, "Share Nika's link")
-  await expect(share).toBeVisible()
+  await expect(share.locator('[data-link]')).toBeVisible()
+  await settled(share)
+  await settled(note)
   const t = (await note.boundingBox())!
-  const sheet = (await share.boundingBox())!
-  expect(t.y + t.height).toBeLessThanOrEqual(sheet.y)
+  for (const button of await share.getByRole('button').all()) {
+    const c = (await button.boundingBox())!
+    expect(c.y + c.height <= t.y || c.y >= t.y + t.height, (await button.innerText()) || 'Close').toBe(true)
+  }
 })
 
 for (const width of [412, 360, 320]) {
@@ -224,13 +228,15 @@ for (const width of [412, 360, 320]) {
         // (the header's buttons touch the edge of a 320 px screen, so this looks at what is under it)
         expect(await pastEdge(page), page.url()).toBeLessThanOrEqual(0)
         // everything in the toolbar is on the screen
-        for (const c of [add, page.getByText(lang === 'en' ? 'Limit reached' : 'به حد مجاز رسید')]) {
+        for (const c of [add, page.getByRole('searchbox')]) {
           const b = (await c.boundingBox())!
           expect(b.x).toBeGreaterThanOrEqual(0)
           expect(b.x + b.width).toBeLessThanOrEqual(width)
         }
-        await add.focus()
-        const tip = (await page.getByRole('tooltip').boundingBox())!
+        await add.tap({ force: true })
+        await expect(popover(page)).toBeVisible()
+        await settled(popover(page))
+        const tip = (await popover(page).boundingBox())!
         expect(tip.x).toBeGreaterThanOrEqual(0)
         expect(tip.x + tip.width).toBeLessThanOrEqual(width)
       }
@@ -238,14 +244,14 @@ for (const width of [412, 360, 320]) {
   }
 }
 
-test('the limit tooltip opens under the button, in the width of the row, on a tap', async ({ page, request }) => {
+test('the popover that explains the limit opens by the button, on a tap', async ({ page, request }) => {
   await fillToLimit(request)
   await openSubscriptions(page)
-  await expect(page.getByText('Limit reached')).toBeVisible()
   const button = page.getByRole('button', { name: 'Add subscription' })
   await button.tap({ force: true })
-  const tip = page.getByRole('tooltip')
+  const tip = popover(page)
   await expect(tip).toBeVisible()
+  await settled(tip)
   const box = (await tip.boundingBox())!
   const view = page.viewportSize()!
   expect(box.x).toBeGreaterThanOrEqual(0)

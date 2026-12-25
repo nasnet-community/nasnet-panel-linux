@@ -63,7 +63,8 @@ test('adds a node: the form, then the install job with its steps, then the finis
   await expect(toast(page, 'Node 3 added')).toBeVisible()
   // the list and the cap follow
   await expect(nodeCards(page)).toHaveCount(3)
-  await expect(page.getByRole('button', { name: 'Add node' })).toHaveAttribute('aria-disabled', 'true')
+  // behind the dialog, which hides the page from screen readers
+  await expect(page.getByRole('button', { name: 'Add node', includeHidden: true })).toHaveAttribute('aria-disabled', 'true')
   await expect(card(page, 'Node 3')).toContainText('Working')
 
   await done.getByRole('button', { name: 'Open node' }).click()
@@ -151,7 +152,7 @@ test('an install that fails after changing the server cleans it up, keeps no nod
   await expect(failed.getByText('Clean up the server')).toBeVisible()
   await expect(failed.getByText('Discard the node')).toBeVisible()
   await expect(failed).toContainText('The server was cleaned up, and nothing was kept.')
-  await expect(failed).toContainText('Local node reaches the node over its Domestic link, so the address must be on the domestic list.')
+  await expect(failed).toContainText('This router reaches the node over its Domestic link, so the address must be on the domestic list.')
   await expect(toast(page, 'Installation failed')).toBeVisible()
   // no node is left behind: the list and the cap are as they were
   await expect(failed.getByRole('button', { name: 'Open node' })).toHaveCount(0)

@@ -28,36 +28,42 @@ export async function setNode(request: APIRequestContext, state: NodeState) {
   expect(res.ok(), await res.text()).toBe(true)
 }
 
-type Tab = 'subscriptions' | 'status' | 'settings'
+type Tab = 'status' | 'subscriptions' | 'events' | 'settings'
 
 /** Opens a node's page on a tab and waits for its header. */
-export async function openNode(page: Page, id: number, tab: Tab = 'subscriptions', name: string | RegExp = `Node ${id}`) {
-  await page.goto(`/#/nodes/${id}${tab === 'subscriptions' ? '' : `/${tab}`}`)
+export async function openNode(page: Page, id: number, tab: Tab = 'status', name: string | RegExp = `Node ${id}`) {
+  await page.goto(`/#/nodes/${id}${tab === 'status' ? '' : `/${tab}`}`)
   await expect(page.getByRole('heading', { level: 1, name })).toBeVisible()
 }
 
-const MORE = /^(More actions|اقدام‌های بیشتر)$/
-
-/** Opens the header's more-actions menu. */
-export async function openMenu(page: Page) {
-  await page.getByRole('button', { name: MORE }).click()
-  await expect(page.getByRole('menu')).toBeVisible()
+/** The buttons that start something on a node: the pencil by its name, Remove in its header, the other two on its Settings tab. */
+export const nodeButton = {
+  rename: (page: Page) => page.getByRole('button', { name: /^(Rename node|تغییر نام نود)$/ }),
+  remove: (page: Page) => page.getByRole('group', { name: /^(Node actions|اقدام‌های نود)$/ }).getByRole('button', { name: /^(Remove|حذف)$/ }),
+  rotate: (page: Page) => page.getByRole('tabpanel').getByRole('button', { name: /^(Rotate keys|تعویض کلیدها)/ }),
+  renew: (page: Page) => page.getByRole('tabpanel').getByRole('button', { name: /^(Renew now|تمدید اکنون)$/ }),
 }
 
-/** An item of the open menu, by the start of its words (a hint under it is part of its name). */
-export const menuItem = (page: Page, name: string | RegExp) =>
-  page.getByRole('menuitem', { name: typeof name === 'string' ? new RegExp(`^${escape(name)}`) : name })
+/** Opens a tab of the page that is open, in either language. */
+export const openTab = (page: Page, tab: 'General' | 'Subscriptions' | 'Events' | 'Settings') =>
+  page.getByRole('tab', { name: { General: /^(General|عمومی)$/, Subscriptions: /^(Subscriptions|اشتراک‌ها)$/, Events: /^(Events|رویدادها)$/, Settings: /^(Settings|تنظیمات)$/ }[tab] }).click()
 
-/** A card of the Status or Settings tab, found by its heading (all of it: a dialog's title may hold the same words). */
+/** Presses one of those buttons, from whichever tab is open. */
+export async function start(page: Page, what: keyof typeof nodeButton) {
+  if (what === 'rotate' || what === 'renew') await openTab(page, 'Settings')
+  await nodeButton[what](page).click()
+}
+
+/** A card of the General tab or a setting of the Settings tab, found by its heading (all of it: a dialog's title may hold the same words). */
 export const panel = (page: Page, title: string) =>
-  page.getByRole('heading', { level: 2, name: title, exact: true }).locator('xpath=ancestor::div[contains(@class, "rounded-lg")][1]')
+  page.getByRole('heading', { level: 2, name: title, exact: true }).locator('xpath=(ancestor::section | ancestor::div[contains(@class, "rounded-lg")])[last()]')
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
 
-/** One row of a Status card: its label (all of it, so "Connections" is not "Connections now") and what it says. */
+/** One row of a General card: its label (all of it, so "Connections" is not "Connections now") and what it says. */
 export const row = (scope: Locator, label: string) => scope.locator('dt').filter({ hasText: new RegExp(`^${escape(label)}$`) }).locator('xpath=../..')
 
-/** The four chips at the top of the Status tab. */
+/** The four chips at the top of the General tab. */
 export const verdictChip = (page: Page, label: string, value: string | RegExp) =>
   page.locator('main ul').first().getByRole('listitem').filter({ hasText: label }).filter({ hasText: value })
 
@@ -74,29 +80,3 @@ export async function finishJob(page: Page, done: string | RegExp) {
 
 /** The width the page overflows its window by, which is none when nothing scrolls sideways. */
 export const overflow = (page: Page) => page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)
-
-/** The contrast ratio of an element's text on what is behind it (its own and its ancestors' backgrounds, blended). */
-export const contrast = (el: Locator) =>
-  el.first().evaluate((node) => {
-    const parse = (c: string) => {
-      const m = c.match(/rgba?\(([^)]+)\)/)![1].split(/[ ,/]+/).filter(Boolean).map(Number)
-      return { r: m[0], g: m[1], b: m[2], a: m[3] ?? 1 }
-    }
-    const chain: Element[] = []
-    for (let e: Element | null = node; e; e = e.parentElement) chain.unshift(e)
-    let bg = { r: 255, g: 255, b: 255 }
-    for (const e of chain) {
-      const c = parse(getComputedStyle(e).backgroundColor)
-      bg = { r: c.r * c.a + bg.r * (1 - c.a), g: c.g * c.a + bg.g * (1 - c.a), b: c.b * c.a + bg.b * (1 - c.a) }
-    }
-    const fg = parse(getComputedStyle(node).color)
-    const lum = (c: { r: number; g: number; b: number }) => {
-      const f = (v: number) => {
-        const s = v / 255
-        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-      }
-      return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
-    }
-    const [hi, lo] = [lum(fg), lum(bg)].sort((a, b) => b - a)
-    return (hi + 0.05) / (lo + 0.05)
-  })

@@ -1,10 +1,7 @@
 import { dialog, expect, test, toast } from './fixtures'
-import { confirmDialog, finishJob, openNode, panel, setNode } from './node-helpers'
+import { confirmDialog, finishJob, openNode, openTab, panel, setNode } from './node-helpers'
 
 const KEY = 'x7QnLw4Rk2VtB9yD0sEoUj3HaFcN6mXz8PqIg1KvTbA'
-
-// a renewed certificate has its whole year again
-const row365 = (page: import('@playwright/test').Page) => panel(page, 'Certificate').getByText('365 days', { exact: true })
 
 const settingsSent = (page: import('@playwright/test').Page) => page.waitForRequest((r) => r.url().endsWith('/api/nodes/1/settings') && r.method() === 'PATCH')
 
@@ -34,10 +31,9 @@ test.describe('the Settings tab', () => {
     await expect(cert).toContainText(/Valid until \d{1,2} \w{3} 20\d\d · renews by itself 30 days before/)
     await expect(cert.getByRole('button', { name: 'Renew now' })).toBeEnabled()
 
-    // the server name is for those who look for it
-    const advanced = page.getByRole('button', { name: /^Advanced/ })
-    await expect(advanced).toHaveAttribute('aria-expanded', 'false')
-    await expect(page.getByLabel('Server name', { exact: true })).toHaveCount(0)
+    const name = panel(page, 'Server name')
+    await expect(name).toContainText("The SNI. It is the Reality target's name unless you set another.")
+    await expect(name.getByRole('checkbox', { name: /^Same as the Reality target/ })).toBeChecked()
   })
 
   test('copies a key', async ({ page, context }) => {
@@ -58,7 +54,6 @@ test.describe('the Settings tab', () => {
       await expect(b).toBeDisabled()
       await expect(b).toHaveAttribute('title', 'Needs the router to reach this node')
     }
-    await page.getByRole('button', { name: /^Advanced/ }).click()
     await expect(page.getByLabel('Same as the Reality target')).toBeDisabled()
     await expect(page.getByRole('button', { name: 'Save server name…' })).toBeDisabled()
     // what the node has is still shown
@@ -236,7 +231,7 @@ test.describe('keys and the certificate', () => {
     await expect(keys.getByText('a1b2c3d4', { exact: true })).toHaveCount(0)
     await expect(keys.locator('code').nth(0)).toHaveText(/^[A-Za-z0-9_-]{43}$/)
     await expect(keys.locator('code').nth(1)).toHaveText(/^[0-9a-f]{8}$/)
-    await page.getByRole('tab', { name: 'Status' }).click()
+    await openTab(page, 'Events')
     await expect(panel(page, 'Recent events')).toContainText('Keys rotated')
   })
 
@@ -254,7 +249,8 @@ test.describe('keys and the certificate', () => {
   test('renews the certificate as a job, and its date moves on', async ({ page }) => {
     await openNode(page, 1, 'settings')
     const cert = panel(page, 'Certificate')
-    const before = await cert.innerText()
+    const date = cert.getByText(/^\d{1,2} \w{3} 20\d\d$/)
+    const before = await date.innerText()
     await cert.getByRole('button', { name: 'Renew now' }).click()
     const confirm = confirmDialog(page, 'Renew the certificate on Node 1?')
     await expect(confirm).toContainText('The node gets a new certificate from this router, valid for 12 months. Subscriptions keep their links.')
@@ -263,9 +259,12 @@ test.describe('keys and the certificate', () => {
     await expect(dialog(page, /^Certificate renewed/)).toBeVisible({ timeout: 20000 })
     await expect(toast(page, 'Certificate renewed · Node 1')).toBeVisible()
     await finishJob(page, /^Certificate renewed/)
-    await expect(cert).not.toHaveText(before)
-    await page.getByRole('tab', { name: 'Status' }).click()
-    await expect(row365(page)).toBeVisible()
+    await expect(date).not.toHaveText(before)
+    // a whole year again
+    const days = (Date.parse(await date.innerText()) - Date.now()) / 86_400_000
+    expect(days).toBeGreaterThan(363)
+    expect(days).toBeLessThan(367)
+    await openTab(page, 'Events')
     await expect(panel(page, 'Recent events')).toContainText('Certificate renewed')
   })
 })
@@ -273,7 +272,6 @@ test.describe('keys and the certificate', () => {
 test.describe('the server name', () => {
   test('is the Reality target\'s unless one is set, and setting one asks first', async ({ page }) => {
     await openNode(page, 1, 'settings')
-    await page.getByRole('button', { name: /^Advanced/ }).click()
     const same = page.getByLabel('Same as the Reality target')
     const name = page.getByRole('textbox', { name: 'Server name', exact: true })
     const save = page.getByRole('button', { name: 'Save server name…' })

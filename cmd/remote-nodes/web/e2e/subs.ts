@@ -2,8 +2,8 @@ import type { APIRequestContext, Locator, Page } from '@playwright/test'
 import qrcode from 'qrcode-generator'
 import { PAGE, expect } from './fixtures'
 
-// the page switches from cards to a table at Tailwind's md width
-const TABLE_FROM = 768
+// the page switches from cards to a table at Tailwind's lg width
+const TABLE_FROM = 1024
 
 /** Whether the lists show as a table: wide screens do, phones get cards. */
 export const isTable = (page: Page) => page.viewportSize()!.width >= TABLE_FROM
@@ -11,27 +11,50 @@ export const isTable = (page: Page) => page.viewportSize()!.width >= TABLE_FROM
 /** Opens the root Subscriptions tab once its list has loaded. */
 export async function openSubscriptions(page: Page) {
   await page.goto('/#/subscriptions')
-  await expect(page.getByRole('switch', { name: /^Sara on Node 1$|^Sara روی Node 1$/ })).toBeVisible()
+  await expect(page.getByRole('button', { name: /^(Edit|ویرایش) Sara$/ })).toBeVisible()
 }
 
 /** Opens a node's Subscriptions tab once its list has loaded. */
 export async function openNodeSubscriptions(page: Page, id: number) {
-  await page.goto(`/#/nodes/${id}`)
-  await expect(page.getByRole('switch', { name: /^Sara on Node \d$|^Sara روی Node \d$/ })).toBeVisible()
+  await page.goto(`/#/nodes/${id}/subscriptions`)
+  await expect(page.getByRole('button', { name: /^(Edit|ویرایش) Sara$/ })).toBeVisible()
 }
 
-/** One subscription's row in a table (its heading cell holds the name and, under it, how it is doing), or its card on a phone. */
+/** One subscription's row in a table (its first cell holds the name and how it is doing), or its card on a phone. */
 export const row = (page: Page, name: string): Locator =>
   isTable(page)
-    ? page.getByRole('row').filter({ has: page.getByRole('rowheader').getByText(name, { exact: true }) })
+    ? page.getByRole('row').filter({ has: page.getByRole('cell').first().getByText(name, { exact: true }) })
     : page.locator('main ul > li').filter({ has: page.getByText(name, { exact: true }) })
 
-/** The switch of a subscription on a node. */
+/** The dot before a subscription's name; its words (Online, where, how many connections) are its name to screen readers and open from it. */
+export const statusDot = (page: Page, name: string) => row(page, name).locator('[data-status]').getByRole('button')
+
+/** The switch of a subscription on a node, in its Edit dialog. */
 export const flipper = (page: Page, name: string, node: string, on = 'on') => page.getByRole('switch', { name: `${name} ${on} ${node}`, exact: true })
 
-/** The names of the subscriptions in the order they are listed, read from their first switch. */
-export const listed = (page: Page, node: string, on = 'on') =>
-  page.getByRole('switch', { name: new RegExp(` ${on} ${node}$`) }).evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')!.replace(/ \S+ Node \d$/, '')))
+/**
+ * Opens the Edit dialog and checks whether the subscription is on for a node. The dialog shows what the list held when
+ * it opened, and right after a save the list may still be loading, so it is opened again until the two agree.
+ */
+export async function openEditWith(page: Page, name: string, node: string, on: boolean) {
+  await expect(async () => {
+    await page.keyboard.press('Escape')
+    await expect(page.getByRole('dialog', { name: `Edit ${name}` })).toHaveCount(0)
+    await pick(page, name, 'Edit')
+    await expect(flipper(page, name, node)).toHaveAttribute('aria-checked', String(on), { timeout: 300 })
+  }).toPass({ timeout: 10000 })
+}
+
+/** Switches a subscription on or off on a node, the way the page does it: in the Edit dialog, with Save. */
+export async function flip(page: Page, name: string, node: string, to: boolean) {
+  await openEditWith(page, name, node, !to)
+  await flipper(page, name, node).click()
+  await page.getByRole('dialog', { name: `Edit ${name}` }).getByRole('button', { name: 'Save', exact: true }).click()
+}
+
+/** The names of the subscriptions in the order they are listed, read from their Edit buttons. */
+export const listed = (page: Page) =>
+  page.getByRole('button', { name: /^(Edit|ویرایش) \S/ }).evaluateAll((els) => els.map((e) => e.getAttribute('aria-label')!.replace(/^\S+ /, '')))
 
 /**
  * Starts one of a subscription's actions. Share and Edit are buttons of its row; resetting its usage and
@@ -83,30 +106,3 @@ export function qrPath(text: string): string {
 
 /** The path of the QR code the share dialog shows. */
 export const shownQrPath = (page: Page) => page.locator('[role="img"] svg path').first().getAttribute('d')
-
-/** The contrast ratio of an element's text on what is behind it (its own and its ancestors' backgrounds, blended). */
-export const contrast = (el: Locator) =>
-  el.first().evaluate((node) => {
-    const parse = (c: string) => {
-      const m = c.match(/rgba?\(([^)]+)\)/)![1].split(/[ ,/]+/).filter(Boolean).map(Number)
-      return { r: m[0], g: m[1], b: m[2], a: m[3] ?? 1 }
-    }
-    const chain: Element[] = []
-    for (let e: Element | null = node; e; e = e.parentElement) chain.unshift(e)
-    // from the page down: each background lies over the last
-    let bg = { r: 255, g: 255, b: 255 }
-    for (const e of chain) {
-      const c = parse(getComputedStyle(e).backgroundColor)
-      bg = { r: c.r * c.a + bg.r * (1 - c.a), g: c.g * c.a + bg.g * (1 - c.a), b: c.b * c.a + bg.b * (1 - c.a) }
-    }
-    const fg = parse(getComputedStyle(node).color)
-    const lum = (c: { r: number; g: number; b: number }) => {
-      const f = (v: number) => {
-        const s = v / 255
-        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-      }
-      return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
-    }
-    const [hi, lo] = [lum(fg), lum(bg)].sort((a, b) => b - a)
-    return (hi + 0.05) / (lo + 0.05)
-  })
