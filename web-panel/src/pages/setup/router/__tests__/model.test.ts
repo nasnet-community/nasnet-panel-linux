@@ -40,6 +40,15 @@ describe("what the answers add up to", () => {
         const second = { ...radio, phy: "phy1", if_name: "wlp5s0", interface_id: 6 }
         expect(model(joined, { radios: [radio, second] }, { starlink: "pass" }).card?.interface_id).toBe(6)
     })
+
+    it("takes the card with 2.4 GHz when only one can make the Wi-Fi", () => {
+        const ch = (number: number, freq_mhz: number) => ({ number, freq_mhz, no_ir: false, radar: false, disabled_by_regdomain: false })
+        const five = { ...radio, can_both_bands: false, bands: { "5g": [ch(36, 5180)] } }
+        const two = { ...five, phy: "phy1", if_name: "wlp5s0", interface_id: 6, bands: { "2g": [ch(6, 2437)] } }
+        expect(model(chosen(), { radios: [five, two] }).card?.interface_id).toBe(6)
+        expect(model(chosen(), { radios: [{ ...five, mode: "ap" }, two] }).card?.interface_id).toBe(5)
+        expect(model(chosen(), { radios: [five] }).card?.interface_id).toBe(5)
+    })
 })
 
 describe("the VPN server's step", () => {

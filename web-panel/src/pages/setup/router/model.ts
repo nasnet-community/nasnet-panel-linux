@@ -1,4 +1,5 @@
 import { defaultWAN } from "@/lib/wan-config"
+import { bandsOf } from "@/lib/wifi"
 import type { NetworkInterfaceView, RadioView } from "@/lib/types/network"
 import type { DetectPort, DetectView, SetupKind, SetupLine, SetupRequest } from "@/lib/types/setup"
 import type { HomeVPNWay, VPNServerRequest } from "@/lib/types/home-vpn"
@@ -209,7 +210,9 @@ export function buildModel(a: Answers, s: Secrets, known: Known, names: Record<L
     const joined = lines.filter((l) => l.via === "wifi").map((l) => radios.find((r) => r.interface_id === l.portId)?.phy)
     const card = radios
         .filter((r) => r.supports_ap && r.interface_id && !joined.includes(r.phy))
-        .sort((x, y) => Number(y.mode === "ap") - Number(x.mode === "ap") || Number(!!y.can_both_bands) - Number(!!x.can_both_bands))[0] ?? null
+        .sort((x, y) => Number(y.mode === "ap") - Number(x.mode === "ap") || Number(!!y.can_both_bands) - Number(!!x.can_both_bands)
+            // 2.4 GHz reaches further, for when only one of them makes the Wi-Fi
+            || Number(bandsOf(y).includes("2g")) - Number(bandsOf(x).includes("2g")))[0] ?? null
 
     const vpnServer = vpnServerOf(a, lines)
 

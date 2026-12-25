@@ -4,8 +4,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Switch } from "@/components/ui/switch"
 import { Field, Segment } from "@/components/router/parts"
 import { SecretInput } from "@/components/router/secret-input"
-import { beaconableChannels } from "@/lib/api/network"
-import { bandLabel, bandsOf, type WifiDraft } from "@/lib/wifi"
+import { bandLabel, homeBandsOf, homeChannels, type WifiDraft } from "@/lib/wifi"
 import { cn } from "@/lib/utils"
 import type { RadioView } from "@/lib/types/network"
 
@@ -24,9 +23,10 @@ interface Props {
 export function WifiFields({ radio, draft, password, errors, full, disabled, onChange }: Props) {
     const { t, i18n } = useTranslation("router")
     const stored = radio.mode === "ap" && !!radio.config?.ssid
-    const channels = beaconableChannels(radio, draft.band)
+    const known = homeChannels(radio, draft.band, draft.country)
+    const channels = known ?? []
     const left = (radio.bands[draft.band]?.length ?? 0) - channels.length
-    // it may be set to one that isn't offered any more, and that must stay visible
+    // it can be set while the list isn't known yet, and that must stay visible
     const gone = draft.channel !== 0 && !channels.some((c) => c.number === draft.channel)
     return (
         <fieldset disabled={disabled} className="grid gap-6 disabled:opacity-60">
@@ -48,10 +48,10 @@ export function WifiFields({ radio, draft, password, errors, full, disabled, onC
                             {!draft.both && (
                                 <div className="space-y-1.5">
                                     <p className="text-sm font-semibold">{t("wifi.band")}</p>
-                                    <Segment size="lg" label={t("wifi.band")} value={draft.band} disabled={disabled} options={bandsOf(radio).map((b) => ({ value: b, label: bandLabel(b) }))} onChange={(band) => onChange({ band, channel: 0 })} />
+                                    <Segment size="lg" label={t("wifi.band")} value={draft.band} disabled={disabled} options={homeBandsOf(radio).map((b) => ({ value: b, label: bandLabel(b) }))} onChange={(band) => onChange({ band, channel: 0 })} />
                                 </div>
                             )}
-                            <Field label={draft.both ? t("wifi.channelOn", { band: bandLabel(draft.band) }) : t("wifi.channel")} hint={left > 0 && channels.length > 0 ? t("wifi.fewer", { count: left }) : undefined}>
+                            <Field label={draft.both ? t("wifi.channelOn", { band: bandLabel(draft.band) }) : t("wifi.channel")} hint={!known ? t("wifi.channelLater") : left > 0 && channels.length > 0 ? t("wifi.fewer", { count: left }) : undefined}>
                                 {(c) => (
                                     <Select dir={i18n.dir()} value={String(draft.channel)} disabled={disabled} onValueChange={(v) => onChange({ channel: Number(v) })}>
                                         <SelectTrigger className="h-11! w-full" {...c}><SelectValue /></SelectTrigger>
@@ -64,13 +64,17 @@ export function WifiFields({ radio, draft, password, errors, full, disabled, onC
                                 )}
                             </Field>
                             <Field label={t("wifi.country")} hint={t(radio.country_code_set ? "wifi.countryHint" : "wifi.countryMissing")} error={errors.country}>
-                                {(c) => <Input {...c} dir="ltr" autoComplete="off" className="h-11 font-mono uppercase" maxLength={2} placeholder={t("wifi.automatic")} value={draft.country} onChange={(e) => onChange({ country: e.target.value.toUpperCase().replace(/[^A-Z]/g, "") })} />}
+                                {(c) => <Input {...c} dir="ltr" autoComplete="off" className="h-11 font-mono uppercase" maxLength={2} placeholder={t("wifi.automatic")} value={draft.country} onChange={(e) => {
+                                    const country = e.target.value.toUpperCase().replace(/[^A-Z]/g, "")
+                                    if (country !== draft.country) onChange({ country, channel: 0 })
+                                }} />}
                             </Field>
                         </div>
                     )}
                     {full && <Row label={t("wifi.hide")} hint={t("wifi.hideHint")} checked={draft.hidden} onChange={(hidden) => onChange({ hidden })} />}
                 </div>
             )}
+            {!full && errors.country && <p role="alert" className="text-sm text-destructive-text">{t("wifi.error.countryHidden")}</p>}
         </fieldset>
     )
 }

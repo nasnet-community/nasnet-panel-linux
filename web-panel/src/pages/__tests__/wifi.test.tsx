@@ -1,7 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { screen, waitFor, within } from "@testing-library/react"
+import { render, screen, waitFor, within } from "@testing-library/react"
+import { WifiFields } from "@/components/network/wifi-fields"
 import { ApiError } from "@/lib/api"
 import { toast } from "@/lib/toast"
+import { wifiDraft } from "@/lib/wifi"
 import type { RadioView, WifiNetwork } from "@/lib/types/network"
 import { applied, home, interfaces, lan, radio, wifiCard } from "@/test/fixtures/network"
 import { routerAdvanced, routerEasy } from "@/test/fixtures/setup"
@@ -91,6 +93,20 @@ describe("turning it on and off", () => {
         expect(sent("PUT /network/wifi/ap")[0]).toMatchObject({ ssid: "Rahimi Home", psk: "blue-kettle-42" })
     })
 
+    // Easy has no field for the country, so nothing about it may stop the button
+    it.each(["", "00", "98", "99"])("turns on while the router's country is %j", async (country_code) => {
+        const { user, sent } = await openRouterPage("/wifi", routerEasy, {
+            [RADIOS]: [radio({ config: undefined, can_both_bands: false, country_code, country_code_set: false })],
+            "PUT /network/wifi/ap": () => applied(),
+        })
+        await user.type(await screen.findByLabelText("Name"), "Rahimi Home")
+        await user.type(screen.getByLabelText("Password"), "blue-kettle-42")
+        await user.click(screen.getByRole("button", { name: "Turn on Wi-Fi" }))
+        await user.click(within(dialog()).getByRole("button", { name: "Turn on" }))
+        await within(dialog()).findByRole("timer")
+        expect(sent("PUT /network/wifi/ap")[0]).toMatchObject({ ssid: "Rahimi Home", country_code: "" })
+    })
+
     it("needs a password of 8 characters", async () => {
         const { user } = await openRouterPage("/wifi", routerEasy, { [RADIOS]: [unused] })
         await user.type(await screen.findByLabelText("Name"), "Rahimi Home")
@@ -135,6 +151,38 @@ describe("what only Advanced has", () => {
         await user.click(within(dialog()).getByRole("button", { name: "Save" }))
         await within(dialog()).findByRole("timer")
         expect(sent("PUT /network/wifi/ap")[0]).toMatchObject({ band: "2g", channel: 6, country_code: "DE", hidden: false })
+    })
+
+    it("goes back to an automatic channel when the country changes", async () => {
+        const { user, sent } = await openRouterPage("/wifi", routerAdvanced, { [RADIOS]: [alone], "PUT /network/wifi/ap": () => applied() })
+        const channel = await screen.findByRole("combobox", { name: "Channel" })
+        expect(channel).toHaveTextContent("36")
+        await user.clear(screen.getByLabelText("Country"))
+        await user.type(screen.getByLabelText("Country"), "fr")
+        expect(channel).toHaveTextContent("Automatic")
+        // the list it has is the one for DE
+        expect(screen.getByText("The list comes once Wi-Fi runs with this country.")).toBeVisible()
+        await user.click(channel)
+        expect(await screen.findAllByRole("option")).toHaveLength(1)
+        await user.keyboard("{Escape}")
+        await user.click(screen.getByRole("button", { name: "Save" }))
+        await user.click(within(dialog()).getByRole("button", { name: "Save" }))
+        await within(dialog()).findByRole("timer")
+        expect(sent("PUT /network/wifi/ap")[0]).toMatchObject({ band: "5g", channel: 0, country_code: "FR" })
+    })
+
+    it("doesn't offer 6 GHz, not even on a card that has it", async () => {
+        const six = { ...alone, bands: { ...alone.bands, "6g": [{ number: 37, freq_mhz: 6135, no_ir: false, radar: false, disabled_by_regdomain: false }] } }
+        await openRouterPage("/wifi", routerAdvanced, { [RADIOS]: [six] })
+        expect(await screen.findByRole("radio", { name: "5 GHz" })).toBeVisible()
+        expect(screen.getByRole("radio", { name: "2.4 GHz" })).toBeVisible()
+        expect(screen.queryByRole("radio", { name: "6 GHz" })).not.toBeInTheDocument()
+    })
+
+    // Half a country typed in Advanced is still there after switching to Easy
+    it("says in Easy what is wrong with a field that isn't there", () => {
+        render(<WifiFields radio={alone} draft={{ ...wifiDraft(alone), country: "D" }} errors={{ country: "Use two letters." }} full={false} onChange={() => {}} />)
+        expect(screen.getByRole("alert")).toHaveTextContent("The country has to be two letters. Change it in Advanced.")
     })
 
     it("lists every card and what it can do", async () => {

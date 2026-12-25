@@ -66,6 +66,31 @@ func TestWifiRepository_SaveWritesFalseAndZero(t *testing.T) {
 	}
 }
 
+// Older versions saved 6 GHz for the home, which never ran there
+func TestWifiRepository_AHomeWifiSavedOn6GHz(t *testing.T) {
+	ctx := context.Background()
+	r := NewWifiRepository(newWifiDB(t))
+	for id, mode := range map[uint]string{7: "ap", 8: "station"} {
+		if err := r.Save(ctx, &domain.WifiConfig{InterfaceID: id, Mode: mode, SSID: "nasnet",
+			PSK: "hunter2hunter2", CountryCode: "DE", Band: "6g", Channel: 37, Enabled: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := r.List(ctx)
+	if err != nil || len(rows) != 2 {
+		t.Fatalf("rows = %+v, %v", rows, err)
+	}
+	for _, row := range rows {
+		one, err := r.GetByInterface(ctx, row.InterfaceID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := map[string]string{"ap": "5g", "station": "6g"}[row.Mode]; row.Band != want || one.Band != want {
+			t.Errorf("%s = %q and %q, want %q", row.Mode, row.Band, one.Band, want)
+		}
+	}
+}
+
 func TestWifiRepository_SaveUpsertsByInterface(t *testing.T) {
 	ctx := context.Background()
 	r := NewWifiRepository(newWifiDB(t))

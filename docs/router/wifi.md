@@ -19,10 +19,10 @@ You need the local network turned on, and a radio that supports access point mod
    | Field | Rules |
    |-------|-------|
    | Network name | 1 to 32 bytes. Names with "star", "starlink", "vpn" or "iran" in them are refused: everyone nearby can read the name. |
-   | Passphrase | 8 to 63 characters. A network without a passphrase is not possible. |
+   | Passphrase | 8 to 63 characters, not a raw key of 64 digits. A network without a passphrase is not possible. |
    | Country | Required. Two letters, such as `IR`. Without it the radio may not transmit on most channels. |
-   | Band | 2.4 GHz, 5 GHz or 6 GHz, whichever the radio has |
-   | Channel | **Automatic**, or one from the list |
+   | Band | 2.4 GHz or 5 GHz, whichever the radio has. 6 GHz works only for joining a network. |
+   | Channel | **Automatic**, or one from the list. It goes back to automatic when the country or band changes. |
    | Hide the network name | Clients have to type the name in. Not a security measure. |
 
 3. Click **Turn on**, then **Keep these settings** within 90 seconds.

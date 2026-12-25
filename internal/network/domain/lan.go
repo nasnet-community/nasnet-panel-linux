@@ -61,3 +61,12 @@ type WifiConfig struct {
 	UpdatedAt time.Time      `json:"updated_at"`
 	DeletedAt gorm.DeletedAt `gorm:"index" json:"-"`
 }
+
+// AfterFind: older versions offered 6 GHz for the home Wi-Fi, but it could only
+// ever run on 5 GHz. A channel that doesn't fit is picked again.
+func (c *WifiConfig) AfterFind(*gorm.DB) error {
+	if c.Mode == "ap" && c.Band == "6g" {
+		c.Band = "5g"
+	}
+	return nil
+}

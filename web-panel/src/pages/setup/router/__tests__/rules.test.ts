@@ -110,6 +110,7 @@ describe("the home Wi-Fi", () => {
         const made = Array.from({ length: 20 }, newPassword)
         expect(made.every(goodPassword)).toBe(true)
         expect(new Set(made).size).toBe(20)
-        expect(["short", "کلمه عبور خانه", "a".repeat(64)].map(goodPassword)).toEqual([false, false, true])
+        // 64 digits are a raw key, and the router can't start with one
+        expect(["short", "کلمه عبور خانه", "a".repeat(64), "a".repeat(63)].map(goodPassword)).toEqual([false, false, false, true])
     })
 })
