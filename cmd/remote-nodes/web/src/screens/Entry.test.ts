@@ -62,6 +62,12 @@ describe('what needs attention', () => {
     expect(titles(off, 'fa')).toEqual(['این روتر آپ‌لینک داخلی ندارد', 'این روتر وی پی ان ندارد'])
   })
 
+  it('says the last report is an old one, whatever that report said', () => {
+    expect(titles(entry({ stale: true }))).toEqual(['No news from the router'])
+    expect(titles(entry({ stale: true, on: false, vpn: { state: 'offline', kind: 'wireguard', label: '' } }))).toEqual(['No news from the router', 'The VPN is offline'])
+    expect(titles(entry({ stale: true }), 'fa')).toEqual(['از روتر خبری نرسیده'])
+  })
+
   // a hub that has not heard from the router yet sends no version and ok: false
   it('says nothing of RouterOS before the router has reported its version', () => {
     const unheard = entry({ on: false, routerOS: { version: '', min: '7.20', ok: false }, checkedAt: null, domestic: 'missing', vpn: { state: 'missing', kind: '', label: '' }, bridge: 'stopped' })

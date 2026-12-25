@@ -89,7 +89,7 @@ const certReason = (n: Node, t: T) => (n.cert.validDays <= 0 ? t('node.reason.ce
 // --- the node page's list of notes -------------------------------------------------
 
 /** What a note's button does; the page supplies the handler. */
-export type NodeAct = 'updateXray' | 'checkAgain' | 'remove' | 'showJob' | 'openSettings' | 'renewCert'
+export type NodeAct = 'updateXray' | 'checkAgain' | 'remove' | 'showJob' | 'openFirstPage' | 'renewCert'
 
 export interface NodeNote {
   id: string
@@ -148,7 +148,7 @@ export function nodeNotes(n: Node, o: { t: T; fmt: Format; xray?: string; now?: 
       case 'certExpiring':
         return note(issue, n.cert.validDays <= 3 ? 'danger' : 'warn', certReason(n, t), t('note.cert.detail'), [{ id: 'renewCert', primary: true }])
       case 'entryOff':
-        return note(issue, 'info', t('note.entryOff.title'), t('note.entryOff.detail'), [{ id: 'openSettings' }])
+        return note(issue, 'info', t('note.entryOff.title'), t('note.entryOff.detail'), [{ id: 'openFirstPage' }])
     }
   })
 }

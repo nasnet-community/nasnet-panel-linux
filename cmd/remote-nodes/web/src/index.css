@@ -8,6 +8,12 @@
 
 @source './';
 
+/* a shade darker than the design system's, so grey text on the page's grey and amber on its tint stay at 4.5:1 */
+[data-theme='light'] {
+  --muted-foreground: #5b6b80;
+  --warning-text: #8a5a00;
+}
+
 /* What the page adds to the theme's base layer. */
 @layer base {
   html,
@@ -35,6 +41,23 @@
     color: inherit;
     border-radius: 2px;
     box-shadow: 0 0 0 1px var(--warning);
+  }
+}
+
+/* 44 px for thumbs, on what the design system's dialogs draw themselves and give no class for: the close cross, which
+   stays where it was, and a question's buttons. */
+@media (max-width: 639px) {
+  [data-slot='dialog-content'] > button:last-child {
+    top: 0.375rem;
+    display: grid;
+    width: 2.75rem;
+    height: 2.75rem;
+    place-items: center;
+    inset-inline-end: 0.375rem;
+  }
+
+  [data-slot='alert-dialog-content'] button {
+    min-height: 2.75rem;
   }
 }
 

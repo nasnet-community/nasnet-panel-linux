@@ -48,10 +48,10 @@ export function RouterStatusTab({ local }: { local: Local }) {
           <h2 className="font-semibold">{t('traffic.title.router')}</h2>
           <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
             <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className="size-2.5 shrink-0 rounded-sm bg-success" /> {t('traffic.down')} <b className="tabular text-foreground">{usage.live ? fmt.rate(usage.rateDown) : '–'}</b>
+              <span aria-hidden="true" className="size-2.5 shrink-0 rounded-sm bg-success-text" /> {t('traffic.down')} <b className="tabular text-foreground">{usage.live ? fmt.rate(usage.rateDown) : '–'}</b>
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span aria-hidden="true" className="size-2.5 shrink-0 rounded-sm bg-warning" /> {t('traffic.up')} <b className="tabular text-foreground">{usage.live ? fmt.rate(usage.rateUp) : '–'}</b>
+              <span aria-hidden="true" className="size-2.5 shrink-0 rounded-sm bg-warning-text" /> {t('traffic.up')} <b className="tabular text-foreground">{usage.live ? fmt.rate(usage.rateUp) : '–'}</b>
             </span>
           </div>
         </div>

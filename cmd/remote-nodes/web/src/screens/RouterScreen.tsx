@@ -94,7 +94,7 @@ export function RouterScreen({ tab }: { tab: NodeTab }) {
   const acts: Record<RouterAct, () => void> = {
     setName: () => setModal({ kind: 'name' }),
     setTarget: () => setModal({ kind: 'target' }),
-    openSettings: () => navigate({ page: 'root', tab: 'backup' }),
+    openFirstPage: () => navigate({ page: 'root', tab: 'nodes' }),
   }
   const notes: AttentionItem[] = routerNotes(local, entry, t).map((note) => ({
     tone: note.tone,
@@ -151,7 +151,7 @@ export function RouterScreen({ tab }: { tab: NodeTab }) {
         <>
           <AttentionList list={notes} />
 
-          <Tabs vertical label={t('router.tabs')} idBase="router" tabs={tabs} value={tab} onChange={(next) => navigate({ page: 'router', tab: next })}>
+          <Tabs vertical tight label={t('router.tabs')} idBase="router" tabs={tabs} value={tab} onChange={(next) => navigate({ page: 'router', tab: next })}>
           <div role="tabpanel" id="router-panel" aria-labelledby={`router-${tab}`}>
             {tab === 'subscriptions' && <PlaceSubscriptions place={{ id: 'router', name: t('router.name'), down: routerDown(local), usage: local.usage }} />}
             {tab === 'status' && <RouterStatusTab local={local} />}

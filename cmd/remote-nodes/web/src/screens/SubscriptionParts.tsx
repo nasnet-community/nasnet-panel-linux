@@ -15,11 +15,11 @@ const TILE = {
 
 /** One number of the row above a list, with what it is and a small line under it: nasnet-ui's StatCard, as nasnet-panel's stat strips are. */
 export function Tile({ kind, label, value, unit, sub }: { kind: keyof typeof TILE; label: string; value: ReactNode; unit?: string; sub: string }) {
-  return <StatCard className="min-w-0" icon={TILE[kind].icon} tone={TILE[kind].tone} label={label} value={<span className="tabular">{value}</span>} aside={unit} hint={sub || undefined} />
+  return <StatCard className="min-w-0" icon={TILE[kind].icon} tone={TILE[kind].tone} label={label} value={<span className="tabular">{value}</span>} aside={unit} hint={sub ? <span className="whitespace-normal">{sub}</span> : undefined} />
 }
 
-/** The four tiles, two by two on a phone. */
-export const Tiles = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">{children}</div>
+/** The four tiles, two by two until all four fit in a row. */
+export const Tiles = ({ children }: { children: ReactNode }) => <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">{children}</div>
 
 /** When `data` last changed, which for a polled list is when the last load arrived. */
 export function useLoadedAt(data: unknown): number | null {

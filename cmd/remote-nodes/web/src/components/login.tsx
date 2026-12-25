@@ -1,52 +1,62 @@
-import { useId, type ReactNode } from 'react'
+import { useEffect, useId, useState, type ReactNode } from 'react'
 import { useLang, type MsgKey } from '../i18n'
 import type { Login, ProbeResult, RemoveRequest } from '../lib/api'
 import { KeyRound, TriangleAlert } from './icons'
 import { Checkbox, Choice, Field, Input, Textarea, cx } from './ui'
 
-// Lives only in component state for one submission; never persisted.
 export interface LoginForm {
   sshPort: string
   sshUser: string
   method: 'password' | 'key'
+}
+
+/**
+ * The secrets as they are typed: one object, written in place and never copied, for one submission; never persisted.
+ * They are in no prop and no state of their own: the element tree keeps old copies of both until something above
+ * renders again, which may be never, and a password in one would outlive its dialog.
+ */
+export interface Secrets {
   password: string
   privateKey: string
   passphrase: string
+}
+
+export const noSecrets = (): Secrets => ({ password: '', privateKey: '', passphrase: '' })
+
+export function wipe(s: Secrets) {
+  s.password = s.privateKey = s.passphrase = ''
+}
+
+/** The secrets of one dialog, gone when it closes. */
+export function useSecrets(): Secrets {
+  const [secrets] = useState(noSecrets)
+  useEffect(() => () => wipe(secrets), [])
+  return secrets
 }
 
 export const emptyLogin = (sshPort = 22, sshUser = 'root'): LoginForm => ({
   sshPort: String(sshPort || 22),
   sshUser: sshUser || 'root',
   method: 'password',
-  password: '',
-  privateKey: '',
-  passphrase: '',
-})
-
-export const withoutSecrets = (f: LoginForm): LoginForm => ({
-  ...f,
-  password: '',
-  privateKey: '',
-  passphrase: '',
 })
 
 /** What is wrong with the login, as the key of the message to show, or null. */
-export function loginError(f: LoginForm): MsgKey | null {
+export function loginError(f: LoginForm, s: Secrets): MsgKey | null {
   const port = Number(f.sshPort)
   if (!Number.isInteger(port) || port < 1 || port > 65535) return 'login.errPort'
   if (!f.sshUser.trim()) return 'login.errUser'
-  if (f.method === 'password' && !f.password) return 'login.errPassword'
-  if (f.method === 'key' && !f.privateKey.trim()) return 'login.errKey'
+  if (f.method === 'password' && !s.password) return 'login.errPassword'
+  if (f.method === 'key' && !s.privateKey.trim()) return 'login.errKey'
   return null
 }
 
 /** The login to send: only the secret that was chosen. */
-export function toLogin(f: LoginForm, hostKey: string): Login {
+export function toLogin(f: LoginForm, s: Secrets, hostKey: string): Login {
   const login: Login = { sshPort: Number(f.sshPort), sshUser: f.sshUser.trim(), hostKey }
-  if (f.method === 'password') login.password = f.password
+  if (f.method === 'password') login.password = s.password
   else {
-    login.privateKey = f.privateKey
-    if (f.passphrase) login.passphrase = f.passphrase
+    login.privateKey = s.privateKey
+    if (s.passphrase) login.passphrase = s.passphrase
   }
   return login
 }
@@ -63,7 +73,7 @@ export function clearSecrets(root: ParentNode | null) {
 }
 
 /** A removal that signs in to the server and takes the agent off it. */
-export const removeWithLogin = (f: LoginForm, hostKey: string): RemoveRequest => ({ login: toLogin(f, hostKey) })
+export const removeWithLogin = (f: LoginForm, s: Secrets, hostKey: string): RemoveRequest => ({ login: toLogin(f, s, hostKey) })
 
 /** A removal that only forgets the node and leaves the server as it is. The hub wants a login or this, never neither. */
 export const forgetOnly = (): RemoveRequest => ({ force: true })
@@ -77,11 +87,14 @@ const METHODS = [
 export function LoginFields({
   form,
   onChange,
+  secrets,
   host,
   afterHost,
 }: {
   form: LoginForm
   onChange: (f: LoginForm) => void
+  /** Written in place as the fields are typed in, and read back when they are shown again. */
+  secrets: Secrets
   /** A host field to put in front of the port, on the same row. */
   host?: ReactNode
   /** A line under the host and port row. */
@@ -90,6 +103,15 @@ export function LoginFields({
   const { t } = useLang()
   const methodId = useId()
   const set = (k: keyof LoginForm) => (e: { target: { value: string } }) => onChange({ ...form, [k]: e.target.value })
+  // the field itself shows what is typed; a value prop would put the secret in the element tree
+  const secret = (k: keyof Secrets) => ({
+    ref: (el: HTMLInputElement | HTMLTextAreaElement | null) => {
+      if (el && el.value !== secrets[k]) el.value = secrets[k]
+    },
+    onChange: (e: { target: { value: string } }) => {
+      secrets[k] = e.target.value
+    },
+  })
   // what is typed here is Latin (names, numbers, keys), so it reads left to right in a right-to-left page too
   return (
     <>
@@ -114,7 +136,7 @@ export function LoginFields({
       </div>
       {form.method === 'password' ? (
         <Field label={t('login.password')} className="col-span-6">
-          {(p) => <Input {...p} dir="ltr" required type="password" value={form.password} onChange={set('password')} autoComplete="new-password" />}
+          {(p) => <Input {...p} dir="ltr" required type="password" {...secret('password')} autoComplete="new-password" />}
         </Field>
       ) : (
         <>
@@ -124,8 +146,7 @@ export function LoginFields({
                 {...p}
                 dir="ltr"
                 required
-                value={form.privateKey}
-                onChange={set('privateKey')}
+                {...secret('privateKey')}
                 spellCheck={false}
                 autoComplete="off"
                 placeholder="-----BEGIN OPENSSH PRIVATE KEY-----"
@@ -133,7 +154,7 @@ export function LoginFields({
             )}
           </Field>
           <Field label={t('login.passphrase')} hint={t('login.passphraseHint')} className="col-span-6">
-            {(p) => <Input {...p} dir="ltr" type="password" value={form.passphrase} onChange={set('passphrase')} autoComplete="new-password" />}
+            {(p) => <Input {...p} dir="ltr" type="password" {...secret('passphrase')} autoComplete="new-password" />}
           </Field>
         </>
       )}

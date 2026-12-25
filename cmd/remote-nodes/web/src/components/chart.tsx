@@ -8,7 +8,8 @@ const H = 240
 
 /**
  * The last 15 minutes of a node's traffic: download in green over a light fill, upload
- * in amber. Everything is placed from the left, so it stays a timeline, oldest first, in Persian too,
+ * in amber, in the shades the theme has for text, since the plain ones are too pale on a white card.
+ * Everything is placed from the left, so it stays a timeline, oldest first, in Persian too,
  * while the words read in the page's direction. Screen readers get one sentence in place of the drawing.
  */
 export function TrafficChart({ traffic, now }: { traffic: Traffic; now: number }) {
@@ -58,16 +59,16 @@ export function TrafficChart({ traffic, now }: { traffic: Traffic; now: number }
           {p.drawn && (
             <>
               <path d={p.area} fill="var(--success)" opacity={0.15} />
-              <path d={p.down} fill="none" stroke="var(--success)" strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
-              <path d={p.up} fill="none" stroke="var(--warning)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+              <path d={p.down} fill="none" stroke="var(--success-text)" strokeWidth={2} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
+              <path d={p.up} fill="none" stroke="var(--warning-text)" strokeWidth={1.5} vectorEffect="non-scaling-stroke" strokeLinejoin="round" />
             </>
           )}
         </svg>
         {pt && (
           <>
             <div aria-hidden="true" className="pointer-events-none absolute inset-y-0 w-px bg-border-strong" style={{ left: `${pt.x * 100}%` }} />
-            <span aria-hidden="true" className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-success" style={{ left: `${pt.x * 100}%`, top: `${pt.yDown * 100}%` }} />
-            <span aria-hidden="true" className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-warning" style={{ left: `${pt.x * 100}%`, top: `${pt.yUp * 100}%` }} />
+            <span aria-hidden="true" className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-success-text" style={{ left: `${pt.x * 100}%`, top: `${pt.yDown * 100}%` }} />
+            <span aria-hidden="true" className="pointer-events-none absolute size-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border-2 border-card bg-warning-text" style={{ left: `${pt.x * 100}%`, top: `${pt.yUp * 100}%` }} />
             {/* on the side with more room, so it never runs off the chart */}
             <div
               aria-hidden="true"
@@ -77,14 +78,14 @@ export function TrafficChart({ traffic, now }: { traffic: Traffic; now: number }
               <span className="text-muted-foreground">{fmt.secondsAgo(pt.at, now)}</span>
               <span className="flex items-center justify-between gap-4">
                 <span className="flex items-center gap-1.5">
-                  <span aria-hidden="true" className="size-2.5 shrink-0 rounded-sm bg-success" />
+                  <span aria-hidden="true" className="size-2.5 shrink-0 rounded-sm bg-success-text" />
                   {t('traffic.down')}
                 </span>
                 <b className="tabular font-semibold">{fmt.rate(pt.down)}</b>
               </span>
               <span className="flex items-center justify-between gap-4">
                 <span className="flex items-center gap-1.5">
-                  <span aria-hidden="true" className="size-2.5 shrink-0 rounded-sm bg-warning" />
+                  <span aria-hidden="true" className="size-2.5 shrink-0 rounded-sm bg-warning-text" />
                   {t('traffic.up')}
                 </span>
                 <b className="tabular font-semibold">{fmt.rate(pt.up)}</b>

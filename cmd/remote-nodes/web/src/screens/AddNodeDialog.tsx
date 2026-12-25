@@ -11,7 +11,8 @@ import {
   keyTrusted,
   loginError,
   toLogin,
-  withoutSecrets,
+  useSecrets,
+  wipe,
   type LoginForm,
 } from '../components/login'
 import { Button, Dialog, Disclosure, ErrorBox, Field, Input, useToast } from '../components/ui'
@@ -91,6 +92,7 @@ function AddNode({ nodes, initial, onClose, onStarted, onInstalled, onOpenNode }
       : { host: '', name: '', entryPort: '443', target: '' },
   )
   const [login, setLogin] = useState<LoginForm>(() => (initial ? emptyLogin(initial.sshPort || 22, initial.sshUser || lastUser) : emptyLogin(22, lastUser)))
+  const secrets = useSecrets()
   const [stage, setStage] = useState<Stage>('form')
   const [key, setKey] = useState<ProbeResult | null>(null)
   const [ackChanged, setAckChanged] = useState(false)
@@ -135,7 +137,7 @@ function AddNode({ nodes, initial, onClose, onStarted, onInstalled, onOpenNode }
       held.current = req
       waiting.current = null
       // the secrets are kept in `held` and nowhere else, not in the form's state or its fields
-      setLogin(withoutSecrets)
+      wipe(secrets)
       clearSecrets(document.getElementById('add-node'))
       setNamed(req.name)
       setJobId(id)
@@ -160,7 +162,7 @@ function AddNode({ nodes, initial, onClose, onStarted, onInstalled, onOpenNode }
     e.preventDefault()
     const ssh = Number(login.sshPort)
     const problem =
-      loginError(login) ?? (!form.host.trim() ? 'add.errHost' : badPort(Number(form.entryPort), ssh) ? 'add.errEntryPort' : null)
+      loginError(login, secrets) ?? (!form.host.trim() ? 'add.errHost' : badPort(Number(form.entryPort), ssh) ? 'add.errEntryPort' : null)
     if (problem) return setError(t(problem))
     // typed as the settings dialog takes one; the field is in Advanced, which may be closed, so the problem is said below the form, as the entry port's is
     if (targetInvalid) return setError(t('hs.invalid', { example: EXAMPLE_TARGET }))
@@ -174,7 +176,7 @@ function AddNode({ nodes, initial, onClose, onStarted, onInstalled, onOpenNode }
       const probe = await api.probe({ host: form.host.trim(), sshPort: ssh, sshUser: login.sshUser.trim() })
       setKey(probe)
       setAckChanged(false)
-      const req: InstallRequest = { ...toLogin(login, probe.fingerprint), host: form.host.trim(), name: chosen, entryPort: Number(form.entryPort) }
+      const req: InstallRequest = { ...toLogin(login, secrets, probe.fingerprint), host: form.host.trim(), name: chosen, entryPort: Number(form.entryPort) }
       if (target) req.handshakeTarget = target
       // a first key is pinned as it is, like ssh does; only a changed one stops to ask
       if (!keyNeedsTrust(probe)) {
@@ -317,6 +319,7 @@ function AddNode({ nodes, initial, onClose, onStarted, onInstalled, onOpenNode }
           <LoginFields
             form={login}
             onChange={setLogin}
+            secrets={secrets}
             host={
               <Field label={t('add.host')} className="col-span-4">
                 {(p) => (

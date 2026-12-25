@@ -14,12 +14,15 @@ const CHIP: Record<VerdictTone, [string, string, string]> = {
 export function VerdictChip({ tone, label, value, small = false }: { tone: VerdictTone; label: string; value: string; /** under a verdict's title: a smaller chip */ small?: boolean }) {
   const [bg, dot, text] = CHIP[tone]
   return (
-    <li className={cx('flex items-center rounded-md', small ? 'gap-1.5 px-2 py-0.5 text-xs' : 'gap-2 px-3 py-1.5 text-sm', bg)}>
-      <span className={cx('flex items-center text-muted-foreground', small ? 'gap-1.5' : 'gap-2')}>
-        <span className={cx('rounded-full', small ? 'h-1.5 w-1.5' : 'h-2 w-2', dot)} />
-        {label}
+    // the tint lies on the card's colour, or on the page's grey its text gets hard to read
+    <li className="rounded-md bg-card">
+      <span className={cx('flex items-center rounded-md', small ? 'gap-1.5 px-2 py-0.5 text-xs' : 'gap-2 px-3 py-1.5 text-sm', bg)}>
+        <span className={cx('flex items-center text-muted-foreground', small ? 'gap-1.5' : 'gap-2')}>
+          <span className={cx('rounded-full', small ? 'h-1.5 w-1.5' : 'h-2 w-2', dot)} />
+          {label}
+        </span>
+        <b className={cx('font-semibold', text)}>{value}</b>
       </span>
-      <b className={cx('font-semibold', text)}>{value}</b>
     </li>
   )
 }

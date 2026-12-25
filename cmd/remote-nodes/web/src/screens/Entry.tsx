@@ -37,10 +37,12 @@ export function entryChips(e: Entry, t: T): { key: string; tone: VerdictTone; la
 /** RouterOS is older than the plugin needs. Before the router has reported there is no version, and nothing to say. */
 export const routerOSTooOld = (e: Entry) => !e.routerOS.ok && e.routerOS.version !== ''
 
-/** Why entry is off, as items for the attention list. */
+/** Why entry is off, or can't be told, as items for the attention list. */
 export function entryAttention(e: Entry, t: T): AttentionItem[] {
   const setup = [{ label: t('attn.openSetup'), href: PANEL_SETUP }]
   const out: AttentionItem[] = []
+  // the badges above show the last report, however old it is
+  if (e.stale) out.push({ tone: 'warn', title: t('attn.stale.title'), detail: t('attn.stale.detail') })
   if (routerOSTooOld(e))
     out.push({ tone: 'warn', title: t('attn.routerOS.title', { version: e.routerOS.version }), detail: t('attn.routerOS.detail', { min: e.routerOS.min }) })
   if (e.domestic === 'missing') out.push({ tone: 'warn', title: t('attn.noDomestic.title'), detail: t('attn.noDomestic.detail'), acts: setup })

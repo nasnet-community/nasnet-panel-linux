@@ -48,16 +48,17 @@ function NodeCard({ node }: { node: Node }) {
   const started = node.installing ? jobs.get(node.installing.jobId)?.startedAt : undefined
   const num = (text: string) => <b className="text-lg font-semibold text-foreground">{text}</b>
   return (
-    <div className="relative">
+    // min-w-0, or a long name or address makes the card wider than a narrow phone
+    <div className="relative min-w-0">
       <RouteLink to={{ page: 'node', id: node.id }} className="group block h-full">
         <Card className="flex h-full flex-col gap-3 p-4 transition group-hover:border-border-strong">
           <div className="flex items-start gap-3 pe-8">
             <PlaceIcon />
             <div className="min-w-0 flex-1">
-              <div dir="auto" className="truncate font-semibold">
+              <div dir="auto" className="truncate font-semibold rtl:text-right">
                 {node.name}
               </div>
-              <div dir="ltr" className="truncate text-start font-mono text-xs text-muted-foreground">
+              <div dir="ltr" className="truncate font-mono text-xs text-muted-foreground rtl:text-right">
                 {node.host}
               </div>
             </div>
@@ -107,7 +108,7 @@ function AddNodeTile({ full, max, onAdd }: { full: boolean; max: number; onAdd: 
         aria-disabled={full || undefined}
         aria-describedby={full ? 'cap-tip' : undefined}
         onClick={onAdd}
-        className="flex h-full min-h-28 w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border-strong p-4 text-sm font-medium text-muted-foreground transition hover:border-success hover:text-success focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:border-border-strong aria-disabled:hover:text-muted-foreground"
+        className="flex h-full min-h-28 w-full flex-col items-center justify-center gap-2 rounded-xl border-2 border-dashed border-border-strong p-4 text-sm font-medium text-muted-foreground transition hover:border-success hover:text-success-text focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:border-border-strong aria-disabled:hover:text-muted-foreground"
       >
         <Plus className="h-5 w-5" /> {t('nodes.add')}
       </button>

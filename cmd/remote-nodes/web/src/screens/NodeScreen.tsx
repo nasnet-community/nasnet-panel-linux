@@ -211,7 +211,7 @@ export function NodeScreen({ id, tab }: { id: string; tab: NodeTab }) {
     checkAgain: () => void checkAgain(),
     remove: () => setModal({ kind: 'remove' }),
     showJob: () => node.installing && jobs.open(node.installing.jobId),
-    openSettings: () => navigate({ page: 'root', tab: 'backup' }),
+    openFirstPage: () => navigate({ page: 'root', tab: 'nodes' }),
     renewCert: () => setModal({ kind: 'renew' }),
   }
   const notes: AttentionItem[] = nodeNotes(node, { t, fmt, xray: config.data?.xray }).map((note) => ({
@@ -231,7 +231,7 @@ export function NodeScreen({ id, tab }: { id: string; tab: NodeTab }) {
             <h1 dir="auto" className="min-w-0 max-w-full truncate text-lg font-semibold">
               {node.name}
             </h1>
-            <Button size="sm" variant="ghost" className="-ms-1 size-7 p-0" aria-label={t('rename.title')} title={t('rename.title')} onClick={() => setModal({ kind: 'rename' })}>
+            <Button size="sm" variant="ghost" className="-ms-1 size-7 p-0 max-sm:-my-2 max-sm:size-11" aria-label={t('rename.title')} title={t('rename.title')} onClick={() => setModal({ kind: 'rename' })}>
               <Pencil className="h-3.5 w-3.5" />
             </Button>
             <Badge tone={h.tone} icon={node.installing ? <Spinner className="size-3 text-current" /> : undefined}>
@@ -271,7 +271,7 @@ export function NodeScreen({ id, tab }: { id: string; tab: NodeTab }) {
       {detail.error != null && <ErrorBox>{errorText(detail.error)}</ErrorBox>}
       <AttentionList list={notes} />
 
-      <Tabs vertical label={t('tabs.node')} idBase="node" tabs={tabs} value={tab} onChange={(next) => navigate({ page: 'node', id, tab: next })}>
+      <Tabs vertical tight label={t('tabs.node')} idBase="node" tabs={tabs} value={tab} onChange={(next) => navigate({ page: 'node', id, tab: next })}>
       <div role="tabpanel" id="node-panel" aria-labelledby={`node-${tab}`}>
         {tab === 'subscriptions' && <NodeSubscriptionsTab node={node} />}
         {tab === 'status' && (node.installing || !node.registered ? <Waiting node={node} /> : <NodeStatusTab node={node} />)}
