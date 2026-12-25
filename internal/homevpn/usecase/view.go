@@ -157,11 +157,11 @@ func (s *Service) health(sv server, line domain.LineStatus, tunnelUp bool) domai
 	s.mu.Unlock()
 	wrong := map[domain.Health]bool{
 		domain.VPNDown:        !line.VPNUp,
-		domain.LineDown:       !line.Up,
+		domain.LineDown:       !line.Up && !line.Unknown,
 		domain.VPSDown:        sv.VPS != nil && !tunnelUp && !fresh,
 		domain.PortClosed:     sv.Modem != nil && sv.Modem.Outside == domain.OutsideNotReached,
 		domain.AddressChanged: sv.Changed != nil,
-		domain.Starting:       sv.VPS != nil && !tunnelUp,
+		domain.Starting:       line.Unknown || (sv.VPS != nil && !tunnelUp),
 		domain.Working:        true,
 	}
 	return domain.Healths[slices.IndexFunc(domain.Healths, func(h domain.Health) bool { return wrong[h] })]

@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"errors"
+	"fmt"
 	"net/netip"
 	"slices"
 	"testing"
@@ -207,4 +208,91 @@ func TestTheNetworkChangesForLong(t *testing.T) {
 	if err := p.patiently(t.Context(), busy); !errors.Is(err, domain.ErrNetworkBusy) {
 		t.Errorf("out of patience: %v", err)
 	}
+}
+
+// The check says what is in the way before anything is set up.
+func TestCheckAPort(t *testing.T) {
+	w := newWorld(t)
+	p := w.boot().start()
+	w.holders = map[int]string{22: "sshd"}
+	got := p.checked(t, domain.CheckRequest{Kind: domain.WayPublicIP, Port: 22, Call: true}).PublicIP
+	if got.PortTakenBy != "sshd" || got.PortFree != 8443 || !w.did("CheckPublicIP 22 false") {
+		t.Errorf("%+v %q", got, w.List())
+	}
+	if got = p.checked(t, domain.CheckRequest{Kind: domain.WayPublicIP, Port: 2053}).PublicIP; got.PortTakenBy != "" {
+		t.Errorf("%+v", got)
+	}
+}
+
+// Another port on the VPS is looked at with the login the panel still holds.
+func TestCheckAPortOnTheVPS(t *testing.T) {
+	w := newWorld(t)
+	p := w.boot().start()
+	w.VPS.Holders = map[int]string{2053: "x-ui"}
+	look := func(id string, port int) *domain.VPSCheck {
+		req := vpsCheck()
+		req.Login, req.LoginID, req.Port = domain.Login{}, id, port
+		return p.checked(t, req).VPS
+	}
+	first := p.checked(t, vpsCheck()).VPS
+	taken := look(first.LoginID, 2053)
+	if taken.Result != domain.VPSReady || taken.Port != 443 || taken.PortTakenBy != "x-ui" || taken.LoginID == "" {
+		t.Errorf("%+v", taken)
+	}
+	if free := look(taken.LoginID, 2083); free.Port != 2083 || free.PortTakenBy != "" {
+		t.Errorf("%+v", free)
+	}
+	if gone := look("another", 2083); gone.Result != domain.VPSLoginFailed {
+		t.Errorf("a login nobody knows: %+v", gone)
+	}
+	w.fail("LookAtVPS", fmt.Errorf("ssh: tried %q with root", password))
+	again := p.checked(t, vpsCheck()) // the login has to stay out of this one's words too
+	if again.Error == nil {
+		t.Errorf("%+v", again)
+	}
+}
+
+// What works isn't touched for a port that is taken.
+func TestMoveToATakenPort(t *testing.T) {
+	w, p := setUp(t, domain.WayPublicIP)
+	w.holders = map[int]string{22: "sshd"}
+	before := p.now()
+	req := publicIP()
+	req.Port = 22
+	_, err := p.SetUp(t.Context(), req)
+	if no := domain.ProblemOf(err); no.Code != domain.CodePortTaken || no.Params["holder"] != "sshd" || no.Params["free"] != 8443 {
+		t.Errorf("%v", err)
+	}
+	if now := p.now(); now.Job.ID != before.Job.ID || now.Server.Port != 443 {
+		t.Errorf("a job began: %+v", now.Job)
+	}
+	w.sound(domain.WayPublicIP, "Sara")
+}
+
+// A provider that holds one port may let another in. Only a new install opens it there.
+func TestAnotherPortAfterAFailedVPS(t *testing.T) {
+	w := newWorld(t)
+	w.down = true
+	p := w.boot().start()
+	if _, err := p.SetUp(t.Context(), p.overVPS()); err != nil {
+		t.Fatal(err)
+	}
+	if run := p.wait(); run.Error == nil || run.Error.Code != domain.CodeTunnelDown {
+		t.Fatalf("%s %+v", run.Phase, run.Error)
+	}
+	w.mu.Lock()
+	w.down = false
+	w.mu.Unlock()
+	req := p.overVPS()
+	req.Port = 8443
+	if _, err := p.SetUp(t.Context(), req); err != nil {
+		t.Fatal(err)
+	}
+	if run := p.wait(); run.Phase != domain.PhaseDone || run.Result.Port != 8443 {
+		t.Fatalf("%s %+v", run.Phase, run.Error)
+	}
+	if !w.did(fmt.Sprintf("InstallOnVPS %d 8443", p.now().Server.NodeID)) {
+		t.Errorf("the VPS's firewall still has the old port: %q", w.List())
+	}
+	w.sound(domain.WayVPS, "Sara")
 }

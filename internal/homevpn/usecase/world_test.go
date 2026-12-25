@@ -57,7 +57,9 @@ type world struct {
 	calls       []string
 	breaks      map[string][]error
 	holders     map[int]string
-	xrayAt      time.Time // when this router's Xray started
+	xrayAt      time.Time // when Xray started
+	xrayPID     int64
+	pushStarts  bool // the next config has Xray start again
 	xrayStopped bool
 	stillHas    *domain.XrayPart            // of the VPN server, in the last config this router got
 	looking     func(context.Context)       // while somebody looks at a VPS
@@ -89,7 +91,7 @@ func newWorld(t *testing.T) *world {
 		inbounds: map[uint]*nodeDomain.Inbound{}, tunnels: map[uint]*nodeDomain.ReverseTunnel{},
 		people: map[uint]*subDomain.Subscription{}, accounts: map[uint]*accountDomain.Account{},
 		today: map[uint]int64{}, installed: map[string]bool{}, last: 10, breaks: map[string][]error{},
-		holders: map[int]string{}, online: map[string]bool{}, now: testNow, xrayAt: testNow,
+		holders: map[int]string{}, online: map[string]bool{}, now: testNow, xrayAt: testNow, xrayPID: 700,
 		resolved: map[string]string{homevpntest.SiteName: "192.0.2.80"},
 	}
 	return w
@@ -216,7 +218,14 @@ func (p plug) GetNodeWithSystemStats(_ context.Context, id uint) (*nodeDomain.No
 }
 
 func (p plug) RestartXray(_ context.Context, id uint) error {
-	return p.do(func() error { p.xrayAt = p.now; return nil }, "RestartXray", id)
+	return p.do(func() error { p.startXray(); return nil }, "RestartXray", id)
+}
+
+func (w *world) startXray() { w.xrayAt, w.xrayPID = w.now, w.xrayPID+1 }
+
+func (p plug) XrayPID(context.Context, uint) (pid int64, err error) {
+	p.look(func() { pid = p.xrayPID })
+	return pid, nil
 }
 
 func (p plug) BuiltinXray(context.Context) (version string) {
@@ -238,6 +247,7 @@ func (p plug) GetNode(_ context.Context, id uint) (out *nodeDomain.Node, err err
 	p.look(func() {
 		if n := p.nodes[id]; n != nil {
 			c := *n
+			c.XrayStopped = c.XrayStopped || (id == routerID && p.xrayStopped)
 			out = &c
 		} else {
 			err = gorm.ErrRecordNotFound
@@ -316,6 +326,12 @@ func (p plug) sent(ctx context.Context, node uint) {
 	if nodeUC.ShouldSkipPush(ctx) {
 		return
 	}
+	p.look(func() {
+		if p.pushStarts {
+			p.pushStarts = false
+			p.startXray()
+		}
+	})
 	part, known := p.Xray.Part(node)
 	if node == routerID {
 		p.look(func() {
@@ -508,7 +524,7 @@ func (p plug) DeleteReverseTunnel(ctx context.Context, id uint) error {
 }
 
 func (p plug) CreateManual(_ context.Context, r *subUsecase.ManualSubscriptionRequest) (*subDomain.Subscription, []string, error) {
-	sub := &subDomain.Subscription{Label: r.Label, IsManual: true, Status: subDomain.SubscriptionStatusActive, CreatedAt: testNow}
+	sub := &subDomain.Subscription{Label: r.Label, IsManual: true, Status: subDomain.SubscriptionStatusActive, CreatedAt: testNow, DataLimit: r.DataLimit, EndDate: r.EndDate}
 	err := p.do(func() error {
 		if in := p.inbounds[r.InboundIDs[0]]; in == nil || in.IsDisabled {
 			return errors.New("this connection is off")
@@ -568,6 +584,84 @@ func (p plug) ListDailyUsageRecords(_ context.Context, id uint, _ int) (out []*s
 
 func (p plug) status(id uint, to subDomain.SubscriptionStatus, method string) error {
 	return p.do(func() error { p.people[id].Status = to; return nil }, method, id)
+}
+
+func (p plug) RenameSubscription(_ context.Context, id uint, label string) error {
+	return p.do(func() error { p.people[id].Label = label; return nil }, "RenameSubscription", id, label)
+}
+
+func (p plug) SetCustomDataLimit(_ context.Context, id uint, gb *float64) error {
+	return p.do(func() error {
+		sub, limit := p.people[id], int64(*gb*subDomain.GB)
+		sub.CustomDataLimit = &limit
+		if sub.Status == subDomain.SubscriptionStatusTrafficExhausted && !sub.IsDataExhausted() {
+			p.letIn(id, true)
+		}
+		return nil
+	}, "SetCustomDataLimit", id)
+}
+
+func (p plug) SetCustomEndDate(_ context.Context, id uint, end *time.Time, custom bool) (*subDomain.Subscription, error) {
+	return nil, p.do(func() error {
+		sub := p.people[id]
+		sub.CustomEndDate, sub.IsEndDateCustom = end, custom
+		if sub.Status == subDomain.SubscriptionStatusExpired && !sub.IsExpired() {
+			p.letIn(id, true)
+		}
+		return nil
+	}, "SetCustomEndDate", id)
+}
+
+func (p plug) ResetDataUsed(_ context.Context, id uint) error {
+	return p.do(func() error { p.people[id].DataUsed = 0; return nil }, "ResetDataUsed", id)
+}
+
+// letIn is what the panel does to the accounts too. The caller holds the lock.
+func (w *world) letIn(id uint, in bool) {
+	status := accountDomain.AccountStatusDisabled
+	if in {
+		status, w.people[id].Status = accountDomain.AccountStatusActive, subDomain.SubscriptionStatusActive
+	}
+	for _, a := range w.accounts {
+		if *a.SubscriptionID == id {
+			a.Status = status
+		}
+	}
+}
+
+func (p plug) stop(over func(*subDomain.Subscription) bool, as subDomain.SubscriptionStatus) error {
+	p.look(func() {
+		for id, sub := range p.people {
+			if sub.Status == subDomain.SubscriptionStatusActive && over(sub) {
+				sub.Status = as
+				p.letIn(id, false)
+			}
+		}
+	})
+	return nil
+}
+
+func (p plug) CheckAndExpireSubscriptions(context.Context) error {
+	return p.stop((*subDomain.Subscription).IsExpired, subDomain.SubscriptionStatusExpired)
+}
+
+func (p plug) CheckAndExpireByDataLimit(context.Context) error {
+	return p.stop((*subDomain.Subscription).IsDataExhausted, subDomain.SubscriptionStatusTrafficExhausted)
+}
+
+func (p plug) RegenerateUUID(_ context.Context, id uint) (*subDomain.Subscription, error) {
+	return nil, p.do(func() error {
+		for old, a := range p.accounts {
+			if *a.SubscriptionID == id {
+				delete(p.accounts, old)
+				now := p.accounts[p.join(id, a.InboundID)]
+				now.UUID = fmt.Sprintf("0e4bd1a9-3c0c-4f5a-9d55-%012d", 5000+p.last)
+				now.Email = fmt.Sprintf("p%d-%d@home", id, p.last) // part of the UUID is in it
+				break
+			}
+		}
+		return nil
+	}, "RegenerateUUID", id)
 }
 
 func (p plug) PauseSubscription(_ context.Context, id uint) error {
@@ -692,9 +786,9 @@ type servers struct {
 	p plug
 }
 
-func (v servers) LookAtVPS(ctx context.Context, a domain.VPSAccess) (domain.VPSCheck, error) {
+func (v servers) LookAtVPS(ctx context.Context, a domain.VPSAccess, port int) (domain.VPSCheck, error) {
 	v.p.during(ctx, func(w *world) func(context.Context) { return w.looking })
-	out, err := v.VPS.LookAtVPS(ctx, a)
+	out, err := v.VPS.LookAtVPS(ctx, a, port)
 	v.p.look(func() {
 		for _, n := range v.p.nodes {
 			if n.IP == a.Address.String() && v.p.installed[n.IP] && err == nil && out.Result == domain.VPSReady {
@@ -791,7 +885,7 @@ func (w *world) boot() *panel {
 		Online: func(email string, _ uint) (on bool) { p.look(func() { on = w.online[email] }); return on },
 		Now:    func() (now time.Time) { p.look(func() { now = w.now }); return now },
 	})
-	s.waits = waits{address: 5 * time.Millisecond, tunnel: 5 * time.Millisecond, every: time.Millisecond, ask: time.Millisecond, look: time.Hour, line: time.Hour, settle: time.Minute, busy: 50 * time.Millisecond}
+	s.waits = waits{address: 5 * time.Millisecond, tunnel: 5 * time.Millisecond, every: time.Millisecond, ask: time.Millisecond, look: time.Hour, people: time.Hour, leave: time.Hour, line: time.Hour, settle: time.Minute, busy: 50 * time.Millisecond}
 	s.half = true // until the first look is over
 	return &panel{s, w, stop}
 }

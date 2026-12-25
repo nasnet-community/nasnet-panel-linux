@@ -81,6 +81,10 @@ func checks() map[string]Check {
 			answers(c)
 			c.Reason, c.Modem.Port, c.Modem.TakenBy = ForwardPortTaken, PortTaken, "192.168.1.50"
 		}),
+		"port_taken_here": publicIP(func(c *PublicIPCheck) {
+			answers(c)
+			c.Result, c.PortTakenBy, c.PortFree = PublicIPModemOpens, "nginx", 8443
+		}),
 		"maybe_shared":    publicIP(func(c *PublicIPCheck) { c.Reason, c.Shared = ForwardNoAnswer, SharedLikely }),
 		"reached":         publicIP(func(c *PublicIPCheck) { c.Result, c.Called, c.Call = PublicIPReached, true, CallOK }),
 		"not_reached":     publicIP(func(c *PublicIPCheck) { c.Result, c.Called, c.Call = PublicIPNotReached, true, CallFailed }),
@@ -93,7 +97,7 @@ func checks() map[string]Check {
 			c.Result, c.OutsideAddress, c.Shared = PublicIPNone, "100.64.12.7", SharedYes
 		}),
 		"vps_ready":            vpsCheck(VPSReady, ready),
-		"vps_ready_other_port": vpsCheck(VPSReady, func(c *VPSCheck) { ready(c); c.Port, c.Port443By = 8443, "nginx" }),
+		"vps_ready_other_port": vpsCheck(VPSReady, func(c *VPSCheck) { ready(c); c.Port, c.PortTakenBy = 8443, "nginx" }),
 		"vps_foreign":          vpsCheck(VPSForeign, func(c *VPSCheck) { noLogin(c); c.Address = "198.51.100.45" }),
 		"vps_unreachable":      vpsCheck(VPSUnreachable, noLogin),
 		"vps_login_failed":     vpsCheck(VPSLoginFailed, func(c *VPSCheck) { noLogin(c); c.HostKey = hostID }),
@@ -116,7 +120,7 @@ func views() map[string]View {
 		Line:  &LineInUse{Label: "Home internet", IfName: "enp1s0"},
 		Modem: &ModemInUse{OpenedBy: OpenedByPanel, Name: "Example modem", Outside: OutsideReached, CheckedAt: at("2026-12-22T21:30:00Z")},
 		People: []Person{
-			{SubscriptionID: 7, Name: "Sara", On: true, Online: true, LastSeen: at("2026-12-22T21:39:40Z"), UsedToday: 1_800_000_000, BitsPerSecond: 3_200_000},
+			{SubscriptionID: 7, Name: "Sara", On: true, Online: true, LastSeen: at("2026-12-22T21:39:40Z"), UsedToday: 1_800_000_000, BitsPerSecond: 3_200_000, Limit: 50 << 30, Used: 21 << 30, EndsAt: at("2027-01-31T20:29:59Z")},
 			{SubscriptionID: 8, Name: "Reza", On: true, Online: true, LastSeen: at("2026-12-22T21:39:12Z"), UsedToday: 600_000_000, BitsPerSecond: 400_000},
 			{SubscriptionID: 9, Name: "Mina", On: true},
 		},
@@ -200,8 +204,8 @@ func upTo(r Run, id StepID, state StepState) Run {
 }
 
 func runs() map[string]Run {
-	public := with(NewRun("r1", WayPublicIP, PhaseWorking), func(r *Run) { r.Attempt = 1 })
-	vps := with(NewRun("r2", WayVPS, PhaseWorking), func(r *Run) { r.Attempt = 1 })
+	public := with(NewRun("r1", WayPublicIP, PhaseWorking), func(r *Run) { r.Port, r.Attempt = 443, 1 })
+	vps := with(NewRun("r2", WayVPS, PhaseWorking), func(r *Run) { r.Port, r.Attempt = 443, 1 })
 	failed := func(r Run, id StepID, p *Problem) Run {
 		r = upTo(r, id, StepFailed)
 		r.Phase, r.Error = PhaseFailed, p.At(id)
@@ -213,7 +217,7 @@ func runs() map[string]Run {
 	sent := 59
 	return map[string]Run{
 		"idle":    NewRun("", "", PhaseIdle),
-		"held":    NewRun("r1", WayPublicIP, PhaseHeld),
+		"held":    with(NewRun("r1", WayPublicIP, PhaseHeld), func(r *Run) { r.Port = 443 }),
 		"working": with(upTo(public, StepSite, StepWorking), func(r *Run) { r.Steps[0].Detail = "443" }),
 		"working_vps": with(upTo(vps, StepInstall, StepWorking), func(r *Run) {
 			r.Steps[1].Detail, r.Steps[1].Percent = "19 of 32 MB", &sent
@@ -262,8 +266,11 @@ func others() map[string]any {
 		"people": map[string]any{
 			"person": sara,
 			"off":    with(sara, func(p *Person) { p.On, p.Online, p.BitsPerSecond = false, false, 0 }),
-			"new":    NewPerson{Person: Person{SubscriptionID: 7, Name: "Sara", On: true}, Link: link},
-			"link":   link,
+			"stopped": with(sara, func(p *Person) {
+				p.Online, p.BitsPerSecond, p.Used, p.Stopped, p.Shared = false, 0, 50<<30, StoppedByLimit, true
+			}),
+			"new":  NewPerson{Person: Person{SubscriptionID: 7, Name: "Sara", On: true}, Link: link},
+			"link": link,
 		},
 		"first": map[string]setupDomain.FirstPhone{
 			"waiting":     {SecondsWaiting: 40},
@@ -295,6 +302,11 @@ func others() map[string]any {
 			"new_codes":   finding(LevelWarn, FieldWay, SayNewCodes),
 			"elsewhere":   finding(LevelWarn, FieldHost, SayElsewhere),
 			"home_only":   finding(LevelConfirm, FieldHome, SayHomeOnly),
+			"bad_limit":   finding(LevelReject, FieldLimit, SayBadLimit),
+			"day_passed":  finding(LevelReject, FieldEndsAt, SayDayPassed),
+			"limit_first": finding(LevelReject, FieldPerson, SayLimitFirst),
+			"day_first":   finding(LevelReject, FieldPerson, SayDayFirst),
+			"turn_on":     finding(LevelReject, FieldPerson, SayTurnOn),
 		},
 		"codes": map[string]any{
 			"errors":         messages(),
@@ -304,6 +316,7 @@ func others() map[string]any {
 			"states":         []State{NotSetUp, SettingUp, Failed, NeedsLogin, On, SwitchedOff},
 			"healths":        Healths,
 			"why_not":        []WhyNot{WhyNoDomesticLine, WhyNotRouterSetup},
+			"stopped":        []StopReason{StoppedByLimit, StoppedByEnd},
 			"needs":          []Needs{NeedsRetry, NeedsLoginAgain},
 			"holds":          []HoldState{HoldNone, HoldHeld, HoldStarted, HoldDropped},
 			"work_states":    []WorkState{WorkIdle, WorkRunning, WorkDone},

@@ -90,6 +90,8 @@ const (
 	FieldVPSAddress = "vpn_server.vps.address"
 	FieldVPSLogin   = "vpn_server.vps.login_id"
 	FieldHome       = "home"
+	FieldLimit      = "limit_bytes"
+	FieldEndsAt     = "ends_at"
 )
 
 // The web page translates these sentences, so they may not change here alone.
@@ -105,6 +107,11 @@ const (
 	SayNewCodes   = "Everyone needs a new QR code after this."
 	SayHomeOnly   = "After this the panel opens only from home. Connect to the home network to go on."
 	SayElsewhere  = "This name doesn't lead to this router yet."
+	SayBadLimit   = "Type a number of gigabytes above zero, or leave it empty."
+	SayDayPassed  = "Pick a day that has not passed yet."
+	SayLimitFirst = "Raise the limit or reset the usage first."
+	SayDayFirst   = "Pick a later end date first."
+	SayTurnOn     = "Turn this person on first."
 )
 
 // Finding is one thing wrong with a request, or worth knowing before it.

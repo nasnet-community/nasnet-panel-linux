@@ -286,8 +286,12 @@ func (u *networkUsecase) homeLine(ctx context.Context) (homevpn.LineStatus, *ope
 		}
 	}
 	u.healthMu.Lock()
-	st.Up = u.ladders[up.IfName].Internet == "up"
+	now := u.ladders[up.IfName]
 	u.healthMu.Unlock()
+	// A line counts as up from the start, also when nothing answered yet
+	_, answered := u.inetState(up.IfName).snapshot()
+	st.Up = now.Internet == "up" && answered
+	st.Unknown = !st.Up && (now.Internet == "up" || now.Verdict == "") // "" is still warming up
 	return st, l, nil
 }
 

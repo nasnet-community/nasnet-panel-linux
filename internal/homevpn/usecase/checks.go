@@ -71,7 +71,7 @@ func (s *Service) runCheck(ctx context.Context, c *checking, req domain.CheckReq
 		return err
 	})
 	if err != nil {
-		p := cleaned(err, func(text string) string { return hideLogin(text, req.Login) })
+		p := cleaned(err, func(text string) string { return s.logins.hide(hideLogin(text, req.Login)) })
 		logger.GetLogger().WithError(p.Cause).WithField("kind", req.Kind).Warn("[HomeVPN] A check broke")
 		out.PublicIP, out.VPS, out.Error = nil, nil, p.At("")
 	}
@@ -119,12 +119,16 @@ func (s *Service) checkPublicIP(ctx context.Context, req domain.CheckRequest, fr
 		}
 	}
 	ours = ours && req.Port == now.Port
+	holder, free, err := s.portHolder(ctx, req.Port)
+	warn(err, "Can't tell if the port is free on this router")
 	got, err := s.p.PublicIP.CheckPublicIP(ctx, domain.PublicIPQuestion{
-		Line: domain.LinePick{InterfaceID: req.InterfaceID, Peer: from.Peer}, Outside: req.OutsideInterfaceID, Port: req.Port, Call: req.Call && !ours,
+		Line: domain.LinePick{InterfaceID: req.InterfaceID, Peer: from.Peer}, Outside: req.OutsideInterfaceID, Port: req.Port,
+		Call: req.Call && !ours && holder == "",
 	})
 	if err != nil {
 		return nil, err
 	}
+	got.PortTakenBy, got.PortFree = holder, free
 	if ours && req.Call && got.Result != domain.PublicIPDirect {
 		s.callOurs(ctx, *now, &got)
 	}
@@ -163,6 +167,9 @@ func (s *Service) checkVPS(ctx context.Context, req domain.CheckRequest, from ne
 	}
 	on := newVPS(domain.VPSRequest{Address: ip.String(), SSHPort: req.SSHPort, User: strings.TrimSpace(req.User)})
 	a := domain.VPSAccess{Address: on.Address, SSHPort: on.SSHPort, User: on.User, HostKey: s.pinned(ip.String()), Login: req.Login}
+	if a.Login.Empty() && s.logins.has(req.LoginID, ip.String()) {
+		a, _ = s.logins.at(ip.String())
+	}
 	if a.Login.Empty() {
 		return no(domain.VPSLoginFailed, ip.String())
 	}
@@ -170,7 +177,7 @@ func (s *Service) checkVPS(ctx context.Context, req domain.CheckRequest, from ne
 	err = s.overLine(ctx, req.InterfaceID, from.Peer, func(ctx context.Context, dial domain.DialFunc) (err error) {
 		in := a
 		in.Dial = dial
-		look, err = s.p.VPS.LookAtVPS(ctx, in)
+		look, err = s.p.VPS.LookAtVPS(ctx, in, req.Port)
 		return err
 	})
 	if errors.Is(ctx.Err(), context.DeadlineExceeded) && !errors.Is(err, domain.ErrNetworkBusy) {

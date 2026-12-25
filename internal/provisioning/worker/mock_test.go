@@ -437,6 +437,7 @@ func (m *mockNodeUsecase) CheckAgentHealth(context.Context, uint) (*nodeDomain.N
 func (m *mockNodeUsecase) GetNodeWithSystemStats(context.Context, uint) (*nodeDomain.Node, error) {
 	return nil, nil
 }
+func (m *mockNodeUsecase) XrayPID(context.Context, uint) (int64, error) { return 0, nil }
 func (m *mockNodeUsecase) ListNodesWithSystemStats(context.Context) ([]*nodeDomain.Node, error) {
 	return nil, nil
 }

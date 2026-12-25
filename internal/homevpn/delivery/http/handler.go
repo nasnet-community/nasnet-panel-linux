@@ -45,7 +45,9 @@ type Service interface {
 	// ForgetLeft ends the notice about a VPS that was silent. Twice is fine.
 	ForgetLeft(ctx context.Context) error
 
-	AddPerson(ctx context.Context, name string) (domain.NewPerson, error)
+	AddPerson(ctx context.Context, who domain.PersonRequest) (domain.NewPerson, error)
+	ChangePerson(ctx context.Context, id uint, change domain.PersonChange) (domain.Person, error)
+	NewLink(ctx context.Context, id uint) (domain.Link, error)
 	PersonLink(ctx context.Context, id uint) (domain.Link, error)
 	TurnPerson(ctx context.Context, id uint, on bool) (domain.Person, error)
 	RemovePerson(ctx context.Context, id uint) error
@@ -91,6 +93,8 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 	g.POST("/people", h.AddPerson)
 	g.GET("/people/:id/link", h.PersonLink)
 	g.PUT("/people/:id", h.TurnPerson)
+	g.PATCH("/people/:id", h.ChangePerson)
+	g.POST("/people/:id/new-link", h.NewLink)
 	g.DELETE("/people/:id", h.RemovePerson)
 	g.GET("/first", h.First)
 
@@ -331,9 +335,36 @@ func (h *Handler) ForgetLeft(c *gin.Context) {
 
 // POST /home-vpn/people
 func (h *Handler) AddPerson(c *gin.Context) {
-	if who, ok := name(c); ok {
-		v, err := h.s.AddPerson(c.Request.Context(), who)
-		answer(c, http.StatusCreated, v, err)
+	var who domain.PersonRequest
+	if !read(c, &who) {
+		return
+	}
+	if who.Name = strings.TrimSpace(who.Name); who.Name == "" {
+		refuse(c, http.StatusBadRequest, "name is required")
+		return
+	}
+	v, err := h.s.AddPerson(c.Request.Context(), who)
+	answer(c, http.StatusCreated, v, err)
+}
+
+// PATCH /home-vpn/people/:id
+func (h *Handler) ChangePerson(c *gin.Context) {
+	id, ok := httputil.ParamUint(c, "id")
+	if !ok {
+		return
+	}
+	var change domain.PersonChange
+	if read(c, &change) {
+		v, err := h.s.ChangePerson(c.Request.Context(), id, change)
+		answer(c, http.StatusOK, v, err)
+	}
+}
+
+// POST /home-vpn/people/:id/new-link
+func (h *Handler) NewLink(c *gin.Context) {
+	if id, ok := httputil.ParamUint(c, "id"); ok {
+		v, err := h.s.NewLink(c.Request.Context(), id)
+		answer(c, http.StatusOK, v, err)
 	}
 }
 

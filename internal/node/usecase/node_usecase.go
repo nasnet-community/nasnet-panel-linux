@@ -240,6 +240,7 @@ type NodeUsecase interface {
 	GetNodeSystemStats(ctx context.Context, nodeID uint) (*agent.SystemStats, error)
 	CheckAgentHealth(ctx context.Context, id uint) (*domain.NodeHealth, error)
 	GetNodeWithSystemStats(ctx context.Context, id uint) (*domain.Node, error)
+	XrayPID(ctx context.Context, id uint) (int64, error)
 	ListNodesWithSystemStats(ctx context.Context) ([]*domain.Node, error)
 
 	// Stats History

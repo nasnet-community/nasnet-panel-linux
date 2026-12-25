@@ -23,6 +23,7 @@ type LineStatus struct {
 	Gateway     netip.Addr // the modem
 	Outside     netip.Addr // what the internet sees, zero while unknown
 	Up          bool
+	Unknown     bool // not Up only because nobody looked yet, right after a start
 	VPNUp       bool // the way out for foreign sites
 }
 

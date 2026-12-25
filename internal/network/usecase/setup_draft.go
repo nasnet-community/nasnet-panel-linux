@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	homevpn "github.com/nasnet-community/nasnet-panel-linux/internal/homevpn/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/system"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/nasnetapi"
@@ -1002,9 +1001,6 @@ func (d *setupDraft) comesFrom() (home, outside bool) {
 // checkReach works out whether the address in the browser survives.
 func (d *setupDraft) checkReach() {
 	fromHome, outside := d.comesFrom()
-	if outside && d.homeOnly() {
-		d.add(domain.LevelConfirm, homevpn.Rule, homevpn.FieldHome, homevpn.SayHomeOnly)
-	}
 	local, err := netip.ParseAddr(d.req.Caller.Local)
 	if err != nil {
 		return

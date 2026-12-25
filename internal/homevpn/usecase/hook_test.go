@@ -7,11 +7,23 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/homevpn/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/homevpn/homevpntest"
 	networkDomain "github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 )
+
+// begin asks again while the panel looks after itself, as the network setup does.
+func (p *panel) begin(ctx context.Context, runID string) (err error) {
+	for range 500 {
+		if err = p.Begin(ctx, runID); !errors.Is(err, domain.ErrBusy) {
+			return err
+		}
+		time.Sleep(time.Millisecond)
+	}
+	return err
+}
 
 func TestHeldUntilTheHomeNetworkIsKept(t *testing.T) {
 	for _, way := range bothWays {
@@ -39,7 +51,7 @@ func TestHeldUntilTheHomeNetworkIsKept(t *testing.T) {
 		if calls := slices.Compact(w.history()); !slices.Equal(calls, []string{"save"}) {
 			t.Errorf("%s: something was done already: %q", way, calls)
 		}
-		if err := p.Begin(t.Context(), "s1"); err != nil {
+		if err := p.begin(t.Context(), "s1"); err != nil {
 			t.Fatal(err)
 		}
 		if run := p.wait(); run.Phase != domain.PhaseDone || run.ID != held.ID {
@@ -231,7 +243,7 @@ func TestBeginWaitsForNothing(t *testing.T) {
 		t.Errorf("in the middle of a change: %v", err)
 	}
 	end()
-	if err := p.Begin(t.Context(), "s1"); err != nil {
+	if err := p.begin(t.Context(), "s1"); err != nil {
 		t.Error(err)
 	}
 	if run := p.wait(); run.Phase != domain.PhaseDone {
@@ -429,7 +441,7 @@ func TestOneJobAtATime(t *testing.T) {
 	busy("switch off", err)
 	_, err = p.Remove(ctx, domain.VPSClean)
 	busy("remove", err)
-	_, err = p.AddPerson(ctx, "Reza")
+	_, err = p.AddPerson(ctx, domain.PersonRequest{Name: "Reza"})
 	busy("add a person", err)
 	_, err = p.StartCheck(ctx, domain.CheckRequest{Kind: domain.WayPublicIP}, networkDomain.Caller{})
 	busy("check", err)

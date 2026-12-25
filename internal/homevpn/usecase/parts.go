@@ -46,8 +46,9 @@ type SiteFinder interface {
 type VPSInstaller interface {
 	// LookAtVPS signs in and changes nothing. A VPS that doesn't fit is a
 	// result, not an error. LoginID stays empty: the caller keeps the login. With
-	// VPSHostKeyChanged HostKey is the new one, which was refused.
-	LookAtVPS(ctx context.Context, a domain.VPSAccess) (domain.VPSCheck, error)
+	// VPSHostKeyChanged HostKey is the new one, which was refused. port is the one
+	// people should use, 0 for the usual one.
+	LookAtVPS(ctx context.Context, a domain.VPSAccess, port int) (domain.VPSCheck, error)
 	// InstallOnVPS leaves nothing behind when it fails, except with
 	// CodeVPSUnreachable or CodeInternal. domain.ErrUntouched comes along when it
 	// failed before it changed anything.

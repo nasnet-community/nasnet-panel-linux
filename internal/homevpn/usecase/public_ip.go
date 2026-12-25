@@ -90,6 +90,15 @@ func (s *Service) askModem(ctx context.Context, ports []int, fixed bool, mine ui
 	return 0, domain.OnModem{}, taken
 }
 
+// portHolder is what has a port on this router, other than the VPN server itself.
+func (s *Service) portHolder(ctx context.Context, port int) (holder string, free int, err error) {
+	var mine uint
+	if sv := s.now().Server; sv != nil && sv.Way == domain.WayPublicIP {
+		mine = sv.InboundID
+	}
+	return s.p.Server.PortHolder(ctx, port, mine)
+}
+
 // nextFree is another port to offer, as far as this router can tell.
 func (s *Service) nextFree(ctx context.Context, not int, mine uint) int {
 	for _, port := range homePorts {

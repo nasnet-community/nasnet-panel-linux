@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -71,13 +72,15 @@ func (s *Service) Run(ctx context.Context) (domain.Run, error) {
 	v, step := s.row.copy(), s.step
 	s.mu.Unlock()
 	if v.Held != nil && v.Held.Request.On && !v.working() {
-		return domain.NewRun(v.Held.ID, v.Held.Request.Way, domain.PhaseHeld), nil
+		out := domain.NewRun(v.Held.ID, v.Held.Request.Way, domain.PhaseHeld)
+		out.Port = v.Held.Request.Port
+		return out, nil
 	}
 	j := v.Job
 	if j == nil {
 		return domain.NewRun("", "", domain.PhaseIdle), nil
 	}
-	out := domain.Run{ID: j.ID, Way: j.Request.Way, Phase: j.Phase, Attempt: j.Attempt, Steps: j.Steps, Error: j.Error}
+	out := domain.Run{ID: j.ID, Way: j.Request.Way, Phase: j.Phase, Port: cmp.Or(j.Request.Port, j.New.Port), Attempt: j.Attempt, Steps: j.Steps, Error: j.Error}
 	for i := range out.Steps {
 		if out.Steps[i].State != domain.StepWorking {
 			continue
@@ -133,6 +136,9 @@ func (s *Service) SetUp(ctx context.Context, req domain.Request) (domain.Run, er
 	if verdicts := networkDomain.HomeVPNVerdicts(req.Check(facts)); networkDomain.Rejected(verdicts) {
 		return domain.Run{}, &Refused{Verdicts: verdicts}
 	}
+	if err := s.canMove(work, req); err != nil {
+		return domain.Run{}, err
+	}
 	key := s.seenKey(req)
 	if err := s.save(work, func(v *saved) { v.begin(newID(), req, "", s.d.Nodes.LocalNodeID(), key) }); err != nil {
 		return domain.Run{}, err
@@ -140,6 +146,19 @@ func (s *Service) SetUp(ctx context.Context, req domain.Request) (domain.Run, er
 	s.audit(work, auditSetUp, req.WithoutSecrets())
 	s.launch()
 	return s.Run(ctx)
+}
+
+// canMove looks at another port before the one that works is touched.
+func (s *Service) canMove(ctx context.Context, req domain.Request) error {
+	sv := s.now().Server
+	if sv == nil || sv.Way != domain.WayPublicIP || req.Way != sv.Way || req.Port == 0 || req.Port == sv.Port {
+		return nil
+	}
+	holder, free, err := s.portHolder(ctx, req.Port)
+	if err == nil && holder != "" {
+		return portTaken(req.Port, holder, free)
+	}
+	return err
 }
 
 func (s *Service) facts(ctx context.Context) (domain.Facts, error) {
@@ -178,6 +197,9 @@ func (v *saved) begin(id string, req domain.Request, setupRun string, router uin
 		j.New, j.Again = *v.Server, true
 	case last != nil && same(&last.New):
 		j.New, last = last.New, nil
+		if on := j.New.VPS; hostKey != "" && on != nil && on.Ready && req.Port != 0 && req.Port != j.New.Port {
+			on.Ready, on.Begun = false, true // only an install opens another port there
+		}
 	default:
 		j.New = server{Way: req.Way}
 		if req.Way == domain.WayPublicIP {

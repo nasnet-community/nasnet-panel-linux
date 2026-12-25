@@ -55,6 +55,8 @@ type (
 
 		// GetNodeWithSystemStats says how long Xray runs already.
 		GetNodeWithSystemStats(ctx context.Context, id uint) (*nodeDomain.Node, error)
+		// XrayPID is 0 while Xray doesn't run. Another one means that it started again.
+		XrayPID(ctx context.Context, id uint) (int64, error)
 		RestartXray(ctx context.Context, id uint) error
 		// BuiltinXray is the version somebody picked for this router, empty for
 		// the one that comes with the panel.
@@ -71,6 +73,15 @@ type (
 		GetByID(ctx context.Context, id uint) (*subDomain.Subscription, error)
 		ListAllSubscriptions(ctx context.Context, status string, offset, limit int) ([]*subDomain.Subscription, error)
 		ListDailyUsageRecords(ctx context.Context, subID uint, days int) ([]*subDomain.SubscriptionDailyUsage, error)
+
+		RenameSubscription(ctx context.Context, id uint, label string) error
+		SetCustomDataLimit(ctx context.Context, id uint, limitGB *float64) error
+		SetCustomEndDate(ctx context.Context, id uint, endDate *time.Time, isCustom bool) (*subDomain.Subscription, error)
+		ResetDataUsed(ctx context.Context, id uint) error
+		CheckAndExpireSubscriptions(ctx context.Context) error
+		CheckAndExpireByDataLimit(ctx context.Context) error
+		// RegenerateUUID makes new accounts, so their IDs change.
+		RegenerateUUID(ctx context.Context, id uint) (*subDomain.Subscription, error)
 	}
 	// Switches turns whole subscriptions on and off and deletes them.
 	Switches interface {
@@ -152,11 +163,16 @@ type Service struct {
 	check   *checking
 	sites   searching
 	rates   map[uint]rate
-	since   time.Time // of the last start, for "starting"
-	unsure  bool      // a held request nobody could decide about yet
-	half    bool      // a switch that isn't fully turned yet, or a modem nobody could ask
-	said    string    // why that switch isn't, once in the log
-	told    newKey    // a VPS whose new fingerprint somebody was told about
+	leavers map[uint]leaver // who may still have something open and shouldn't
+	in      map[uint]seen   // people who are let in, at the last look
+	out     map[uint]usage  // people who are kept out, at the last look
+	gone    map[uint]gone   // accounts to watch for a moment
+	left    chan struct{}   // a click added to leavers
+	since   time.Time       // of the last start, for "starting"
+	unsure  bool            // a held request nobody could decide about yet
+	half    bool            // a switch that isn't fully turned yet, or a modem nobody could ask
+	said    string          // why that switch isn't, once in the log
+	told    newKey          // a VPS whose new fingerprint somebody was told about
 	// cleaning is closed once a silent VPS was asked to clean itself.
 	cleaning chan struct{}
 }
@@ -179,6 +195,8 @@ type waits struct {
 	address, tunnel, every, queue time.Duration
 	ask                           time.Duration // between two questions to the internet
 	look                          time.Duration
+	people                        time.Duration // between two looks at limits and last days
+	leave                         time.Duration // more people may leave meanwhile, and one restart is enough for all
 	line                          time.Duration // longer than a line that is gone counts as up
 	settle                        time.Duration
 	busy                          time.Duration // longer than a network change waits for its yes
@@ -191,7 +209,8 @@ func New(ctx context.Context, d Deps) *Service {
 	}
 	s := &Service{
 		d: d, logins: newVault(domain.LoginKept), rates: map[uint]rate{},
-		waits: waits{address: time.Minute, tunnel: 90 * time.Second, every: 2 * time.Second, ask: 10 * time.Second, look: time.Minute, line: 30 * time.Second, settle: 90 * time.Second, busy: 4 * time.Minute},
+		leavers: map[uint]leaver{}, out: map[uint]usage{}, gone: map[uint]gone{}, left: make(chan struct{}, 1),
+		waits: waits{address: time.Minute, tunnel: 90 * time.Second, every: 2 * time.Second, ask: 10 * time.Second, look: time.Minute, people: 10 * time.Second, leave: 3 * time.Second, line: 30 * time.Second, settle: 90 * time.Second, busy: 4 * time.Minute},
 	}
 	s.unread = true
 	if err := s.known(ctx); err != nil {
@@ -217,6 +236,7 @@ func (s *Service) Start(ctx context.Context, p Parts) {
 			}
 		}
 		go s.waitForLine(ctx)
+		go s.watchPeople(ctx)
 		s.watch(ctx)
 	}()
 	go p.Address.WatchHomeAddress(ctx, s.knownAddress, s.addressChanged)

@@ -14,7 +14,6 @@ import (
 
 	accountDomain "github.com/nasnet-community/nasnet-panel-linux/internal/account/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/homevpn/domain"
-	networkDomain "github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 	setupDomain "github.com/nasnet-community/nasnet-panel-linux/internal/setup/domain"
 	setupUC "github.com/nasnet-community/nasnet-panel-linux/internal/setup/usecase"
 	subDomain "github.com/nasnet-community/nasnet-panel-linux/internal/subscription/domain"
@@ -96,12 +95,10 @@ type switchedOff struct{}
 func (switchedOff) Error() string        { return "turn the VPN server on first" }
 func (switchedOff) Is(target error) bool { return target == domain.ErrNotSetUp }
 
-func (s *Service) AddPerson(ctx context.Context, name string) (domain.NewPerson, error) {
-	name = cleanName(name)
-	if name == "" {
-		return domain.NewPerson{}, &Refused{Verdicts: networkDomain.HomeVPNVerdicts([]domain.Finding{
-			{Level: domain.LevelReject, Field: domain.FieldPerson, Message: domain.SayNoPerson},
-		})}
+func (s *Service) AddPerson(ctx context.Context, who domain.PersonRequest) (domain.NewPerson, error) {
+	who.Name = cleanName(who.Name)
+	if err := checked(who.Check(s.d.Now())); err != nil {
+		return domain.NewPerson{}, err
 	}
 	ctx, end, err := s.change(ctx)
 	if err != nil {
@@ -115,7 +112,9 @@ func (s *Service) AddPerson(ctx context.Context, name string) (domain.NewPerson,
 	if sv.Off {
 		return domain.NewPerson{}, switchedOff{}
 	}
-	sub, _, err := s.d.Subs.CreateManual(ctx, &subUsecase.ManualSubscriptionRequest{Label: name, InboundIDs: []uint{sv.InboundID}})
+	sub, _, err := s.d.Subs.CreateManual(ctx, &subUsecase.ManualSubscriptionRequest{
+		Label: who.Name, InboundIDs: []uint{sv.InboundID}, DataLimit: who.Limit, EndDate: who.EndsAt,
+	})
 	if err != nil {
 		return domain.NewPerson{}, err
 	}
@@ -123,7 +122,7 @@ func (s *Service) AddPerson(ctx context.Context, name string) (domain.NewPerson,
 		// Nobody would know that this one was made here.
 		return domain.NewPerson{}, errors.Join(err, s.d.Switches.DeleteSubscription(ctx, sub.ID))
 	}
-	s.audit(ctx, auditPersonAdd, map[string]any{"subscription_id": sub.ID, "name": name})
+	s.audit(ctx, auditPersonAdd, map[string]any{"subscription_id": sub.ID, "name": who.Name})
 	m, err := s.member(ctx, sv, sub.ID)
 	if err != nil {
 		return domain.NewPerson{}, err
@@ -194,14 +193,24 @@ func (s *Service) TurnPerson(ctx context.Context, id uint, on bool) (domain.Pers
 	if err != nil {
 		return domain.Person{}, err
 	}
-	if m.on() != on {
+	if m.switchedOn() != on {
+		if why := map[domain.StopReason]string{domain.StoppedByLimit: domain.SayLimitFirst, domain.StoppedByEnd: domain.SayDayFirst}[m.stopped()]; on && why != "" {
+			return domain.Person{}, checked([]domain.Finding{{Level: domain.LevelReject, Field: domain.FieldPerson, Message: why}})
+		}
 		if err := s.turnMember(ctx, m, on); err != nil {
 			return domain.Person{}, err
 		}
+		if !on && m.on() {
+			s.leaves(ctx, sv, m)
+		}
 		s.audit(ctx, auditPersonTurn, map[string]any{"subscription_id": id, "name": m.sub.Label, "on": on})
 	}
+	was := m
 	if m, err = s.member(ctx, sv, id); err != nil {
 		return domain.Person{}, err
+	}
+	if on && !was.on() {
+		s.back(sv, m)
 	}
 	return s.personView(ctx, s.now(), sv, m), nil
 }
@@ -242,6 +251,9 @@ func (s *Service) RemovePerson(ctx context.Context, id uint) error {
 	}
 	if err := s.removeMember(ctx, m); err != nil {
 		return err
+	}
+	if m.on() {
+		s.leaves(ctx, sv, m)
 	}
 	s.audit(ctx, auditPersonRemove, map[string]any{"subscription_id": id, "name": m.sub.Label})
 	return nil
@@ -310,8 +322,9 @@ func (s *Service) speed(id uint, bytes int64) int64 {
 
 func (s *Service) personView(ctx context.Context, v saved, sv server, m member) domain.Person {
 	p := domain.Person{
-		SubscriptionID: m.sub.ID, Name: m.sub.Label, On: m.on(), LastSeen: m.account.LastActivityAt,
-		NeedsNewCode: slices.Contains(v.NewCodes, m.sub.ID),
+		SubscriptionID: m.sub.ID, Name: m.sub.Label, On: m.switchedOn(), LastSeen: m.account.LastActivityAt,
+		NeedsNewCode: slices.Contains(v.NewCodes, m.sub.ID), Stopped: m.stopped(), Shared: !slices.Contains(v.Made, m.sub.ID),
+		Limit: m.sub.GetEffectiveDataLimit(), Used: m.sub.DataUsed, EndsAt: m.sub.GetEffectiveEndDate(),
 	}
 	if p.LastSeen == nil {
 		p.LastSeen = m.sub.LastActiveAt
