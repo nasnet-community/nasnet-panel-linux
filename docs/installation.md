@@ -20,11 +20,12 @@ bash <(curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-pane
 | `--source` | Build on the machine instead of downloading release binaries |
 | `--offline` | Install from an [offline bundle](#offline-bundle) |
 | `--yes` | Skip the review screen |
+| `--use-copy` | Install with the data the last uninstall saved |
 
 Requirements:
 
 - Linux on amd64 or arm64, with systemd and `apt-get` (Debian or Ubuntu).
-- A router needs **Ubuntu 24.04**, on the machine itself and not in a container. The panel refuses to start as a router anywhere else.
+- A router needs **Ubuntu 24.04**, on the machine itself and not in a container, with systemd-networkd running. The installer checks this before it touches anything. Elsewhere it says what is missing and offers to install a VPN server instead; with `--yes` or without a terminal it stops with an error and prints that command.
 - Internet access to GitHub during the install, unless you use the offline bundle.
 
 > 💡 **Why no `sudo` in front:** `sudo` cannot read `<(…)`. Run the line as it is, and the script calls sudo itself.
@@ -121,8 +122,8 @@ Good to know:
 
 - Only the panel port is published. Add the ports of your inbounds under `ports:` in `docker-compose.yml`.
 - This start is plain HTTP. For HTTPS see [Panel HTTPS](./operate/tls.md). A Let's Encrypt certificate also needs `-f docker-compose.acme.yml`, which publishes port 80.
-- Data lives in named volumes: `postgres_data` (or `sqlite_data`), `backups_data`, `acme_data`, `xray_config` and `prometheus_data`.
-- Prometheus starts alongside, on host port 9090.
+- Data lives in named volumes: `postgres_data` (or `sqlite_data`), `backups_data`, `acme_data`, `xray_config`, `metrics_password` and `prometheus_data`.
+- Prometheus starts alongside, on port 9090 of the host itself (`127.0.0.1`). See [Prometheus](./operate/monitoring.md#prometheus).
 - Update with `git pull && docker compose pull && docker compose up -d`.
 - To stay on one version, set `PANEL_VERSION` in `.env`, for example `PANEL_VERSION=v1.4.0`.
 - To build the panel yourself, add `-f docker-compose.build.yml` and `--build`. This needs a GitHub token with `read:packages` in `NODE_AUTH_TOKEN`, because the panel's design package can't be downloaded without one.
@@ -139,11 +140,7 @@ cd nasnet-panel-offline-linux-amd64
 sudo ./install.sh
 ```
 
-`install.sh` checks the bundle, copies the files and starts the installer for a **router**. For a VPN server, choose **Cancel** on the review screen (on a cloud server the installer stops by itself), then run:
-
-```bash
-sudo bash /usr/local/nasnet-panel/nasnet-tool.sh --offline --vpn-server
-```
+`install.sh` checks the bundle and the machine, copies the files and starts the installer for a **router**. For a VPN server, run `sudo ./install.sh --vpn-server`. It also takes `--router`, `--postgres`, `--use-copy` and `--yes`.
 
 Offline installs differ in a few ways:
 
@@ -157,8 +154,15 @@ Offline installs differ in a few ways:
 
 ## Uninstall
 
-`nasnet` → **Uninstall**, then type `UNINSTALL`.
+`nasnet` → **Uninstall**, or `nasnet uninstall`, then type `UNINSTALL`. For Docker, run `./nasnet-tool.sh uninstall` in the project folder.
 
-> ⚠️ **This deletes `/usr/local/nasnet-panel`**, including the database and the backups in it. Copy your backups off the machine first.
+Your data is saved first, to a folder such as `/var/backups/nasnet-panel/20260131_120000` that only root can read: the database, `.env`, certificates and backups. If that fails, nothing is removed. The uninstaller shows the folder at the end and asks once more whether to delete the data too; press Enter to keep it. The next install on the machine offers to use it.
 
-It does not undo a router's network changes, and it leaves Xray and the installed packages in place.
+| Option | Effect |
+|--------|--------|
+| `--yes` | Ask nothing; the data is saved and kept |
+| `--delete-data` | Delete the data as well, without saving a copy |
+
+> ⚠️ `docker compose down -v` deletes the data volumes **without a copy**.
+
+Uninstalling does not undo a router's network changes, and it leaves Xray and the installed packages in place.

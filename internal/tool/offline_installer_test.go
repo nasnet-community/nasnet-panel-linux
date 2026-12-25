@@ -32,6 +32,7 @@ BUNDLE_VERSION=test
 BUNDLE_ARCH=amd64
 install_postgresql() { echo "unexpected PostgreSQL installation" >&2; exit 91; }
 deploy_artifacts() { echo "unexpected deployment" >&2; exit 92; }
+bash() { return 0; } # nasnet-tool.sh router-check: this machine can be a router
 do_install
 `
 	cmd := exec.Command("bash", "-c", script, "offline-install-test", root)
@@ -43,6 +44,28 @@ do_install
 	entries, err := os.ReadDir(root)
 	if err != nil || len(entries) != 0 {
 		t.Fatalf("cancellation changed directory: %v, %v", entries, err)
+	}
+}
+
+func TestOfflineInstallStopsWhereARouterCantRun(t *testing.T) {
+	root := t.TempDir()
+	script := offlineInstallerFunctions(t) + `
+INSTALL_DIR="$1/panel"
+PGSQL_INSTALL_DIR="$1/pgsql"
+BUNDLE_VERSION=test
+BUNDLE_ARCH=amd64
+install_postgresql() { echo "unexpected PostgreSQL installation"; }
+deploy_artifacts() { echo "unexpected deployment"; }
+bash() { echo "asked: $*"; return 1; }
+parse_args --yes --postgres
+do_install
+`
+	output, err := exec.Command("bash", "-c", script, "offline-install-test", root).CombinedOutput()
+	if err == nil || strings.Contains(string(output), "unexpected") || !strings.Contains(string(output), "router-check --yes --postgres") {
+		t.Fatalf("output = %s, error = %v", output, err)
+	}
+	if entries, err := os.ReadDir(root); err != nil || len(entries) != 0 {
+		t.Fatalf("the check changed something: %v, %v", entries, err)
 	}
 }
 

@@ -54,6 +54,8 @@ RELEASE_KEYS=(
 OFFLINE_MODE="${OFFLINE_MODE:-false}"
 PGSQL_INSTALL_DIR="/usr/local/nasnet-pgsql"
 PGSQL_SERVICE="nasnet-postgresql"
+# What an uninstall saves. Outside every install dir, so nothing removes it along.
+SAVED_COPIES_DIR="/var/backups/nasnet-panel"
 
 # ── Standalone bootstrap ──────────────────────────────────────────────────────
 # The script runs alone — a single curl'd nasnet-tool.sh, no repo clone — for
@@ -711,6 +713,13 @@ _sync_env_to_install_dir() {
     fi
 }
 
+# The offline bundle's PostgreSQL isn't on PATH.
+_pg_tool() {
+    if command -v "$1" &>/dev/null || [[ ! -x "$PGSQL_INSTALL_DIR/bin/$1" ]]; then "$@"; return; fi
+    local tool="$PGSQL_INSTALL_DIR/bin/$1"; shift
+    LD_LIBRARY_PATH="$PGSQL_INSTALL_DIR/lib${LD_LIBRARY_PATH:+:$LD_LIBRARY_PATH}" "$tool" "$@"
+}
+
 # Execute SQL command (mode-aware, driver-aware)
 psql_exec() {
     if is_sqlite; then
@@ -721,8 +730,9 @@ psql_exec() {
         fi
     else
         if [[ "$(_deploy_mode)" == "systemd" ]]; then
-            PGPASSWORD="$(get_db_password)" psql \
+            PGPASSWORD="$(get_db_password)" _pg_tool psql \
                 -h "$(get_db_host)" \
+                -p "$(get_db_port)" \
                 -U "$(get_db_user)" \
                 -d "$(get_db_name)" \
                 "$@"
@@ -742,8 +752,9 @@ pg_dump_exec() {
         return 0
     fi
     if [[ "$(_deploy_mode)" == "systemd" ]]; then
-        PGPASSWORD="$(get_db_password)" pg_dump \
+        PGPASSWORD="$(get_db_password)" _pg_tool pg_dump \
             -h "$(get_db_host)" \
+            -p "$(get_db_port)" \
             -U "$(get_db_user)" \
             -d "$(get_db_name)" \
             --no-owner \
@@ -766,8 +777,8 @@ pg_dump_to_file() {
         if [[ "$(_deploy_mode)" == "systemd" ]]; then
             sqlite3 "$(get_db_path)" ".backup '${filepath}'"
         else
-            docker exec "$CONTAINER_BACKEND" sqlite3 "$(get_db_path)" ".backup '/tmp/nasnet-sqlite-backup.db'"
-            docker cp "$CONTAINER_BACKEND:/tmp/nasnet-sqlite-backup.db" "$filepath"
+            docker exec "$CONTAINER_BACKEND" sqlite3 "$(get_db_path)" ".backup '/tmp/nasnet-sqlite-backup.db'" || return 1
+            docker cp "$CONTAINER_BACKEND:/tmp/nasnet-sqlite-backup.db" "$filepath" || return 1
             docker exec "$CONTAINER_BACKEND" rm -f /tmp/nasnet-sqlite-backup.db
         fi
     else
@@ -775,23 +786,217 @@ pg_dump_to_file() {
     fi
 }
 
-# Restore database from file (for use with spinner)
-psql_restore_from_file() {
-    local filepath="$1"
+# ── Checking and restoring a backup ───────────────────────────────────────────
+
+# _sqlite_file FILE SQL: with this machine's sqlite3, else the panel image's.
+_sqlite_file() {
+    if command -v sqlite3 &>/dev/null; then sqlite3 "$1" "$2"; return; fi
+    local image
+    image=$(docker inspect -f '{{.Image}}' "$CONTAINER_BACKEND" 2>/dev/null) || return 127
+    docker run --rm --user 0 -v "$(dirname "$1"):/check" --entrypoint sqlite3 "$image" "/check/$(basename "$1")" "$2"
+}
+
+# Why FILE isn't a whole backup of this panel's database, or nothing.
+backup_problem() {
+    local file="$1" dir out status=0
+    [[ -r "$file" && -s "$file" ]] || { echo "the file is empty or can't be read"; return 0; }
     if is_sqlite; then
-        # Never overwrite a live SQLite file — stop the backend around the copy.
-        if [[ "$(_deploy_mode)" == "systemd" ]]; then
-            sudo systemctl stop "$BACKEND_SERVICE" 2>/dev/null || true
-            cp "$filepath" "$(get_db_path)"
-            sudo systemctl start "$BACKEND_SERVICE" 2>/dev/null || true
-        else
-            _compose_cmd_with_files stop app >/dev/null 2>&1 || true
-            docker cp "$filepath" "$CONTAINER_BACKEND:$(get_db_path)"
-            _compose_cmd_with_files start app >/dev/null 2>&1 || true
+        [[ "$(head -c 15 "$file" | tr -d '\0')" == "SQLite format 3" ]] || { echo "it isn't a SQLite database"; return 0; }
+        # the header says how long the file must be
+        local h page
+        h=($(od -An -v -tu1 -j16 -N16 "$file"))
+        [[ ${#h[@]} -eq 16 ]] || { echo "the file is cut short"; return 0; }
+        page=$(( h[0] * 256 + h[1] )); [[ $page -ne 1 ]] || page=65536
+        if (( page < 512 || $(wc -c < "$file") < page * ((h[12] << 24) + (h[13] << 16) + (h[14] << 8) + h[15]) )); then
+            echo "the file is cut short"; return 0
         fi
-    else
-        cat "$filepath" | psql_exec --single-transaction -q
+        # checked on a copy: opening a database can write to it
+        dir=$(mktemp -d "$(dirname "$file")/.check.XXXXXX" 2>/dev/null || mktemp -d) || { echo "there's no room to check it"; return 0; }
+        if cp -- "$file" "$dir/check.db"; then
+            out=$(_sqlite_file "$dir/check.db" "PRAGMA quick_check; SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('settings','users','nodes','subscriptions');" 2>&1) || status=$?
+        else
+            status=1; out="there's no room to check it"
+        fi
+        rm -rf -- "$dir"
+        if [[ $status -eq 127 ]]; then
+            grep -aq "CREATE TABLE .settings" "$file" || echo "it isn't from this panel"
+        elif [[ $status -ne 0 || "$out" != ok* ]]; then
+            echo "the database in it is damaged ($(head -1 <<< "$out"))"
+        elif [[ "$(tail -1 <<< "$out")" != 4 ]]; then
+            echo "it isn't from this panel"
+        fi
+        return 0
     fi
+    [[ "$(head -c 5 "$file" | tr -d '\0')" != PGDMP ]] || { echo "it's in pg_dump's binary format; this needs a plain SQL dump"; return 0; }
+    # psql commands and COMMIT would get around the one transaction
+    LC_ALL=C awk '
+        copying { if ($0 == "\\.") copying = 0; next }
+        /^COPY .* FROM stdin;$/ { copying = 1; next }
+        /^\\/ && !/^\\(un)?restrict / { odd = 1; exit }
+        /^(COMMIT|ROLLBACK|END);/ { odd = 1; exit }
+        /^-- PostgreSQL database dump$/ { head = 1 }
+        /^-- PostgreSQL database dump complete/ { whole = 1 }
+        /^CREATE TABLE (public\.)?(settings|users|nodes|subscriptions) \(/ { tables++ }
+        END {
+            if (odd) print "it has commands a panel backup never has"
+            else if (!head) print "it isn'"'"'t a PostgreSQL dump"
+            else if (!whole) print "the file is cut short"
+            else if (tables < 4) print "it isn'"'"'t from this panel"
+        }' "$file" || echo "the file can't be read"
+}
+
+# _panel_service stop|start
+_panel_service() {
+    if [[ "$(_deploy_mode)" == "systemd" ]]; then
+        sudo systemctl "$1" "$BACKEND_SERVICE"
+    else
+        _compose_cmd_with_files "$1" app
+    fi
+}
+
+# Runs a sh script where the panel's files are: here, or in its container's volumes.
+_panel_files_sh() {
+    local script="$1" image; shift
+    if [[ "$(_deploy_mode)" == "systemd" ]]; then
+        sudo sh -c "$script" sh "$@"
+    else
+        image=$(docker inspect -f '{{.Image}}' "$CONTAINER_BACKEND") || return 1
+        docker run --rm -i --user 0 --volumes-from "$CONTAINER_BACKEND" --entrypoint sh "$image" -c "$script" sh "$@"
+    fi
+}
+
+_stored_setting() {
+    local sql="SELECT value FROM settings WHERE key='$1';"
+    if is_sqlite; then psql_exec "$sql" 2>/dev/null; else psql_exec -tAc "$sql" 2>/dev/null; fi | tr -d '[:space:]'
+}
+
+# One look at whether the panel runs. The port in its database wins over .env.
+_panel_answers() {
+    local port status
+    for port in "$(get_app_port)" "$(_stored_setting app_port || true)"; do
+        [[ "$port" =~ ^[0-9]+$ ]] || continue
+        ! _health_ok "$port" || return 0
+        status=0
+        curl -fsSk --noproxy '*' --max-time 5 "https://127.0.0.1:${port}/health/ready" &>/dev/null || status=$?
+        # 35: it only shows a certificate for its name, so it is up
+        [[ $status -ne 0 && $status -ne 35 ]] || return 0
+    done
+    return 1
+}
+
+_panel_wait() {
+    local deadline=$(( SECONDS + ${NASNET_RESTORE_TIMEOUT:-120} ))
+    until _panel_answers; do
+        (( SECONDS < deadline )) || { echo "it didn't answer in time"; return 1; }
+        sleep 2
+    done
+}
+
+# The panel's settings follow this machine's .env after a restore from another one.
+RESEED_SH='f="$1/.reseed_after_restore"; if [ "$2" = on ]; then echo 1 > "$f"; else rm -f "$f"; fi'
+_restore_reseed() {
+    local dir="$BACKUP_DIR"
+    [[ "$(_deploy_mode)" == "systemd" ]] || dir=/app/data/backups
+    _panel_files_sh "$RESEED_SH" "$dir" "$1"
+}
+
+# The new database goes in complete or not at all, and the old one waits next to it.
+SQLITE_SWAP_SH='set -e
+db=$1; new=$1.restore; old=$1.old
+trap "rm -f \"\$new\"" EXIT
+rm -f "$old" "$old-wal" "$old-shm"
+if [ -e "$db" ]; then cp -p "$db" "$new"; fi
+cat > "$new"
+[ "$(wc -c < "$new")" -eq "$2" ]
+[ -e "$db" ] || chown "$(stat -c %u:%g "$(dirname "$db")")" "$new"
+sync
+for s in -wal -shm ""; do [ ! -e "$db$s" ] || mv "$db$s" "$old$s"; done
+mv "$new" "$db"'
+SQLITE_UNDO_SH='set -e
+db=$1; old=$1.old
+if [ -e "$old" ]; then rm -f "$db" "$db-wal" "$db-shm"; mv "$old" "$db"; fi
+for s in -wal -shm; do [ ! -e "$old$s" ] || mv "$old$s" "$db$s"; done'
+
+# Replaces the stopped panel's data with FILE's.
+_restore_into() {
+    if is_sqlite; then
+        _panel_files_sh "$SQLITE_SWAP_SH" "$(get_db_path)" "$(( $(wc -c < "$1") ))" < "$1"
+    else
+        psql_exec -q -v ON_ERROR_STOP=1 --single-transaction \
+            -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;" -f - < "$1" > /dev/null
+    fi
+}
+
+# restore_database FILE [same-machine]: FILE's data replaces the panel's. If
+# anything goes wrong the old data comes back.
+restore_database() {
+    local file="$1" origin="${2:-}" problem safety ext=sql merged="" swapped=false ok=false
+    ! is_sqlite || ext=db
+    if is_sqlite && [[ -s "$file-wal" ]]; then
+        # a raw copy: fold its journal in first
+        merged=$(mktemp -d) || return 1
+        if ! cp -- "$file" "$merged/raw.db" || ! cp -- "$file-wal" "$merged/raw.db-wal" \
+            || ! sqlite3 "$merged/raw.db" ".backup '$merged/whole.db'"; then
+            rm -rf -- "$merged"
+            step_fail "This backup can't be read; nothing was changed"
+            return 1
+        fi
+        file="$merged/whole.db"
+    fi
+    problem=$(backup_problem "$file")
+    if [[ -n "$problem" ]]; then
+        [[ -z "$merged" ]] || rm -rf -- "$merged"
+        step_fail "This backup can't be restored: ${problem}"
+        step_info "Nothing was changed"
+        return 1
+    fi
+    mkdir -p "$BACKUP_DIR" 2>/dev/null || sudo mkdir -p "$BACKUP_DIR"
+    safety="${BACKUP_DIR}/pre_restore_$(date +%Y%m%d_%H%M%S).${ext}"
+    if ! spinner "Safety copy of the current data" pg_dump_to_file "$safety" || [[ ! -s "$safety" ]]; then
+        rm -f "$safety"; [[ -z "$merged" ]] || rm -rf -- "$merged"
+        step_fail "Couldn't make a safety copy, so nothing was changed"
+        return 1
+    fi
+    chmod 600 "$safety" 2>/dev/null || true
+    if ! spinner "Stopping the panel" _panel_service stop; then
+        _panel_service start &>/dev/null || true
+        [[ -z "$merged" ]] || rm -rf -- "$merged"
+        step_fail "Couldn't stop the panel, so nothing was changed"
+        return 1
+    fi
+    if spinner "Restoring the database" _restore_into "$file"; then
+        swapped=true
+        if { [[ "$origin" == same-machine ]] || _restore_reseed on; } \
+            && spinner "Starting the panel" _panel_service start && spinner "Waiting for the panel" _panel_wait; then
+            ok=true
+        fi
+    fi
+    [[ -z "$merged" ]] || rm -rf -- "$merged"
+    if $ok; then
+        ! is_sqlite || _panel_files_sh 'rm -f "$1.old" "$1.old-wal" "$1.old-shm"' "$(get_db_path)" || true
+        step_ok "Database restored; the panel is running on it"
+        step_info "The data from before is in ${safety}"
+        return 0
+    fi
+
+    step_fail "The restore failed. Putting the old data back..."
+    local back=true
+    _panel_service stop &>/dev/null || true
+    _restore_reseed off || true
+    if is_sqlite; then
+        _panel_files_sh "$SQLITE_UNDO_SH" "$(get_db_path)" || back=false
+    elif $swapped; then
+        # a failed psql changed nothing; this is for data the panel didn't start on
+        _restore_into "$safety" || back=false
+    fi
+    if $back && _panel_service start &>/dev/null && spinner "Waiting for the panel" _panel_wait; then
+        step_ok "The old data is back and the panel is running on it"
+    elif $back; then
+        step_warn "The old data is back, but the panel doesn't answer yet; see its log"
+    else
+        step_fail "The old data couldn't be put back. It is in ${safety}"
+    fi
+    return 1
 }
 
 # Check if database is accessible (mode-aware, driver-aware)
@@ -812,7 +1017,7 @@ require_db() {
         fi
     else
         if [[ "$(_deploy_mode)" == "systemd" ]]; then
-            if ! PGPASSWORD="$(get_db_password)" pg_isready -h "$(get_db_host)" -U "$(get_db_user)" &>/dev/null; then
+            if ! PGPASSWORD="$(get_db_password)" _pg_tool pg_isready -h "$(get_db_host)" -p "$(get_db_port)" -U "$(get_db_user)" &>/dev/null; then
                 step_fail "PostgreSQL is not running or not accessible"
                 press_any_key
                 return 1
@@ -2146,6 +2351,11 @@ wizard_build_start_docker() {
         return 1
     fi
 
+    if [[ -n "${WIZ_SAVED_COPY:-}" ]]; then
+        _compose_cmd_with_files up --no-start &>/dev/null && wizard_place_saved_files \
+            || { step_fail "Couldn't put the saved files back"; return 1; }
+    fi
+
     if run_logged "Starting containers" _compose_cmd_with_files up -d; then
         true
     else
@@ -3056,8 +3266,10 @@ wizard_apply_install() {
     if [[ "$WIZ_DEPLOY_MODE" == "docker" ]]; then
         wizard_build_start_docker || return 1
     else
+        wizard_place_saved_files || { step_fail "Couldn't put the saved files back"; return 1; }
         wizard_build_start_systemd "$WIZ_APP_PORT" || return 1
     fi
+    wizard_restore_saved_database || return 1
 }
 
 # Use an address actually assigned to the router, without a public-IP lookup.
@@ -3157,6 +3369,8 @@ INSTALL_SOURCE=false
 INSTALL_DOMAIN=""
 INSTALL_EMAIL=""
 INSTALL_YES=false
+INSTALL_USE_COPY=false
+INSTALL_ARGS=()
 
 # How to run this tool again, for hints.
 tool_command() {
@@ -3168,6 +3382,7 @@ tool_command() {
 install_command() { echo "$(tool_command) install"; }
 
 parse_install_flags() {
+    INSTALL_ARGS=("$@")
     while [[ $# -gt 0 ]]; do
         case "$1" in
             --vpn-server) INSTALL_ROLE=vpn-server ;;
@@ -3177,6 +3392,7 @@ parse_install_flags() {
             --source) INSTALL_SOURCE=true ;;
             --offline) OFFLINE_MODE=true ;;
             --yes|-y) INSTALL_YES=true ;;
+            --use-copy) INSTALL_USE_COPY=true ;;
             --domain|--email)
                 if [[ -z "${2:-}" || "$2" == -* ]]; then step_fail "$1 needs a value"; return 1; fi
                 if [[ "$1" == --domain ]]; then INSTALL_DOMAIN="$2"; else INSTALL_EMAIL="$2"; fi
@@ -3245,6 +3461,81 @@ cloud_server_signal() {
     for addr in $(ip -o -4 addr show dev "$dev" scope global 2>/dev/null | awk '{split($4, a, "/"); print a[1]}'); do
         if is_public_ipv4 "$addr"; then echo "${dev} holds the public address ${addr}"; return 0; fi
     done
+    return 1
+}
+
+os_field() {
+    sed -n "s/^$1=//p" "${NASNET_OS_RELEASE:-/etc/os-release}" 2>/dev/null | head -1 | tr -d "\"'"
+}
+
+# bounded SECONDS COMMAND: for probes that could hang.
+bounded() {
+    if command -v timeout &>/dev/null; then timeout "$@"; else shift; "$@"; fi
+}
+
+in_container() {
+    local ours init
+    [[ ! -e /.dockerenv && ! -e /run/.containerenv ]] || return 0
+    ! bounded 5 systemd-detect-virt --container --quiet 2>/dev/null || return 0
+    # the panel's own test: a network namespace apart from PID 1's
+    ours=$(readlink /proc/self/ns/net 2>/dev/null) && init=$(readlink /proc/1/ns/net 2>/dev/null) || return 1
+    [[ "$ours" != "$init" ]]
+}
+
+has_systemd() { [[ -d /run/systemd/system ]]; }
+somebody_to_ask() { [[ "$INSTALL_YES" != true && -t 0 ]]; }
+
+# Why this machine can't be a router, one reason per line.
+router_problems() {
+    local os_name right_system=true
+    os_name=$(os_field PRETTY_NAME)
+    if [[ "$(os_field ID) $(os_field VERSION_ID)" != "ubuntu 24.04" ]]; then
+        right_system=false
+        echo "A router needs Ubuntu 24.04. This machine runs ${os_name:-something else}."
+    fi
+    ! in_container || echo "A router needs the machine's own network, so it can't run in a container."
+    if ! has_systemd; then
+        echo "The panel runs as a systemd service, and this machine doesn't use systemd."
+    # on another system, starting it would only risk the network it has
+    elif [[ "$right_system" == true ]] && ! bounded 5 systemctl is-active --quiet systemd-networkd; then
+        echo "A router needs systemd-networkd, and it isn't running. Start it with: sudo systemctl enable --now systemd-networkd"
+    fi
+}
+
+vpn_server_command() {
+    local cmd="${NASNET_INSTALL_COMMAND:-}"
+    if [[ -z "$cmd" ]]; then
+        cmd="$(install_command)"
+        [[ "$OFFLINE_MODE" != true ]] || cmd+=" --offline"
+    fi
+    [[ "$INSTALL_DB" != postgres ]] || cmd+=" --postgres"
+    [[ "$INSTALL_SOURCE" != true ]] || cmd+=" --source"
+    [[ "$INSTALL_USE_COPY" != true ]] || cmd+=" --use-copy"
+    echo "$cmd --vpn-server --yes"
+}
+
+# Before anything is touched: a machine that can't be a router can still be a
+# VPN server.
+wizard_router_check() {
+    [[ "$WIZ_ROUTER_MODE" == true ]] || return 0
+    local problems line
+    problems=$(router_problems)
+    [[ -n "$problems" ]] || return 0
+    while IFS= read -r line; do step_fail "$line"; done <<< "$problems"
+    if ! has_systemd; then
+        step_info "Nothing was changed"
+        return 1
+    fi
+    if somebody_to_ask; then
+        if confirm_action "Install a VPN server here instead?" yes; then
+            INSTALL_ROLE=vpn-server; INSTALL_FORCE_ROUTER=false; WIZ_ROUTER_MODE=false
+            return 0
+        fi
+        step_info "Nothing was changed"
+        return 1
+    fi
+    step_info "Nothing was changed. To install a VPN server here, run:"
+    step_info "  $(vpn_server_command)"
     return 1
 }
 
@@ -3317,6 +3608,7 @@ wizard_default_settings() {
         WIZ_INSTALL_METHOD=source
     fi
     [[ "$OFFLINE_MODE" != true ]] || WIZ_INSTALL_METHOD=offline
+    wizard_router_check || return 1
     wizard_router_guard || return 1
     wizard_default_access || return 1
     wizard_new_admin_password
@@ -3338,11 +3630,92 @@ wizard_saved_settings() {
     elif [[ "$INSTALL_ROLE" == router && "$WIZ_ROUTER_MODE" != true ]]; then
         WIZ_ROUTER_MODE=true; role_changed=true
     fi
+    if [[ "$WIZ_ROUTER_MODE" == true ]]; then
+        wizard_router_check || return 1
+        [[ "$WIZ_ROUTER_MODE" == true ]] || role_changed=true
+    fi
     if $role_changed || [[ -n "$INSTALL_DOMAIN" ]]; then
         wizard_router_guard || return 1
         wizard_default_access || return 1
     fi
+    # a .env written by hand can leave it out
+    [[ -n "$WIZ_SUB_PANEL_URL" ]] || WIZ_SUB_PANEL_URL="${WIZ_APP_BASE_URL}${WIZ_BASE_PATH}"
     [[ -n "$WIZ_ADMIN_HASH" ]] || wizard_new_admin_password
+}
+
+# The newest finished copy an uninstall left, or nothing.
+latest_saved_copy() {
+    local dir last=""
+    for dir in "$SAVED_COPIES_DIR"/[0-9]*_[0-9]*; do
+        [[ ! -f "$dir/copy.info" || ! -f "$dir/.env" ]] || last="$dir"
+    done
+    echo "$last"
+}
+
+_copy_database() {
+    local file
+    for file in "$1/database.db" "$1/database.sql"; do [[ ! -f "$file" ]] || echo "$file"; done
+}
+
+# A new install can carry on with the data an uninstall saved.
+wizard_offer_saved_copy() {
+    local copy="" choice=-1 when problem file
+    if [[ -d "$SAVED_COPIES_DIR" ]]; then
+        run_as_root install ${INSTALL_ARGS[@]+"${INSTALL_ARGS[@]}"} || return 1
+        copy=$(latest_saved_copy)
+    fi
+    if [[ -z "$copy" ]]; then
+        [[ "$INSTALL_USE_COPY" != true ]] || { step_fail "There is no saved data in ${SAVED_COPIES_DIR}"; return 1; }
+        return 0
+    fi
+    when=$(sed -n 's/^saved=//p' "$copy/copy.info")
+    if [[ "$INSTALL_USE_COPY" != true ]]; then
+        if ! somebody_to_ask; then
+            step_info "An earlier panel's data is in ${copy}. To install with it, add --use-copy"
+            return 0
+        fi
+        arrow_menu "An earlier panel left its data here (${when})" choice "Install with this data" "Start with an empty panel" "Cancel"
+        case $choice in
+            0) ;;
+            1) return 0 ;;
+            *) step_info "Cancelled; nothing was installed"; return 1 ;;
+        esac
+    fi
+    ENV_FILE="$copy/.env" load_env
+    file=$(_copy_database "$copy")
+    if [[ -n "$file" ]]; then
+        problem=$(backup_problem "$file")
+        [[ -z "$problem" ]] || { step_fail "The data in ${copy} can't be used: ${problem}"; return 1; }
+    fi
+    WIZ_SAVED_COPY="$copy"
+    step_info "Using the data saved on ${when}"
+}
+
+# Certificates and backups go in before the panel first starts, so it doesn't make new ones.
+wizard_place_saved_files() {
+    [[ -n "${WIZ_SAVED_COPY:-}" ]] || return 0
+    local root=/app/data
+    if [[ "$WIZ_DEPLOY_MODE" == systemd ]]; then
+        root="$INSTALL_DIR/data"
+        sudo mkdir -p "$root" || return 1
+        [[ ! -d "$WIZ_SAVED_COPY/files" ]] || sudo cp -Rp "$WIZ_SAVED_COPY/files/." "$INSTALL_DIR/" || return 1
+    fi
+    if [[ -f "$WIZ_SAVED_COPY/admin-credentials.env" ]]; then
+        sudo mkdir -p "$INSTALL_DIR" && sudo install -m 600 "$WIZ_SAVED_COPY/admin-credentials.env" "$INSTALL_DIR/" || return 1
+    fi
+    tar -C "$WIZ_SAVED_COPY/data" -cf - . | _panel_files_sh 'tar -xpf - -C "$1"' "$root"
+}
+
+# The database goes in once the new panel runs, through the same restore as any backup.
+wizard_restore_saved_database() {
+    [[ -n "${WIZ_SAVED_COPY:-}" ]] || return 0
+    local file
+    file=$(_copy_database "$WIZ_SAVED_COPY")
+    if [[ -n "$file" ]]; then
+        step_info "Putting the saved database back..."
+        restore_database "$file" same-machine || return 1
+    fi
+    WIZ_SAVED_COPY=""
 }
 
 # The one screen before installing: where the panel will be, and the login.
@@ -3390,10 +3763,11 @@ wizard_install() {
     local choice=-1 WIZ_PROVISIONED=false WIZ_NAVIGATION=true
     local WIZ_ROUTER_IP="" WIZ_ADMIN_GENERATED=false WIZ_ADMIN_PENDING=false WIZ_ADMIN_STORE_ERROR=""
     local WIZ_API_DOMAIN="" WIZ_PANEL_DOMAIN="" WIZ_IP="" WIZ_PATH_GENERATED=false
-    local WIZ_DERIVED_API="" WIZ_DERIVED_PANEL="" WIZ_ACCESS_PROTO=https
+    local WIZ_DERIVED_API="" WIZ_DERIVED_PANEL="" WIZ_ACCESS_PROTO=https WIZ_SAVED_COPY=""
 
-    if [[ -f "$ENV_FILE" ]]; then
-        load_env
+    if [[ ! -f "$ENV_FILE" ]]; then wizard_offer_saved_copy || return 1; fi
+    if [[ -f "$ENV_FILE" || -n "$WIZ_SAVED_COPY" ]]; then
+        [[ -n "$WIZ_SAVED_COPY" ]] || load_env
         wizard_restore_saved_config
         wizard_saved_settings || return 1
     else
@@ -3421,7 +3795,7 @@ wizard_install() {
         case "$choice" in
             0) ;;
             1)
-                if [[ "$WIZ_PROVISIONED" == "true" ]] && wizard_verify_install && wizard_store_admin_password; then
+                if [[ "$WIZ_PROVISIONED" == "true" && -z "$WIZ_SAVED_COPY" ]] && wizard_verify_install && wizard_store_admin_password; then
                     complete=true; break
                 fi
                 step_info "Complete installation and service startup before retrying access checks"
@@ -5338,62 +5712,34 @@ action_db_restore() {
     clear
     draw_header "Restore: ${selected}"
 
-    if ! confirm_dangerous "This will DROP the current database and restore from backup." "RESTORE"; then
+    if ! confirm_dangerous "This replaces the current database with the backup." "RESTORE"; then
         step_info "Cancelled"
         press_any_key
         return
     fi
 
-    # Create safety backup first
-    mkdir -p "$BACKUP_DIR"
-    local safety_ext="sql"
-    is_sqlite && safety_ext="db"
-    local safety
-    safety="pre_restore_$(date +%Y%m%d_%H%M%S).${safety_ext}"
-
-    step_info "Creating safety backup..."
-    if spinner "Safety backup" pg_dump_to_file "${BACKUP_DIR}/${safety}"; then
-        step_ok "Safety backup: ${safety}"
-    else
-        step_fail "Safety backup failed - aborting restore"
-        press_any_key
-        return
-    fi
-
-    if is_sqlite; then
-        # SQLite: backend is stopped and restarted around the file swap
-        step_info "Restoring from ${selected}..."
-        if spinner "Restoring database" psql_restore_from_file "${BACKUP_DIR}/${selected}"; then
-            step_ok "Database restored successfully"
-            step_info "Safety backup available: ${safety}"
-            echo ""
-            step_info "Backend was restarted around the restore"
-        else
-            step_fail "Restore failed - safety backup: ${safety}"
-        fi
-    else
-        # Drop and recreate schema
-        step_info "Dropping schema..."
-        if psql_exec -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;" &>/dev/null; then
-            step_ok "Schema reset"
-        else
-            step_fail "Schema reset failed - safety backup: ${safety}"
-            press_any_key
-            return
-        fi
-
-        # Restore
-        step_info "Restoring from ${selected}..."
-        if spinner "Restoring database" psql_restore_from_file "${BACKUP_DIR}/${selected}"; then
-            step_ok "Database restored successfully"
-            step_info "Safety backup available: ${safety}"
-            echo ""
-            step_warn "You may need to restart the backend for changes to take effect"
-        else
-            step_fail "Restore failed - safety backup: ${safety}"
-        fi
-    fi
+    restore_database "${BACKUP_DIR}/${selected}" || true
     press_any_key
+}
+
+# restore FILE [--yes]
+action_restore_file() {
+    local file="" yes=false arg
+    for arg in "$@"; do
+        case "$arg" in
+            --yes|-y) yes=true ;;
+            -*) step_fail "Unknown option: $arg"; return 1 ;;
+            *) file="$arg" ;;
+        esac
+    done
+    [[ -n "$file" ]] || { step_fail "Which backup? Run: $(tool_command) restore FILE"; return 1; }
+    [[ -f "$ENV_FILE" ]] || { step_fail "No panel is installed here"; return 1; }
+    require_db || return 1
+    if ! $yes && ! confirm_dangerous "This replaces the current database with the backup." "RESTORE"; then
+        step_info "Cancelled"
+        return 1
+    fi
+    restore_database "$file"
 }
 
 action_db_wipe() {
@@ -6151,155 +6497,272 @@ action_clean_journal_logs() {
 # Section 12.5: Uninstall Actions
 # ──────────────────────────────────────────────────────────────────────────────
 
-action_uninstall_docker() {
-    clear
-    draw_header "Uninstall (Docker)"
-
-    echo -e "  ${RED}${BOLD}This will remove all Docker containers, volumes, and images for nasnet-panel-linux.${RESET}"
-    echo -e "  ${DIM}The source code and nasnet-tool.sh will NOT be removed.${RESET}"
-    echo ""
-
-    if ! confirm_dangerous "Uninstall nasnet-panel-linux Docker deployment?" "UNINSTALL"; then
-        step_info "Cancelled"
-        press_any_key
-        return
+# Starts this script again as root: only root reads the saved copies.
+run_as_root() {
+    [[ $EUID -ne 0 ]] || return 0
+    command -v sudo &>/dev/null || { step_fail "Run this as root"; return 1; }
+    local self="$SCRIPT_DIR/${BASH_SOURCE[0]##*/}"
+    if [[ ! -f "$self" ]]; then
+        self="$(mktemp -d)/nasnet-tool.sh"
+        fetch_self "$self" || return 1
     fi
+    exec sudo bash "$self" "$@"
+}
 
-    if [[ -n "$(get_compose_cmd)" ]]; then
-        step_info "Stopping and removing containers + volumes..."
-        if _compose_cmd_with_files down -v 2>/dev/null; then
-            step_ok "Containers and volumes removed"
-        else
-            step_fail "Failed to remove containers"
+_container_exists() { docker inspect "$CONTAINER_BACKEND" &>/dev/null; }
+
+# Only a folder save_copy made.
+remove_saved_copy() {
+    [[ "$1" == "$SAVED_COPIES_DIR"/[0-9]*_[0-9]* && "$1" != *..* && "$1" != "$SAVED_COPIES_DIR"/*/* && -d "$1" && ! -L "$1" ]] || return 1
+    rm -rf -- "$1"
+}
+
+remove_install_dir() {
+    [[ "$INSTALL_DIR" == /*/*/* && "$INSTALL_DIR" != *..* && ! -L "$INSTALL_DIR" ]] || { step_fail "Not removing ${INSTALL_DIR}"; return 1; }
+    sudo rm -rf -- "$INSTALL_DIR" && step_ok "Removed ${INSTALL_DIR}"
+}
+
+# Saves what a new install needs to carry on from here: database, .env,
+# certificates and backups. The panel must be stopped. Sets SAVED_COPY.
+SAVED_COPY=""
+save_copy() {
+    local dir
+    SAVED_COPY=""
+    mkdir -p "$SAVED_COPIES_DIR" && chmod 700 "$SAVED_COPIES_DIR" || return 1
+    dir="$SAVED_COPIES_DIR/$(date +%Y%m%d_%H%M%S)"
+    mkdir -m 700 "$dir" || return 1
+    step_info "Saving your data to ${dir}..."
+    if _save_into "$dir"; then
+        SAVED_COPY="$dir"
+        step_ok "Your data is saved"
+        return 0
+    fi
+    remove_saved_copy "$dir" || true
+    return 1
+}
+
+_save_into() {
+    local dir="$1" root="$INSTALL_DIR/data" db file status=0 have=true problem
+    mkdir -m 700 "$dir/data" || return 1
+    [[ ! -f "$ENV_FILE" ]] || install -m 600 "$ENV_FILE" "$dir/.env" || return 1
+    [[ ! -f "$INSTALL_DIR/admin-credentials.env" ]] || install -m 600 "$INSTALL_DIR/admin-credentials.env" "$dir/" || return 1
+
+    if [[ "$(_deploy_mode)" == "systemd" ]]; then
+        [[ -d "$root" ]] || have=false
+        for file in "${TLS_CERT_FILE:-}" "${TLS_KEY_FILE:-}" "$(_stored_setting tls_cert_file || true)" "$(_stored_setting tls_key_file || true)"; do
+            # files elsewhere aren't removed; the ones in data/ are saved below
+            [[ -f "$file" && "$file" == "$INSTALL_DIR"/* && "$file" != "$INSTALL_DIR"/data/* && "$file" != *..* ]] || continue
+            file="${file#"$INSTALL_DIR"/}"
+            mkdir -p "$dir/files/$(dirname "$file")" && cp -p "$INSTALL_DIR/$file" "$dir/files/$file" || return 1
+        done
+    else
+        root=/app/data
+        if ! _container_exists; then
+            have=false
+            if docker volume ls -q | grep -qxE "$(_docker_project_name)_(sqlite|postgres|acme|backups)_data"; then
+                step_fail "The panel's container is gone, but its data isn't. Start it again with: docker compose up -d"
+                return 1
+            fi
         fi
     fi
-
-    # Remove Docker images
-    echo ""
-    if confirm_action "Also remove Docker images?"; then
-        step_info "Removing images..."
-        docker images --filter "reference=*nasnet*" --filter "reference=${PANEL_IMAGE}" -q 2>/dev/null | xargs -r docker rmi -f 2>/dev/null || true
-        step_ok "Images removed"
+    db=$(get_db_path)
+    if $have; then
+        _panel_files_sh 'cd "$1" && exec tar -cf - --exclude="./$2" --exclude="./$2-*" .' "$root" "$(basename "$db")" \
+            | tar -xpf - -C "$dir/data" || return 1
+    fi
+    if [[ "$(_deploy_mode)" != "systemd" && -d "$BACKUP_DIR" ]]; then
+        mkdir -p "$dir/data/backups" && cp -Rp "$BACKUP_DIR/." "$dir/data/backups/" || return 1
     fi
 
-    # Remove systemd wrapper service if exists
+    if is_sqlite; then
+        file="$dir/database.db"
+        if [[ "$(_deploy_mode)" == "systemd" || "$have" == true ]]; then
+            _panel_files_sh '[ -e "$1" ] || exit 3
+                command -v sqlite3 >/dev/null || exit 4
+                t=$(mktemp -d) || exit 1
+                sqlite3 "$1" ".backup $t/copy" && cat "$t/copy"; s=$?
+                rm -rf "$t"; exit $s' "$db" > "$file" || status=$?
+        else
+            status=3
+        fi
+        if [[ $status -eq 4 ]]; then
+            status=0
+            cp -p "$db" "$file" || return 1
+            for problem in -wal -shm; do [[ ! -e "$db$problem" ]] || cp -p "$db$problem" "$file$problem" || return 1; done
+        fi
+    else
+        file="$dir/database.sql"
+        if [[ "$(_deploy_mode)" == "systemd" || "$have" == true ]]; then
+            _database_up || { step_fail "PostgreSQL doesn't answer"; return 1; }
+            pg_dump_exec > "$file" || return 1
+        else
+            status=3
+        fi
+    fi
+    if [[ $status -eq 3 ]]; then
+        # an install that never got as far as a database
+        rm -f "$file"
+        step_warn "There is no database to save"
+    elif [[ $status -ne 0 ]]; then
+        return 1
+    else
+        chmod 600 "$dir"/database.*
+        problem=$(backup_problem "$file")
+        [[ -z "$problem" ]] || { step_fail "The saved database can't be used: ${problem}"; return 1; }
+    fi
+    # written last: a folder without it is unfinished
+    printf 'saved=%s\nversion=%s\ndeploy=%s\ndatabase=%s\n' "$(date '+%Y-%m-%d %H:%M')" \
+        "$(cat "$INSTALL_DIR/.version" 2>/dev/null || true)" "$(_deploy_mode)" "$(get_db_driver)" > "$dir/copy.info" || return 1
+    sync
+}
+
+_database_up() {
+    local i
+    if [[ "$(_deploy_mode)" == "systemd" ]]; then
+        PGPASSWORD="$(get_db_password)" _pg_tool pg_isready -q -h "$(get_db_host)" -p "$(get_db_port)"
+        return
+    fi
+    _compose_cmd_with_files up -d postgres &>/dev/null || return 1
+    for i in $(seq 1 30); do
+        ! docker exec "$CONTAINER_DB" pg_isready -q -U "$(get_db_user)" 2>/dev/null || return 0
+        sleep 1
+    done
+    return 1
+}
+
+# The database an uninstall leaves behind: on this machine's own PostgreSQL, or
+# a SQLite file outside the install directory.
+_local_postgres() {
+    [[ "$(_deploy_mode)" == "systemd" ]] && ! is_sqlite && [[ "$(get_db_host)" == localhost || "$(get_db_host)" == 127.0.0.1 ]]
+}
+_drop_database() {
+    local name user db
+    if is_sqlite; then
+        db=$(get_db_path)
+        [[ "$(_deploy_mode)" != "systemd" || ! -f "$db" ]] || rm -f -- "$db" "$db-wal" "$db-shm"
+        return 0
+    fi
+    _local_postgres || return 0
+    name=$(get_db_name); user=$(get_db_user)
+    [[ "$name" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ && "$user" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]] || { step_fail "Couldn't drop the PostgreSQL database"; return 1; }
+    if (cd / && sudo -u postgres "$(command -v psql || echo "$PGSQL_INSTALL_DIR/bin/psql")" -p "$(get_db_port)" -c "DROP DATABASE IF EXISTS ${name};") &>/dev/null; then
+        step_ok "PostgreSQL database dropped"
+    else
+        step_fail "Couldn't drop the PostgreSQL database ${name}"
+        return 1
+    fi
+    [[ "$user" == postgres ]] || (cd / && sudo -u postgres "$(command -v psql || echo "$PGSQL_INSTALL_DIR/bin/psql")" -p "$(get_db_port)" -c "DROP USER IF EXISTS ${user};") &>/dev/null \
+        || step_warn "PostgreSQL user ${user} is still there; something else may use it"
+}
+
+_remove_docker_install() {
+    if [[ -n "$(get_compose_cmd)" ]]; then
+        _compose_cmd_with_files down -v || { step_fail "Couldn't remove the containers"; return 1; }
+        step_ok "Containers and volumes removed"
+    fi
     if [[ -f "$SYSTEMD_UNIT_FILE" ]]; then
-        step_info "Removing systemd wrapper service..."
-        sudo systemctl stop "$SYSTEMD_SERVICE" 2>/dev/null || true
-        sudo systemctl disable "$SYSTEMD_SERVICE" 2>/dev/null || true
+        sudo systemctl disable --now "$SYSTEMD_SERVICE" 2>/dev/null || true
         sudo rm -f "$SYSTEMD_UNIT_FILE"
         sudo systemctl daemon-reload 2>/dev/null || true
         step_ok "Systemd wrapper removed"
     fi
-
-    # Remove .env
-    echo ""
-    if confirm_action "Remove .env configuration file?"; then
-        rm -f "$ENV_FILE" "$ENV_FILE.bak"
-        step_ok ".env removed"
-    fi
-
-    remove_cli_command
-
-    echo ""
-    step_ok "Docker uninstallation complete"
-    step_info "Source code remains at: ${PROJECT_DIR}"
-    press_any_key
 }
 
-action_uninstall_systemd() {
-    clear
-    draw_header "Uninstall (Systemd)"
-
-    echo -e "  ${RED}${BOLD}This will remove nasnet-panel-linux services and installed files.${RESET}"
-    echo -e "  ${DIM}The source code and nasnet-tool.sh will NOT be removed.${RESET}"
-    echo ""
-
-    if [[ -d "$INSTALL_DIR" ]]; then
-        step_info "Install directory: ${INSTALL_DIR}"
+_remove_systemd_install() {
+    if [[ -f "$BACKEND_UNIT_FILE" ]]; then
+        sudo systemctl disable --now "$BACKEND_SERVICE" 2>/dev/null || true
+        sudo rm -f "$BACKEND_UNIT_FILE"
+        sudo systemctl daemon-reload 2>/dev/null || true
+        step_ok "${BACKEND_SERVICE} service removed"
     fi
-    echo ""
-
-    if ! confirm_dangerous "Uninstall nasnet-panel-linux systemd deployment?" "UNINSTALL"; then
-        step_info "Cancelled"
-        press_any_key
-        return
-    fi
-
-    # Stop and remove services
-    for svc in "$BACKEND_SERVICE"; do
-        local unit_file="/etc/systemd/system/${svc}.service"
-        if [[ -f "$unit_file" ]]; then
-            step_info "Stopping ${svc}..."
-            sudo systemctl stop "$svc" 2>/dev/null || true
-            sudo systemctl disable "$svc" 2>/dev/null || true
-            sudo rm -f "$unit_file"
-            step_ok "${svc} removed"
-        fi
-    done
-    sudo systemctl daemon-reload 2>/dev/null || true
-    step_ok "Systemd daemon reloaded"
-
-    # Remove install directory
-    if [[ -d "$INSTALL_DIR" ]]; then
-        step_info "Removing ${INSTALL_DIR}..."
-        sudo rm -rf "$INSTALL_DIR"
-        step_ok "Install directory removed"
-    fi
-
-    remove_cli_command
-
-    # Optionally drop database
-    echo ""
-    if is_sqlite; then
-        if confirm_action "Also remove the SQLite database file?"; then
-            local db_path
-            db_path="$(get_db_path)"
-            if [[ -f "$db_path" ]]; then
-                rm -f "$db_path"
-                step_ok "SQLite database removed"
-            else
-                step_info "No SQLite database file found"
-            fi
-        fi
-    else
-        if confirm_action "Also drop the PostgreSQL database and user?"; then
-            local db_name db_user
-            db_name=$(get_db_name)
-            db_user=$(get_db_user)
-
-            step_info "Dropping database '${db_name}'..."
-            sudo -u postgres psql -c "DROP DATABASE IF EXISTS ${db_name};" &>/dev/null && step_ok "Database dropped" || step_fail "Failed to drop database"
-
-            if [[ "$db_user" != "postgres" ]]; then
-                step_info "Dropping user '${db_user}'..."
-                sudo -u postgres psql -c "DROP USER IF EXISTS ${db_user};" &>/dev/null && step_ok "User dropped" || step_fail "Failed to drop user"
-            fi
-        fi
-    fi
-
-    # Remove .env
-    echo ""
-    if confirm_action "Remove .env configuration file?"; then
-        rm -f "$ENV_FILE" "$ENV_FILE.bak"
-        step_ok ".env removed"
-    fi
-
-    echo ""
-    step_ok "Systemd uninstallation complete"
-    step_info "Source code remains at: ${PROJECT_DIR}"
-    press_any_key
+    [[ ! -d "$INSTALL_DIR" ]] || remove_install_dir
 }
 
+menu_uninstall() {
+    action_uninstall || true
+    press_any_key
+    # nothing left to manage
+    [[ -f "$ENV_FILE" ]] || exit 0
+}
+
+# uninstall [--yes] [--delete-data]
 action_uninstall() {
-    local deploy_mode
-    deploy_mode=$(_deploy_mode)
-
-    if [[ "$deploy_mode" == "systemd" ]]; then
-        action_uninstall_systemd
-    else
-        action_uninstall_docker
+    local yes=false delete=false arg mode running=false
+    for arg in "$@"; do
+        case "$arg" in
+            --yes|-y) yes=true ;;
+            --delete-data) delete=true ;;
+            *) step_fail "Unknown option: $arg"; return 1 ;;
+        esac
+    done
+    if [[ ! -f "$ENV_FILE" && ! -d "$INSTALL_DIR" ]]; then
+        step_info "No panel is installed here"
+        return 0
     fi
+    run_as_root uninstall "$@" || return 1
+    if [[ ! -f "$ENV_FILE" && -f "$BACKEND_UNIT_FILE" ]]; then
+        # .env is gone; go by what is there
+        DEPLOY_MODE=systemd
+        [[ ! -f "$INSTALL_DIR/data/nasnet_panel.db" ]] || { DB_DRIVER=sqlite; DB_PATH="$INSTALL_DIR/data/nasnet_panel.db"; }
+    fi
+    mode=$(_deploy_mode)
+    clear
+    draw_header "Uninstall"
+    if [[ "$mode" == docker ]]; then
+        require_docker || return 1
+        echo -e "  This removes the panel's containers and volumes. The source code stays."
+    else
+        echo -e "  This removes the panel's service and ${INSTALL_DIR}."
+    fi
+    if $delete; then
+        echo -e "  ${RED}${BOLD}The database, settings, certificates and backups are deleted too, with no copy.${RESET}"
+    else
+        echo -e "  The database, settings, certificates and backups are saved to ${SAVED_COPIES_DIR} first."
+    fi
+    if ! $yes; then
+        if ! confirm_dangerous "Uninstall nasnet-panel-linux?" "UNINSTALL" \
+            || { $delete && ! confirm_dangerous "Delete the panel's data for good?" "DELETE"; }; then
+            step_info "Cancelled; nothing was removed"
+            return 1
+        fi
+    fi
+
+    if [[ "$mode" == docker ]]; then _container_exists && running=true; else [[ ! -f "$BACKEND_UNIT_FILE" ]] || running=true; fi
+    if $running && ! spinner "Stopping the panel" _panel_service stop; then
+        step_fail "Couldn't stop the panel; nothing was removed"
+        return 1
+    fi
+    if ! $delete && ! save_copy; then
+        ! $running || _panel_service start &>/dev/null || true
+        step_fail "Couldn't save your data, so nothing was removed"
+        step_info "To uninstall without a copy and lose the data:  $(tool_command) uninstall --delete-data"
+        return 1
+    fi
+
+    if ! "_remove_${mode}_install"; then
+        [[ -z "$SAVED_COPY" ]] || step_info "Your data is saved in ${SAVED_COPY}"
+        return 1
+    fi
+    rm -f "$ENV_FILE" "$ENV_FILE.bak"
+    remove_cli_command
+    if [[ "$mode" == docker ]] && ! $yes && confirm_action "Also remove the panel's Docker images?"; then
+        docker images --filter "reference=*nasnet*" --filter "reference=${PANEL_IMAGE}" -q 2>/dev/null | xargs -r docker rmi -f &>/dev/null || true
+        step_ok "Images removed"
+    fi
+    ! $delete || _drop_database || true
+
+    step_ok "The panel is uninstalled"
+    if [[ -n "$SAVED_COPY" ]]; then
+        step_info "Your data is in ${BOLD}${SAVED_COPY}${RESET}; only root can read it"
+        step_info "The next install here offers to use it"
+        ! _local_postgres || step_info "The PostgreSQL database $(get_db_name) is still there too"
+        if ! $yes && confirm_dangerous "Delete this data for good? Press Enter to keep it." "DELETE"; then
+            if remove_saved_copy "$SAVED_COPY"; then step_ok "The saved data is deleted"; else step_fail "Couldn't delete ${SAVED_COPY}"; fi
+            _drop_database || true
+        fi
+    fi
+    [[ "$mode" != docker ]] || step_info "The source code is still at ${PROJECT_DIR}"
+    return 0
 }
 
 # ──────────────────────────────────────────────────────────────────────────────
@@ -6689,9 +7152,8 @@ action_systemd_delete() {
     # Offer to clean up install directory
     if [[ "$SYSTEMD_DEPLOY_TYPE" == "wizard" ]] && [[ -d "$INSTALL_DIR" ]]; then
         echo ""
-        if confirm_action "Also remove installed files at ${INSTALL_DIR}?"; then
-            sudo rm -rf "$INSTALL_DIR"
-            step_ok "Removed ${INSTALL_DIR}"
+        if confirm_action "Also uninstall the panel? Its data is saved to ${SAVED_COPIES_DIR} first."; then
+            action_uninstall --yes
         else
             step_info "Keeping ${INSTALL_DIR} (you can remove it manually)"
         fi
@@ -7074,6 +7536,10 @@ print_usage() {
     reconfigure    Change settings, keeping existing secrets
     update         Pull and rebuild from a git checkout
     auto-update    Update from the latest GitHub release
+    restore FILE   Put a backup back. If that fails, the old data returns.
+                   --yes skips the question
+    uninstall      Remove the panel. Its data is saved to
+                   ${SAVED_COPIES_DIR} first
     config         Show the current configuration
     --offline      Install from an offline bundle (takes the install options)
     --help         Show this message
@@ -7087,6 +7553,11 @@ print_usage() {
     --docker           Run in Docker, with the finished image (VPN server)
     --source           Build from source instead of release binaries
     --yes              Skip the review screen
+    --use-copy         Install with the data the last uninstall saved
+
+  Uninstall options:
+    --yes              Ask nothing
+    --delete-data      Delete the data too, without saving a copy
 
   Paths:
     Install dir    ${INSTALL_DIR}
@@ -7099,14 +7570,9 @@ USAGE
 
 main() {
     # The install belongs to root, like its panel; manage it as root.
-    local self="$SCRIPT_DIR/${BASH_SOURCE[0]##*/}"
     if [[ $EUID -ne 0 && -d "$INSTALL_DIR/data" && ! -w "$INSTALL_DIR/data" ]] \
         && command -v sudo &>/dev/null; then
-        if [[ ! -f "$self" ]]; then
-            self="$(mktemp -d)/nasnet-tool.sh"
-            fetch_self "$self" || self=""
-        fi
-        [[ -z "$self" ]] || exec sudo bash "$self" "$@"
+        run_as_root "$@" || true
     fi
     trap cleanup EXIT
 
@@ -7148,6 +7614,31 @@ main() {
             # run by the panel's updater from the new release; the caller restarts
             load_env
             update_system_files || exit 1
+            exit 0
+            ;;
+        restore)
+            shift
+            load_env
+            action_restore_file "$@" || exit 1
+            exit 0
+            ;;
+        uninstall)
+            shift
+            load_env
+            action_uninstall "$@" || exit 1
+            exit 0
+            ;;
+        router-check)
+            # run by the bundle's install.sh before it unpacks anything; 3: a VPN server instead
+            shift
+            OFFLINE_MODE=true
+            parse_install_flags "$@" || exit 1
+            load_env
+            WIZ_ROUTER_MODE="${ROUTER_MODE:-true}"
+            case "$INSTALL_ROLE" in vpn-server) WIZ_ROUTER_MODE=false ;; router) WIZ_ROUTER_MODE=true ;; esac
+            [[ "$WIZ_ROUTER_MODE" == true ]] || exit 0
+            wizard_router_check || exit 1
+            [[ "$WIZ_ROUTER_MODE" == true ]] || exit 3
             exit 0
             ;;
         config|view-config)
@@ -7268,7 +7759,7 @@ main() {
         items+=("Monitoring");        actions+=("menu_monitoring")
         items+=("Security");          actions+=("menu_security")
         items+=("Maintenance");       actions+=("menu_maintenance")
-        items+=("Uninstall");         actions+=("action_uninstall")
+        items+=("Uninstall");         actions+=("menu_uninstall")
         items+=("Exit");              actions+=("")
 
         local choice

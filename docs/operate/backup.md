@@ -40,8 +40,10 @@ Good to know:
 On the **Database Backup** page, click the restore icon on a backup, or drop a backup file on **Restore from Backup** (up to 500 MB). Type `RESTORE` to confirm.
 
 - ⚠️ A restore **replaces everything** in the database.
+- The file is checked first: the right type, readable, complete, and from a NasNet panel. A file that fails changes nothing.
 - The panel makes a safety backup first (`pre_restore_…`).
-- The panel restarts afterwards.
+- If the restore fails, the old data comes back by itself, and the message says so.
+- The panel restarts afterwards. A backup with another admin password logs everyone out; use the password from the backup.
 
 A backup restores only onto the same kind of database it came from, SQLite or PostgreSQL.
 
@@ -49,9 +51,13 @@ After a restore, the addresses, HTTPS settings and ports from this server's `.en
 
 ## From the terminal
 
-`nasnet` → **Database** has **Create Backup**, **List Backups** and **Restore Backup**. See [The nasnet command](./cli.md).
+`nasnet` → **Database** has **Create Backup**, **List Backups** and **Restore Backup**, and `nasnet restore FILE` does the same without the menu. Both check the file, make a safety copy and put the old data back if the restore fails. See [The nasnet command](./cli.md).
 
 On a SQLite install, backups made there are `.db` files. They are restored from the same menu, and do not show on the panel's page.
+
+## After an uninstall
+
+Uninstalling saves the database, `.env`, certificates and backups to `/var/backups/nasnet-panel/DATE`, readable by root only. The next install on the machine offers to use them; in a script, add `--use-copy`. Delete the folder when you no longer need it.
 
 ## Move to another server
 

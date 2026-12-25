@@ -22,7 +22,7 @@ Move with the arrow keys, select with Enter, go back with `q` or Esc. It asks fo
 | Monitoring | **Health Check**, **System Info**, **Disk Usage** |
 | Security | **Reset Admin Password** |
 | Maintenance | Clean old journal logs and old backups |
-| Uninstall | Removes the panel. See [Uninstall](../installation.md#uninstall). |
+| Uninstall | Saves your data, then removes the panel. See [Uninstall](../installation.md#uninstall). |
 
 The title shows the installed version, and says when a newer one is available.
 
@@ -70,6 +70,8 @@ The same is under `nasnet` → **Systemd Services** → **View Logs** and **View
 | `nasnet install [options]` | Installs, or re-runs the install with the saved settings |
 | `nasnet auto-update` | Updates to the newest release |
 | `nasnet config` | Shows the address and configuration |
+| `nasnet restore FILE` | Puts a database backup back. `--yes` skips the question. |
+| `nasnet uninstall` | Saves the data, then removes the panel. See [Uninstall](../installation.md#uninstall). |
 | `nasnet --help` | Lists commands and install options |
 
 The panel binary has a few commands of its own, at `/usr/local/nasnet-panel/bin/nasnet-panel`:
