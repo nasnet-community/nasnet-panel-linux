@@ -259,9 +259,13 @@ func TestWhatIsSwitchedWhileARealAgentIsAwayIsAppliedWhenItIsBack(t *testing.T) 
 		t.Errorf("the bridge's client is %q", got)
 	}
 	eventually(t, "the manager never reached the node again", func() bool { return h.connected(node.ID) })
-	// and with the agent back a link can be replaced again
-	fresh, err := h.mgr.ReplaceLink(ctx, 2, node.ID)
-	must(t, err)
+	// and with the agent back a link can be replaced again. The calls that failed while it was down may have the
+	// manager connect once more first, and in that moment it says that the node can't be reached
+	var fresh api.Link
+	eventually(t, "a link could not be replaced once the agent was back", func() bool {
+		fresh, err = h.mgr.ReplaceLink(ctx, 2, node.ID)
+		return err == nil
+	})
 	if id, _, _, _, _ := parseLink(t, fresh.Vless); id == ali || n.clients(t, 2)[nodecfg.SubscriptionEmail(2)] != id {
 		t.Errorf("the link after the agent is back: %s", fresh.Vless)
 	}
