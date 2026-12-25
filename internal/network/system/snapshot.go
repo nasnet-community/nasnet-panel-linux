@@ -39,6 +39,7 @@ type Paths struct {
 	HostapdDefaults    string // where the packaged unit reads its config path
 	DNSMasqConf        string
 	IWDDir             string // the station side's saved networks
+	IWDDropIn          string // which cards iwd may touch
 }
 
 func DefaultPaths() Paths {
@@ -56,6 +57,7 @@ func DefaultPaths() Paths {
 		HostapdDefaults:    hostapdDefaultsPath,
 		DNSMasqConf:        dnsmasqConfPath,
 		IWDDir:             iwdNetworkDir,
+		IWDDropIn:          iwdDropInPath,
 	}
 }
 

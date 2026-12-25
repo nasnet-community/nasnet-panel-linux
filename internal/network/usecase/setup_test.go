@@ -207,6 +207,7 @@ func newSetupBox(t *testing.T) *setupBox {
 
 	paths := testPaths(t)
 	paths.HostapdDir, paths.IWDDir = filepath.Join(b.dir, "hostapd"), filepath.Join(b.dir, "iwd")
+	paths.IWDDropIn = filepath.Join(b.dir, "iwd.service.d", "10-nasnet.conf")
 	paths.HostapdDefaults = filepath.Join(b.dir, "default", "hostapd")
 	paths.DNSMasqConf = filepath.Join(b.dir, "dnsmasq.d", "nasnet-lan.conf")
 	b.home = &homeLink{FakeBackend: b.be, files: paths.NetworkdDir, kernel: filepath.Join(b.dir, "lan0")}

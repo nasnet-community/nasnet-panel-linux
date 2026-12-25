@@ -27,7 +27,6 @@ const joinLife = 15 * time.Minute
 var (
 	stationWait = 8 * time.Second
 	joinMax     = 40 * time.Second
-	scanWait    = scanSettle
 )
 
 type wifiJoin struct {
@@ -121,7 +120,7 @@ func (u *networkUsecase) JoinSetupWifi(ctx context.Context, id uint, ssid, psk, 
 	if row.Role != domain.RoleUnassigned && row.Role != "" {
 		return nil, fmt.Errorf("%s is already used as a line", row.IfName)
 	}
-	// Joining takes over every card, also the one this browser may come in on
+	// An iwd that runs without our limit is restarted, which cuts all it is on
 	if you := u.peerPort(ctx, peer); you != "" {
 		if mine, err := u.wifiRow(ctx, func(r domain.NetworkInterface) bool { return r.IfName == you }); err == nil {
 			return nil, fmt.Errorf("this browser comes in over Wi-Fi (%s), so joining would cut it off; use a cable", mine.IfName)
@@ -212,54 +211,19 @@ func (u *networkUsecase) JoinSetupWifi(ctx context.Context, id uint, ssid, psk, 
 	return u.DetectState(ctx, peer)
 }
 
-// associate starts iwd if needed and joins. iwd takes the card over when it
-// starts and may give it a new name, so the name is read again each time.
+// associate gives iwd the card and joins.
 func (u *networkUsecase) associate(ctx context.Context, s *detectSession, id uint, ssid, psk string) error {
-	if err := system.EnsureUnitActive(ctx, "iwd", true); err != nil {
+	name, err := u.lendCard(ctx, id)
+	if err != nil {
 		return err
 	}
-	name := ""
-	deadline := time.Now().Add(stationWait)
-	for {
-		if err := u.refreshInterfaces(ctx); err != nil {
-			return err
-		}
-		row, err := u.wifiRow(ctx, func(r domain.NetworkInterface) bool { return r.ID == id })
-		if err == nil {
-			if _, err = u.Station.State(ctx, row.IfName); err == nil {
-				name = row.IfName
-				break
-			}
-		}
-		if time.Now().After(deadline) {
-			return fmt.Errorf("the Wi-Fi service didn't take the card: %w", err)
-		}
-		if err := pause(ctx, settleStep); err != nil {
-			return err
-		}
-	}
-
 	if err := u.keepLeft(s, func(l *leftovers) { l.Wifi.IfName = name }); err != nil {
 		return err
 	}
 	if err := u.hushPort(s, name, false, true); err != nil {
 		return err
 	}
-	var err error
-	for range 3 {
-		if err = u.Station.Scan(ctx, name); err != nil {
-			return err
-		}
-		if perr := pause(ctx, scanWait); perr != nil {
-			return perr
-		}
-		err = u.Station.Connect(ctx, name, ssid, psk)
-		// Only "not visible yet" is worth another scan
-		if err == nil || !strings.Contains(err.Error(), "scan first") {
-			return err
-		}
-	}
-	return err
+	return u.Station.Connect(ctx, name, ssid, psk)
 }
 
 func pause(ctx context.Context, d time.Duration) error {
@@ -327,16 +291,58 @@ func (u *networkUsecase) leaveWifi(ctx context.Context, w leftWifi) error {
 	var errs []error
 	// Not on it any more is what we want, so an error here is no problem
 	_ = u.Station.Disconnect(ctx, w.IfName)
-	if !w.Keep {
+	if w.Keep {
+		errs = append(errs, u.rememberLine(ctx, w.SSID))
+	} else {
 		errs = append(errs, u.Station.Forget(ctx, w.IfName, w.SSID))
 	}
-	if w.StartedIWD {
-		errs = append(errs, system.EnsureUnitActive(ctx, "iwd", false))
+	// An iwd that ran before without a limit isn't the panel's own
+	if w.StartedIWD || system.IWDLimited(ctx, u.Paths) {
+		errs = append(errs, u.takeCardsBack(ctx))
 	}
 	if _, err := u.lines().Link(ctx, w.IfName); err == nil && w.Down {
 		errs = append(errs, u.lines().SetUp(ctx, w.IfName, false))
 	}
 	return errors.Join(errs...)
+}
+
+// takeCardsBack leaves iwd only the cards of the lines.
+func (u *networkUsecase) takeCardsBack(ctx context.Context) error {
+	rows, err := u.IfRepo.List(ctx)
+	if err != nil {
+		return err
+	}
+	byIface, err := u.wifiByCard(ctx)
+	if err != nil {
+		return err
+	}
+	_, err = system.LimitIWD(ctx, u.Paths, u.stationCards(rows, byIface, 0))
+	return err
+}
+
+// rememberLine puts a line's own password back: trying its network with another
+// one wrote over it.
+func (u *networkUsecase) rememberLine(ctx context.Context, ssid string) error {
+	cfgs, err := u.WifiRepo.List(ctx)
+	if err != nil {
+		return err
+	}
+	for _, c := range cfgs {
+		if c.Mode == "station" && c.Enabled && c.SSID == ssid {
+			return u.Station.Remember(ctx, ssid, c.PSK)
+		}
+	}
+	return nil
+}
+
+// triedCard is the card the search has on a Wi-Fi, or is joining one with.
+func (u *networkUsecase) triedCard() uint {
+	u.detect.mu.Lock()
+	defer u.detect.mu.Unlock()
+	if u.detect.session == nil || u.detect.session.join == nil {
+		return 0
+	}
+	return u.detect.session.join.id
 }
 
 // lineUsesSSID: a line on the same network needs its password after we leave.
@@ -349,7 +355,7 @@ func (u *networkUsecase) lineUsesSSID(ctx context.Context, ssid string) bool {
 		return true // can't tell, so don't delete it
 	}
 	for _, c := range cfgs {
-		if c.Mode == "station" && c.SSID == ssid {
+		if c.Mode == "station" && c.Enabled && c.SSID == ssid {
 			return true
 		}
 	}

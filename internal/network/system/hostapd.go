@@ -243,6 +243,7 @@ type Hostapd struct {
 	IsRunning func(context.Context) bool
 	Restart   func(context.Context) error
 	Stopper   func(context.Context) error
+	LostCard  func(ifName string) bool
 }
 
 func NewHostapd(p Paths) *Hostapd {
@@ -266,6 +267,7 @@ func NewHostapd(p Paths) *Hostapd {
 		return systemctl(ctx, "restart", "hostapd")
 	}
 	h.Stopper = func(ctx context.Context) error { return systemctl(ctx, "stop", "hostapd") }
+	h.LostCard = lostCard
 	return h
 }
 

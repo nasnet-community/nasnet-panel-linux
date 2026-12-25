@@ -343,6 +343,8 @@ type networkUsecase struct {
 	// lastRolledBack is the revert this process has already reacted to.
 	lastRolledBack uint
 	start          startState
+	ownWifiNext    time.Time // when to look again at which Wi-Fi the lines are on
+	lostAPNext     time.Time // when to bring the home Wi-Fi back again
 
 	// tunnelWasUp keeps the per-member events edge-triggered; tunnelLastResolve
 	// stops a silent tunnel re-resolving its endpoint every tick.
@@ -592,7 +594,8 @@ func (u *networkUsecase) catchUp(ctx context.Context) {
 		return
 	}
 	defer unlock()
-	if !u.start.due() && !u.portCame(ctx) {
+	u.ownWifi(ctx)
+	if !u.start.due() && !u.portCame(ctx) && !u.lostAP() {
 		return
 	}
 	if err := u.Reconcile(ctx); err != nil {
@@ -651,6 +654,12 @@ func (u *networkUsecase) reconcile(ctx context.Context) error {
 
 	if err := u.GroupRepo.EnsureDefaults(ctx); err != nil {
 		return fmt.Errorf("ensure groups: %w", err)
+	}
+	if !unitActive(ctx, "iwd") {
+		// An iwd without a limit took its interfaces along when it stopped
+		if err := system.RestoreRadios(ctx, nil); err != nil {
+			logger.GetLogger().WithError(err).Warn("[Network] a Wi-Fi card has no interface")
+		}
 	}
 	if err := u.refreshInterfaces(ctx); err != nil {
 		return fmt.Errorf("refresh interfaces: %w", err)

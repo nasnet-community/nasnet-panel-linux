@@ -4,9 +4,11 @@ package system
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/godbus/dbus/v5"
 )
@@ -38,11 +40,12 @@ func NewIWDClient() (StationClient, error) {
 }
 
 // managedObjects fetches the whole tree once. iwd exposes a device, a station
-// and one network object per visible SSID, all keyed by path.
+// and one network object per visible SSID, all keyed by path. The bus must not
+// start iwd for it: whether it runs is not ours to change by looking.
 func (c *iwdClient) managedObjects(ctx context.Context) (iwdObjects, error) {
 	var objects iwdObjects
 	err := c.conn.Object(iwdService, dbus.ObjectPath("/")).
-		CallWithContext(ctx, dbusObjMgrIface+".GetManagedObjects", 0).Store(&objects)
+		CallWithContext(ctx, dbusObjMgrIface+".GetManagedObjects", dbus.FlagNoAutoStart).Store(&objects)
 	if err != nil {
 		return nil, fmt.Errorf("iwd GetManagedObjects: %w", err)
 	}
@@ -77,15 +80,15 @@ func (c *iwdClient) Scan(ctx context.Context, ifName string) error {
 	if err != nil {
 		return err
 	}
-	call := c.conn.Object(iwdService, path).CallWithContext(ctx, iwdStationIface+".Scan", 0)
-	if call.Err != nil {
-		// A scan already running is success from the caller's side
-		if strings.Contains(call.Err.Error(), "InProgress") {
-			return nil
-		}
-		return fmt.Errorf("iwd scan on %s: %w", ifName, call.Err)
+	// A scan already running is success from the caller's side
+	if err := c.scan(ctx, path); err != nil && !isIWDError(err, "InProgress") {
+		return fmt.Errorf("iwd scan on %s: %w", ifName, err)
 	}
 	return nil
+}
+
+func (c *iwdClient) scan(ctx context.Context, station dbus.ObjectPath) error {
+	return c.conn.Object(iwdService, station).CallWithContext(ctx, iwdStationIface+".Scan", 0).Err
 }
 
 func (c *iwdClient) Networks(ctx context.Context, ifName string) ([]WifiNetwork, error) {
@@ -154,25 +157,82 @@ func (c *iwdClient) Connect(ctx context.Context, ifName, ssid, psk string) error
 	if err := validateStationCredentials(ssid, psk); err != nil {
 		return err
 	}
+	newPSK := false
 	if psk != "" {
-		if err := writeIWDNetworkFile(ssid, psk); err != nil {
+		newPSK = !iwdKnowsPSK(ssid, psk)
+		if err := writeIWDNetworkFile(ssid, psk, false); err != nil {
 			return err
 		}
 	}
 
-	_, objects, err := c.stationPath(ctx, ifName)
+	station, objects, err := c.stationPath(ctx, ifName)
 	if err != nil {
 		return err
 	}
-	target, err := networkPathForSSID(objects, ssid)
-	if err != nil {
-		return err
+	target, ok := networkPathForSSID(objects, station, ssid)
+	if !ok {
+		if target, err = c.lookFor(ctx, ifName, ssid, psk); err != nil {
+			return err
+		}
+	}
+	// iwd says yes to a network it is on already, without trying the password
+	if newPSK && c.connectedNetworkPath(ctx, station) == target {
+		if err := c.Disconnect(ctx, ifName); err != nil {
+			return err
+		}
 	}
 	call := c.conn.Object(iwdService, target).CallWithContext(ctx, iwdNetworkIface+".Connect", 0)
 	if call.Err != nil {
 		return fmt.Errorf("connect %s to %q: %w", ifName, ssid, call.Err)
 	}
 	return nil
+}
+
+// lookMax is two whole scans of a slow card that sees every band.
+const (
+	lookMax   = 30 * time.Second
+	lookEvery = 500 * time.Millisecond
+)
+
+// lookFor scans for a network that isn't in the list yet, and the second time
+// iwd asks for it by its name, in case it hides. ConnectHiddenNetwork is no way
+// in: iwd refuses it for a network that has a password file already.
+func (c *iwdClient) lookFor(ctx context.Context, ifName, ssid, psk string) (dbus.ObjectPath, error) {
+	limit := time.Now().Add(lookMax)
+	for _, hidden := range []bool{false, true} {
+		if hidden {
+			if err := writeIWDNetworkFile(ssid, psk, true); err != nil {
+				return "", err
+			}
+		}
+		for scanned := false; time.Now().Before(limit); {
+			select {
+			case <-ctx.Done():
+				return "", ctx.Err()
+			case <-time.After(lookEvery): // also for iwd to see the file
+			}
+			station, objects, err := c.stationPath(ctx, ifName)
+			if err != nil {
+				return "", err
+			}
+			if target, ok := networkPathForSSID(objects, station, ssid); ok {
+				return target, nil
+			}
+			if on, _ := objects[station][iwdStationIface]["Scanning"].Value().(bool); on {
+				continue
+			}
+			if scanned {
+				break
+			}
+			// Busy is a scan of its own, or joining another network it knows
+			if err := c.scan(ctx, station); err == nil {
+				scanned = true
+			} else if !isIWDError(err, "InProgress") {
+				return "", fmt.Errorf("iwd scan on %s: %w", ifName, err)
+			}
+		}
+	}
+	return "", fmt.Errorf("%q is not in range", ssid)
 }
 
 func (c *iwdClient) Disconnect(ctx context.Context, ifName string) error {
@@ -203,10 +263,16 @@ func (c *iwdClient) Forget(ctx context.Context, ifName, ssid string) error {
 			if call.Err != nil {
 				return fmt.Errorf("forget %q: %w", ssid, call.Err)
 			}
-			break
 		}
 	}
 	return removeIWDNetworkFile(ssid)
+}
+
+func (c *iwdClient) Remember(_ context.Context, ssid, psk string) error {
+	if psk == "" {
+		return removeIWDNetworkFile(ssid)
+	}
+	return writeIWDNetworkFile(ssid, psk, false)
 }
 
 func (c *iwdClient) State(ctx context.Context, ifName string) (string, error) {
@@ -224,15 +290,22 @@ func (c *iwdClient) State(ctx context.Context, ifName string) (string, error) {
 	return s, nil
 }
 
-func networkPathForSSID(objects iwdObjects, ssid string) (dbus.ObjectPath, error) {
+// networkPathForSSID looks only at what this card sees: iwd keeps the networks
+// of a card under the card's own path.
+func networkPathForSSID(objects iwdObjects, station dbus.ObjectPath, ssid string) (dbus.ObjectPath, bool) {
 	for path, ifaces := range objects {
 		net, ok := ifaces[iwdNetworkIface]
-		if !ok {
+		if !ok || !strings.HasPrefix(string(path), string(station)+"/") {
 			continue
 		}
 		if name, _ := net["Name"].Value().(string); name == ssid {
-			return path, nil
+			return path, true
 		}
 	}
-	return "", fmt.Errorf("network %q not visible; scan first", ssid)
+	return "", false
+}
+
+func isIWDError(err error, name string) bool {
+	var e dbus.Error
+	return errors.As(err, &e) && e.Name == iwdService+"."+name
 }

@@ -6709,7 +6709,8 @@ _remove_docker_install() {
 _remove_systemd_install() {
     if [[ -f "$BACKEND_UNIT_FILE" ]]; then
         sudo systemctl disable --now "$BACKEND_SERVICE" 2>/dev/null || true
-        sudo rm -f "$BACKEND_UNIT_FILE"
+        # The panel's list of Wi-Fi cards for iwd means nothing without the panel
+        sudo rm -f "$BACKEND_UNIT_FILE" /etc/systemd/system/iwd.service.d/10-nasnet.conf
         sudo systemctl daemon-reload 2>/dev/null || true
         step_ok "${BACKEND_SERVICE} service removed"
     fi

@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/hex"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
+	"strings"
 	"sync"
+	"unicode"
 )
 
 // iwdNetworkDir is where iwd reads pre-seeded credentials
@@ -37,7 +40,10 @@ type StationClient interface {
 	Networks(ctx context.Context, ifName string) ([]WifiNetwork, error)
 	Connect(ctx context.Context, ifName, ssid, psk string) error
 	Disconnect(ctx context.Context, ifName string) error
+	// Forget drops the network on every card and deletes its password.
 	Forget(ctx context.Context, ifName, ssid string) error
+	// Remember saves a network's password without joining it.
+	Remember(ctx context.Context, ssid, psk string) error
 	State(ctx context.Context, ifName string) (string, error)
 }
 
@@ -79,37 +85,82 @@ func iwdSecurityLabel(raw string) string {
 	return "Unknown"
 }
 
-// writeIWDNetworkFile pre-seeds a passphrase, which is iwd's documented way for
-// an unattended system and also what makes the SSID a known network it
-// autoconnects to at boot. 0600: it holds a secret.
-func writeIWDNetworkFile(ssid, psk string) error {
+const iwdHidden = "\n[Settings]\nHidden=true\n"
+
+// iwdNetworkFile pre-seeds a passphrase, which is iwd's documented way for an
+// unattended system and also what makes the SSID a known network it
+// autoconnects to at boot. An open network needs a file only when it is hidden:
+// iwd asks for a hidden name only when it knows it.
+func iwdNetworkFile(psk string, hidden bool) string {
+	body := "# Managed by nasnet.\n"
+	if psk != "" {
+		body += "[Security]\n" + iwdSecret(psk) + "\n"
+	}
+	if hidden {
+		body += iwdHidden
+	}
+	return body
+}
+
+// iwdSecret: 64 characters are the finished key, which iwd refuses as a passphrase.
+func iwdSecret(psk string) string {
+	if len(psk) == 64 {
+		return "PreSharedKey=" + psk
+	}
+	return "Passphrase=" + iwdEscapeValue(psk)
+}
+
+// writeIWDNetworkFile keeps a hidden network marked as one. 0600: it holds a
+// secret.
+func writeIWDNetworkFile(ssid, psk string, hidden bool) error {
 	if err := os.MkdirAll(iwdNetworkDir, 0o700); err != nil {
 		return fmt.Errorf("iwd network dir: %w", err)
 	}
-	body := fmt.Sprintf("# Managed by nasnet.\n[Security]\nPassphrase=%s\n", psk)
-	return os.WriteFile(iwdNetworkFilePath(ssid), []byte(body), 0o600)
+	path := iwdNetworkFilePath(ssid, psk)
+	old, _ := os.ReadFile(path)
+	hidden = hidden || strings.Contains(string(old), "\nHidden=true\n")
+	return os.WriteFile(path, []byte(iwdNetworkFile(psk, hidden)), 0o600)
+}
+
+// iwdKnowsPSK says whether this is the password saved for the network now.
+func iwdKnowsPSK(ssid, psk string) bool {
+	body, _ := os.ReadFile(iwdNetworkFilePath(ssid, psk))
+	return strings.Contains("\n"+string(body), "\n"+iwdSecret(psk)+"\n")
 }
 
 func removeIWDNetworkFile(ssid string) error {
-	if err := os.Remove(iwdNetworkFilePath(ssid)); err != nil && !os.IsNotExist(err) {
-		return fmt.Errorf("remove iwd network file: %w", err)
+	for _, psk := range []string{"", "psk"} {
+		if err := os.Remove(iwdNetworkFilePath(ssid, psk)); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("remove iwd network file: %w", err)
+		}
 	}
 	return nil
 }
 
-func iwdNetworkFilePath(ssid string) string {
-	return filepath.Join(iwdNetworkDir, iwdEscapeSSID(ssid)+".psk")
+func iwdNetworkFilePath(ssid, psk string) string {
+	ext := ".psk"
+	if psk == "" {
+		ext = ".open"
+	}
+	return filepath.Join(iwdNetworkDir, iwdEscapeSSID(ssid)+ext)
 }
 
-// iwdEscapeSSID follows iwd's filename convention: anything not plain printable
-// ASCII is hex-encoded and wrapped in '='
+// iwdEscapeSSID is iwd's storage_get_network_file_path: a name with anything
+// but letters, digits, space, - and _ in it is '=' and its hex.
 func iwdEscapeSSID(ssid string) string {
 	for _, r := range ssid {
-		if r < 0x20 || r > 0x7e || r == '/' || r == '=' {
-			return "=" + hex.EncodeToString([]byte(ssid)) + "="
+		if r > 0x7e || !unicode.IsLetter(r) && !unicode.IsDigit(r) && !strings.ContainsRune("-_ ", r) {
+			return "=" + hex.EncodeToString([]byte(ssid))
 		}
 	}
 	return ssid
+}
+
+// iwdEscapeValue is ell's escape_value: iwd drops spaces at the start and can't
+// read a value with a lone backslash.
+func iwdEscapeValue(v string) string {
+	rest := strings.TrimLeft(v, " ")
+	return strings.Repeat(`\s`, len(v)-len(rest)) + strings.ReplaceAll(rest, `\`, `\\`)
 }
 
 // FakeStationClient is the in-memory implementation for CI
@@ -118,11 +169,13 @@ type FakeStationClient struct {
 	Scanned   []string
 	Nets      []WifiNetwork
 	Connected map[string]string
-	Err       error
+	// Known is the password saved for each network
+	Known map[string]string
+	Err   error
 }
 
 func NewFakeStationClient() *FakeStationClient {
-	return &FakeStationClient{Connected: map[string]string{}}
+	return &FakeStationClient{Connected: map[string]string{}, Known: map[string]string{}}
 }
 
 func (f *FakeStationClient) Scan(_ context.Context, ifName string) error {
@@ -147,6 +200,7 @@ func (f *FakeStationClient) Connect(_ context.Context, ifName, ssid, psk string)
 	}
 	f.mu.Lock()
 	defer f.mu.Unlock()
+	f.Known[ssid] = psk // like iwd, before it knows whether it's right
 	if f.Err != nil {
 		return f.Err
 	}
@@ -161,12 +215,18 @@ func (f *FakeStationClient) Disconnect(_ context.Context, ifName string) error {
 	return f.Err
 }
 
-func (f *FakeStationClient) Forget(_ context.Context, ifName, ssid string) error {
+func (f *FakeStationClient) Forget(_ context.Context, _, ssid string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
-	if f.Connected[ifName] == ssid {
-		delete(f.Connected, ifName)
-	}
+	maps.DeleteFunc(f.Connected, func(_, on string) bool { return on == ssid })
+	delete(f.Known, ssid)
+	return f.Err
+}
+
+func (f *FakeStationClient) Remember(_ context.Context, ssid, psk string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.Known[ssid] = psk
 	return f.Err
 }
 

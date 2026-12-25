@@ -186,13 +186,6 @@ func (u *networkUsecase) searchedPorts(rows []domain.NetworkInterface) map[strin
 	return out
 }
 
-// searchOnWifi is true while the search is on a Wi-Fi, or joining one.
-func (u *networkUsecase) searchOnWifi() bool {
-	u.detect.mu.Lock()
-	defer u.detect.mu.Unlock()
-	return u.detect.session != nil && u.detect.session.join != nil
-}
-
 // foundFor is how long a search counts: cables move.
 const foundFor = time.Hour
 

@@ -1,4 +1,5 @@
 import { api, type ApiResponse } from "@/lib/api"
+import { WIFI_JOIN_MS } from "@/lib/api/network"
 import type {
     DetectView,
     DomainCheck,
@@ -56,7 +57,7 @@ export async function scanSetupWifi(interfaceId: number): Promise<ApiResponse<{ 
 }
 
 export async function joinSetupWifi(req: SetupWifiJoin): Promise<ApiResponse<null>> {
-    return api.post<null>("/api/v1/network/setup/wifi/join", req)
+    return api.post<null>("/api/v1/network/setup/wifi/join", req, WIFI_JOIN_MS)
 }
 
 export async function leaveSetupWifi(): Promise<ApiResponse<null>> {
