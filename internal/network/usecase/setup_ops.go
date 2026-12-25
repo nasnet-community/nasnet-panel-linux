@@ -172,13 +172,13 @@ func (u *networkUsecase) setupOps(d *setupDraft) []system.Op {
 		return u.renderAll(ctx)
 	})
 	op("Switch to the new settings", func(ctx context.Context) error {
-		if d.takesCardFromStation(d.apRow) || d.takesCardFromStation(d.apPair) {
-			// iwd holds on to a card it joined with, and hostapd needs it free.
-			if err := system.EnsureUnitActive(ctx, "iwd", false); err != nil {
-				return atStep(domain.StepWifi, err)
-			}
+		for i := range d.wifi {
+			u.forgetWifi(ctx, d.wifi[i], "")
 		}
-		return u.Reconcile(ctx)
+		if err := u.Reconcile(ctx); err != nil || d.ap == nil {
+			return err
+		}
+		return atStep(domain.StepWifi, u.missingAP(ctx))
 	})
 	for i := range d.lines {
 		if l := &d.lines[i]; l.station != nil {
@@ -315,15 +315,6 @@ func (u *networkUsecase) saveSetupWifi(ctx context.Context, d *setupDraft) error
 		}
 	}
 	return u.saveAP(ctx, p)
-}
-
-// takesCardFromStation: the home Wi-Fi moves to a card that wasn't running it.
-func (d *setupDraft) takesCardFromStation(card *domain.NetworkInterface) bool {
-	if card == nil {
-		return false
-	}
-	was := d.wifiOf(card.ID)
-	return was == nil || was.Mode != "ap" || !was.Enabled
 }
 
 // saveVPNWish stores what the VPN part wants. It comes on after the lines work,

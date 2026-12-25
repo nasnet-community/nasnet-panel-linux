@@ -2,12 +2,15 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/system"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/logger"
 )
 
 // RadioView is one radio as the UI sees it: what it can do, what it is doing,
@@ -148,17 +151,11 @@ func (u *networkUsecase) applyWifi(ctx context.Context, lan *domain.LANConfig,
 	if u.WifiRepo == nil || u.RadioProber == nil {
 		return nil
 	}
-	cfgs, err := u.WifiRepo.List(ctx)
+	byIface, err := u.wifiByCard(ctx)
 	if err != nil {
 		return err
 	}
-	byIface := map[uint]*domain.WifiConfig{}
-	for i := range cfgs {
-		byIface[cfgs[i].InterfaceID] = &cfgs[i]
-	}
 
-	// A network joined for trying it out needs iwd too
-	stationWanted := u.searchOnWifi()
 	var aps []system.APUnit
 	served := map[string]bool{}
 	for _, r := range rows {
@@ -175,20 +172,204 @@ func (u *networkUsecase) applyWifi(ctx context.Context, lan *domain.LANConfig,
 			}
 			served[r.PhyName] = true
 			aps = append(aps, system.APUnit{Config: hostapdConfigFor(r, *cfg, lan.BridgeName), Caps: *caps})
-		case wantsStation(r, cfg):
-			// iwd autoconnects known networks, so running is all it needs
-			stationWanted = true
 		}
 	}
 
-	if len(aps) == 0 {
+	stations := u.stationCards(rows, byIface, 0)
+	// A card that becomes a line has to be free before iwd takes it
+	if slices.ContainsFunc(u.hostapd.Cards(), func(c string) bool { return slices.Contains(stations, c) }) {
 		if err := u.hostapd.Stop(ctx); err != nil {
 			return err
 		}
-	} else if err := u.hostapd.EnsureAll(ctx, aps); err != nil {
-		return fmt.Errorf("access point on %s: %w", aps[0].Config.IfName, err)
 	}
-	return system.EnsureUnitActive(ctx, "iwd", stationWanted)
+	// iwd first: it lets go of a card that hostapd takes over. What it can't do
+	// is no reason to leave the home without its Wi-Fi.
+	lineErr := u.settleIWD(ctx, stations)
+	if len(aps) == 0 {
+		return errors.Join(lineErr, u.hostapd.Stop(ctx))
+	}
+	if u.hostapd.Lost() {
+		if err := u.hostapd.Stop(ctx); err != nil {
+			return errors.Join(lineErr, err)
+		}
+	}
+	if err := u.hostapd.EnsureAll(ctx, aps); err != nil {
+		return errors.Join(lineErr, fmt.Errorf("access point on %s: %w", aps[0].Config.IfName, err))
+	}
+	return lineErr
+}
+
+// stationCards are the cards that join a network: the lines, the card a search
+// tries a network on, and one more if the caller needs it.
+func (u *networkUsecase) stationCards(rows []domain.NetworkInterface, byIface map[uint]*domain.WifiConfig, extra uint) []string {
+	tried := u.triedCard()
+	var out []string
+	for _, r := range rows {
+		if wantsStation(r, byIface[r.ID]) || (r.Present && (r.ID == tried || r.ID == extra)) {
+			out = append(out, r.IfName)
+		}
+	}
+	return out
+}
+
+// settleIWD gives iwd its cards. iwd knows networks by itself, so running is all
+// it needs to join them.
+func (u *networkUsecase) settleIWD(ctx context.Context, cards []string) error {
+	started, err := system.LimitIWD(ctx, u.Paths, cards)
+	if err != nil || started || u.Station == nil {
+		return err
+	}
+	// A stick that was plugged in again can have had another name when iwd saw it
+	for _, card := range cards {
+		if u.waitForStation(ctx, card) != nil {
+			return system.RestartIWD(ctx)
+		}
+	}
+	return nil
+}
+
+func (u *networkUsecase) waitForStation(ctx context.Context, card string) error {
+	for deadline := time.Now().Add(stationWait); ; {
+		_, err := u.Station.State(ctx, card)
+		if err == nil || time.Now().After(deadline) {
+			return err
+		}
+		if err := pause(ctx, settleStep); err != nil {
+			return err
+		}
+	}
+}
+
+// lendCard makes iwd take one more card and waits until it has it. It returns
+// the card's name: an iwd that isn't the panel's own may give it a new one.
+func (u *networkUsecase) lendCard(ctx context.Context, id uint) (string, error) {
+	rows, err := u.IfRepo.List(ctx)
+	if err != nil {
+		return "", err
+	}
+	byIface, err := u.wifiByCard(ctx)
+	if err != nil {
+		return "", err
+	}
+	if err := system.LendToIWD(ctx, u.Paths, u.stationCards(rows, byIface, id)); err != nil {
+		return "", err
+	}
+	deadline := time.Now().Add(stationWait)
+	for {
+		if err := u.refreshInterfaces(ctx); err != nil {
+			return "", err
+		}
+		row, err := u.wifiRow(ctx, func(r domain.NetworkInterface) bool { return r.ID == id })
+		if err == nil {
+			if _, err = u.Station.State(ctx, row.IfName); err == nil {
+				return row.IfName, nil
+			}
+		}
+		if time.Now().After(deadline) {
+			return "", fmt.Errorf("the Wi-Fi service didn't take the card: %w", err)
+		}
+		if err := pause(ctx, settleStep); err != nil {
+			return "", err
+		}
+	}
+}
+
+func (u *networkUsecase) wifiByCard(ctx context.Context) (map[uint]*domain.WifiConfig, error) {
+	out := map[uint]*domain.WifiConfig{}
+	if u.WifiRepo == nil {
+		return out, nil
+	}
+	cfgs, err := u.WifiRepo.List(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for i := range cfgs {
+		out[cfgs[i].InterfaceID] = &cfgs[i]
+	}
+	return out, nil
+}
+
+// lostAP is true when hostapd runs on without its card, as after a stick that
+// was out for a second. Not on every tick: some cards never get there.
+func (u *networkUsecase) lostAP() bool {
+	if u.hostapd == nil || time.Now().Before(u.lostAPNext) || !u.hostapd.Lost() {
+		return false
+	}
+	u.lostAPNext = time.Now().Add(ownWifiAgain)
+	return true
+}
+
+// Between two tries to bring a line back to its own network.
+const (
+	ownWifiLook  = 10 * time.Second
+	ownWifiAgain = time.Minute
+)
+
+// ownWifi brings a line back to its own network: iwd joins any network it
+// knows on any card, so two lines over Wi-Fi can end up on the same one.
+func (u *networkUsecase) ownWifi(ctx context.Context) {
+	if u.Station == nil || time.Now().Before(u.ownWifiNext) {
+		return
+	}
+	rows, err := u.IfRepo.List(ctx)
+	if err != nil {
+		return
+	}
+	byIface, err := u.wifiByCard(ctx)
+	if err != nil {
+		return
+	}
+	rows = slices.DeleteFunc(rows, func(r domain.NetworkInterface) bool { return !wantsStation(r, byIface[r.ID]) })
+	if len(rows) < 2 {
+		return
+	}
+	for _, r := range rows {
+		cfg := byIface[r.ID]
+		nets, err := u.Station.Networks(ctx, r.IfName)
+		if err != nil || !slices.ContainsFunc(nets, func(n system.WifiNetwork) bool { return n.Connected && n.SSID != cfg.SSID }) {
+			continue
+		}
+		if !slices.ContainsFunc(nets, func(n system.WifiNetwork) bool { return n.SSID == cfg.SSID }) {
+			u.ownWifiNext = time.Now().Add(ownWifiLook)
+			_ = u.Station.Scan(ctx, r.IfName) // the next look sees what it found
+			continue
+		}
+		if err := u.Station.Connect(ctx, r.IfName, cfg.SSID, cfg.PSK); err != nil {
+			u.ownWifiNext = time.Now().Add(ownWifiAgain)
+			logger.GetLogger().WithError(err).Warn("[Network] a line is on the Wi-Fi of another one")
+		}
+	}
+}
+
+// missingAP names a card that should make the home Wi-Fi and isn't there. At a
+// start that is no error, but whoever turns the Wi-Fi on has to hear it.
+func (u *networkUsecase) missingAP(ctx context.Context) error {
+	rows, err := u.IfRepo.List(ctx)
+	if err != nil {
+		return err
+	}
+	byIface, err := u.wifiByCard(ctx)
+	if err != nil {
+		return err
+	}
+	for _, r := range rows {
+		if cfg := byIface[r.ID]; !r.Present && cfg != nil && cfg.Enabled && cfg.Mode == "ap" &&
+			(r.Role == domain.RoleLAN || r.Role == domain.RoleLANMember) {
+			return fmt.Errorf("%s is not in this router right now.", r.IfName) //nolint:staticcheck // shown as it is
+		}
+	}
+	return nil
+}
+
+// forgetWifi forgets a network no line uses any more, or iwd would join it again
+// after the next start.
+func (u *networkUsecase) forgetWifi(ctx context.Context, was domain.WifiConfig, ifName string) {
+	if u.Station == nil || was.Mode != "station" || was.SSID == "" || u.lineUsesSSID(ctx, was.SSID) {
+		return
+	}
+	if err := u.Station.Forget(ctx, ifName, was.SSID); err != nil {
+		logger.GetLogger().WithError(err).Warn("[Network] an old Wi-Fi is still saved")
+	}
 }
 
 // describeWifiRoleError explains why an operation does not apply to a radio in
@@ -282,7 +463,12 @@ func (u *networkUsecase) EnableAP(ctx context.Context, cfg domain.WifiConfig) ([
 		},
 		system.Op{
 			Desc: "set the regulatory domain, start hostapd bridged into the LAN",
-			Do:   func(ctx context.Context) error { return u.Reconcile(ctx) },
+			Do: func(ctx context.Context) error {
+				if err := u.Reconcile(ctx); err != nil {
+					return err
+				}
+				return u.missingAP(ctx)
+			},
 		},
 	)
 
@@ -320,7 +506,16 @@ func (u *networkUsecase) DisableWifi(ctx context.Context, key string) (*ApplyVie
 	plan := system.Plan{Ops: []system.Op{
 		{
 			Desc: fmt.Sprintf("disable wifi on %s", off.where()),
-			Do:   func(ctx context.Context) error { return u.saveAP(ctx, off) },
+			Do: func(ctx context.Context) error {
+				if err := u.saveAP(ctx, off); err != nil {
+					return err
+				}
+				if u.Station != nil && stored.Mode == "station" {
+					_ = u.Station.Disconnect(ctx, row.IfName) // not on it is fine too
+				}
+				u.forgetWifi(ctx, *stored, row.IfName)
+				return nil
+			},
 		},
 		{
 			Desc: "stop the daemon and settle routing",
@@ -334,8 +529,8 @@ func (u *networkUsecase) DisableWifi(ctx context.Context, key string) (*ApplyVie
 	return applyViewOf(rec), nil
 }
 
-// ScanWifi is read-only and does not ride the apply. iwd has to be up to scan,
-// and starting it is safe: it manages nothing until told to connect.
+// ScanWifi is read-only and does not ride the apply. iwd has to have the card
+// to scan with it.
 func (u *networkUsecase) ScanWifi(ctx context.Context, key string) ([]system.WifiNetwork, error) {
 	if u.Station == nil {
 		return nil, fmt.Errorf("no station support on this platform")
@@ -347,10 +542,11 @@ func (u *networkUsecase) ScanWifi(ctx context.Context, key string) ([]system.Wif
 	if row.Role != domain.RoleWAN {
 		return nil, fmt.Errorf("%s", describeWifiRoleError(row.IfName, string(row.Role)))
 	}
-	if err := system.EnsureUnitActive(ctx, "iwd", true); err != nil {
+	name, err := u.lendCard(ctx, row.ID)
+	if err != nil {
 		return nil, err
 	}
-	if err := u.Station.Scan(ctx, row.IfName); err != nil {
+	if err := u.Station.Scan(ctx, name); err != nil {
 		return nil, err
 	}
 	// iwd scans asynchronously. A stale-but-instant list beats a spinner that
@@ -360,7 +556,7 @@ func (u *networkUsecase) ScanWifi(ctx context.Context, key string) ([]system.Wif
 		return nil, ctx.Err()
 	case <-time.After(scanSettle):
 	}
-	return u.Station.Networks(ctx, row.IfName)
+	return u.Station.Networks(ctx, name)
 }
 
 // scanSettle is one wait, not a poll: iwd keeps its last results either way
@@ -402,10 +598,15 @@ func (u *networkUsecase) ConnectWifi(ctx context.Context, key, ssid, psk string)
 		{
 			Desc: fmt.Sprintf("connect %s to %q", ifName, ssid),
 			Do: func(ctx context.Context) error {
-				if err := system.EnsureUnitActive(ctx, "iwd", true); err != nil {
+				name, err := u.lendCard(ctx, row.ID)
+				if err != nil {
 					return err
 				}
-				return u.Station.Connect(ctx, ifName, ssid, psk)
+				if err := u.Station.Connect(ctx, name, ssid, psk); err != nil {
+					return err
+				}
+				u.forgetWifi(ctx, *stored, name)
+				return nil
 			},
 		},
 		{

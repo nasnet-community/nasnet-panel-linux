@@ -23,7 +23,7 @@ import (
 func init() {
 	detectTick, settleStep = 5*time.Millisecond, time.Millisecond
 	cableWait, addressWait, stationWait = 60*time.Millisecond, 60*time.Millisecond, 60*time.Millisecond
-	detectGateMax, scanWait, listenRetry = 40*time.Millisecond, time.Millisecond, time.Millisecond
+	detectGateMax, listenRetry = 40*time.Millisecond, time.Millisecond
 }
 
 // roleRepo is stubIfRepo with roles that stick.

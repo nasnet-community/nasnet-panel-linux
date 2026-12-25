@@ -49,6 +49,9 @@ func (h HostTools) withDefaults() HostTools {
 	}
 	if h.Systemctl == nil {
 		h.Systemctl = func(ctx context.Context, verb, unit string) error {
+			if unit == "" {
+				return systemctl(ctx, verb)
+			}
 			return systemctl(ctx, verb, unit)
 		}
 	}
@@ -68,7 +71,7 @@ const lanAddrWait = 10 * time.Second
 
 func (s *Snapshotter) hostFiles() []string {
 	var out []string
-	for _, f := range []string{s.Paths.DNSMasqConf, s.Paths.HostapdDefaults} {
+	for _, f := range []string{s.Paths.DNSMasqConf, s.Paths.HostapdDefaults, s.Paths.IWDDropIn} {
 		if f != "" {
 			out = append(out, f)
 		}
@@ -135,10 +138,15 @@ func changedSysctls(links []string) []string {
 // off, then the kernel settings the links come up with.
 func (s *Snapshotter) restoreHostFirst(ctx context.Context, h *HostState) (iwdChanged bool, errs []error) {
 	tools := s.Host.withDefaults()
+	limit, _ := os.ReadFile(s.Paths.IWDDropIn)
 	for path, f := range h.Files {
 		if err := putFileBack(path, f); err != nil {
 			errs = append(errs, err)
 		}
+	}
+	if now, _ := os.ReadFile(s.Paths.IWDDropIn); string(now) != string(limit) {
+		iwdChanged = true
+		errs = append(errs, tools.Systemctl(ctx, "daemon-reload", ""))
 	}
 	if s.Paths.IWDDir != "" {
 		if _, err := os.Stat(s.Paths.IWDDir); err == nil || len(h.IWDFiles) > 0 {
@@ -146,7 +154,7 @@ func (s *Snapshotter) restoreHostFirst(ctx context.Context, h *HostState) (iwdCh
 			if err != nil {
 				errs = append(errs, fmt.Errorf("saved Wi-Fi networks: %w", err))
 			}
-			iwdChanged = changed
+			iwdChanged = iwdChanged || changed
 		}
 	}
 	for _, unit := range hostServices {

@@ -332,6 +332,9 @@ export async function scanWifi(key: string): Promise<ApiResponse<WifiNetwork[]>>
     return api.post<WifiNetwork[]>(`/api/v1/network/wifi/scan/${encodeURIComponent(key)}`)
 }
 
+/** Looking for a hidden network takes the box half a minute. */
+export const WIFI_JOIN_MS = 60_000
+
 /** Joining a network can cost the box its reachability, so it arms the dead-man. */
 export async function connectWifi(
     key: string,
@@ -341,7 +344,7 @@ export async function connectWifi(
     return api.post<NetworkApply>(`/api/v1/network/wifi/connect/${encodeURIComponent(key)}`, {
         ssid,
         psk,
-    })
+    }, WIFI_JOIN_MS)
 }
 
 /** Four bars from dBm. -55 and above is full, below -90 is empty. */

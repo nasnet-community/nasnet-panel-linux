@@ -2,6 +2,7 @@ package system
 
 import (
 	"context"
+	"strings"
 	"testing"
 )
 
@@ -110,15 +111,37 @@ func TestIWDSecurityLabel(t *testing.T) {
 	}
 }
 
-// iwd hex-escapes an SSID that is not plain printable ASCII
+// The names come from iwd's own storage_get_network_file_path (src/storage.c).
 func TestIWDEscapeSSID(t *testing.T) {
-	if got := iwdEscapeSSID("home-net"); got != "home-net" {
-		t.Errorf("plain SSID escaped: %q", got)
-	}
-	for _, ssid := range []string{"کافه", "a/b", "a=b", "tab\there"} {
-		got := iwdEscapeSSID(ssid)
-		if got == ssid || got[0] != '=' {
-			t.Errorf("iwdEscapeSSID(%q) = %q, want a hex-wrapped form", ssid, got)
+	for ssid, want := range map[string]string{
+		"HomeNet":      "HomeNet",
+		"My Home-2_4":  "My Home-2_4",
+		"Ali's iPhone": "=416c692773206950686f6e65",
+		"Cafe.5G":      "=436166652e3547",
+		"TP-Link_5G+":  "=54502d4c696e6b5f35472b",
+		"a/b":          "=612f62",
+		"خانه":         "=d8aed8a7d986d987",
+		"tab\there":    "=7461620968657265",
+	} {
+		if got := iwdEscapeSSID(ssid); got != want {
+			t.Errorf("iwdEscapeSSID(%q) = %q, want %q", ssid, got, want)
 		}
+	}
+}
+
+// iwd reads the file with ell, which drops leading spaces and unescapes \.
+func TestIWDNetworkFile(t *testing.T) {
+	key := strings.Repeat("0a", 32)
+	for psk, want := range map[string]string{
+		"hunter2hunter2": "[Security]\nPassphrase=hunter2hunter2\n",
+		`  back\slash `:  "[Security]\nPassphrase=" + `\s\sback\\slash ` + "\n",
+		key:              "[Security]\nPreSharedKey=" + key + "\n",
+	} {
+		if got := iwdNetworkFile(psk, false); !strings.HasSuffix(got, "\n"+want) || strings.Contains(got, "Hidden") {
+			t.Errorf("%q is written as %q", psk, got)
+		}
+	}
+	if got := iwdNetworkFile("", true); strings.Contains(got, "Security") || !strings.Contains(got, "[Settings]\nHidden=true\n") {
+		t.Errorf("a hidden open network is written as %q", got)
 	}
 }
