@@ -65,9 +65,14 @@ type WireGuardConfig struct {
 
 	Peer WGPeerConfig `json:"peer"`
 
-	// Endpoints are servers that answer to the same keys, in the order to try;
-	// Peer.Endpoint is the one in use. Only a NasNet profile has them.
+	// Endpoints are the servers to try, in order; Peer.Endpoint is the one in
+	// use. Only a NasNet profile has them.
 	Endpoints []string `json:"endpoints,omitempty"`
+
+	// Logins holds the login each server wants. The one in use is also in the
+	// fields above, and UseServer keeps the two together. Empty in a profile from
+	// before servers had their own: there one login is for all of them.
+	Logins []WGLogin `json:"logins,omitempty"`
 
 	// PinnedEndpointIP is what the endpoint hostname resolved to, kept so the
 	// tunnel can come up before any resolver does.
@@ -79,6 +84,52 @@ type WireGuardConfig struct {
 
 	// SuggestedName comes from a URI fragment. Never persisted as the name.
 	SuggestedName string `json:"suggested_name,omitempty"`
+}
+
+// WGLogin is all that differs between the servers of one account.
+type WGLogin struct {
+	Endpoint            string `json:"endpoint"`
+	PrivateKey          string `json:"private_key"`
+	Address             string `json:"address"`
+	MTU                 int    `json:"mtu,omitempty"`
+	PublicKey           string `json:"public_key"`
+	PresharedKey        string `json:"preshared_key,omitempty"`
+	PersistentKeepalive int    `json:"persistent_keepalive,omitempty"`
+}
+
+// Login is the one in use.
+func (c *WireGuardConfig) Login() WGLogin {
+	return WGLogin{
+		Endpoint: c.Peer.Endpoint, PrivateKey: c.PrivateKey, Address: c.Address, MTU: c.MTU,
+		PublicKey: c.Peer.PublicKey, PresharedKey: c.Peer.PresharedKey,
+		PersistentKeepalive: c.Peer.PersistentKeepalive,
+	}
+}
+
+// UseServer moves the config to another of its servers, login and all: a server
+// drops whoever comes with another one's key. addr is what its name resolved to.
+func (c *WireGuardConfig) UseServer(endpoint, addr string) {
+	c.Peer.Endpoint, c.PinnedEndpointIP = endpoint, addr
+	for _, l := range c.Logins {
+		if l.Endpoint != endpoint {
+			continue
+		}
+		c.PrivateKey, c.Address, c.MTU = l.PrivateKey, l.Address, l.MTU
+		c.Peer.PublicKey, c.Peer.PresharedKey = l.PublicKey, l.PresharedKey
+		c.Peer.PersistentKeepalive = l.PersistentKeepalive
+		return
+	}
+}
+
+// Addresses are all the tunnel can have, the one in use first.
+func (c *WireGuardConfig) Addresses() []string {
+	out := []string{c.Address}
+	for _, l := range c.Logins {
+		if l.Address != c.Address {
+			out = append(out, l.Address)
+		}
+	}
+	return out
 }
 
 // WGPeerConfig is the single remote peer. One only: the tunnel is the default

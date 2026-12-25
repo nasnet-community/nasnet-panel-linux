@@ -54,8 +54,8 @@ type VPNProfileView struct {
 	// Server is the one in use out of Servers. Only a NasNet VPN has several.
 	Server  string   `json:"server,omitempty"`
 	Servers []string `json:"servers,omitempty"`
-	// Config carries the private key as stored. Anyone reading this already
-	// holds an admin session, which is the whole panel.
+	// Config carries the private key as stored, but only of a VPN someone added.
+	// NasNet's logins stay in here: nobody typed them, so nobody needs them.
 	Config    domain.WireGuardConfig `json:"config"`
 	PublicKey string                 `json:"public_key"`
 	CreatedAt time.Time              `json:"created_at"`
@@ -256,6 +256,10 @@ func profileView(p *domain.VPNProfile) (*VPNProfileView, error) {
 	if pub, err := domain.WGPublicKeyOf(cfg.PrivateKey); err == nil {
 		v.PublicKey = pub
 	}
+	v.Config.Logins = nil
+	if v.Source == domain.VPNSourceNasNet {
+		v.Config.PrivateKey, v.Config.Peer.PresharedKey = "", ""
+	}
 	return v, nil
 }
 
@@ -380,7 +384,7 @@ func configFromRequest(req CreateVPNProfileRequest) (*domain.WireGuardConfig, er
 	case req.Config != nil:
 		cfg = *req.Config
 		// Servers come from NasNet, never from a form.
-		cfg.Endpoints = nil
+		cfg.Endpoints, cfg.Logins = nil, nil
 	default:
 		return nil, fmt.Errorf("%w: nothing to import", ErrValidationFailed)
 	}
@@ -417,6 +421,19 @@ func sameTunnelIP(a, b string) bool {
 		return a == b
 	}
 	return pa.Addr() == pb.Addr()
+}
+
+// sharedTunnelIP is an address both would have, now or after one of them moved
+// to its next server.
+func sharedTunnelIP(a, b *domain.WireGuardConfig) string {
+	for _, x := range a.Addresses() {
+		for _, y := range b.Addresses() {
+			if sameTunnelIP(x, y) {
+				return x
+			}
+		}
+	}
+	return ""
 }
 
 func (u *networkUsecase) EnableVPNProfile(ctx context.Context, id uint) ([]domain.Verdict, *ApplyView, error) {
@@ -476,9 +493,9 @@ func (u *networkUsecase) putVPNOn(ctx context.Context, id uint, alone bool) ([]d
 			verdicts = append(verdicts, domain.Verdict{Rule: "V35", Level: domain.LevelReject,
 				Message: fmt.Sprintf("%q already listens on port %d.", enabled[i].Name, cfg.ListenPort)})
 		}
-		if sameTunnelIP(cfg.Address, other.Address) {
+		if addr := sharedTunnelIP(cfg, other); addr != "" {
 			verdicts = append(verdicts, domain.Verdict{Rule: "V36", Level: domain.LevelReject,
-				Message: fmt.Sprintf("%q already uses the tunnel address %s.", enabled[i].Name, cfg.Address)})
+				Message: fmt.Sprintf("%q already uses the tunnel address %s.", enabled[i].Name, addr)})
 		}
 	}
 	if domain.Rejected(verdicts) {
@@ -1285,6 +1302,11 @@ func (u *networkUsecase) reresolveEndpoint(ctx context.Context, t tunnel) {
 		return
 	}
 	t.Config.PinnedEndpointIP = addr.String()
+	if len(t.Config.Endpoints) > 0 {
+		// This copy may be older than the logins a refresh stored during the lookup.
+		u.saveServer(ctx, t.Profile.ID, t.Config.Peer.Endpoint, t.Config.PinnedEndpointIP)
+		return
+	}
 	if blob, err := json.Marshal(t.Config); err == nil {
 		t.Profile.Config = string(blob)
 		_ = u.VPNRepo.Update(ctx, t.Profile)

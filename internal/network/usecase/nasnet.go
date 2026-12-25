@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -28,7 +29,7 @@ const (
 	// A late refresh of a VPN that works is not worth asking every two minutes.
 	nasnetLateRefresh = time.Hour
 	// How often silent servers may ask for a fresh account.
-	nasnetSilentEvery = 30 * time.Minute
+	nasnetSilentEvery = 10 * time.Minute
 	// With nothing due the loop just looks again; a claim wakes it at once.
 	nasnetIdleWait = time.Hour
 
@@ -320,15 +321,15 @@ func nasnetRetryIn(failures int, haveVPN bool) time.Duration {
 }
 
 // refreshNasNetSoon asks again early, because none of the account's servers
-// answer: it may have ended.
-func (u *networkUsecase) refreshNasNetSoon(ctx context.Context) {
+// answer: it may have ended. Not when the last question is younger than atLeast.
+func (u *networkUsecase) refreshNasNetSoon(ctx context.Context, atLeast time.Duration) {
 	if u.NasNetRepo == nil {
 		return
 	}
 	u.nasnetMu.Lock()
 	defer u.nasnetMu.Unlock()
 	st, err := u.NasNetRepo.Get(ctx)
-	if err != nil || !st.Wanted || (st.LastTryAt != nil && time.Since(*st.LastTryAt) < nasnetSilentEvery) {
+	if err != nil || !st.Wanted || (st.LastTryAt != nil && time.Since(*st.LastTryAt) < atLeast) {
 		return
 	}
 	now := time.Now()
@@ -367,7 +368,7 @@ func (u *networkUsecase) storeNasNet(ctx context.Context, acc *nasnetapi.Account
 	if p != nil {
 		// A server that works stays in use across a refresh.
 		if old, err := decodeWGConfig(p); err == nil && slices.Contains(cfg.Endpoints, old.Peer.Endpoint) {
-			cfg.Peer.Endpoint, cfg.PinnedEndpointIP = old.Peer.Endpoint, old.PinnedEndpointIP
+			cfg.UseServer(old.Peer.Endpoint, old.PinnedEndpointIP)
 		}
 	}
 	blob, err := json.Marshal(cfg)
@@ -413,13 +414,54 @@ func (u *networkUsecase) renameNasNetProfile(ctx context.Context, id uint, req C
 	return profileView(p)
 }
 
-// nasnetConfig reads the account through the same parser a pasted file goes
-// through, so a reply can't carry more than a file could.
+// nasnetConfig is the account as one stored config with a login per server. A
+// server it can't use is passed over as long as another one is left.
 func nasnetConfig(acc *nasnetapi.Account) (*domain.WireGuardConfig, error) {
-	if acc == nil || acc.WireGuard == nil || strings.TrimSpace(acc.WireGuard.Config) == "" {
+	if acc == nil || len(acc.WireGuard) == 0 {
 		return nil, errNoWireGuard
 	}
-	w := acc.WireGuard
+	var servers []*domain.WireGuardConfig
+	var failed error
+	for _, w := range acc.WireGuard {
+		s, err := nasnetServer(w)
+		if err != nil {
+			// The error names the setting that is wrong, never a key.
+			logger.GetLogger().WithError(err).WithField("slot", w.Slot).Warn("[NasNet] passed over a server of the account")
+			if failed == nil {
+				failed = err
+			}
+			continue
+		}
+		servers = append(servers, s)
+	}
+	if len(servers) == 0 {
+		return nil, failed
+	}
+
+	order := acc.Servers()
+	rank := func(s *domain.WireGuardConfig) int {
+		if i := slices.Index(order, hostOfEndpoint(s.Peer.Endpoint)); i >= 0 {
+			return i
+		}
+		return len(order)
+	}
+	slices.SortStableFunc(servers, func(a, b *domain.WireGuardConfig) int { return cmp.Compare(rank(a), rank(b)) })
+	cfg := servers[0]
+	for _, s := range servers {
+		if !slices.Contains(cfg.Endpoints, s.Peer.Endpoint) {
+			cfg.Endpoints = append(cfg.Endpoints, s.Peer.Endpoint)
+			cfg.Logins = append(cfg.Logins, s.Login())
+		}
+	}
+	return cfg, nil
+}
+
+// nasnetServer reads the login to one server through the same parser a pasted
+// file goes through, so a reply can't carry more than a file could.
+func nasnetServer(w nasnetapi.WireGuard) (*domain.WireGuardConfig, error) {
+	if strings.TrimSpace(w.Config) == "" {
+		return nil, errNoWireGuard
+	}
 	cfg, err := domain.ParseWireGuardConf(w.Config)
 	if err != nil {
 		return nil, fmt.Errorf("%w: %w", errBadNasNetVPN, err)
@@ -436,22 +478,19 @@ func nasnetConfig(acc *nasnetapi.Account) (*domain.WireGuardConfig, error) {
 	if w.Keepalive > 0 {
 		cfg.Peer.PersistentKeepalive = w.Keepalive
 	}
-	port := w.Port
-	if port == 0 {
-		port = nasnetDefaultPort
+	host, port, _ := net.SplitHostPort(strings.ToLower(cfg.Peer.Endpoint))
+	if w.Server != "" {
+		host = w.Server
 	}
-	for _, s := range acc.Servers() {
-		cfg.Endpoints = append(cfg.Endpoints, net.JoinHostPort(s, strconv.Itoa(port)))
+	if host == "" {
+		return nil, fmt.Errorf("%w: it names no server", errBadNasNetVPN)
 	}
-	if len(cfg.Endpoints) == 0 {
-		cfg.Endpoints = []string{cfg.Peer.Endpoint}
+	if w.Port > 0 {
+		port = strconv.Itoa(w.Port)
+	} else if port == "" {
+		port = strconv.Itoa(nasnetDefaultPort)
 	}
-	for _, e := range cfg.Endpoints {
-		if _, err := domain.ParseWGEndpoint(e); err != nil {
-			return nil, fmt.Errorf("%w: server %q: %w", errBadNasNetVPN, e, err)
-		}
-	}
-	cfg.Peer.Endpoint = cfg.Endpoints[0]
+	cfg.Peer.Endpoint = net.JoinHostPort(host, port)
 	// Notices explain a paste to the person who pasted it.
 	cfg.Notices, cfg.SuggestedName = nil, ""
 	if err := domain.ValidateWireGuardConfig(&cfg); err != nil {

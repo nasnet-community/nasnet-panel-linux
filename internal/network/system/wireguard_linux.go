@@ -25,6 +25,12 @@ type wgDevice struct{}
 func NewWGDevice() WGDevice { return &wgDevice{} }
 
 func (d *wgDevice) Ensure(ctx context.Context, ifName string, cfg WGApplyConfig) error {
+	// Read before anything is touched: a bad key must not leave a new address
+	// with the old peer.
+	wgCfg, err := deviceConfig(cfg)
+	if err != nil {
+		return err
+	}
 	link, err := d.ensureLink(ifName, cfg.MTU)
 	if err != nil {
 		return err
@@ -34,10 +40,6 @@ func (d *wgDevice) Ensure(ctx context.Context, ifName string, cfg WGApplyConfig)
 		return err
 	}
 
-	wgCfg, err := deviceConfig(cfg)
-	if err != nil {
-		return err
-	}
 	client, err := wgctrl.New()
 	if err != nil {
 		return fmt.Errorf("wireguard control: %w", err)
@@ -87,7 +89,8 @@ func (d *wgDevice) ensureLink(ifName string, mtu int) (netlink.Link, error) {
 }
 
 // ensureAddress leaves exactly the configured address on the link. Switching
-// profiles usually changes it, and a stale one would keep answering.
+// profiles or servers changes it, and a stale one would keep answering. The new
+// one goes on first: a link without any loses all its routes.
 func (d *wgDevice) ensureAddress(ifName string, link netlink.Link, want netip.Prefix) error {
 	if !want.IsValid() {
 		return errors.New("no tunnel address")
@@ -101,6 +104,10 @@ func (d *wgDevice) ensureAddress(ifName string, link netlink.Link, want netip.Pr
 	if err != nil {
 		return fmt.Errorf("list addresses on %s: %w", ifName, err)
 	}
+	if err := netlink.AddrReplace(link, addr); err != nil {
+		return fmt.Errorf("address %s: %w", ifName, err)
+	}
+	stale := false
 	for _, have := range existing {
 		if have.IPNet != nil && have.IPNet.String() == addr.IPNet.String() {
 			continue
@@ -108,9 +115,13 @@ func (d *wgDevice) ensureAddress(ifName string, link netlink.Link, want netip.Pr
 		if err := netlink.AddrDel(link, &have); err != nil {
 			return fmt.Errorf("remove a stale address from %s: %w", ifName, err)
 		}
+		stale = true
 	}
-	if err := netlink.AddrReplace(link, addr); err != nil {
-		return fmt.Errorf("address %s: %w", ifName, err)
+	if stale {
+		// Two in one subnet: the kernel may have dropped the new one with the old.
+		if err := netlink.AddrReplace(link, addr); err != nil {
+			return fmt.Errorf("address %s: %w", ifName, err)
+		}
 	}
 	return nil
 }

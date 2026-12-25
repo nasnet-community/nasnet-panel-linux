@@ -9,7 +9,7 @@ import (
 	"time"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
-	"github.com/nasnet-community/nasnet-panel-linux/internal/network/system"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/logger"
 )
 
 const (
@@ -49,7 +49,7 @@ func hostOfEndpoint(e string) string {
 }
 
 // pinServer resolves the endpoint ahead of the tunnel, passing over servers
-// whose name doesn't resolve.
+// whose name doesn't resolve. The config gets the login of the one it ends on.
 func (u *networkUsecase) pinServer(ctx context.Context, cfg *domain.WireGuardConfig) error {
 	ctx, cancel := context.WithTimeout(ctx, serverLookupWait)
 	defer cancel()
@@ -63,7 +63,7 @@ func (u *networkUsecase) pinServer(ctx context.Context, cfg *domain.WireGuardCon
 	for _, e := range servers {
 		ep, err := u.resolveEndpoint(ctx, e)
 		if err == nil {
-			cfg.Peer.Endpoint, cfg.PinnedEndpointIP = e, ep.Addr().String()
+			cfg.UseServer(e, ep.Addr().String())
 			return nil
 		}
 		if failed == nil {
@@ -130,27 +130,63 @@ func (u *networkUsecase) tryNextServer(ctx context.Context, t tunnel) {
 	u.healthMu.Unlock()
 
 	if lap && t.Profile.Source == domain.VPNSourceNasNet {
-		u.refreshNasNetSoon(ctx)
+		u.refreshNasNetSoon(ctx, nasnetSilentEvery)
 	}
 
-	ctx, cancel := context.WithTimeout(ctx, serverLookupWait)
+	via, ok, err := u.lineOf(ctx, t.IfName)
+	if err != nil || !ok {
+		return
+	}
+	lookup, cancel := context.WithTimeout(ctx, serverLookupWait)
 	defer cancel()
 	servers := t.Config.Endpoints
 	at := slices.Index(servers, t.Config.Peer.Endpoint)
 	for i := 1; i <= len(servers); i++ {
 		next := servers[(at+i)%len(servers)]
-		ep, err := u.resolveEndpoint(ctx, next)
+		ep, err := u.resolveEndpoint(lookup, next)
 		if err != nil {
 			continue
 		}
-		if err := u.wg().UpdateEndpoint(ctx, t.IfName, ep); err == nil {
-			u.saveServer(context.WithoutCancel(ctx), t.Profile.ID, next, ep.Addr().String())
+		cfg := *t.Config
+		cfg.UseServer(next, ep.Addr().String())
+		// All of it, not just the endpoint: the next server has its own key and address.
+		if err := u.writeTunnel(ctx, t.IfName, &cfg, via); err != nil {
+			logger.GetLogger().WithError(err).WithField("vpn", t.Profile.Name).Warn("[Network] could not move to the next VPN server")
+			return
 		}
+		u.saveServer(context.WithoutCancel(ctx), t.Profile.ID, next, ep.Addr().String())
 		return
 	}
 }
 
-// saveServer re-reads the row first: a refresh may have written new keys while
+// lineOf is the line a tunnel was given. Not ok while that line is out: any
+// other mark would stick.
+func (u *networkUsecase) lineOf(ctx context.Context, ifName string) (via Uplink, ok bool, err error) {
+	uplinks, err := u.uplinks(ctx)
+	if err != nil {
+		return Uplink{}, false, err
+	}
+	u.healthMu.Lock()
+	line := u.lastTransport[ifName]
+	u.healthMu.Unlock()
+	i := slices.IndexFunc(uplinks, func(up Uplink) bool { return up.IfName == line && up.UplinkIndex != 0 })
+	if i < 0 {
+		return Uplink{}, false, nil
+	}
+	return uplinks[i], true, nil
+}
+
+// writeTunnel puts a whole config on the link, which makes WireGuard shake
+// hands at once.
+func (u *networkUsecase) writeTunnel(ctx context.Context, ifName string, cfg *domain.WireGuardConfig, via Uplink) error {
+	apply, err := wgApplyConfig(cfg, transportMark(via))
+	if err != nil {
+		return err
+	}
+	return u.wg().Ensure(ctx, ifName, apply)
+}
+
+// saveServer re-reads the row first: a refresh may have written new logins while
 // the lookup ran.
 func (u *networkUsecase) saveServer(ctx context.Context, id uint, endpoint, addr string) {
 	u.nasnetMu.Lock()
@@ -163,7 +199,7 @@ func (u *networkUsecase) saveServer(ctx context.Context, id uint, endpoint, addr
 	if err != nil || !slices.Contains(cfg.Endpoints, endpoint) {
 		return
 	}
-	cfg.Peer.Endpoint, cfg.PinnedEndpointIP = endpoint, addr
+	cfg.UseServer(endpoint, addr)
 	if blob, err := json.Marshal(cfg); err == nil {
 		p.Config = string(blob)
 		_ = u.VPNRepo.Update(ctx, p)
@@ -189,12 +225,8 @@ func (u *networkUsecase) applyRefreshedAccount(ctx context.Context, pool vpnPool
 			continue
 		}
 		err := u.ensurePinnedEndpoint(ctx, t)
-		var apply system.WGApplyConfig
 		if err == nil {
-			apply, err = wgApplyConfig(t.Config, transportMark(line))
-		}
-		if err == nil {
-			err = u.wg().Ensure(ctx, t.IfName, apply)
+			err = u.writeTunnel(ctx, t.IfName, t.Config, line)
 		}
 		if err != nil {
 			u.nasnetMoved.Store(true) // the next tick tries again
