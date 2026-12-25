@@ -2,6 +2,7 @@ package usecase
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -12,10 +13,12 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/glebarez/sqlite"
 	"github.com/nasnet-community/nasnet-panel-linux/config"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/database"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/logger"
 	"gorm.io/gorm"
+	gormlogger "gorm.io/gorm/logger"
 )
 
 // BackupService encapsulates database backup and restore operations.
@@ -26,7 +29,20 @@ type BackupService struct {
 	dbConfig  config.DatabaseConfig
 	backupDir string
 	mu        sync.Mutex
+
+	// Migrate brings a database up to this panel's version. A restore tries it
+	// on the backup's data, so a panel never restarts on data it can't use.
+	Migrate func(*gorm.DB) error
+	// Restart ends the process for systemd or Docker to start it again.
+	Restart func()
 }
+
+// ErrRestarting: the restore failed with the old data in place, but the panel
+// has to restart to use it.
+var ErrRestarting = errors.New("the panel restarts with the old data")
+
+// ErrDataReplaced: the restore failed after the backup's data went in.
+var ErrDataReplaced = errors.New("this panel can't use the backup's data")
 
 func NewBackupService(db *gorm.DB, dbConfig config.DatabaseConfig, backupDir string) *BackupService {
 	svc := &BackupService{
@@ -34,6 +50,7 @@ func NewBackupService(db *gorm.DB, dbConfig config.DatabaseConfig, backupDir str
 		dbConfig:  dbConfig,
 		backupDir: backupDir,
 	}
+	svc.Restart = svc.scheduleRestart
 	svc.CleanupStaleTemps()
 	return svc
 }
@@ -103,7 +120,13 @@ func (s *BackupService) AtomicRestore(ctx context.Context, sqlFilePath string) (
 	if database.IsSQLite() {
 		return nil, s.sqliteRestore(ctx, sqlFilePath)
 	}
-	return s.atomicPsqlRestore(ctx, sqlFilePath)
+	output, err := s.atomicPsqlRestore(ctx, sqlFilePath)
+	if err == nil && s.Migrate != nil {
+		if err := s.Migrate(s.db.WithContext(ctx)); err != nil {
+			return nil, fmt.Errorf("%w: %v", ErrDataReplaced, err)
+		}
+	}
+	return output, err
 }
 
 // CleanupStaleTemps removes leftover temporary upload files from the backup
@@ -133,7 +156,7 @@ func (s *BackupService) CleanupStaleTemps() {
 // --- PostgreSQL implementation ---
 
 func (s *BackupService) pgDump(ctx context.Context, filePath string) error {
-	pgDump, err := exec.LookPath("pg_dump")
+	pgDump, err := pgTool("pg_dump")
 	if err != nil {
 		return fmt.Errorf("pg_dump binary not found: %w", err)
 	}
@@ -176,7 +199,7 @@ END $$;
 CREATE SCHEMA IF NOT EXISTS public;`
 
 func (s *BackupService) atomicPsqlRestore(ctx context.Context, sqlFilePath string) ([]byte, error) {
-	psqlPath, err := exec.LookPath("psql")
+	psqlPath, err := pgTool("psql")
 	if err != nil {
 		return nil, fmt.Errorf("psql binary not found: %w", err)
 	}
@@ -187,15 +210,41 @@ func (s *BackupService) atomicPsqlRestore(ctx context.Context, sqlFilePath strin
 		"-U", s.dbConfig.User,
 		"-d", s.dbConfig.Name,
 		"--single-transaction",
+		"--quiet", "--output", os.DevNull, // leaves only what went wrong
 		"--set", "ON_ERROR_STOP=on",
 		"-c", dropAllSchemasSQL,
 		"-f", sqlFilePath,
 	}
 
 	cmd := exec.CommandContext(ctx, psqlPath, args...)
-	cmd.Env = s.buildPgEnv()
+	cmd.Env = append(s.buildPgEnv(), "PGOPTIONS=-c client_min_messages=warning")
 
 	return cmd.CombinedOutput()
+}
+
+// bundledPg is the PostgreSQL of the offline bundle, whose tools aren't on PATH.
+const bundledPg = "/usr/local/nasnet-pgsql/bin/"
+
+func pgTool(name string) (string, error) {
+	path, err := exec.LookPath(name)
+	if err != nil {
+		if bundled, bundledErr := exec.LookPath(bundledPg + name); bundledErr == nil {
+			return bundled, nil
+		}
+	}
+	return path, err
+}
+
+// PutBack restores the safety backup of a PostgreSQL restore that went wrong.
+func (s *BackupService) PutBack(ctx context.Context, safetyPath string) ([]byte, error) {
+	return s.atomicPsqlRestore(ctx, safetyPath)
+}
+
+// DataIntact reports whether the panel's data is there: a failed PostgreSQL
+// restore rolls back and changes nothing.
+func (s *BackupService) DataIntact(ctx context.Context) bool {
+	var n int64
+	return s.db.WithContext(ctx).Table("settings").Count(&n).Error == nil && n > 0
 }
 
 // buildPgEnv returns the current environment with PGPASSWORD set.
@@ -246,38 +295,71 @@ func (s *BackupService) sqliteRestore(_ context.Context, backupPath string) erro
 		return fmt.Errorf("copy to tmp failed (live DB unchanged): %w", err)
 	}
 
+	if err := s.tryMigrate(tmpPath); err != nil {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("this panel can't use the backup's data (live DB unchanged): %w", err)
+	}
+
 	// fsync dir so the tmp inode is durable before rename.
 	if err := syncDir(dstDir); err != nil {
 		_ = os.Remove(tmpPath)
 		return fmt.Errorf("fsync dir failed (live DB unchanged): %w", err)
 	}
 
-	// Close live pool; app can't serve DB requests until process restart.
 	sqlDB, err := s.db.DB()
 	if err != nil {
 		_ = os.Remove(tmpPath)
 		return fmt.Errorf("failed to get underlying sql.DB: %w", err)
 	}
+	// Everything into the main file first: a journal left next to the restored
+	// file would be played into it.
+	var busy, frames, done int
+	if err := sqlDB.QueryRow("PRAGMA wal_checkpoint(TRUNCATE)").Scan(&busy, &frames, &done); err != nil || busy != 0 {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("the database is busy, try again (live DB unchanged): %v", err)
+	}
+	// Close live pool; app can't serve DB requests until process restart.
 	if err := sqlDB.Close(); err != nil {
 		log.WithError(err).Warn("[sqliteRestore] Error closing database connections")
 	}
-
-	// Atomic rename: on failure the old inode is still in place.
-	if err := os.Rename(tmpPath, dstPath); err != nil {
-		_ = os.Remove(tmpPath)
-		return fmt.Errorf("rename tmp to live failed: %w", err)
-	}
-
-	// Remove stale WAL/SHM sidecars; SQLite recreates them on first write.
 	_ = os.Remove(dstPath + "-wal")
 	_ = os.Remove(dstPath + "-shm")
+
+	// Atomic rename: on failure the old file is still in place.
+	if err := os.Rename(tmpPath, dstPath); err != nil {
+		_ = os.Remove(tmpPath)
+		s.Restart()
+		return fmt.Errorf("%w: %v", ErrRestarting, err)
+	}
 
 	// Persist the rename + sidecar removals.
 	_ = syncDir(dstDir)
 
 	log.WithField("path", dstPath).Info("SQLite database restored, scheduling restart")
-	s.scheduleRestart()
+	s.Restart()
 	return nil
+}
+
+// tryMigrate brings the copy of a backup up to date, before it goes live.
+func (s *BackupService) tryMigrate(path string) error {
+	if s.Migrate == nil {
+		return nil
+	}
+	// no WAL, so the copy stays one file
+	db, err := gorm.Open(sqlite.Open(path+"?_pragma=journal_mode(DELETE)"), &gorm.Config{Logger: gormlogger.Default.LogMode(gormlogger.Silent)})
+	if err != nil {
+		return err
+	}
+	sqlDB, err := db.DB()
+	if err != nil {
+		return err
+	}
+	sqlDB.SetMaxOpenConns(1)
+	if err := s.Migrate(db); err != nil {
+		_ = sqlDB.Close()
+		return err
+	}
+	return sqlDB.Close()
 }
 
 // copyFileSync copies src to dst, fsyncs dst, then closes it. dst is created
