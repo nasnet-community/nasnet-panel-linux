@@ -1,6 +1,7 @@
 package http
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"strconv"
@@ -119,7 +120,7 @@ func (h *AuthHandler) AdminLogin(c *gin.Context) {
 
 	// Get password hash — try DB setting first (changed via settings page), fall back to config
 	passwordHash := h.adminConfig.PasswordHash
-	if val, err := h.settingUsecase.GetByKey(c.Request.Context(), "admin_password_hash"); err == nil && val != "" {
+	if val, err := h.settingUsecase.GetByKey(c.Request.Context(), settingDomain.AdminPasswordHashKey); err == nil && val != "" {
 		passwordHash = val
 	}
 
@@ -136,6 +137,9 @@ func (h *AuthHandler) AdminLogin(c *gin.Context) {
 
 	// Resolve token expiry from DB settings (with fallback to config)
 	accessExpiry, refreshExpiry := h.resolveTokenExpiry(c)
+
+	// the password may have been reset outside the panel a moment ago
+	h.jwtManager.PasswordChanged()
 
 	// Find the admin user by username (or create a pseudo-admin record)
 	user, err := h.userUsecase.GetByUsername(c.Request.Context(), req.Username)
@@ -229,7 +233,11 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 	// Validate refresh token
 	claims, err := h.jwtManager.ValidateRefreshToken(refreshToken)
 	if err != nil {
-		h.clearTokenCookies(c)
+		// A refresh racing a password change must not wipe the cookies that
+		// change just set in this browser.
+		if !errors.Is(err, jwt.ErrSessionEnded) {
+			h.clearTokenCookies(c)
+		}
 		httputil.Error(c, http.StatusUnauthorized, "invalid or expired refresh token")
 		return
 	}
@@ -239,7 +247,7 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 
 	// Synthetic admin (UserID 0) — skip DB lookup, just re-issue tokens
 	if claims.UserID == 0 && claims.IsAdmin {
-		tokenPair, err := h.jwtManager.GenerateTokenPairWithExpiry(0, 0, claims.Username, true, claims.RememberMe, accessExpiry, refreshExpiry)
+		tokenPair, err := h.jwtManager.RenewTokenPair(claims, 0, 0, claims.Username, true, accessExpiry, refreshExpiry)
 		if err != nil {
 			httputil.Error(c, http.StatusInternalServerError, "failed to generate tokens")
 			return
@@ -274,7 +282,7 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 	}
 
 	// Generate new token pair with the resolved expiry durations
-	tokenPair, err := h.jwtManager.GenerateTokenPairWithExpiry(user.ID, user.TelegramID, user.Username, user.IsAdmin, claims.RememberMe, accessExpiry, refreshExpiry)
+	tokenPair, err := h.jwtManager.RenewTokenPair(claims, user.ID, user.TelegramID, user.Username, user.IsAdmin, accessExpiry, refreshExpiry)
 	if err != nil {
 		httputil.Error(c, http.StatusInternalServerError, "failed to generate tokens")
 		return
@@ -296,16 +304,27 @@ func (h *AuthHandler) Refresh(c *gin.Context) {
 	})
 }
 
-// Logout revokes the current access token and clears authentication cookies
+// Logout ends the session on the server, refresh tokens included, and clears
+// the cookies.
 func (h *AuthHandler) Logout(c *gin.Context) {
-	// If the auth middleware already validated the token (e.g. future re-wiring),
-	// use claims from context; otherwise fall back to extracting from cookie.
-	if claims, ok := authMiddleware.GetUserClaims(c); ok && claims.ID != "" {
-		_ = h.jwtManager.RevokeToken(c.Request.Context(), claims.ID, claims.ExpiresAt.Time)
-	} else if token, err := authMiddleware.AuthCookie(c, AccessTokenCookie); err == nil && token != "" {
-		if claims, err := h.jwtManager.ValidateAccessToken(token); err == nil && claims.ID != "" {
-			_ = h.jwtManager.RevokeToken(c.Request.Context(), claims.ID, claims.ExpiresAt.Time)
+	_, refreshExpiry := h.resolveTokenExpiry(c)
+	// the access token may have run out already; the refresh token names the
+	// same session, unless two logins left their cookies mixed
+	ended := map[string]bool{}
+	for _, name := range []string{RefreshTokenCookie, AccessTokenCookie} {
+		token, err := authMiddleware.AuthCookie(c, name)
+		if err != nil || token == "" {
+			continue
 		}
+		claims, err := h.jwtManager.ValidateToken(token)
+		if err != nil || ended[claims.SessionID] {
+			continue
+		}
+		if err := h.jwtManager.EndSession(c.Request.Context(), claims, refreshExpiry); err != nil {
+			httputil.Error(c, http.StatusInternalServerError, "couldn't end the session, try again")
+			return
+		}
+		ended[claims.SessionID] = true
 	}
 
 	h.clearTokenCookies(c)

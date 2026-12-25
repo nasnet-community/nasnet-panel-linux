@@ -28,9 +28,9 @@ func auditText(r *auditRecorder) string {
 	return b.String()
 }
 
-// PUT /settings accepts any key, and rows saved by older versions say sensitive=false.
+// Rows saved by older versions say sensitive=false.
 func TestUpdateMany_AuditRedactsAdminPasswordHashByKey(t *testing.T) {
-	ctx := context.Background()
+	ctx := domain.AllowProtectedWrite(context.Background())
 	uc := newTestUsecase(t)
 	old := "$2a$10$legacyhashlegacyhashlegacyhashlegacyhashlegacyhashleg"
 	if err := uc.UpdateMany(ctx, []*domain.Setting{{Key: domain.AdminPasswordHashKey, Value: old, Category: "admin"}}); err != nil {
