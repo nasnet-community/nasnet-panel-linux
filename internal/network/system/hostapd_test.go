@@ -129,6 +129,38 @@ func TestRenderHostapd_RefusesAWeakPSK(t *testing.T) {
 	}
 }
 
+// hostapd takes 63 characters at most and doesn't start on more
+func TestRenderHostapd_RefusesARawKey(t *testing.T) {
+	c := apConfig()
+	c.PSK = strings.Repeat("ab", 32)
+	if _, err := RenderHostapd(c); err == nil {
+		t.Error("a key of 64 digits was written as a password")
+	}
+}
+
+func TestRenderHostapd_Refuses6GHz(t *testing.T) {
+	c := apConfig()
+	c.Band, c.Channel = Band6G, 37
+	if _, err := RenderHostapd(c); err == nil {
+		t.Error("wrote a 6 GHz access point that can't start")
+	}
+}
+
+// hostapd doesn't start on a channel with any of these flags
+func TestHostapdStart_LeavesAForbiddenChannel(t *testing.T) {
+	for _, saved := range []int{52, 100, 149, 165} {
+		h, _ := testHostapd(t)
+		c := apConfig()
+		c.Band, c.Channel = Band5G, saved
+		if err := h.Start(context.Background(), c, apCapableRadio()); err != nil {
+			t.Fatal(err)
+		}
+		if body := readFile(t, h.ConfPath); !strings.Contains(body, "channel=36\n") {
+			t.Errorf("saved on %d:\n%s", saved, body)
+		}
+	}
+}
+
 func TestRenderHostapd_RefusesWithNoBridge(t *testing.T) {
 	c := apConfig()
 	c.BridgeName = ""

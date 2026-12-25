@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest"
-import { bandsOf, homeRadio, joinCode, wifiDraft, wifiErrors, wifiRequest } from "@/lib/wifi"
+import { bandsOf, homeBandsOf, homeRadio, joinCode, wifiDraft, wifiErrors, wifiRequest } from "@/lib/wifi"
 import { radio } from "@/test/fixtures/network"
 
 const config = radio().config!
+const open = (number: number, freq_mhz: number) => ({ number, freq_mhz, no_ir: false, radar: false, disabled_by_regdomain: false })
 const unused = radio({ phy: "phy1", key: "k8", interface_id: 8, role: "unassigned", mode: "", config: undefined })
 
 describe("the form of the home Wi-Fi", () => {
@@ -27,6 +28,34 @@ describe("the form of the home Wi-Fi", () => {
         expect(bandsOf(radio())).toEqual(["2g", "5g"])
         expect(bandsOf(radio({ bands: { "2g": [], "5g": [] } }))).toEqual([])
     })
+
+    it("never makes the home Wi-Fi on 6 GHz, but keeps the card's other bands", () => {
+        const six = radio({ bands: { ...radio().bands, "6g": [open(37, 6135)] } })
+        expect(homeBandsOf(six)).toEqual(["2g", "5g"])
+        expect(wifiDraft({ ...six, config: { ...config, band: "6g", channel: 37 } })).toMatchObject({ band: "2g", channel: 0 })
+    })
+
+    it("starts on a band the card has and the country allows", () => {
+        expect(wifiDraft({ ...unused, bands: { "5g": [open(36, 5180)] } }).band).toBe("5g")
+        expect(wifiDraft({ ...unused, bands: { "2g": [{ ...open(6, 2437), no_ir: true }], "5g": [open(36, 5180)] } }).band).toBe("5g")
+    })
+
+    // Easy shows no country, so one it can't send back would block the button for good
+    it("takes 00, 98 and 99 for no country at all", () => {
+        for (const code of ["", "00", "98", "99"]) {
+            const draft = wifiDraft({ ...unused, country_code: code, country_code_set: false })
+            expect(draft.country).toBe("")
+            expect(wifiErrors({ ...draft, ssid: "Garden", psk: "blue-kettle-42" }, false)).toEqual({})
+        }
+        expect(wifiDraft(radio({ config: { ...config, country_code: "98" } })).country).toBe("DE")
+        expect(wifiDraft(radio({ config: { ...config, country_code: "de" } })).country).toBe("DE")
+    })
+
+    it("drops a saved channel that isn't allowed, once the router knows", () => {
+        const closed = { "5g": [open(40, 5200), { ...open(36, 5180), radar: true }] }
+        expect(wifiDraft(radio({ bands: closed })).channel).toBe(0)
+        expect(wifiDraft(radio({ bands: closed, country_code: "00", country_code_set: false })).channel).toBe(36)
+    })
 })
 
 describe("what can't be saved", () => {
@@ -44,6 +73,8 @@ describe("what can't be saved", () => {
         expect(wrong({}, false)).toEqual(["psk"])
         expect(wrong({ psk: "short" })).toEqual(["psk"])
         expect(wrong({ psk: "long enough" }, false)).toEqual([])
+        expect(wrong({ psk: "ab".repeat(32) })).toEqual(["psk"])
+        expect(wrong({ psk: "گذرواژه خانه" })).toEqual(["psk"])
     })
 
     it("wants two letters for the country", () => {

@@ -6,13 +6,17 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 	"unicode"
 )
 
-// wpa2MinPSKLen is what hostapd refuses at startup, so catch it here instead
-const wpa2MinPSKLen = 8
+// hostapd refuses anything else at startup, so catch it here instead
+const (
+	wpa2MinPSKLen = 8
+	wpa2MaxPSKLen = 63
+)
 
 const hostapdConfName = "nasnet-ap.conf"
 
@@ -59,6 +63,9 @@ func RenderHostapd(c HostapdConfig) (string, error) {
 	if len(c.PSK) < wpa2MinPSKLen {
 		return "", fmt.Errorf("the passphrase must be at least %d characters", wpa2MinPSKLen)
 	}
+	if len(c.PSK) > wpa2MaxPSKLen {
+		return "", fmt.Errorf("the passphrase can't be longer than %d characters", wpa2MaxPSKLen)
+	}
 	if RegDomainIsUnset(c.CountryCode) {
 		return "", fmt.Errorf("a country code is required: the default regulatory domain marks " +
 			"nearly all 5 GHz as no-initiating-radiation, and hostapd refuses to start")
@@ -67,8 +74,13 @@ func RenderHostapd(c HostapdConfig) (string, error) {
 		return "", fmt.Errorf("no channel selected")
 	}
 
+	// It takes an op_class, WPA3 alone and required MFP, and none of that is below
+	if c.Band == Band6G {
+		return "", fmt.Errorf("an access point can't run on 6 GHz; use 2.4 or 5 GHz")
+	}
+
 	hwMode := "g"
-	if c.Band == Band5G || c.Band == Band6G {
+	if c.Band == Band5G {
 		hwMode = "a"
 	}
 
@@ -156,6 +168,11 @@ func HostapdSupportsAX(ctx context.Context, bin string) bool {
 
 func HostapdSupportsSAE(ctx context.Context, bin string) bool {
 	return hostapdBinaryHas(ctx, bin, "sae_groups", "sae_pwe")
+}
+
+// Allows reports whether an access point may start on this channel right now.
+func (c RadioCaps) Allows(b Band, number int) bool {
+	return slices.ContainsFunc(c.BeaconableChannels(b), func(ch Channel) bool { return ch.Number == number })
 }
 
 // QuietChannel is PickChannel with ears: among the channels it would take, the
@@ -276,7 +293,8 @@ func (h *Hostapd) rendered(ctx context.Context, c HostapdConfig, caps RadioCaps)
 			}
 		}
 	}
-	if c.Channel == 0 {
+	// A saved channel can be forbidden by now, and hostapd would not start on it
+	if c.Channel == 0 || !caps.Allows(c.Band, c.Channel) {
 		ch, err := PickChannel(caps, c.Band)
 		if err != nil {
 			return "", err

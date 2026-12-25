@@ -695,8 +695,11 @@ func unmap4in6(p netip.Prefix) netip.Prefix {
 // RegDomainUnset mirrors system.RegDomainIsUnset. Duplicated so domain never
 // depends on the privileged system package.
 func RegDomainUnset(code string) bool {
-	c := strings.ToUpper(strings.TrimSpace(code))
-	return c == "" || c == "00" || c == "0"
+	switch strings.TrimSpace(code) {
+	case "", "0", "00", "98", "99":
+		return true
+	}
+	return false
 }
 
 // ValidateWifiConfig checks the settings form. Role rules (V11-V13, V24) run in
@@ -713,11 +716,11 @@ func ValidateWifiConfig(cfg WifiConfig, have ...string) []Verdict {
 		reject("V38", "the network name must be 1-32 bytes; %q is %d", cfg.SSID, n)
 	}
 
-	// V39 a WPA passphrase is 8-63 printable ASCII, or exactly 64 hex digits for
-	// a raw PSK. A station on an open network has none, so empty is only an
-	// error on an AP.
+	// V39 a WPA passphrase is 8-63 printable ASCII. 64 hex digits are a raw key,
+	// which WPA3 can't use at all. A station on an open network has none, so empty
+	// is only an error on an AP.
 	if (cfg.Mode == "ap" || cfg.PSK != "") && !validWPAPassphrase(cfg.PSK) {
-		reject("V39", "the passphrase must be 8-63 printable characters, or 64 hex digits")
+		reject("V39", "A Wi-Fi password has 8 to 63 characters.")
 	}
 
 	if cfg.Mode == "ap" {
@@ -725,7 +728,12 @@ func ValidateWifiConfig(cfg WifiConfig, have ...string) []Verdict {
 	}
 
 	switch cfg.Band {
-	case "2g", "5g", "6g":
+	case "2g", "5g":
+	case "6g":
+		// Joining somebody's 6 GHz network is fine, making one needs WPA3 alone
+		if cfg.Mode == "ap" {
+			reject("WIFI_6ghz", "This router can't make a Wi-Fi on 6 GHz. Choose 2.4 or 5 GHz.")
+		}
 	default:
 		reject("V40", "unknown band %q", cfg.Band)
 	}
@@ -744,18 +752,9 @@ func ValidateWifiConfig(cfg WifiConfig, have ...string) []Verdict {
 	return vs
 }
 
-// Not only letters: the kernel has codes like 99 of its own.
-var countryShape = regexp.MustCompile("^[0-9A-Za-z]{2}$")
+var countryShape = regexp.MustCompile("^[A-Za-z]{2}$")
 
 func validWPAPassphrase(psk string) bool {
-	if len(psk) == 64 {
-		for _, r := range psk {
-			if !strings.ContainsRune("0123456789abcdefABCDEF", r) {
-				return false
-			}
-		}
-		return true
-	}
 	if len(psk) < 8 || len(psk) > 63 {
 		return false
 	}

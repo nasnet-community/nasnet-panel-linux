@@ -672,18 +672,17 @@ func (d *setupDraft) takeWifi() {
 	if s := d.wifiOf(row.ID); s != nil {
 		cfg = *s
 		if s.Mode != "ap" {
-			cfg.Band, cfg.Channel, cfg.CountryCode, cfg.Hidden = "", 0, "", false
+			cfg.CountryCode, cfg.Hidden = "", false
 		}
 		cfg.BothBands = w.BothBands
 	}
+	// The wizard asks for neither, so the apply takes what the card can do in this country
+	cfg.Band, cfg.Channel = "", 0
 	if w.PSK != "" {
 		psk = w.PSK
 	}
 	cfg.Mode, cfg.SSID, cfg.PSK, cfg.Enabled = "ap", strings.TrimSpace(w.SSID), psk, true
-	if cfg.Band == "" {
-		cfg.Band = "2g"
-	}
-	if code := strings.ToUpper(strings.TrimSpace(w.Country)); code != "" {
+	if code := strings.ToUpper(strings.TrimSpace(w.Country)); !system.RegDomainIsUnset(code) {
 		if !countryCode.MatchString(code) {
 			d.reject(ruleSetupWifi, "wifi.country", "Choose the country this router is in.")
 		}
@@ -691,7 +690,7 @@ func (d *setupDraft) takeWifi() {
 	}
 
 	check := cfg
-	check.CountryCode = DomesticCountry // picked later when nobody chose one
+	check.CountryCode, check.Band = DomesticCountry, "2g" // both picked later
 	for _, v := range domain.ValidateWifiConfig(check, apNames(d.wifi)...) {
 		switch {
 		case v.Rule == "V38" && cfg.SSID == "":
@@ -733,7 +732,12 @@ func (u *networkUsecase) takeSecondRadio(ctx context.Context, d *setupDraft) err
 	}
 	countrySet := !system.RegDomainIsUnset(d.in.CountryCode) &&
 		(d.ap.CountryCode == "" || d.ap.CountryCode == d.in.CountryCode)
-	pair, ok := bandPartner(d.rowsAfter(), caps, *d.apRow, own, system.Band(d.ap.Band), countrySet)
+	var had domain.WifiConfig
+	if s := d.wifiOf(d.apRow.ID); s != nil {
+		had = *s
+	}
+	band, _ := bandFor(own, had, countrySet) // as the apply will, or it could take another card
+	pair, ok := bandPartner(d.rowsAfter(), caps, *d.apRow, own, system.Band(band), countrySet)
 	if !ok {
 		d.reject(ruleSetupWifi, "wifi.both_bands", bothBandsNeed)
 		return nil

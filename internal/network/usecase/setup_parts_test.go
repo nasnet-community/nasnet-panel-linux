@@ -170,6 +170,30 @@ func TestSetup_OneBandWhenTheCardsRefuseTheOther(t *testing.T) {
 	}
 }
 
+// The wizard has no choice of band or country, so neither may stop it.
+func TestSetup_ACardWithOnly5GHz(t *testing.T) {
+	for _, country := range []string{"", "98"} {
+		t.Run("country "+country, func(t *testing.T) {
+			b := newSetupBox(t)
+			b.dualBandCards(true)
+			for _, c := range b.deps.RadioProber.(*system.FakeRadioProber).Caps {
+				delete(c.Bands, system.Band2G)
+			}
+			req := b.request()
+			req.Wifi.Country = country
+			b.apply(req)
+			run := b.until("the work to end", func(r *domain.SetupRun) bool { return r.Phase != domain.SetupApplying })
+			if st := stepOf(run, domain.StepWifi); run.Phase != domain.SetupWaiting || st.State != domain.StepOK {
+				t.Fatalf("%s, wifi step = %+v", run.Phase, st)
+			}
+			ap := b.wifiRow("wlan0")
+			if !ap.Enabled || ap.Band != "5g" || (ap.Channel != 36 && ap.Channel != 40) || ap.CountryCode == "" || ap.CountryCode == "98" {
+				t.Errorf("on %v band %s channel %d country %q", ap.Enabled, ap.Band, ap.Channel, ap.CountryCode)
+			}
+		})
+	}
+}
+
 // movingStation counts, and knows only the card's name of the moment.
 type movingStation struct {
 	*system.FakeStationClient

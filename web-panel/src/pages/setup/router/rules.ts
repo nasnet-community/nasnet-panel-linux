@@ -182,7 +182,7 @@ export function betterName(name: string): string {
 /** A Wi-Fi name holds 32 bytes, so fewer letters in Persian than in English. */
 export const nameTooLong = (name: string) => new Blob([name.trim()]).size > 32
 
-export const goodPassword = (text: string) => /^[\x20-\x7e]{8,63}$/.test(text) || /^[0-9a-fA-F]{64}$/.test(text)
+export { goodPassword } from "@/lib/wifi"
 
 const HARD = "bdfghjkmnprstvz"
 const SOFT = "aeiou"

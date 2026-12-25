@@ -172,6 +172,109 @@ func TestPlanAP_BothBandsNeedTwoFreeCards(t *testing.T) {
 	}
 }
 
+func lastRule(p apPlan) string {
+	if len(p.Verdicts) == 0 {
+		return ""
+	}
+	return p.Verdicts[len(p.Verdicts)-1].Rule
+}
+
+// The kernel answers 98 for two countries mixed and 99 for a card's own rules
+func TestPlanAP_ACountryNobodyChose(t *testing.T) {
+	for _, code := range []string{"00", "98", "99"} {
+		u, _, air := twoRadios(t)
+		air.Code = code
+		u.WifiRepo.(*memWifiRepo).rows = []domain.WifiConfig{{ID: 1, InterfaceID: 2, Mode: "ap", SSID: "home",
+			PSK: wifiPass, CountryCode: code, Band: "2g"}}
+		p := plan(t, u, domain.WifiConfig{InterfaceID: 2, SSID: "home", Band: "2g", CountryCode: code})
+		if domain.Rejected(p.Verdicts) || len(p.Rows) != 1 || p.Rows[0].CountryCode == code || air.Code == code {
+			t.Errorf("%s: %+v", code, p)
+		}
+	}
+}
+
+func TestPlanAP_ChecksTheChannel(t *testing.T) {
+	five := []system.Channel{{Number: 36, FreqMHz: 5180}, {Number: 52, FreqMHz: 5260, Radar: true},
+		{Number: 149, FreqMHz: 5745, DisabledByRegdomain: true}}
+	for _, c := range []struct {
+		name         string
+		had, asks    int
+		rule         string
+		wantsChannel int
+	}{
+		{"one that is allowed", 0, 36, "", 36},
+		{"radar", 0, 52, "WIFI_channel", 0},
+		{"closed by the country", 0, 149, "WIFI_channel", 0},
+		{"one the card doesn't have", 0, 48, "WIFI_channel", 0},
+		{"the saved one, closed since", 149, 149, "", 36},
+		{"automatic, with a closed one saved", 149, 0, "", 36},
+	} {
+		u, _, air := twoRadios(t)
+		air.caps.Caps[0].Bands[system.Band5G] = five
+		u.WifiRepo.(*memWifiRepo).rows = []domain.WifiConfig{{ID: 1, InterfaceID: 2, Mode: "ap", SSID: "home",
+			PSK: wifiPass, CountryCode: "DE", Band: "5g", Channel: c.had, Enabled: true}}
+		p := plan(t, u, domain.WifiConfig{InterfaceID: 2, SSID: "home", Band: "5g", Channel: c.asks, CountryCode: "DE"})
+		if lastRule(p) != c.rule {
+			t.Errorf("%s: %+v", c.name, p.Verdicts)
+		} else if c.rule == "" && p.Rows[0].Channel != c.wantsChannel {
+			t.Errorf("%s: channel %d, want %d", c.name, p.Rows[0].Channel, c.wantsChannel)
+		}
+	}
+}
+
+// The wizard asks for no band, so the card decides
+func TestPlanAP_TheBandWhenNobodyChose(t *testing.T) {
+	ap := func(band string, channel int) domain.WifiConfig {
+		return domain.WifiConfig{ID: 1, InterfaceID: 2, Mode: "ap", SSID: "home", PSK: wifiPass, CountryCode: "DE", Band: band, Channel: channel}
+	}
+	for _, c := range []struct {
+		name    string
+		bands   []system.Band
+		had     domain.WifiConfig
+		band    string
+		channel int // 0 is any
+	}{
+		{"both", []system.Band{system.Band2G, system.Band5G}, domain.WifiConfig{}, "2g", 0},
+		{"5 GHz only", []system.Band{system.Band5G}, domain.WifiConfig{}, "5g", 0},
+		{"what it had", []system.Band{system.Band2G, system.Band5G}, ap("5g", 40), "5g", 40},
+		{"what it had is gone", []system.Band{system.Band2G}, ap("5g", 40), "2g", 0},
+	} {
+		u, _, air := twoRadios(t)
+		has := map[system.Band][]system.Channel{}
+		for _, b := range c.bands {
+			has[b] = air.caps.Caps[0].Bands[b]
+		}
+		air.caps.Caps[0].Bands = has
+		if c.had.ID != 0 {
+			u.WifiRepo.(*memWifiRepo).rows = []domain.WifiConfig{c.had}
+		}
+		p := plan(t, u, domain.WifiConfig{InterfaceID: 2, SSID: "home", PSK: wifiPass})
+		if domain.Rejected(p.Verdicts) || len(p.Rows) != 1 {
+			t.Errorf("%s: %+v", c.name, p.Verdicts)
+			continue
+		}
+		if got := p.Rows[0]; got.Band != c.band || got.Channel == 0 || (c.channel != 0 && got.Channel != c.channel) {
+			t.Errorf("%s: %s channel %d", c.name, got.Band, got.Channel)
+		}
+	}
+}
+
+// "Try the other band" helps only when the other one works
+func TestPlanAP_SaysWhenNoBandWorks(t *testing.T) {
+	u, _, air := twoRadios(t)
+	for i := range air.caps.Caps[0].Bands[system.Band5G] {
+		air.caps.Caps[0].Bands[system.Band5G][i].DisabledByRegdomain = true
+	}
+	ask := domain.WifiConfig{InterfaceID: 2, SSID: "home", PSK: wifiPass, Band: "5g"}
+	if p := plan(t, u, ask); lastRule(p) != "WIFI_band" {
+		t.Errorf("2.4 GHz works: %+v", p.Verdicts)
+	}
+	delete(air.caps.Caps[0].Bands, system.Band2G)
+	if p := plan(t, u, ask); lastRule(p) != "WIFI_country" {
+		t.Errorf("nothing works: %+v", p.Verdicts)
+	}
+}
+
 func TestRadios_CanBothBands(t *testing.T) {
 	u, repo, _ := twoRadios(t)
 	views, err := u.Radios(context.Background())

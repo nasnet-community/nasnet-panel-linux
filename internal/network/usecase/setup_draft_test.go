@@ -81,6 +81,7 @@ func TestPlanSetup_SaysWhatIsWrongAndWhere(t *testing.T) {
 		{"a name with vpn", func(r *domain.SetupRequest) { r.Wifi.SSID = "VPN home" }, "wifi.ssid", "can’t contain “VPN”"},
 		{"a name with iran", func(r *domain.SetupRequest) { r.Wifi.SSID = "iran5" }, "wifi.ssid", "can’t contain “iran”"},
 		{"no Wi-Fi password", func(r *domain.SetupRequest) { r.Wifi.PSK = "" }, "wifi.psk", "Choose a password"},
+		{"a raw key for a password", func(r *domain.SetupRequest) { r.Wifi.PSK = strings.Repeat("ab", 32) }, "wifi.psk", "8 to 63"},
 		{"a short Wi-Fi password", func(r *domain.SetupRequest) { r.Wifi.PSK = "1234567" }, "wifi.psk", "8 to 63"},
 		{"a country that is none", func(r *domain.SetupRequest) { r.Wifi.Country = "Germany" }, "wifi.country", "country"},
 		{"home Wi-Fi on a cable port", func(r *domain.SetupRequest) { r.Home.InterfaceIDs, r.Wifi.InterfaceID = nil, b.ids["lan1"] }, "wifi.interface_id", "not a Wi-Fi card"},

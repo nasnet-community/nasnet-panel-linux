@@ -1,6 +1,7 @@
 import i18n from "@/i18n"
 import { ltr } from "@/lib/net-format"
-import type { RadioView, WifiAPRequest, WifiBand } from "@/lib/types/network"
+import { beaconableChannels } from "@/lib/api/network"
+import type { RadioView, WifiAPRequest, WifiBand, WifiChannel } from "@/lib/types/network"
 
 const BANDS: Record<WifiBand, string> = { "2g": "2.4 GHz", "5g": "5 GHz", "6g": "6 GHz" }
 export const bandLabel = (band: WifiBand) => ltr(BANDS[band] ?? band)
@@ -17,19 +18,42 @@ export interface WifiDraft {
     hidden: boolean
 }
 
-/** Bands the card has, so nobody is offered 6 GHz on a 2.4 one. */
+/** Bands the card has. */
 export const bandsOf = (radio: RadioView) =>
     (["2g", "5g", "6g"] as WifiBand[]).filter((b) => (radio.bands[b]?.length ?? 0) > 0)
 
+/** Bands for the home Wi-Fi. A card can join a network on 6 GHz, but the router can't make one there. */
+export const homeBandsOf = (radio: RadioView) => bandsOf(radio).filter((b) => b !== "6g")
+
+/** The kernel also says 00, 98 or 99, and those mean no country is set. */
+const countryOf = (code = "") => (/^[a-z]{2}$/i.test(code) ? code.toUpperCase() : "")
+
+/** The channels allowed for the home Wi-Fi, or null when only another country's are known. */
+export function homeChannels(radio: RadioView, band: WifiBand, country: string): WifiChannel[] | null {
+    if (!radio.country_code_set || (country && country !== radio.country_code)) return null
+    return beaconableChannels(radio, band)
+}
+
+/** What a Wi-Fi password can be, here, in the wizard and on the router. A key of 64 digits is none: WPA3 can't use it. */
+export const goodPassword = (text: string) => /^[\x20-\x7e]{8,63}$/.test(text)
+
 export function wifiDraft(radio: RadioView): WifiDraft {
     const c = radio.mode === "station" ? undefined : radio.config
+    const country = countryOf(c?.country_code) || countryOf(radio.country_code)
+    const has = homeBandsOf(radio)
+    const open = has.filter((b) => homeChannels(radio, b, country)?.length !== 0)
+    const bands = open.length > 0 ? open : has
+    const band = bands.find((b) => b === c?.band) ?? bands[0] ?? "2g"
+    const allowed = homeChannels(radio, band, country)
+    // Easy shows none of these three, so what isn't allowed any more must not come back from here.
+    const keeps = c?.band === band && (!allowed || allowed.some((ch) => ch.number === c.channel))
     return {
         ssid: c?.ssid ?? "",
         psk: null,
         both: !!radio.can_both_bands && (c?.ssid ? !!c.both_bands : true),
-        band: c?.band || bandsOf(radio)[0] || "2g",
-        channel: c?.channel ?? 0,
-        country: c?.country_code || radio.country_code || "",
+        band,
+        channel: keeps ? c.channel : 0,
+        country,
         hidden: c?.hidden ?? false,
     }
 }
@@ -53,7 +77,7 @@ export function wifiErrors(draft: WifiDraft, stored: boolean): Record<string, st
     const errors: Record<string, string> = {}
     const name = bytes(draft.ssid.trim())
     if (name === 0 || name > 32) errors.ssid = i18n.t(name === 0 ? "router:wifi.error.name" : "router:wifi.error.long")
-    if (draft.psk === null ? !stored : draft.psk.length < 8 || draft.psk.length > 63) errors.psk = i18n.t("router:wifi.error.password")
+    if (draft.psk === null ? !stored : !goodPassword(draft.psk)) errors.psk = i18n.t("router:wifi.error.password")
     if (draft.country && !/^[A-Z]{2}$/.test(draft.country)) errors.country = i18n.t("router:wifi.error.country")
     return errors
 }

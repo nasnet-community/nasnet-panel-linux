@@ -13,9 +13,14 @@ var regCodeRe = regexp.MustCompile(`^[A-Z]{2}$`)
 // RegDomainIsUnset reports the useless default. "00" is the world domain: it
 // marks nearly all 5 GHz NO_IR, and an AP started under it dies with
 // "Channel N (primary) not allowed for AP mode", which reads like a driver bug.
+// 98 and 99 are the kernel's own too: a mix of two countries, and rules a card
+// brought along without saying whose. Nobody can ask for either.
 func RegDomainIsUnset(code string) bool {
-	c := normalizeRegDomain(code)
-	return c == "" || c == "00" || c == "0"
+	switch normalizeRegDomain(code) {
+	case "", "0", "00", "98", "99":
+		return true
+	}
+	return false
 }
 
 func ReadRegDomain(ctx context.Context) (string, error) {

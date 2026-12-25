@@ -8,7 +8,7 @@ import (
 
 // "00" is the world domain, not a usable AP configuration
 func TestRegDomainIsUnset(t *testing.T) {
-	for _, code := range []string{"", "00", "  00  ", "0"} {
+	for _, code := range []string{"", "00", "  00  ", "0", "98", "99"} {
 		if !RegDomainIsUnset(code) {
 			t.Errorf("RegDomainIsUnset(%q) = false; %q is not a usable AP regdomain", code, code)
 		}
@@ -30,7 +30,7 @@ func TestSetRegDomain_RejectsMalformedCodes(t *testing.T) {
 
 // The predicate is duplicated so domain never imports this package
 func TestRegDomainPredicatesAgree(t *testing.T) {
-	for _, code := range []string{"", "00", "0", "IR", "US", " de "} {
+	for _, code := range []string{"", "00", "0", "98", " 99 ", "IR", "US", " de "} {
 		if RegDomainIsUnset(code) != domain.RegDomainUnset(code) {
 			t.Errorf("predicates disagree on %q", code)
 		}

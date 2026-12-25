@@ -40,6 +40,18 @@ func hasBand(c system.RadioCaps, b system.Band, countrySet bool) bool {
 	return c.SupportsAP && len(c.Bands[b]) > 0
 }
 
+// bandFor is the band when nobody chose one, as in the wizard: what the card had
+// with its channel, or else 2.4 GHz, which reaches further.
+func bandFor(own system.RadioCaps, had domain.WifiConfig, countrySet bool) (string, int) {
+	switch {
+	case had.Mode == "ap" && hasBand(own, system.Band(had.Band), countrySet):
+		return had.Band, had.Channel
+	case !hasBand(own, system.Band2G, countrySet) && hasBand(own, system.Band5G, countrySet):
+		return string(system.Band5G), 0
+	}
+	return string(system.Band2G), 0
+}
+
 const bothBandsNeed = "Both bands need two free Wi-Fi cards, one for 2.4 GHz and one for 5 GHz."
 
 type radioPair struct {
@@ -133,8 +145,9 @@ func (u *networkUsecase) planAP(ctx context.Context, row domain.NetworkInterface
 	if system.RegDomainIsUnset(cfg.CountryCode) {
 		cfg.CountryCode = u.PickCountry(ctx)
 	}
-	if cfg.Band == "" {
-		cfg.Band = string(system.Band2G)
+	pickBand := cfg.Band == ""
+	if pickBand {
+		cfg.Band = string(system.Band2G) // until the cards were asked
 	}
 
 	p.Verdicts = domain.ValidateWifiConfig(cfg, apNames(existing)...)
@@ -174,6 +187,13 @@ func (u *networkUsecase) planAP(ctx context.Context, row domain.NetworkInterface
 		return p, err
 	}
 	p.names = append(p.names, row.IfName)
+	if pickBand {
+		band, channel := bandFor(own, *stored, countrySet)
+		cfg.Band = band
+		if cfg.Channel == 0 {
+			cfg.Channel = channel
+		}
+	}
 	partner := uint(0)
 	var second *domain.WifiConfig
 	if cfg.BothBands {
@@ -182,7 +202,9 @@ func (u *networkUsecase) planAP(ctx context.Context, row domain.NetworkInterface
 			reject("WIFI_bands", bothBandsNeed)
 			return p, nil
 		}
-		cfg.Band = string(pair.Own)
+		if cfg.Band != string(pair.Own) {
+			cfg.Band, cfg.Channel = string(pair.Own), 0
+		}
 		s := cfg
 		s.ID, s.InterfaceID, s.Band = byIface[pair.Row.ID].ID, pair.Row.ID, string(pair.Other)
 		s.BothBands, s.FollowsID, s.Channel = false, row.ID, 0
@@ -199,8 +221,20 @@ func (u *networkUsecase) planAP(ctx context.Context, row domain.NetworkInterface
 			}
 		}
 	} else if countrySet && own.Phy != "" && !own.CanBeacon(system.Band(cfg.Band)) {
-		reject("WIFI_band", fmt.Sprintf("%s can't make a network on this band here; try the other one.", row.IfName))
+		if !own.CanBeacon(system.Band2G) && !own.CanBeacon(system.Band5G) {
+			reject("WIFI_country", fmt.Sprintf("%s can't make a network in this country.", row.IfName))
+		} else {
+			reject("WIFI_band", fmt.Sprintf("%s can't make a network on this band here; try the other one.", row.IfName))
+		}
 		return p, nil
+	}
+	if cfg.Channel != 0 && countrySet && own.Phy != "" && !own.Allows(system.Band(cfg.Band), cfg.Channel) {
+		// The one it had stays behind when the country or band changes; nobody chose it for this
+		if cfg.Channel != stored.Channel {
+			reject("WIFI_channel", fmt.Sprintf("channel %d isn't allowed here; use another one or automatic.", cfg.Channel))
+			return p, nil
+		}
+		cfg.Channel = 0
 	}
 	if cfg.Channel == 0 {
 		cfg.Channel = u.PickChannel(ctx, row, own, system.Band(cfg.Band), *stored)
