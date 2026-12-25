@@ -2,6 +2,10 @@ package usecase
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
+	"reflect"
+	"slices"
 	"testing"
 	"time"
 
@@ -55,6 +59,148 @@ func TestNasNetServers_ASilentOneHandsOverInOrder(t *testing.T) {
 	if cfg := f.config(t, id); f.live() != "192.0.2.2:51820" || cfg.Peer.Endpoint != "vpn2.example.com:51820" ||
 		cfg.PinnedEndpointIP != "192.0.2.2" {
 		t.Errorf("on %s, stored %q at %s", f.live(), cfg.Peer.Endpoint, cfg.PinnedEndpointIP)
+	}
+}
+
+// A server drops whoever comes with another one's key, so a move takes the key,
+// the peer and the address along, in the row too.
+func TestNasNetServers_AMoveTakesTheWholeLogin(t *testing.T) {
+	f, id := silentFixture(t)
+	f.onServer(t, id, 1, f.api.acc.WireGuard[0])
+	walls := f.nft.Snapshot()
+	for _, n := range []int{2, 3, 1} {
+		was := f.wg.EnsureCalls()
+		f.silentFor(id, serverPatience+time.Second)
+		f.onServer(t, id, n, f.api.acc.WireGuard[n-1])
+		if got := f.wg.EnsureCalls() - was; got != 1 {
+			t.Errorf("the tunnel was written %d times", got)
+		}
+	}
+	if !reflect.DeepEqual(walls, f.nft.Snapshot()) {
+		t.Error("the moves changed the firewall, and the kill switch is in there")
+	}
+}
+
+func TestNasNetServers_AMoveThatFailsIsNotStored(t *testing.T) {
+	f, id := silentFixture(t)
+	f.wg.EnsureErr = errors.New("busy")
+	f.silentFor(id, serverPatience+time.Second)
+	f.onServer(t, id, 1, f.api.acc.WireGuard[0])
+	f.wg.EnsureErr = nil
+	f.silentFor(id, serverPatience+time.Second)
+	f.onServer(t, id, 2, f.api.acc.WireGuard[1])
+}
+
+// With its line gone the tunnel has no mark to be written with.
+func TestNasNetServers_NoMoveWithoutALine(t *testing.T) {
+	f, id := silentFixture(t)
+	f.uc.IfRepo.(*stubIfRepo).rows[1].Present = false
+	was := f.wg.EnsureCalls()
+	f.silentFor(id, time.Hour)
+	if f.wg.EnsureCalls() != was {
+		t.Error("the tunnel was written for a line that is gone")
+	}
+	f.onServer(t, id, 1, f.api.acc.WireGuard[0])
+}
+
+// The keys can change while the panel is on a backup server.
+func TestNasNetServers_ARefreshStaysWithTheNewLogin(t *testing.T) {
+	ctx := context.Background()
+	f, id := silentFixture(t)
+	f.silentFor(id, serverPatience+time.Second)
+	old := f.api.acc.WireGuard[1]
+	f.onServer(t, id, 2, old)
+
+	f.api.acc = testAccount("10.9.0.99/32")
+	if f.api.acc.WireGuard[1].PrivateKey == old.PrivateKey {
+		t.Fatal("the refresh changes nothing, so this proves nothing")
+	}
+	if _, err := f.uc.tryNasNet(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	f.uc.checkVPNHealth(ctx)
+	f.onServer(t, id, 2, f.api.acc.WireGuard[1])
+
+	// A refresh in the middle of a move: the row has new logins, the mover an old copy.
+	f.api.acc = testAccount("10.9.0.55/32")
+	stale := f.uc.vpnPoolNow(ctx).Tunnels[0]
+	if _, err := f.uc.tryNasNet(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	f.uc.serverTries[id] = serverTry{since: time.Now().Add(-time.Hour)}
+	f.uc.tryNextServer(ctx, stale)
+	f.uc.checkVPNHealth(ctx)
+	f.onServer(t, id, 3, f.api.acc.WireGuard[2])
+}
+
+// A row from before the update has the servers and one login for all of them.
+func TestNasNetServers_AnOldRowKeepsWorking(t *testing.T) {
+	ctx := context.Background()
+	f, id := silentFixture(t)
+	first := f.api.acc.WireGuard[0]
+	cfg := f.config(t, id)
+	cfg.Logins = nil
+	blob, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.repo.rows[0].Config = string(blob)
+	if err := f.uc.applyVPNDevices(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.onServer(t, id, 1, first)
+	f.silentFor(id, serverPatience+time.Second)
+	f.onServer(t, id, 2, first)
+
+	// The next refresh brings the login this server wants.
+	if _, err := f.uc.tryNasNet(ctx, false); err != nil {
+		t.Fatal(err)
+	}
+	f.uc.checkVPNHealth(ctx)
+	f.onServer(t, id, 2, f.api.acc.WireGuard[1])
+	f.silentFor(id, serverPatience+time.Second)
+	f.onServer(t, id, 3, f.api.acc.WireGuard[2])
+}
+
+// Undoing a change puts back the row as it was, so server and login fit there too.
+func TestNasNetServers_AnUndoBringsServerAndLoginBack(t *testing.T) {
+	ctx := context.Background()
+	f, id := silentFixture(t)
+	before := slices.Clone(f.repo.rows)
+	f.silentFor(id, serverPatience+time.Second)
+	f.onServer(t, id, 2, f.api.acc.WireGuard[1])
+	if err := f.uc.restorePool(ctx, before); err != nil {
+		t.Fatal(err)
+	}
+	f.onServer(t, id, 1, f.api.acc.WireGuard[0])
+}
+
+// A row without a looked up address passes over a dead name, login and all.
+func TestNasNetServers_PinningPassesOverWithTheLogin(t *testing.T) {
+	ctx := context.Background()
+	f, id := silentFixture(t)
+	f.uc.DoH = hostDoH{"vpn3.example.com": "192.0.2.3"}
+	cfg := f.config(t, id)
+	cfg.PinnedEndpointIP = ""
+	blob, err := json.Marshal(cfg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.repo.rows[0].Config = string(blob)
+	if err := f.uc.applyVPNDevices(ctx); err != nil {
+		t.Fatal(err)
+	}
+	f.onServer(t, id, 3, f.api.acc.WireGuard[2])
+}
+
+// It can move to that address any time, so it is taken now.
+func TestEnableVPNProfile_ABackupServersAddressIsTakenToo(t *testing.T) {
+	f, _ := silentFixture(t)
+	f.repo.rows = append(f.repo.rows, domain.VPNProfile{ID: 9, Name: "own", Weight: 1,
+		Config: wgConfigJSON(t, func(c *domain.WireGuardConfig) { c.Address = "10.9.2.77/32" })})
+	vs, view, err := f.uc.EnableVPNProfile(context.Background(), 9)
+	if err != nil || view != nil || !hasVerdict(vs, "V36") {
+		t.Errorf("verdicts = %+v, %v, %v, want a V36 reject", vs, view, err)
 	}
 }
 

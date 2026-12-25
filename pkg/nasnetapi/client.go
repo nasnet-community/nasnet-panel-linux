@@ -20,7 +20,7 @@ const Host = "api.joinnasnet.com"
 const (
 	userAgent = "nasnet-panel"
 	replyWait = 15 * time.Second
-	// An account is under 1 KB; anything this large is not one.
+	// An account is a few KB; anything this large is not one.
 	maxReply   = 64 << 10
 	maxMessage = 200
 )
@@ -28,15 +28,20 @@ const (
 // Account is the reply of GET /v1/vpn. The L2TP login in it is left out: this
 // router has no L2TP client.
 type Account struct {
-	Primary   string     `json:"primary"`
-	Fallback1 string     `json:"fallback1"`
-	Fallback2 string     `json:"fallback2"`
-	WireGuard *WireGuard `json:"wireguard"`
+	Primary   string `json:"primary"`
+	Fallback1 string `json:"fallback1"`
+	Fallback2 string `json:"fallback2"`
+	// WireGuard is one login per server, whichever form the reply had.
+	WireGuard []WireGuard `json:"-"`
 }
 
-// WireGuard is the account's tunnel. Config is a wg-quick file, and the only
-// place the tunnel's address is.
+// WireGuard is the login to one server; the others don't take it. Config is a
+// wg-quick file, and the only place the tunnel's address is.
 type WireGuard struct {
+	// Server is only set when one login came for all servers. Otherwise the
+	// Endpoint in Config says whose it is.
+	Server       string `json:"-"`
+	Slot         string `json:"slot"`
 	PrivateKey   string `json:"private_key"`
 	PresharedKey string `json:"preshared_key"`
 	PublicKey    string `json:"public_key"` // the servers' key, not ours
@@ -115,12 +120,50 @@ func (c *Client) VPN(ctx context.Context, deviceID string) (*Account, error) {
 	if resp.StatusCode != http.StatusOK {
 		return nil, &APIError{Status: resp.StatusCode, Message: errorMessage(resp.StatusCode, body, deviceID)}
 	}
-	var out Account
-	if err := json.Unmarshal(body, &out); err != nil {
+	acc, err := readAccount(body)
+	if err != nil {
 		// The decoder's own error can quote the reply, which holds keys.
 		return nil, errors.New("nasnet api: unreadable reply")
 	}
-	return &out, nil
+	return acc, nil
+}
+
+// readAccount takes both forms of the reply: a list with a login per server,
+// and the single login for all of them it was until December 2026.
+func readAccount(body []byte) (*Account, error) {
+	var reply struct {
+		Account
+		Logins json.RawMessage `json:"wireguard"`
+	}
+	if err := json.Unmarshal(body, &reply); err != nil {
+		return nil, err
+	}
+	acc := &reply.Account
+	if len(reply.Logins) == 0 {
+		return acc, nil
+	}
+	var list []json.RawMessage
+	if json.Unmarshal(reply.Logins, &list) == nil {
+		for _, raw := range list {
+			var w WireGuard
+			if json.Unmarshal(raw, &w) != nil {
+				w = WireGuard{Slot: w.Slot} // one broken server must not cost the others
+			}
+			acc.WireGuard = append(acc.WireGuard, w)
+		}
+		return acc, nil
+	}
+	var one WireGuard
+	if err := json.Unmarshal(reply.Logins, &one); err != nil {
+		return nil, err
+	}
+	for _, one.Server = range acc.Servers() {
+		acc.WireGuard = append(acc.WireGuard, one)
+	}
+	if len(acc.WireGuard) == 0 {
+		acc.WireGuard = []WireGuard{one}
+	}
+	return acc, nil
 }
 
 // errorMessage keeps only the API's own error field: anything else is a page

@@ -1,8 +1,13 @@
 package usecase
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"net/netip"
 	"slices"
 	"strings"
@@ -13,6 +18,7 @@ import (
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/system"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/events"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/logger"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/nasnetapi"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/netmark"
 )
@@ -91,13 +97,40 @@ func (h hostDoH) Resolve(_ context.Context, host string) (netip.Addr, error) {
 	return netip.Addr{}, errors.New("no such host")
 }
 
+// madeKey is another key for every word, and the same one each time.
+func madeKey(word string) string {
+	sum := sha256.Sum256([]byte(word))
+	return base64.StdEncoding.EncodeToString(sum[:])
+}
+
+// testLogin is what the API gives for server n. Nothing in it fits another one.
+func testLogin(n int, address string) nasnetapi.WireGuard {
+	w := nasnetapi.WireGuard{Slot: []string{"primary", "backup1", "backup2"}[n-1],
+		PrivateKey: madeKey("private " + address), PresharedKey: madeKey("shared " + address), PublicKey: madeKey(fmt.Sprint("server ", n)),
+		Port: 51820, MTU: 1390 - 10*n, Keepalive: 26 - n}
+	w.Config = fmt.Sprintf("[Interface]\nPrivateKey = %s\nAddress = %s\nDNS = 1.1.1.1\n\n"+
+		"[Peer]\nPublicKey = %s\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = VPN%d.example.com:51820\n", w.PrivateKey, address, w.PublicKey, n)
+	return w
+}
+
+// testAccount has three servers. address is the first one's, the others get the
+// same in the networks next to it.
 func testAccount(address string) *nasnetapi.Account {
 	return &nasnetapi.Account{
 		Primary: "vpn1.example.com", Fallback1: "vpn2.example.com", Fallback2: "vpn3.example.com",
-		WireGuard: &nasnetapi.WireGuard{PrivateKey: tPriv, PublicKey: tPub, Port: 51820, MTU: 1380, Keepalive: 25,
-			Config: "[Interface]\nPrivateKey = " + tPriv + "\nAddress = " + address + "\nDNS = 1.1.1.1\n\n" +
-				"[Peer]\nPublicKey = " + tPub + "\nAllowedIPs = 0.0.0.0/0, ::/0\nEndpoint = vpn1.example.com:51820\n"},
+		WireGuard: []nasnetapi.WireGuard{testLogin(1, address), testLogin(2, strings.Replace(address, ".0.", ".1.", 1)),
+			testLogin(3, strings.Replace(address, ".0.", ".2.", 1))},
 	}
+}
+
+// oneLoginAccount is the reply from before: the first server's login for all.
+func oneLoginAccount(address string) *nasnetapi.Account {
+	acc := testAccount(address)
+	for i, s := range acc.Servers() {
+		acc.WireGuard[i] = testLogin(1, address)
+		acc.WireGuard[i].Server = s
+	}
+	return acc
 }
 
 type nasnetFixture struct {
@@ -151,6 +184,32 @@ func (f *nasnetFixture) enable(t *testing.T) {
 	f.repo.rows[i].Enabled, f.repo.rows[i].WGSlot = true, slotOf(i)
 	if err := f.uc.applyVPNDevices(context.Background()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// onServer checks that the live tunnel and the stored row are both on server n,
+// with the whole of login w.
+func (f *nasnetFixture) onServer(t *testing.T, id uint, n int, w nasnetapi.WireGuard) {
+	t.Helper()
+	file, err := domain.ParseWireGuardConf(w.Config)
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := fmt.Sprintf("192.0.2.%d", n)
+	want := fmt.Sprintln(addr+":51820", file.Address, w.PrivateKey, w.PublicKey, w.PresharedKey, w.MTU, w.Keepalive)
+
+	st := f.wg.State("nasnet-wg0")
+	a := st.Applied
+	if got := fmt.Sprintln(a.Endpoint, a.Address, a.PrivateKey, a.PeerPublicKey, a.PresharedKey, a.MTU, int(a.Keepalive.Seconds())); got != want || st.Endpoint != a.Endpoint {
+		t.Errorf("the tunnel has %swant       %s", got, want)
+	}
+	if want := netmark.PinMark(2); a.FirewallMark != want {
+		t.Errorf("mark %#x, want its line's %#x", a.FirewallMark, want)
+	}
+	c := f.config(t, id)
+	if got := fmt.Sprintln(c.PinnedEndpointIP+":51820", c.Address, c.PrivateKey, c.Peer.PublicKey, c.Peer.PresharedKey, c.MTU, c.Peer.PersistentKeepalive); got != want ||
+		c.Peer.Endpoint != fmt.Sprintf("vpn%d.example.com:51820", n) {
+		t.Errorf("stored %s %swant   %s", c.Peer.Endpoint, got, want)
 	}
 }
 
@@ -216,7 +275,7 @@ func TestClaimNasNet_AgainUpdatesInPlace(t *testing.T) {
 	if len(f.repo.rows) != 2 || v.ID != 2 {
 		t.Fatalf("%d profiles, claimed %d; want the same two", len(f.repo.rows), v.ID)
 	}
-	if v.Name != "Free one" || v.Config.Address != "10.9.0.88/32" {
+	if v.Name != "Free one" || v.Config.Address != "10.9.1.88/32" {
 		t.Errorf("profile = %+v", v)
 	}
 	if v.Server != "vpn2.example.com" || v.Config.PinnedEndpointIP != "192.0.2.2" {
@@ -534,11 +593,12 @@ func TestCreateVPNProfile_DropsServersFromAForm(t *testing.T) {
 	f := newNasNetFixture(t)
 	v, err := f.uc.CreateVPNProfile(context.Background(), CreateVPNProfileRequest{Name: "own",
 		Config: &domain.WireGuardConfig{PrivateKey: tPriv, Address: "10.66.0.2/32", Endpoints: []string{"a.example.com:1"},
-			Peer: domain.WGPeerConfig{PublicKey: tPub, AllowedIPs: []string{"0.0.0.0/0"}, Endpoint: "192.0.2.9:51820"}}})
+			Logins: []domain.WGLogin{{Endpoint: "192.0.2.9:51820"}},
+			Peer:   domain.WGPeerConfig{PublicKey: tPub, AllowedIPs: []string{"0.0.0.0/0"}, Endpoint: "192.0.2.9:51820"}}})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if v.Source != domain.VPNSourceOwn || len(v.Servers) != 0 || len(v.Config.Endpoints) != 0 {
+	if v.Source != domain.VPNSourceOwn || len(v.Servers) != 0 || len(v.Config.Endpoints) != 0 || len(f.config(t, v.ID).Logins) != 0 {
 		t.Errorf("profile = %+v", v)
 	}
 }
@@ -564,5 +624,188 @@ func TestEnableNasNetProfile_PassesOverAServerThatDoesNotResolve(t *testing.T) {
 	}
 	if cfg := f.config(t, v.ID); cfg.Peer.Endpoint != "vpn3.example.com:51820" || len(cfg.Endpoints) != 3 {
 		t.Errorf("stored %q of %v", cfg.Peer.Endpoint, cfg.Endpoints)
+	}
+	f.onServer(t, v.ID, 3, f.api.acc.WireGuard[2])
+}
+
+func TestNasNetConfig_ALoginPerServer(t *testing.T) {
+	acc := testAccount("10.9.0.77/32")
+	slices.Reverse(acc.WireGuard) // the account's order counts, not the list's
+	cfg, err := nasnetConfig(acc)
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := []string{"vpn1.example.com:51820", "vpn2.example.com:51820", "vpn3.example.com:51820"}
+	if !slices.Equal(cfg.Endpoints, want) || len(cfg.Logins) != 3 {
+		t.Fatalf("servers = %v with %d logins", cfg.Endpoints, len(cfg.Logins))
+	}
+	seen := map[string]bool{}
+	for i, l := range cfg.Logins {
+		if l.Endpoint != want[i] || l.PrivateKey != acc.WireGuard[2-i].PrivateKey {
+			t.Errorf("login %d is not that of %s", i, want[i])
+		}
+		for _, v := range []string{l.PrivateKey, l.Address, l.PublicKey, l.PresharedKey} {
+			if v == "" || seen[v] {
+				t.Errorf("login %d shares %q with another server", i, v)
+			}
+			seen[v] = true
+		}
+	}
+	if cfg.Login() != cfg.Logins[0] {
+		t.Error("it doesn't start on the first server's login")
+	}
+}
+
+func TestNasNetConfig_OneLoginForAllServers(t *testing.T) {
+	cfg, err := nasnetConfig(oneLoginAccount("10.9.0.77/32"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.Endpoints) != 3 || len(cfg.Logins) != 3 {
+		t.Fatalf("servers = %v with %d logins", cfg.Endpoints, len(cfg.Logins))
+	}
+	key := cfg.PrivateKey
+	for i, e := range cfg.Endpoints {
+		if cfg.UseServer(e, ""); cfg.PrivateKey != key || cfg.Address != "10.9.0.77/32" || cfg.Peer.Endpoint != testServer(i) {
+			t.Errorf("server %d: %s with %s", i, cfg.Peer.Endpoint, cfg.Address)
+		}
+	}
+}
+
+func testServer(i int) string { return fmt.Sprintf("vpn%d.example.com:51820", i+1) }
+
+// logged is everything written to the log while f runs.
+func logged(f func()) string {
+	var out bytes.Buffer
+	log := logger.GetLogger()
+	was := log.Out
+	log.SetOutput(&out)
+	defer log.SetOutput(was)
+	f()
+	return out.String()
+}
+
+func TestNasNetConfig_PassesOverABrokenServer(t *testing.T) {
+	for name, spoil := range map[string]func(*nasnetapi.WireGuard){
+		"no config": func(w *nasnetapi.WireGuard) { w.Config = "" },
+		"no server": func(w *nasnetapi.WireGuard) { w.Config, _, _ = strings.Cut(w.Config, "Endpoint") },
+		"a script": func(w *nasnetapi.WireGuard) {
+			w.Config = "[Interface]\nPostUp = echo " + w.PrivateKey + "\n" + w.Config
+		},
+		"no address":      func(w *nasnetapi.WireGuard) { w.Config = strings.Replace(w.Config, "Address", "Adress", 1) },
+		"a cut key":       func(w *nasnetapi.WireGuard) { w.PrivateKey = w.PrivateKey[:40] },
+		"half the routes": func(w *nasnetapi.WireGuard) { w.Config = strings.Replace(w.Config, "0.0.0.0/0", "10.0.0.0/8", 1) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			acc := testAccount("10.9.0.77/32")
+			keys := []string{}
+			for _, w := range acc.WireGuard {
+				keys = append(keys, w.PrivateKey[:40], w.PresharedKey[:40])
+			}
+			clean := func(where, text string) {
+				for _, k := range keys {
+					if strings.Contains(text, k) {
+						t.Errorf("a key is in the %s: %s", where, text)
+					}
+				}
+			}
+			spoil(&acc.WireGuard[0])
+			var cfg *domain.WireGuardConfig
+			var err error
+			log := logged(func() { cfg, err = nasnetConfig(acc) })
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !slices.Equal(cfg.Endpoints, []string{testServer(1), testServer(2)}) || cfg.PrivateKey != acc.WireGuard[1].PrivateKey {
+				t.Errorf("servers = %v", cfg.Endpoints)
+			}
+			if strings.Count(log, "passed over") != 1 || !strings.Contains(log, "primary") {
+				t.Errorf("log = %q", log)
+			}
+			clean("log", log)
+
+			spoil(&acc.WireGuard[1])
+			spoil(&acc.WireGuard[2])
+			log = logged(func() { cfg, err = nasnetConfig(acc) })
+			if err == nil || cfg != nil {
+				t.Fatal("an account with no usable server was taken")
+			}
+			clean("log", log)
+			clean("error", err.Error())
+			clean("reason", nasnetReason(err))
+		})
+	}
+}
+
+// Every way out of the panel that shows a VPN, looked through for its keys.
+func TestNasNet_NoKeyLeavesTheRouter(t *testing.T) {
+	ctx := context.Background()
+	f := newOverviewFixture(t, flowOpts{vpnActive: true, wgFresh: true})
+	acc := testAccount("10.9.0.77/32")
+	f.NasNetRepo, f.NasNetAPI = &fakeNasNetRepo{}, &fakeNasNetAPI{acc: acc}
+	f.NasNetDeviceID = func() (string, error) { return testDeviceID, nil }
+	f.DoH = hostDoH{"vpn1.example.com": "192.0.2.1", "vpn2.example.com": "192.0.2.2", "vpn3.example.com": "192.0.2.3"}
+	bus := events.NewEventBus()
+	t.Cleanup(bus.Close)
+	seen := bus.Subscribe("test")
+	f.EventBus = bus
+
+	look := map[string]string{}
+	add := func(name string, v any, err error) {
+		t.Helper()
+		text, jsonErr := json.Marshal(v)
+		if err != nil || jsonErr != nil {
+			t.Fatalf("%s: %v %v", name, err, jsonErr)
+		}
+		look[name] = string(text)
+	}
+	look["log"] = logged(func() {
+		repo := f.VPNRepo.(*fakeVPNRepo)
+		repo.rows, repo.nextID = nil, 0
+		claimed, err := f.ClaimNasNetVPNNow(ctx)
+		add("claim", claimed, err)
+		renamed, err := f.UpdateVPNProfile(ctx, claimed.ID, CreateVPNProfileRequest{Name: "Free one"})
+		add("rename", renamed, err)
+		repo.rows[0].Enabled, repo.rows[0].WGSlot = true, slotOf(0)
+		if err := f.applyVPNDevices(ctx); err != nil {
+			t.Fatal(err)
+		}
+		f.run(3)
+		f.WG.(*system.FakeWGDevice).EnsureErr = errors.New("no such device")
+		f.serverTries[claimed.ID] = serverTry{}
+		f.handshake(time.Now().Add(-time.Hour))
+		f.run(2) // a move that fails, for the log
+
+		list, err := f.ListVPNProfiles(ctx)
+		add("list", list, err)
+		state, err := f.NasNetVPN(ctx)
+		add("state", state, err)
+		status, err := f.VPNStatus(ctx)
+		add("status", status, err)
+		flow, err := f.FlowGraph(ctx)
+		add("flow page", flow, err)
+		overview, err := f.Overview(ctx)
+		add("overview", overview, err)
+	})
+	for len(seen) > 0 {
+		text, _ := json.Marshal(<-seen)
+		look["events"] += string(text)
+	}
+	for where, text := range look {
+		if text == "" {
+			t.Errorf("nothing to look through in the %s", where)
+		}
+		for i, w := range acc.WireGuard {
+			if strings.Contains(text, w.PrivateKey) || strings.Contains(text, w.PresharedKey) {
+				t.Errorf("a key of server %d is in the %s: %s", i+1, where, text)
+			}
+		}
+		if strings.Contains(text, "logins") {
+			t.Errorf("the logins are in the %s", where)
+		}
+	}
+	if !strings.Contains(look["flow page"], "10.9.") || !strings.Contains(look["log"], "could not move") ||
+		!strings.Contains(look["list"], "vpn3.example.com") || look["events"] == "" {
+		t.Errorf("the test looked at nothing: %+v", look)
 	}
 }

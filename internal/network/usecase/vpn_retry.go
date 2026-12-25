@@ -60,33 +60,18 @@ func (u *networkUsecase) forgetReconnect(ifName string) {
 // reconnect writes the tunnel's config again, which makes WireGuard shake hands
 // at once. It stays on the line it was given.
 func (u *networkUsecase) reconnect(ctx context.Context, t tunnel) error {
-	uplinks, err := u.uplinks(ctx)
-	if err != nil {
+	via, ok, err := u.lineOf(ctx, t.IfName)
+	if err != nil || !ok {
 		return err
 	}
 	u.healthMu.Lock()
-	u.ensureHealthMaps()
-	line := u.lastTransport[t.IfName]
 	delete(u.tunnelLastResolve, t.IfName)
 	u.healthMu.Unlock()
-	var via Uplink
-	for _, up := range uplinks {
-		if up.IfName == line {
-			via = up
-		}
-	}
-	if via.UplinkIndex == 0 {
-		return nil // its line is out, and any other mark would stick
-	}
 	u.reresolveEndpoint(ctx, t)
 	if err := u.ensurePinnedEndpoint(ctx, t); err != nil {
 		return err
 	}
-	apply, err := wgApplyConfig(t.Config, transportMark(via))
-	if err != nil {
-		return err
-	}
-	return u.wg().Ensure(ctx, t.IfName, apply)
+	return u.writeTunnel(ctx, t.IfName, t.Config, via)
 }
 
 // RetryVPN tries what is down again now and starts the count over. It returns
@@ -144,6 +129,9 @@ func (u *networkUsecase) retryTunnels(ctx context.Context) {
 			u.serverTries[t.Profile.ID] = s
 			u.healthMu.Unlock()
 			u.tryNextServer(ctx, t.tunnel)
+			if t.Profile.Source == domain.VPNSourceNasNet {
+				u.refreshNasNetSoon(ctx, nasnetRetryEvery) // the servers may want a new login
+			}
 			continue
 		}
 		u.healthMu.Lock()

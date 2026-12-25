@@ -630,6 +630,21 @@ func TestSetup_ASlowOrMissingNasNetNeverHoldsUpTheHome(t *testing.T) {
 	})
 }
 
+// The setup turns the VPN on by itself, and the first server's name may be gone.
+func TestSetup_TurnsNasNetOnWithTheLoginOfTheServerItFinds(t *testing.T) {
+	b := newSetupBox(t)
+	b.deps.DoH = hostDoH{"vpn2.example.com": "192.0.2.2"}
+	b.uc = b.start()
+	b.apply(b.request())
+	b.vpnOn(domain.NasNetProfileName)
+	want := b.api.acc.WireGuard[1]
+	got := b.wg.State("nasnet-wg0").Applied
+	if got.Endpoint.String() != "192.0.2.2:51820" || got.Address.String() != "10.9.1.77/32" ||
+		got.PrivateKey != want.PrivateKey || got.PeerPublicKey != want.PublicKey || got.PresharedKey != want.PresharedKey {
+		t.Errorf("on %s as %s, want all of the second server's login", got.Endpoint, got.Address)
+	}
+}
+
 func TestSetup_NothingSecretLeavesTheRouter(t *testing.T) {
 	b := newSetupBox(t)
 	ctx := context.Background()

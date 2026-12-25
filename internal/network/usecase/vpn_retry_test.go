@@ -124,6 +124,28 @@ func TestRetryVPN_ASilentNasNetServerHandsOver(t *testing.T) {
 	}
 }
 
+// New logins right after the last answer: the next question is minutes away, a
+// click doesn't wait for it.
+func TestRetryVPN_ASilentNasNetAsksForNewLogins(t *testing.T) {
+	ctx := context.Background()
+	f, _ := silentFixture(t)
+	click := func(last time.Duration) bool {
+		at := time.Now().Add(-last)
+		f.st.st.LastTryAt = &at
+		if _, err := f.uc.RetryVPN(ctx); err != nil {
+			t.Fatal(err)
+		}
+		waitRetry(t, f.uc)
+		return f.uc.nasnetDue(ctx)
+	}
+	if click(time.Minute) {
+		t.Error("every click asks NasNet")
+	}
+	if !click(3 * time.Minute) {
+		t.Error("a click asked for no new login")
+	}
+}
+
 func TestRetryVPN_AsksNasNetAgain(t *testing.T) {
 	ctx := context.Background()
 	f := newNasNetFixture(t)
