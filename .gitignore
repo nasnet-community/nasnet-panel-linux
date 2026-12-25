@@ -8,6 +8,8 @@
 /nasnet-panel-linux-*
 /nasnet-tool
 /nasnet-tool-linux-*
+/graphical-installer/dist/
+/graphical-installer/*.syso
 bin/
 
 # Environment files

@@ -4,17 +4,25 @@
 
 ## From your computer
 
-You can set up a router without typing commands. The NasNet Panel installer is an app for Windows and macOS: get it from the [nasnet-panel releases page](https://github.com/nasnet-community/nasnet-panel/releases). It connects to the machine over SSH and runs the installer on this page for you. Its Linux support is in beta.
+You can set up a router without typing commands. **NasNet Panel Linux Installer** is an app that connects to the machine over SSH and runs the installer on this page for you.
 
-1. Start the app and choose **Linux router**.
+| Your computer | Download |
+|---------------|----------|
+| macOS 13 or newer | [nasnet-panel-linux-installer-macos.dmg](https://github.com/nasnet-community/nasnet-panel-linux/releases/latest/download/nasnet-panel-linux-installer-macos.dmg) |
+| Windows 10 or 11 | [nasnet-panel-linux-installer-windows.exe](https://github.com/nasnet-community/nasnet-panel-linux/releases/latest/download/nasnet-panel-linux-installer-windows.exe) |
+| Linux (amd64) | [nasnet-panel-linux-installer-linux.tar.gz](https://github.com/nasnet-community/nasnet-panel-linux/releases/latest/download/nasnet-panel-linux-installer-linux.tar.gz) |
+
+1. Start the app.
 2. Enter the machine's address, and a user with its password or SSH key. The user must be root or able to use sudo.
 3. The app checks the machine and says what would stop an install. Then it installs, and shows the panel's address and password.
+
+> 💡 The first start brings up a warning, because no Apple or Microsoft certificate signs the app. On macOS, open **System Settings** → **Privacy & Security** and choose **Open Anyway**. On Windows, choose **More info** → **Run anyway**. On Linux the app needs WebKitGTK: `sudo apt install libwebkit2gtk-4.1-0`.
 
 Good to know:
 
 - The machine needs **Ubuntu 24.04** and SSH access. The app installs the router role only.
 - If the machine cannot reach GitHub, the app downloads the [offline bundle](#offline-bundle) on your computer and copies it over.
-- On a machine that already has the panel, the app offers to update or uninstall it. Before an uninstall it saves the database and `.env` to your computer.
+- On a machine that already has the panel, the app offers to update or uninstall it. Before an uninstall it saves the database and `.env` to your computer. The [copy an uninstall makes](#uninstall) stays on the machine too.
 - If an install stopped halfway, connect again and the app picks it up.
 
 ## The installer

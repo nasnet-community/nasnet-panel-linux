@@ -5,7 +5,7 @@ NasNet Panel runs a Linux machine as a **router** or as a **VPN server**. Pick t
 ## 🚀 Start here
 
 - 🚀 [Getting started](./getting-started.md) ([فارسی](./getting-started.fa.md)): install, first login
-- 📦 [Installation](./installation.md): every option, Docker, offline, uninstall
+- 📦 [Installation](./installation.md): the installer app, every option, Docker, offline, uninstall
 
 ## 📡 Router
 

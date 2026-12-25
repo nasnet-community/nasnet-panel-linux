@@ -3,6 +3,7 @@
 .vscode
 bin
 test
+graphical-installer
 # Exclude web-panel build artifacts only — sources are needed by Dockerfile.
 web-panel/node_modules
 web-panel/dist

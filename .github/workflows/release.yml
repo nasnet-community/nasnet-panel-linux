@@ -9,7 +9,14 @@ permissions:
   contents: write
 
 jobs:
+  installer-app:
+    name: Installer app
+    uses: ./.github/workflows/installer-app.yml
+    with:
+      version: ${{ github.ref_name }}
+
   release:
+    needs: installer-app
     runs-on: depot-ubuntu-24.04
     permissions:
       contents: write
@@ -215,6 +222,12 @@ jobs:
             tar -czf "${dir}.tar.gz" "$dir"
           done
 
+      - name: Get the installer app
+        uses: actions/download-artifact@v8.0.2
+        with:
+          pattern: installer-app-*
+          merge-multiple: true
+
       - name: Sign the release
         env:
           RELEASE_SIGNING_KEY: ${{ secrets.RELEASE_SIGNING_KEY }}
@@ -226,7 +239,10 @@ jobs:
             nasnet-agent-linux-amd64 nasnet-agent-linux-arm64 \
             agent-linux-amd64.gz agent-linux-arm64.gz \
             nasnet-tool.sh \
-            nasnet-panel-offline-linux-amd64.tar.gz nasnet-panel-offline-linux-arm64.tar.gz
+            nasnet-panel-offline-linux-amd64.tar.gz nasnet-panel-offline-linux-arm64.tar.gz \
+            nasnet-panel-linux-installer-macos.dmg \
+            nasnet-panel-linux-installer-windows.exe \
+            nasnet-panel-linux-installer-linux.tar.gz
 
       - name: Generate checksums
         run: |
@@ -242,6 +258,9 @@ jobs:
             nasnet-tool.sh \
             nasnet-panel-offline-linux-amd64.tar.gz \
             nasnet-panel-offline-linux-arm64.tar.gz \
+            nasnet-panel-linux-installer-macos.dmg \
+            nasnet-panel-linux-installer-windows.exe \
+            nasnet-panel-linux-installer-linux.tar.gz \
             release.json \
             > checksums.txt
 
@@ -267,6 +286,9 @@ jobs:
             nasnet-tool.sh
             nasnet-panel-offline-linux-amd64.tar.gz
             nasnet-panel-offline-linux-arm64.tar.gz
+            nasnet-panel-linux-installer-macos.dmg
+            nasnet-panel-linux-installer-windows.exe
+            nasnet-panel-linux-installer-linux.tar.gz
 
   # Container images, published to Github Container Registry
   docker:

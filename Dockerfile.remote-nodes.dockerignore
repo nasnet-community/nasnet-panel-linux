@@ -9,6 +9,7 @@
 bin
 data
 docs
+graphical-installer
 web-panel
 third_party
 **/.DS_Store

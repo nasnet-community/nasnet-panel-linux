@@ -22,6 +22,8 @@ bash <(curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-pane
 
 </div>
 
+اگر نمی خواهید دستور تایپ کنید، [برنامه نصب](docs/installation.md#from-your-computer) برای macOS، Windows و Linux روتر را از روی کامپیوتر خودتان راه اندازی می کند.
+
 ☁️ **سرور VPN**، روی یک VPS (Debian یا Ubuntu):
 
 <div dir="ltr">

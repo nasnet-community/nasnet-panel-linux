@@ -79,6 +79,13 @@ The installer has its own tests, which run nothing on your system:
 bash scripts/test-installer.sh
 ```
 
+The installer app is a Go module of its own, so the commands above leave it out. See [graphical-installer](../graphical-installer/README.md) for how to build it.
+
+```bash
+cd graphical-installer
+go vet ./... && go test ./...
+```
+
 CI runs all of these on every pull request.
 
 ## The Remote Nodes plugin's page

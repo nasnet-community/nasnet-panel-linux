@@ -16,6 +16,8 @@ One command. It asks no questions, and shows you the panel's address and passwor
 bash <(curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-panel-linux/main/nasnet-tool.sh) install
 ```
 
+Rather not type commands? The [installer app](docs/installation.md#from-your-computer) for macOS, Windows and Linux sets up the router from your computer.
+
 ☁️ **A VPN server**, on a VPS (Debian or Ubuntu):
 
 ```bash
