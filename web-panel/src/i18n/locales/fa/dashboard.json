@@ -249,7 +249,7 @@
   },
   "drawing": {
     "notSet": "هنوز تنظیم نشده",
-    "domesticLine": "خط داخلی",
+    "domesticLine": "اینترنت داخلی",
     "wired": "دستگاه های کابلی",
     "wifi": "وای فای",
     "now": "الان {{rate}}",
