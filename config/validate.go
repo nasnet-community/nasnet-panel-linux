@@ -152,10 +152,7 @@ func (c *Config) Validate() *ValidationResult {
 	hasMetricsUser := c.Metrics.Username != ""
 	hasMetricsPass := c.Metrics.Password != ""
 	if hasMetricsUser != hasMetricsPass {
-		r.addWarning("Metrics.Auth", "only one of METRICS_USERNAME / METRICS_PASSWORD is set — both are required for auth, endpoint will remain public")
-	}
-	if c.Metrics.Enabled && c.App.Env == "production" && !hasMetricsUser && !hasMetricsPass {
-		r.addWarning("Metrics.Auth", "metrics endpoint is public in production — set METRICS_USERNAME and METRICS_PASSWORD to protect it")
+		r.addWarning("Metrics.Auth", "only one of METRICS_USERNAME / METRICS_PASSWORD is set — both are required for auth, until then only this machine can read the metrics")
 	}
 
 	// Panel base path validation

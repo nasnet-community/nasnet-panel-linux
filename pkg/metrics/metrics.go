@@ -11,6 +11,9 @@ import (
 // Checked by middleware, collector, event listener, and scheduler.
 var Enabled atomic.Bool
 
+// SettingKey is the switch in the panel's settings.
+const SettingKey = "metrics_enabled"
+
 const namespace = "nasnet"
 
 // Registry is the custom Prometheus registry used by all metrics.
@@ -187,9 +190,9 @@ var (
 )
 
 // Init creates the custom registry and registers all metrics.
-// Must be called once at startup before any metric is used.
+// Must be called once at startup before any metric is used. Whether they are
+// collected and served is up to the switch in the settings.
 func Init() {
-	Enabled.Store(true)
 	Registry = prometheus.NewRegistry()
 
 	// Go runtime + process collectors

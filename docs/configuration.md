@@ -91,12 +91,13 @@ See [Monitoring & Alerting](./monitoring-and-alerting.md).
 
 | Variable | Default | Description |
 |----------|---------|-------------|
-| `METRICS_ENABLED` | `true` | Expose Prometheus metrics. |
+| `METRICS_ENABLED` | `false` | Whether metrics are on in a **new** install. After that the switch in Settings decides. |
 | `METRICS_PATH` | `/metrics` | Metrics endpoint path. |
-| `METRICS_USERNAME` | _(empty)_ | Basic-auth username (empty = no auth). |
+| `METRICS_USERNAME` | _(empty)_ | Basic-auth username. Without a username and password only this machine can read the metrics. |
 | `METRICS_PASSWORD` | _(empty)_ | Basic-auth password. |
+| `METRICS_SCRAPE_PASSWORD_FILE` | _(empty)_ | Set by `docker-compose.yml`: a password the panel makes for the bundled Prometheus. |
 
-The bundled Prometheus container reads a few extra Compose-only variables: `PROMETHEUS_PORT` (default `9090`), `PROMETHEUS_RETENTION` (`15d`), `PROMETHEUS_SCRAPE_INTERVAL` (`5s`), and `PROMETHEUS_TARGET`.
+The bundled Prometheus answers on `127.0.0.1` only. It reads a few extra Compose-only variables: `PROMETHEUS_PORT` (default `9090`), `PROMETHEUS_RETENTION` (`15d`), `PROMETHEUS_SCRAPE_INTERVAL` (`5s`), and `PROMETHEUS_TARGET`.
 
 ## Xray
 

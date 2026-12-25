@@ -27,9 +27,15 @@
 - The `acme_data` volume must be writable and persistent.
 
 ### Metrics endpoint returns nothing
-- `METRICS_ENABLED` must be `true` at startup.
-- The panel's **Metrics Enabled** toggle (Settings → Server) can disable collection at runtime even when the env var is on. See [Monitoring & Alerting](./monitoring-and-alerting.md).
-- If you set `METRICS_USERNAME`/`METRICS_PASSWORD`, your scraper must send basic auth.
+- **404:** metrics are off. Turn them on in Settings → Logging & metrics.
+- **403:** without a metrics user and password only this machine can read them. See [Monitoring & Alerting](./monitoring-and-alerting.md).
+- **401:** your scraper must send the metrics user and password as basic auth.
+
+### "requests from other websites are refused"
+- The panel only takes logged-in requests from its own pages. If you open it through a reverse proxy that changes the `Host` header, set `APP_BASE_URL` to the address you open, or pass `Host` on (see [TLS, ACME & Domains](./tls-acme-and-domains.md)). A frontend on another address goes in `CORS_ORIGINS`.
+
+### Everyone was logged out
+- Changing or resetting the admin password ends every other login, and so does restoring a backup with another password. Log in again.
 
 ### A subscription link returns empty / clients show no servers
 - Check the subscription isn't **expired** or **over its data limit**.

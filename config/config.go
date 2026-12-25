@@ -30,10 +30,13 @@ type RouterConfig struct {
 }
 
 type MetricsConfig struct {
-	Enabled  bool   // METRICS_ENABLED (default: true)
+	Enabled  bool   // METRICS_ENABLED: the settings switch on a new install (default: false)
 	Path     string // METRICS_PATH (default: "/metrics")
-	Username string // METRICS_USERNAME (empty = no auth)
-	Password string // METRICS_PASSWORD (empty = no auth)
+	Username string // METRICS_USERNAME (empty = only this machine)
+	Password string // METRICS_PASSWORD (empty = only this machine)
+	// METRICS_SCRAPE_PASSWORD_FILE: shared with the Prometheus of docker-compose.yml
+	ScrapePasswordFile string
+	ScrapePassword     string // read from that file at startup
 }
 
 type ACMEConfig struct {
@@ -201,6 +204,8 @@ func Load() *Config {
 			Path:     getEnv("METRICS_PATH", "/metrics"),
 			Username: getEnv("METRICS_USERNAME", ""),
 			Password: getEnv("METRICS_PASSWORD", ""),
+
+			ScrapePasswordFile: getEnv("METRICS_SCRAPE_PASSWORD_FILE", ""),
 		},
 		Router: RouterConfig{
 			Enabled: getEnvAsBool("NASNET_ROUTER_MODE", false),

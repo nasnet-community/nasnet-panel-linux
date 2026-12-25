@@ -17,6 +17,8 @@ services:
     environment:
       - DB_HOST=postgres
       - NASNET_RUN_AS_ROOT=1
+      # the panel makes this password for the Prometheus below
+      - METRICS_SCRAPE_PASSWORD_FILE=/run/nasnet-metrics/password
     cap_add:
       - NET_ADMIN
       - NET_BIND_SERVICE
@@ -24,6 +26,7 @@ services:
       - backups_data:/app/data/backups
       - acme_data:/app/data/acme
       - xray_config:/usr/local/etc/xray
+      - metrics_password:/run/nasnet-metrics
     depends_on:
       postgres:
         condition: service_healthy
@@ -50,10 +53,12 @@ services:
     container_name: nasnet_panel_prometheus
     init: true
     ports:
-      - "${PROMETHEUS_PORT:-9090}:9090"
+      # Prometheus has no login, so only this machine reaches it
+      - "127.0.0.1:${PROMETHEUS_PORT:-9090}:9090"
     volumes:
       - ./prometheus/prometheus.yml:/etc/prometheus/prometheus.yml.tmpl:ro
       - prometheus_data:/prometheus
+      - metrics_password:/run/nasnet-metrics:ro
     entrypoint: ["/bin/sh", "-c"]
     command:
       - |
@@ -65,6 +70,8 @@ services:
         if [ -n "${METRICS_USERNAME}" ] && [ -n "${METRICS_PASSWORD}" ]; then
           printf '\n    basic_auth:\n      username: "%s"\n      password: "%s"\n' \
             "${METRICS_USERNAME}" "${METRICS_PASSWORD}" >> /tmp/prometheus.yml
+        else
+          printf '\n    basic_auth:\n      username: "prometheus"\n      password_file: /run/nasnet-metrics/password\n' >> /tmp/prometheus.yml
         fi && \
         exec /bin/prometheus \
           --config.file=/tmp/prometheus.yml \
@@ -118,3 +125,4 @@ volumes:
   prometheus_data:
   xray_config:
   backups_data:
+  metrics_password:

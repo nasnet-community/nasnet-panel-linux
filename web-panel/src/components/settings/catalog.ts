@@ -389,8 +389,8 @@ export const CARDS: CardDef[] = [
         description: "What the panel writes down and exposes.", keywords: "log level prometheus metrics",
         fields: [
             { key: "log_level", label: "Log level", type: "select", options: [["debug", "Debug"], ["info", "Info"], ["warn", "Warn"], ["error", "Error"]] },
-            { key: "metrics_enabled", label: "Prometheus", type: "bool", hint: ({ status }) => (status?.metrics.endpoint ? "Served at /metrics" : "The /metrics endpoint also needs METRICS_ENABLED in .env") },
-            { key: "metrics_username", label: "Metrics user", type: "text", placeholder: "Empty = no sign-in", show: v => on(v.metrics_enabled) },
+            { key: "metrics_enabled", label: "Prometheus", type: "bool", hint: "Served at /metrics" },
+            { key: "metrics_username", label: "Metrics user", type: "text", placeholder: "Empty = this machine only", show: v => on(v.metrics_enabled) },
             { key: "metrics_password", label: "Metrics password", type: "secret", clearable: true, show: v => on(v.metrics_enabled) },
         ],
         effect: (_d, _s, changed) => changed.some(k => RESTART_KEYS.has(k))

@@ -6,10 +6,16 @@ NasNet Panel ships with first-class observability: **Prometheus metrics**, a rul
 
 The panel exposes Prometheus metrics at `METRICS_PATH` (default `/metrics`), all under the `nasnet_` namespace.
 
+Metrics are off on a new install. Turn them on with **Settings → Logging & metrics → Prometheus**; it works right away, and an endpoint that is off answers 404.
+
+**Who can read them**
+
+- Without a username and password: only this machine, for example `curl -k https://127.0.0.1:9761/metrics`. The panel goes by the connection itself, so requests that come through a reverse proxy don't count as this machine. If your proxy adds no forwarding headers and rewrites `Host` to `127.0.0.1`, don't let it pass `/metrics`, or set a password.
+- With a username and password: anyone who has them. Set them in Settings or in `.env`, then restart the panel:
+
 ```dotenv
-METRICS_ENABLED=true
 METRICS_PATH=/metrics
-METRICS_USERNAME=prometheus     # optional basic auth (recommended)
+METRICS_USERNAME=prometheus
 METRICS_PASSWORD=change-me
 ```
 
@@ -30,11 +36,13 @@ What's measured, at a glance:
 
 ### Runtime toggle
 
-Besides the startup `METRICS_ENABLED` env var, the panel has a **Metrics Enabled** toggle (Settings → Server) that enables/disables collection **without a restart** — the collector reads the `metrics_enabled` database setting on every scheduler tick.
+The switch in Settings turns collecting and the endpoint on or off **without a restart**. `METRICS_ENABLED` in `.env` only sets where the switch starts on a new install.
 
 ### Bundled Prometheus
 
-The Docker Compose stack includes a Prometheus container preconfigured to scrape the app. It honors a few Compose-only variables: `PROMETHEUS_PORT` (default `9090`), `PROMETHEUS_RETENTION` (`15d`), `PROMETHEUS_SCRAPE_INTERVAL` (`5s`), and `PROMETHEUS_TARGET`. If you set `METRICS_USERNAME`/`METRICS_PASSWORD`, the bundled Prometheus is wired to use them. Point Grafana at this Prometheus to build dashboards.
+The Docker Compose stack includes a Prometheus container preconfigured to scrape the app. It honors a few Compose-only variables: `PROMETHEUS_PORT` (default `9090`), `PROMETHEUS_RETENTION` (`15d`), `PROMETHEUS_SCRAPE_INTERVAL` (`5s`), and `PROMETHEUS_TARGET`. The panel makes a password for it and shares it through a volume, so it can read the metrics without opening them to anyone else; turn metrics on in Settings and it starts collecting. If you set `METRICS_USERNAME`/`METRICS_PASSWORD` in `.env`, it uses those instead.
+
+Prometheus itself has no login, so its port is published on `127.0.0.1` only. To open it from another computer, use an SSH tunnel: `ssh -L 9090:127.0.0.1:9090 you@server`. Point Grafana at this Prometheus to build dashboards.
 
 ## Alerting
 

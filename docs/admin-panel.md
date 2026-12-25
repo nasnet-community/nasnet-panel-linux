@@ -64,6 +64,7 @@ To keep the panel off the web root, set `APP_PANEL_BASE_PATH` (e.g. `/x7k2m9`) s
 - Always run the panel over **HTTPS** in production (ACME or a reverse proxy) and set the secure-cookie variables.
 - Use a strong admin password and a long random `JWT_SECRET_KEY`.
 - Consider `APP_PANEL_BASE_PATH` to reduce drive-by discovery.
-- Protect the metrics endpoint with `METRICS_USERNAME` / `METRICS_PASSWORD`.
+- Changing the admin password logs out every other browser. Logging out ends that login on the server too.
+- Set a metrics user and password only if another machine has to read the metrics; without them only the panel's own machine can.
 
 See [TLS, ACME & Domains](./tls-acme-and-domains.md) for serving the panel securely, and [Monitoring & Alerting](./monitoring-and-alerting.md) for the metrics and alerts surfaces.

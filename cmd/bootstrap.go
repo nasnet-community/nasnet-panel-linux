@@ -194,6 +194,7 @@ func initUsecases(
 		TLSKeyFile:      cfg.App.TLSKeyFile,
 		TLSSelfSigned:   cfg.App.TLSSelfSigned,
 		AgentHubURL:     cfg.App.AgentHubURL,
+		MetricsEnabled:  cfg.Metrics.Enabled,
 		MetricsUsername: cfg.Metrics.Username,
 		MetricsPassword: cfg.Metrics.Password,
 		LogLevel:        cfg.Log.Level,

@@ -48,8 +48,8 @@ func NewCollector(db *sql.DB, sp StatsProvider, settingUC SettingReader) *Collec
 func (c *Collector) Collect(ctx context.Context) {
 	// Sync the Enabled flag from the DB setting (runs every scheduler tick ~5s)
 	if c.settingUC != nil {
-		if val, err := c.settingUC.GetByKey(ctx, "metrics_enabled"); err == nil {
-			Enabled.Store(val != "false")
+		if val, err := c.settingUC.GetByKey(ctx, SettingKey); err == nil {
+			Enabled.Store(val == "true")
 		}
 	}
 	if !Enabled.Load() {
