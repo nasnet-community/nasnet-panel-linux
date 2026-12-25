@@ -1,9 +1,12 @@
 import { expect, reset, test } from './fixtures'
-import { openNode, panel, row, setNode, verdictChip } from './node-helpers'
+import { openNode, openTab, panel, row, setNode, verdictChip } from './node-helpers'
 
 const title = (page: import('@playwright/test').Page, text: string) => expect(page.getByRole('heading', { level: 2, name: text })).toBeVisible()
 
-test.describe('the Status tab of a node that works', () => {
+/** The rows of the Events tab, without its headings. */
+const eventRows = (page: import('@playwright/test').Page) => page.getByRole('region', { name: 'Recent events' }).locator('tbody').getByRole('row')
+
+test.describe('the General tab of a node that works', () => {
   test('says all is well, with the four things it rests on', async ({ page }) => {
     await openNode(page, 1, 'status')
     await title(page, 'Everything is working')
@@ -29,7 +32,7 @@ test.describe('the Status tab of a node that works', () => {
     await expect(traffic).toContainText(/Upload\s*\d+(\.\d)? (KB|MB)\/s/)
 
     // one sentence stands in for the drawing
-    const chart = page.getByRole('img', { name: /^Download .+ now, at most .+ in the last 15 minutes\. Upload .+ now\.$/ })
+    const chart = page.getByRole('group', { name: /^Download .+ now, at most .+ in the last 15 minutes\. Upload .+ now\.$/ })
     await expect(chart).toBeVisible()
     // 15 minutes of 15 s steps is 61 points: a line, the area under it, and the other line
     const paths = chart.locator('svg path')
@@ -54,7 +57,7 @@ test.describe('the Status tab of a node that works', () => {
     for (const label of isMobile ? ['15 min ago', 'now'] : ['15 min ago', '10 min', '5 min', 'now']) await expect(chart.getByText(label, { exact: true })).toBeVisible()
   })
 
-  test('has a card of rows for the agent, Xray, the tunnel and the certificate', async ({ page }) => {
+  test('has a card of rows for the agent, Xray and the tunnel, and the certificate is with the settings', async ({ page }) => {
     await openNode(page, 1, 'status')
     const agent = panel(page, 'Agent')
     await expect(row(agent, 'Version')).toContainText('1.3.0')
@@ -78,10 +81,8 @@ test.describe('the Status tab of a node that works', () => {
     await expect(row(tunnel, "Couldn't reach the internet")).toContainText('3')
     await expect(row(tunnel, "Couldn't reach the internet")).toContainText('The router could not open a connection. A few now and then is normal.')
 
-    const cert = panel(page, 'Certificate')
-    await expect(row(cert, 'Valid for')).toContainText(/\d+ days/)
-    await expect(row(cert, 'Valid until')).toContainText(/\d{1,2} \w{3} 20\d\d/)
-    await expect(row(cert, 'Renews')).toContainText('30 days before it ends')
+    await openTab(page, 'Settings')
+    await expect(panel(page, 'Certificate')).toContainText(/Valid until \d{1,2} \w{3} 20\d\d · renews by itself 30 days before/)
   })
 
   test('shows a dash for what the hub has no source for, and not a row of zeros', async ({ page, request }) => {
@@ -99,24 +100,44 @@ test.describe('the Status tab of a node that works', () => {
     await expect(page.getByText('agent 1.3.0', { exact: true })).toBeVisible()
   })
 
-  test('lists what happened to the node, newest first, in the language of the page', async ({ page }) => {
-    await openNode(page, 1, 'status')
-    const events = panel(page, 'Recent events').getByRole('listitem')
+  test('the Events tab lists what happened to the node, newest first', async ({ page }) => {
+    await openNode(page, 1, 'events')
+    const events = eventRows(page)
     await expect(events).toHaveCount(4)
-    await expect(events.nth(0)).toContainText('Tunnel up')
-    await expect(events.nth(0)).toContainText('after 2 s')
-    await expect(events.nth(1)).toContainText('Agent updated')
-    await expect(events.nth(1)).toContainText('1.2.0 to 1.3.0')
-    await expect(events.nth(2)).toContainText('Certificate renewed')
-    await expect(events.nth(3)).toContainText('Tunnel up')
-    // when each was, for the ones that fit beside the words
-    await expect(events.nth(0)).toContainText('2 hours ago')
-    await expect(events.nth(1)).toContainText('1 day ago')
-    await expect(events.nth(2)).toContainText('6 days ago')
+    // when, what and the details, each in its column
+    await expect(events.nth(0).getByRole('cell')).toHaveText(['2 hours ago', 'Tunnel up', 'after 2 s'])
+    await expect(events.nth(1).getByRole('cell')).toHaveText(['1 day ago', 'Agent updated', '1.2.0 to 1.3.0'])
+    await expect(events.nth(2).getByRole('cell')).toHaveText(['6 days ago', 'Certificate renewed', '–'])
+    await expect(events.nth(3).getByRole('cell')).toHaveText(['6 days ago', 'Tunnel up', '–'])
+    // a heading turns the order round
+    await page.getByRole('columnheader', { name: 'When' }).getByRole('button').click()
+    await expect(events.nth(0)).toContainText('6 days ago')
+  })
+
+  test('the chart reads out one moment, under the mouse and by the arrow keys', async ({ page, isMobile }) => {
+    await openNode(page, 1)
+    const chart = page.getByRole('group', { name: /^Download .+ now/ })
+    const plot = chart.locator('[tabindex="0"]')
+    await plot.focus()
+    await page.keyboard.press('ArrowLeft')
+    const said = chart.getByRole('status')
+    await expect(said).toHaveText(/ago: Download [\d.]+ (B|KB|MB)\/s, Upload [\d.]+ (B|KB|MB)\/s$/)
+    const first = await said.innerText()
+    await page.keyboard.press('ArrowLeft')
+    await page.keyboard.press('ArrowLeft')
+    await expect(said).not.toHaveText(first)
+    await page.keyboard.press('Escape')
+    await expect(said).toHaveText('')
+    if (isMobile) return
+    const box = (await plot.boundingBox())!
+    await page.mouse.move(box.x + box.width * 0.25, box.y + box.height / 2)
+    await expect(said).toHaveText(/ago: Download/)
+    await page.mouse.move(2, 2)
+    await expect(said).toHaveText('')
   })
 })
 
-test.describe('the Status tab of a node in trouble', () => {
+test.describe('the General tab of a node in trouble', () => {
   test('with the wrong Xray: the tunnel is off, the bridge waits, and the card says what is needed', async ({ page, request }) => {
     await setNode(request, { id: 1, xrayVersion: '26.10.18' })
     await openNode(page, 1, 'status')
@@ -134,7 +155,8 @@ test.describe('the Status tab of a node in trouble', () => {
     await expect(row(tunnel, 'Round trip')).toContainText('–')
     // nothing flows through a tunnel that is off
     await expect(panel(page, "Subscriptions' speed on this node, last 15 minutes")).toContainText(/Download\s*0 B\/s/)
-    const events = panel(page, 'Recent events').getByRole('listitem')
+    await openTab(page, 'Events')
+    const events = eventRows(page)
     await expect(events.nth(0)).toContainText("Tunnel off")
     await expect(events.nth(0)).toContainText("Xray 26.10.18 doesn't match 26.10.21")
     await expect(events.nth(1)).toContainText('Tunnel up')
@@ -155,7 +177,8 @@ test.describe('the Status tab of a node in trouble', () => {
     await expect(row(panel(page, 'Xray'), 'Version')).toContainText('26.10.18')
     await expect(row(panel(page, 'Xray'), 'Version')).toContainText('26.10.21 available')
     await expect(row(panel(page, 'Tunnel to this router'), 'Connections')).toContainText('0 of 1 up')
-    const events = panel(page, 'Recent events').getByRole('listitem')
+    await openTab(page, 'Events')
+    const events = eventRows(page)
     await expect(events.nth(0)).toContainText('Node unreachable')
     await expect(events.nth(0)).toContainText('no answer over the Domestic link')
     await expect(events.nth(0)).toContainText('22 minutes ago')
@@ -186,12 +209,13 @@ test.describe('the Status tab of a node in trouble', () => {
     await setNode(request, { id: 1, certDays: 9 })
     await page.reload()
     await title(page, 'Working, with 2 warnings')
-    const days = row(panel(page, 'Certificate'), 'Valid for').locator('dd')
-    await expect(days).toHaveText('9 days')
-    await expect(days).toHaveClass(/text-warning-text/)
+    // the certificate's date on the Settings tab warns as well: amber while it is close, red at the end
+    await openTab(page, 'Settings')
+    const date = panel(page, 'Certificate').getByText(/^\d{1,2} \w{3} 20\d\d$/)
+    await expect(date).toHaveClass(/text-warning-text/)
     await setNode(request, { id: 1, certDays: 2 })
     await page.reload()
-    await expect(row(panel(page, 'Certificate'), 'Valid for').locator('dd')).toHaveClass(/text-destructive-text/)
+    await expect(date).toHaveClass(/text-destructive-text/)
   })
 
   test('with entry off it is a node that works, waiting for the router', async ({ page, request }) => {

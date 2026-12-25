@@ -61,17 +61,95 @@ export const dialog = (page: Page, name: string | RegExp) => page.getByRole('dia
 
 export const toast = (page: Page, text: string | RegExp) => page.locator('[data-slot="toast"]').filter({ hasText: text })
 
-/** The node cards on the Nodes tab: each links to its node's page. */
-export const nodeCards = (page: Page) => page.locator('main a[href^="#/nodes/"]')
+/** The node cards on the Nodes tab: each links to its node's page. An install that didn't finish has a link too, in a list of its own. */
+export const nodeCards = (page: Page) => page.locator('main .grid a[href^="#/nodes/"]')
 
-/** A node's card on the Nodes tab. */
+/** A place's card on the Nodes tab: its link and, beside it, its status dot. */
 // includeHidden: an open dialog marks the page behind it aria-hidden, and some checks look past it
-/** A place's card: its link and, beside it, its status dot. */
 export const card = (page: Page, name: string) => page.getByRole('link', { name: new RegExp(`^${name}(?=\\s|$)`), includeHidden: true }).locator('..')
 
-/** One of the entry card's chips: what it is about and how it is doing. */
+/** The entry's chips on top of the page, a list named by whether entry is on. */
+export const entryIs = (page: Page, state: string) => page.getByRole('list', { name: state, exact: true })
+
+/** Picks a language from the header's menu. */
+export async function pickLanguage(page: Page, name: 'English' | 'فارسی') {
+  await page.getByRole('button', { name: /^(Language|زبان)$/ }).click()
+  await page.getByRole('menuitemradio', { name }).click()
+}
+
+/** One of the entry's chips: what it is about and how it is doing. */
 export const chip = (page: Page, label: string, value: string) =>
   page.getByRole('listitem').filter({ hasText: label }).filter({ hasText: value })
+
+/** The popover that explains a status dot, a badge or a button at its limit; it opens on hover, keyboard focus, a click and a tap. */
+export const popover = (page: Page) => page.locator('[data-slot="popover-content"]')
+
+/** Waits for a dialog or a toast to come to rest: it grows or slides into place, and would measure wrong before. */
+export const settled = (el: Locator) =>
+  el.evaluate(async (node) => {
+    let [last, still] = ['', 0]
+    while (still < 6) {
+      await new Promise(requestAnimationFrame)
+      const { x, y, width, height } = node.getBoundingClientRect()
+      const now = [x, y, width, height].join()
+      still = now === last ? still + 1 : 0
+      last = now
+    }
+  })
+
+/** How tall the area is that a touch in the middle of a control can stray over and still land on it: some look smaller than they are. */
+export async function touchHeight(el: Locator): Promise<number> {
+  await el.scrollIntoViewIfNeeded()
+  return el.evaluate((node) => {
+    const box = node.getBoundingClientRect()
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+    const lands = (dy: number) => node.contains(document.elementFromPoint(x, y + dy))
+    let [up, down] = [0, 0]
+    while (up < 60 && lands(-up - 1)) up += 1
+    while (down < 60 && lands(down + 1)) down += 1
+    return up + down + 1
+  })
+}
+
+/** The contrast ratio of an element's text on what is behind it (its own and its ancestors' backgrounds, blended). */
+export const contrast = (el: Locator) =>
+  el.first().evaluate((node) => {
+    // painted on a canvas, so a colour in any notation (oklab, color-mix) comes back as rgb
+    const canvas = document.createElement('canvas').getContext('2d', { willReadFrequently: true })!
+    const parse = (c: string) => {
+      canvas.clearRect(0, 0, 1, 1)
+      canvas.fillStyle = c
+      canvas.fillRect(0, 0, 1, 1)
+      const [r, g, b, a] = canvas.getImageData(0, 0, 1, 1).data
+      return { r, g, b, a: a / 255 }
+    }
+    const chain: Element[] = []
+    for (let e: Element | null = node; e; e = e.parentElement) chain.unshift(e)
+    // from the page down: each background lies over the last
+    let bg = { r: 255, g: 255, b: 255 }
+    for (const e of chain) {
+      const c = parse(getComputedStyle(e).backgroundColor)
+      bg = { r: c.r * c.a + bg.r * (1 - c.a), g: c.g * c.a + bg.g * (1 - c.a), b: c.b * c.a + bg.b * (1 - c.a) }
+    }
+    const fg = parse(getComputedStyle(node).color)
+    const lum = (c: { r: number; g: number; b: number }) => {
+      const f = (v: number) => {
+        const s = v / 255
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+      }
+      return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
+    }
+    const [hi, lo] = [lum(fg), lum(bg)].sort((a, b) => b - a)
+    return (hi + 0.05) / (lo + 0.05)
+  })
+
+/** The question that has just opened, at rest and with the focus in it: it hears no Escape in its first few frames. */
+export async function question(page: Page): Promise<Locator> {
+  const q = page.getByRole('alertdialog')
+  await expect(q.locator(':focus')).toHaveCount(1)
+  await settled(q)
+  return q
+}
 
 export const attention = (page: Page) => page.getByRole('region', { name: /Needs attention|نیاز به توجه/ })
 

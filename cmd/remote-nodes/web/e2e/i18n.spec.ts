@@ -1,38 +1,34 @@
-import { card, chip, dialog, expect, fillAddNode, openAddNode, reset, test, toast } from './fixtures'
+import { card, chip, dialog, entryIs, expect, fillAddNode, nodeCards, openAddNode, pickLanguage, reset, test, toast } from './fixtures'
 
-test('the language button switches the whole page to Persian: right to left, Persian digits and words', async ({ page }) => {
+test('the language menu switches the whole page to Persian: right to left, Persian digits and words', async ({ page, isMobile }) => {
   await page.goto('/')
   await expect(card(page, 'Node 1')).toBeVisible()
   const html = page.locator('html')
   await expect(html).toHaveAttribute('lang', 'en')
   await expect(html).toHaveAttribute('dir', 'ltr')
 
-  await page.getByRole('button', { name: 'فارسی' }).click()
+  await pickLanguage(page, 'فارسی')
   await expect(html).toHaveAttribute('lang', 'fa')
   await expect(html).toHaveAttribute('dir', 'rtl')
   expect(await page.evaluate(() => localStorage.getItem('remote-nodes.language'))).toBe('fa')
 
-  // the entry card
-  await expect(page.getByRole('heading', { name: 'ورودی روشن است' })).toBeVisible()
-  await expect(page.getByText('بررسی ۲ دقیقه پیش')).toBeVisible()
+  // the entry's chips
+  await expect(entryIs(page, 'ورودی روشن است')).toBeVisible()
   await expect(chip(page, 'آپ‌لینک داخلی', 'آنلاین')).toBeVisible()
   await expect(chip(page, 'وی پی ان', 'وایرگارد')).toBeVisible()
   await expect(chip(page, 'Xray روتر', 'در حال اجرا')).toBeVisible()
-  // tabs and the nodes header
+  // the tabs
   await expect(page.getByRole('tab', { name: 'نودها' })).toHaveAttribute('aria-selected', 'true')
   await expect(page.getByRole('tab', { name: 'اشتراک‌ها' })).toBeVisible()
-  await expect(page.getByRole('tab', { name: 'تنظیمات' })).toBeVisible()
-  await expect(page.getByText('جاهایی که اشتراک‌ها به آن‌ها وصل می‌شوند: این روتر و نودهای شما.')).toBeVisible()
-  await expect(page.getByText('۳ از ۳ نود')).toBeVisible()
-  await expect(page.getByText('به حد مجاز رسید')).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'خروجی‌ها' })).toBeVisible()
+  await expect(page.getByRole('tab', { name: 'پشتیبان‌گیری' })).toBeVisible()
 
-  // the cards: digits, sizes and times in Persian; versions and addresses stay Latin
+  // the cards: digits, sizes and times in Persian; addresses stay Latin
   const one = card(page, 'Node 1')
   await expect(one).toContainText('در حال کار')
   await expect(one).toContainText('۳ از ۶ آنلاین')
   await expect(one).toContainText('۴٫۱ گیگابایت امروز')
   await expect(one).toContainText('203.0.113.24')
-  await expect(one).toContainText('agent 1.3.0 · Xray 26.10.21')
   const two = card(page, 'Node 2')
   await expect(two).toContainText('در دسترس نیست')
   await expect(two).toContainText('۴ اشتراک')
@@ -45,42 +41,48 @@ test('the language button switches the whole page to Persian: right to left, Per
   await expect(three).toContainText('شروع شد ۱ دقیقه پیش')
   await expect(page.getByRole('button', { name: 'در حال نصب Node 3' })).toBeVisible()
   // no Latin digit is left in prose
-  await expect(page.getByRole('heading', { name: 'ورودی روشن است' }).locator('xpath=..')).not.toContainText(/[0-9]/)
+  await expect(entryIs(page, 'ورودی روشن است')).not.toContainText(/[0-9]/)
 
   // the chevron that points on mirrors, and the page lays out from the right
   const arrow = one.locator('svg').last()
   expect(await arrow.evaluate((el) => getComputedStyle(el).transform)).toBe('matrix(-1, 0, 0, 1, 0, 0)')
-  const tabs = await Promise.all(['نودها', 'اشتراک‌ها', 'تنظیمات'].map((name) => page.getByRole('tab', { name }).boundingBox()))
-  expect(tabs[0]!.x).toBeGreaterThan(tabs[1]!.x)
-  expect(tabs[1]!.x).toBeGreaterThan(tabs[2]!.x)
+  const tabs = (await page.getByRole('tablist').boundingBox())!
+  if (isMobile) {
+    const [a, b, c] = await Promise.all(['نودها', 'اشتراک‌ها', 'پشتیبان‌گیری'].map((name) => page.getByRole('tab', { name }).boundingBox()))
+    expect(a!.x).toBeGreaterThan(b!.x)
+    expect(b!.x).toBeGreaterThan(c!.x)
+  } else {
+    // the tabs' column stands to the right of the cards
+    expect(tabs.x).toBeGreaterThan((await one.boundingBox())!.x)
+  }
   const brand = (await page.getByRole('link', { name: /V2ray\/Xray/ }).boundingBox())!
   expect(brand.x).toBeGreaterThan(page.viewportSize()!.width / 2)
   // Persian text uses the Persian font when the device has it, else the system's
   expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily)).toMatch(/^Vazirmatn/)
 
-  // it is remembered, and the button now offers English
+  // it is remembered, and the menu offers English
   await page.reload()
   await expect(html).toHaveAttribute('dir', 'rtl')
-  await expect(page.getByRole('heading', { name: 'ورودی روشن است' })).toBeVisible()
-  await page.getByRole('button', { name: 'English' }).click()
+  await expect(entryIs(page, 'ورودی روشن است')).toBeVisible()
+  await pickLanguage(page, 'English')
   await expect(html).toHaveAttribute('lang', 'en')
   await expect(html).toHaveAttribute('dir', 'ltr')
-  await expect(page.getByRole('heading', { name: 'Entry is on' })).toBeVisible()
+  await expect(entryIs(page, 'Entry is on')).toBeVisible()
   await expect(card(page, 'Node 1')).toContainText('3 of 6 online')
   expect(await arrow.evaluate((el) => getComputedStyle(el).transform)).toBe('none')
 })
 
-test('the first-run page, the limit tooltip and the empty state in Persian', async ({ page, request }) => {
+test('the first-run page and the empty state in Persian', async ({ page, request }) => {
   await reset(request, { fresh: true })
   await page.addInitScript(() => localStorage.setItem('remote-nodes.language', 'fa'))
   await page.goto('/')
-  await expect(page.getByRole('heading', { name: 'ورودی خاموش است' })).toBeVisible()
+  await expect(entryIs(page, 'ورودی خاموش است')).toBeVisible()
   await expect(chip(page, 'آپ‌لینک داخلی', 'ندارد')).toBeVisible()
   await expect(page.getByRole('region', { name: 'نیاز به توجه' })).toContainText('این روتر آپ‌لینک داخلی ندارد')
   await expect(page.getByRole('region', { name: 'نیاز به توجه' })).toContainText('این روتر وی پی ان ندارد')
   await expect(page.getByRole('link', { name: 'باز کردن راه‌اندازی' })).toHaveCount(2)
   await expect(page.getByRole('heading', { name: 'هنوز نودی نیست' })).toBeVisible()
-  await expect(page.getByText('۰ از ۳ نود')).toBeVisible()
+  await expect(nodeCards(page)).toHaveCount(0)
   await expect(page.getByRole('button', { name: 'افزودن اولین نود' })).toBeVisible()
 })
 
@@ -88,7 +90,7 @@ test('the limit tooltip in Persian', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('remote-nodes.language', 'fa'))
   await page.goto('/')
   const add = page.getByRole('button', { name: 'افزودن نود' })
-  await expect(page.getByText('۳ از ۳ نود')).toBeVisible()
+  await expect(nodeCards(page)).toHaveCount(3)
   await add.focus()
   const tip = page.getByRole('tooltip')
   await expect(tip).toBeVisible()
@@ -149,7 +151,9 @@ test('an install that fails, in Persian, keeps the hub\'s English where it has n
   await expect(failed.getByRole('button', { name: 'باز کردن نود' })).toHaveCount(0)
 })
 
-test('arrow keys follow the reading direction in the tabs', async ({ page }) => {
+test('arrow keys follow the reading direction in the tabs', async ({ page, isMobile }) => {
+  // on a wide screen the tabs are a column, where left and right have no meaning
+  if (!isMobile) await page.setViewportSize({ width: 700, height: 900 })
   await page.addInitScript(() => localStorage.setItem('remote-nodes.language', 'fa'))
   await page.goto('/')
   await page.getByRole('tab', { name: 'نودها' }).focus()
@@ -167,11 +171,11 @@ test.describe('which language it starts in', () => {
     test('starts in Persian, and a choice of English sticks', async ({ page }) => {
       await page.goto('/')
       await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
-      await expect(page.getByRole('heading', { name: 'ورودی روشن است' })).toBeVisible()
-      await page.getByRole('button', { name: 'English' }).click()
+      await expect(entryIs(page, 'ورودی روشن است')).toBeVisible()
+      await pickLanguage(page, 'English')
       await page.reload()
       await expect(page.locator('html')).toHaveAttribute('lang', 'en')
-      await expect(page.getByRole('heading', { name: 'Entry is on' })).toBeVisible()
+      await expect(entryIs(page, 'Entry is on')).toBeVisible()
     })
   })
 
@@ -180,7 +184,7 @@ test.describe('which language it starts in', () => {
     await page.goto('/')
     await expect(page.locator('html')).toHaveAttribute('lang', 'fa')
     // its own choice wins once it has one
-    await page.getByRole('button', { name: 'English' }).click()
+    await pickLanguage(page, 'English')
     await page.reload()
     await expect(page.locator('html')).toHaveAttribute('lang', 'en')
   })
@@ -196,9 +200,9 @@ test.describe('which language it starts in', () => {
         })
       })
       await page.goto('/')
-      await expect(page.getByRole('heading', { name: 'Entry is on' })).toBeVisible()
-      await page.getByRole('button', { name: 'فارسی' }).click()
-      await expect(page.getByRole('heading', { name: 'ورودی روشن است' })).toBeVisible()
+      await expect(entryIs(page, 'Entry is on')).toBeVisible()
+      await pickLanguage(page, 'فارسی')
+      await expect(entryIs(page, 'ورودی روشن است')).toBeVisible()
       await page.getByRole('button', { name: 'تغییر به پوستهٔ روشن' }).click()
       await expect(page.locator('html')).toHaveAttribute('data-theme', 'light')
     })

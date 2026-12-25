@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test'
-import { expect, reset, test, toast } from './fixtures'
-import { confirmDialog, openNode, panel } from './node-helpers'
+import { expect, pickLanguage, reset, test, toast } from './fixtures'
+import { confirmDialog, openNode, openTab, panel } from './node-helpers'
 import { obRow, openOutbounds } from './outbounds'
 
 const card = (page: Page) => panel(page, 'Leaves through')
@@ -125,21 +125,21 @@ test.describe("Local node's Settings tab", () => {
     await expect(toast(page, 'Local node now leaves through Frankfurt')).toBeVisible()
     await expect(choice(page)).toHaveValue('1')
 
-    // its Status tab says it too
-    await page.getByRole('tab', { name: 'Status' }).click()
+    // its General tab says it too
+    await openTab(page, 'General')
     const row = page.locator('dt').filter({ hasText: /^Leaves through$/ }).locator('xpath=..')
     await expect(row).toContainText('Frankfurt')
   })
 
-  test("its Status tab says the router's VPN when it leaves through that", async ({ page }) => {
+  test("its General tab says the router's VPN when it leaves through that", async ({ page }) => {
     await openRouterSettings(page)
     await choice(page).selectOption('0')
     await card(page).getByRole('button', { name: 'Save…' }).click()
     await confirmDialog(page, 'Change where Local node leaves through?').getByRole('button', { name: 'Change' }).click()
     await expect(toast(page, "Local node now leaves through Router's VPN")).toBeVisible()
-    await page.getByRole('tab', { name: 'Status' }).click()
+    await openTab(page, 'General')
     await expect(page.locator('dt').filter({ hasText: /^Leaves through$/ }).locator('xpath=..')).toContainText("the router's VPN")
-    await page.getByRole('button', { name: 'فارسی' }).click()
+    await pickLanguage(page, 'فارسی')
     await expect(page.locator('dt').filter({ hasText: /^خروج از$/ }).locator('xpath=..')).toContainText('وی پی ان روتر')
   })
 })

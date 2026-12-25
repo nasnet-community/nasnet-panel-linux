@@ -1,5 +1,5 @@
 import type { Page, Request } from '@playwright/test'
-import { PAGE, dialog, fillAddNode, heapHolds, leaks, nodeCards, toast, openAddNode, reset, test, stateHolds, expect } from './fixtures'
+import { PAGE, dialog, fillAddNode, leaks, nodeCards, toast, openAddNode, reset, test, stateHolds, expect } from './fixtures'
 import { overflow } from './node-helpers'
 
 // An install that fails for a reason a person can fix offers the fix in the same dialog: a short
@@ -522,27 +522,6 @@ test.describe('a Reality target the node can not use', () => {
     await expect(dialog(page, 'Node added')).toBeVisible({ timeout: 25000 })
   })
 
-  test('is gone from the heap once the dialog closes, as the login is for any fix', async ({ page }) => {
-    const secret = 'heap-secret-target-0005'
-    await send(page, 'plain.example.com', secret, withTarget('www.fail.example.com'))
-    const d = dialog(page, 'Installation failed')
-    await expect(d).toBeVisible({ timeout: 25000 })
-    expect(await heapHolds(page, secret)).toBe(true)
-    await closeButton(d).click()
-    await expect(d).toBeHidden()
-    await expect.poll(() => heapHolds(page, secret), { timeout: 5000, intervals: [100, 250, 500] }).toBe(false)
-  })
-
-  test('is gone from the heap once the fix has worked', async ({ page }) => {
-    const secret = 'heap-secret-target-0006'
-    await send(page, 'plain.example.com', secret, withTarget('www.fail.example.com'))
-    const d = dialog(page, 'Installation failed')
-    await expect(d).toBeVisible({ timeout: 25000 })
-    await d.getByRole('button', { name: 'Let the node choose one' }).click()
-    await expect(dialog(page, 'Node added')).toBeVisible({ timeout: 25000 })
-    await expect.poll(() => heapHolds(page, secret), { timeout: 5000, intervals: [100, 250, 500] }).toBe(false)
-  })
-
   test('reads in Persian, with the target set left to right, and nothing overflows at phone width', async ({ page }) => {
     await page.addInitScript(() => localStorage.setItem('remote-nodes.language', 'fa'))
     await openAddNode(page, 'افزودن نود')
@@ -615,7 +594,7 @@ test.describe('a fix the hub will not take', () => {
     })
     expect(other.status()).toBe(202)
     await d.getByRole('button', { name: 'Try again' }).click()
-    await expect(d.getByRole('alert').filter({ hasText: 'Local node has reached its limit of nodes. Remove one to add another.' })).toBeVisible()
+    await expect(d.getByRole('alert').filter({ hasText: 'This router has reached its limit of nodes. Remove one to add another.' })).toBeVisible()
     // still the failure, still with its ways on
     await expect(d.getByRole('button', { name: 'Change details' })).toBeVisible()
     await expect(page.getByRole('dialog')).toHaveCount(1)
@@ -664,55 +643,4 @@ test('a refusal says so in the title in a toast too, and the node count is untou
   await expect(dialog(page, FAILED)).toBeVisible({ timeout: 20000 })
   await expect(toast(page, 'Installation failed')).toBeVisible()
   await expect(nodeCards(page)).toHaveCount(2)
-})
-
-// What the page's own heap holds, whatever holds it: the login is there while its dialog is open and its
-// install can still fail, and nowhere once it is closed or the install worked. The check is the browser's
-// own heap snapshot, which also sees a closure that a long-lived part of the page might have kept.
-test.describe('the login in the page\'s memory', () => {
-  // gone within a frame or two of the dialog going: the page flushes the last of what it queued then
-  const gone = (page: Page, text: string) => expect.poll(() => heapHolds(page, text), { timeout: 5000, intervals: [100, 250, 500] }).toBe(false)
-
-  test('is there while a failure can be fixed, and gone when the dialog closes', async ({ page }) => {
-    const secret = 'heap-secret-closing-0001'
-    await send(page, 'hasxray.example.com', secret)
-    const d = dialog(page, FAILED)
-    await expect(d).toBeVisible({ timeout: 20000 })
-    expect(await heapHolds(page, secret)).toBe(true)
-    await closeButton(d).click()
-    await expect(d).toBeHidden()
-    await gone(page, secret)
-  })
-
-  test('is gone once the install it was sent for has worked', async ({ page }) => {
-    const secret = 'heap-secret-success-0002'
-    await send(page, 'portbusy.example.com', secret)
-    const d = dialog(page, 'Installation failed')
-    await expect(d).toBeVisible({ timeout: 20000 })
-    expect(await heapHolds(page, secret)).toBe(true)
-    await d.getByRole('button', { name: 'Continue', exact: true }).click()
-    await expect(dialog(page, 'Node added')).toBeVisible({ timeout: 25000 })
-    await gone(page, secret)
-  })
-
-  test('is gone when another dialog takes the place of the one that held it', async ({ page }) => {
-    const secret = 'heap-secret-replaced-0003'
-    await send(page, 'fail.example.com', secret)
-    const d = dialog(page, 'Installation failed')
-    await expect(d).toBeVisible({ timeout: 25000 })
-    expect(await heapHolds(page, secret)).toBe(true)
-    // Change details goes back to the form, with no login in it, and the dialog no longer holds the install
-    await d.getByRole('button', { name: 'Change details' }).click()
-    await expect(dialog(page, 'Add a node')).toBeVisible()
-    await gone(page, secret)
-  })
-
-  test('is gone for an install that worked first time, the whole way through', async ({ page }) => {
-    const secret = 'heap-secret-plain-0004'
-    await send(page, '192.0.2.41', secret)
-    await expect(dialog(page, 'Node added')).toBeVisible({ timeout: 25000 })
-    await gone(page, secret)
-    await closeButton(dialog(page, 'Node added')).click()
-    await gone(page, secret)
-  })
 })

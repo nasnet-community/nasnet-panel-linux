@@ -1,5 +1,5 @@
-import { dialog, expect, leaks, reset, stateHolds, test, toast } from './fixtures'
-import { ID, LINK, PBK, byName, isTable, listed, obRow, openAdd, openOutbounds, setOutbound } from './outbounds'
+import { dialog, expect, leaks, popover, reset, stateHolds, test, toast } from './fixtures'
+import { ID, LINK, PBK, away, badge, byName, isTable, listed, obRow, openAdd, openOutbounds, setOutbound, testMark, why } from './outbounds'
 
 const FALLBACK = "Use the router's VPN while this is down"
 
@@ -7,7 +7,6 @@ test.describe('the list', () => {
   test('shows each outbound: its kind, server, state, traffic, who uses it, and its actions', async ({ page }) => {
     await openOutbounds(page)
     await expect(page.getByRole('tab', { name: 'Outbounds' })).toHaveAttribute('aria-selected', 'true')
-    await expect(page.getByText('5 of 16 outbounds')).toBeVisible()
     await expect(page.getByRole('table')).toHaveCount(isTable(page) ? 1 : 0)
 
     const frankfurt = obRow(page, 'Frankfurt')
@@ -22,14 +21,17 @@ test.describe('the list', () => {
     const amsterdam = obRow(page, 'Amsterdam')
     await expect(amsterdam).toContainText('Trojan · WebSocket · TLS')
     await expect(amsterdam.locator('[data-state="fallback"]')).toContainText("Down · on the router's VPN")
-    await expect(amsterdam).toContainText('dial tcp 198.51.100.80:443: i/o timeout')
     await expect(amsterdam).toContainText('Node 2')
-    if (!isTable(page)) await expect(amsterdam).toContainText("It doesn't answer, so its traffic leaves through the router's VPN for now.")
+    const kept = await why(page, badge(amsterdam))
+    await expect(kept).toContainText("It doesn't answer, so its traffic leaves through the router's VPN for now.")
+    await expect(kept).toContainText('dial tcp 198.51.100.80:443: i/o timeout')
+    await away(page)
 
     // down with no fallback, with the core's error
     const paris = obRow(page, 'Paris')
     await expect(paris.locator('[data-state="down"]')).toContainText(/^Down/)
-    await expect(paris).toContainText('connect: connection refused')
+    await expect(await why(page, badge(paris))).toContainText('connect: connection refused')
+    await away(page)
     await expect(paris).toContainText('Local node')
     await expect(paris).toContainText('fr.example.org:8443')
 
@@ -66,12 +68,18 @@ test.describe('the list', () => {
     await obRow(page, 'Paris').getByRole('button', { name: 'Test Paris' }).click()
     await expect(obRow(page, 'Paris').getByRole('status')).toContainText("Didn't answer")
     await expect(obRow(page, 'Paris').getByRole('status')).toContainText('connection refused')
+    // a tick or a cross in the row; tapping it says the same to those who see it
+    await expect(await why(page, testMark(obRow(page, 'Frankfurt')))).toHaveText(/^Answered in \d+ ms$/)
+    await away(page)
+    await expect(await why(page, testMark(obRow(page, 'Paris')))).toContainText(/Didn't answer.*connection refused/)
+    await away(page)
     // an edit takes the answer away: it was for what the outbound had before
     await obRow(page, 'Paris').getByRole('button', { name: 'Edit Paris' }).click()
     await dialog(page, 'Edit Paris').getByRole('switch', { name: FALLBACK }).click()
     await dialog(page, 'Edit Paris').getByRole('button', { name: 'Save' }).click()
     await expect(toast(page, 'Paris saved')).toBeVisible()
     await expect(obRow(page, 'Paris').getByRole('status')).toHaveText('')
+    await expect(testMark(obRow(page, 'Paris'))).toHaveCount(0)
     await expect(obRow(page, 'Frankfurt').getByRole('status')).toHaveText(/^Answered in \d+ ms$/)
   })
 
@@ -79,7 +87,9 @@ test.describe('the list', () => {
     await openOutbounds(page)
     await page.route('**/api/outbounds/1/test', (r) => r.fulfill({ status: 503, contentType: 'application/json', body: JSON.stringify({ code: 'test_unavailable', error: 'no bridge program' }) }))
     await obRow(page, 'Frankfurt').getByRole('button', { name: 'Test Frankfurt' }).click()
-    await expect(obRow(page, 'Frankfurt').getByRole('status')).toHaveText("Testing isn't available here: the router's Xray program can't be run.")
+    const says = "Testing isn't available here: the router's Xray program can't be run."
+    await expect(obRow(page, 'Frankfurt').getByRole('status')).toHaveText(says)
+    await expect(await why(page, testMark(obRow(page, 'Frankfurt')))).toHaveText(says)
   })
 
   test('an empty list says what an outbound is for, and offers to add one', async ({ page, request }) => {
@@ -93,15 +103,13 @@ test.describe('the list', () => {
   test('at the limit the Add button says why instead of opening the dialog', async ({ page, request }) => {
     await reset(request, { outboundLimit: 5 })
     await openOutbounds(page)
-    await expect(page.getByText('5 of 5 outbounds')).toBeVisible()
-    await expect(page.getByText('Limit reached')).toBeVisible()
     const add = page.getByRole('button', { name: 'Add outbound' })
     // aria-disabled, not disabled: it takes focus, so keyboards and touch reach the reason too
     await expect(add).toHaveAttribute('aria-disabled', 'true')
+    await expect(add).toHaveAccessibleDescription(/^This router keeps at most 5 outbounds\./)
     await add.click({ force: true })
-    await expect(page.getByRole('dialog')).toHaveCount(0)
-    await add.focus()
-    await expect(page.getByRole('tooltip')).toContainText('Local node keeps at most 5 outbounds.')
+    await expect(popover(page)).toContainText('This router keeps at most 5 outbounds. Remove one to add another.')
+    await expect(dialog(page, 'Add an outbound')).toHaveCount(0)
   })
 })
 
@@ -150,7 +158,7 @@ test.describe('adding', () => {
     await expect(toast(page, '🇳🇱 Rotterdam added')).toBeVisible()
     await expect(d).toBeHidden()
     await expect(obRow(page, '🇳🇱 Rotterdam').locator('[data-state="idle"]')).toBeVisible()
-    await expect(page.getByText('6 of 16 outbounds')).toBeVisible()
+    expect((await listed(request)).outbounds).toHaveLength(6)
   })
 
   test('a name typed in stays when the paste changes, and the fallback switch is sent when on', async ({ page, request }) => {
@@ -375,6 +383,8 @@ test.describe('removing', () => {
     await page.getByRole('alertdialog', { name: 'Remove Helsinki?' }).getByRole('button', { name: 'Remove outbound' }).click()
     const said = page.getByRole('alertdialog', { name: 'Helsinki is in use' })
     await expect(said).toContainText('Node 1 leaves through Helsinki')
+    await said.getByRole('button', { name: 'Close' }).last().click()
+    await expect(said).toBeHidden()
     await expect(obRow(page, 'Helsinki')).toBeVisible()
   })
 })
@@ -382,27 +392,38 @@ test.describe('removing', () => {
 test.describe('the health check', () => {
   test('shows the default when empty, saves another address, and goes back to the default', async ({ page, request }) => {
     await openOutbounds(page)
-    const field = page.getByLabel('Address', { exact: true })
+    const open = page.getByRole('button', { name: 'Health check' })
+    const d = dialog(page, 'Health check')
+    await open.click()
+    await expect(d).toContainText('Each outbound in use is checked by fetching this address through it.')
+    const field = d.getByLabel('Address', { exact: true })
     await expect(field).toHaveValue('')
     await expect(field).toHaveAttribute('placeholder', 'https://www.google.com/generate_204')
-    await expect(page.getByText('Left empty, it is https://www.google.com/generate_204.')).toBeVisible()
-    await expect(page.getByText('Checked every 30 seconds.')).toBeVisible()
-    const save = page.getByRole('button', { name: 'Save', exact: true })
+    await expect(d.getByText('Left empty, it is https://www.google.com/generate_204.')).toBeVisible()
+    await expect(d.getByText('Checked every 30 seconds.')).toBeVisible()
+    await expect(d.getByRole('button', { name: 'Use the default' })).toHaveCount(0)
+    const save = d.getByRole('button', { name: 'Save', exact: true })
     await expect(save).toBeDisabled()
 
     await field.fill('cp.example.com/check')
-    await expect(page.getByText('Give an http or https address.')).toBeVisible()
+    await expect(d.getByText('Give an http or https address.')).toBeVisible()
     await expect(save).toBeDisabled()
     await field.fill('http://cp.example.com/generate_204')
     await save.click()
     await expect(toast(page, 'The health check fetches http://cp.example.com/generate_204')).toBeVisible()
     expect((await listed(request)).check.url).toBe('http://cp.example.com/generate_204')
+    await expect(d).toHaveCount(0)
 
-    await page.getByRole('button', { name: 'Use the default' }).click()
+    // opened again it holds that address
+    await open.click()
+    await expect(field).toHaveValue('http://cp.example.com/generate_204')
+    await d.getByRole('button', { name: 'Use the default' }).click()
     await expect(toast(page, 'The health check fetches the default address')).toBeVisible()
-    await expect(field).toHaveValue('')
-    await expect(page.getByRole('button', { name: 'Use the default' })).toHaveCount(0)
+    await expect(d).toHaveCount(0)
     expect((await listed(request)).check.url).toBe('')
+    await open.click()
+    await expect(field).toHaveValue('')
+    await expect(d.getByRole('button', { name: 'Use the default' })).toHaveCount(0)
   })
 })
 

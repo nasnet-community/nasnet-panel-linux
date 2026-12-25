@@ -1,6 +1,6 @@
 import type { Locator, Page } from '@playwright/test'
-import { PAGE, dialog, expect, test, toast } from './fixtures'
-import { addButton, addViaApi, fillToLimit, flipper, listed, openNodeSubscriptions, openSubscriptions, pick, placeTabs, qrPath, row, shownQrPath } from './subs'
+import { PAGE, dialog, expect, pickLanguage, popover, test, toast } from './fixtures'
+import { addButton, addViaApi, fillToLimit, flipper, listed, openNodeSubscriptions, openSubscriptions, pick, placeTabs, qrPath, row, shownQrPath, statusDot } from './subs'
 
 const LRM = '‎'
 
@@ -25,47 +25,49 @@ test('the tab in Persian: right to left, Persian digits and separators, the word
   // no Latin digit is left in the tiles that count and weigh
   for (const label of ['اشتراک‌ها', 'امروز', '۳۰ روز اخیر']) await expect(tile(page, label)).not.toContainText(/[0-9]/)
 
-  await expect(page.getByText(/^به‌روز شده [۰-۹]+ ثانیه پیش$/)).toBeVisible()
-  await expect(page.getByText('۷ از ۱۰ اشتراک')).toBeVisible()
   await expect(add(page)).toBeVisible()
-  await expect(page.getByText('Node 3 در حال نصب است. وقتی آماده شد اینجا نشان داده می‌شود.')).toBeVisible()
+  await expect(page.getByRole('searchbox', { name: 'جستجوی اشتراک‌ها' })).toBeVisible()
 
-  // every row, in the design's words: the line under the name says how it is doing
+  // every row, in the design's words: the dot before the name says how it is doing
   const rows: [string, string, string, string][] = [
-    ['Sara', 'آنلاین روی Node 1 · ۳ اتصال', '۱٫۲ گیگابایت امروز', '۳۸٫۰ گیگابایت در ۳۰ روز'],
-    ['Ali', 'آنلاین روی Node 1 · ۲ اتصال', '۶۴۰ مگابایت امروز', '۲۱٫۰ گیگابایت در ۳۰ روز'],
-    ['Mina', 'آفلاین · آخرین بازدید ۳ ساعت پیش', '۳۱۰ مگابایت امروز', '۹٫۴ گیگابایت در ۳۰ روز'],
-    ['Parsa', 'آفلاین · آخرین بازدید دیروز', '۰ بایت امروز', '۱٫۱ گیگابایت در ۳۰ روز'],
-    ['Dana', 'آفلاین · آخرین بازدید ۲ روز پیش', '۰ بایت امروز', '۶۰۰ مگابایت در ۳۰ روز'],
-    ['Kian', 'آفلاین · آخرین بازدید ۲۵ دقیقه پیش', '۲۱۰ مگابایت امروز', '۵٫۲ گیگابایت در ۳۰ روز'],
+    ['Sara', 'آنلاین. روی Node 1 · ۳ اتصال', '۱٫۲ گیگابایت امروز', '۳۸٫۰ گیگابایت در ۳۰ روز'],
+    ['Ali', 'آنلاین. روی Node 1 · ۲ اتصال', '۶۴۰ مگابایت امروز', '۲۱٫۰ گیگابایت در ۳۰ روز'],
+    ['Mina', 'آفلاین. آخرین بازدید ۳ ساعت پیش', '۳۱۰ مگابایت امروز', '۹٫۴ گیگابایت در ۳۰ روز'],
+    ['Parsa', 'آفلاین. آخرین بازدید دیروز', '۰ بایت امروز', '۱٫۱ گیگابایت در ۳۰ روز'],
+    ['Dana', 'آفلاین. آخرین بازدید ۲ روز پیش', '۰ بایت امروز', '۶۰۰ مگابایت در ۳۰ روز'],
+    ['Kian', 'آفلاین. آخرین بازدید ۲۵ دقیقه پیش', '۲۱۰ مگابایت امروز', '۵٫۲ گیگابایت در ۳۰ روز'],
   ]
   for (const [name, status, today, month] of rows) {
     const r = row(page, name)
-    await expect(r.locator('[data-status]'), name).toContainText(status)
+    await expect(statusDot(page, name), name).toHaveAccessibleName(status)
     await expect(r).toContainText(today)
     await expect(r).toContainText(month)
     await expect(r.getByRole('button', { name: 'اشتراک‌گذاری', exact: true })).toBeVisible()
     await expect(r.getByRole('button', { name: `ویرایش ${name}`, exact: true })).toBeVisible()
-    await expect(page.getByRole('switch', { name: `${name} روی Node 1`, exact: true })).toBeVisible()
   }
-  // the note under the list, and what a switch for the node that is down says
-  await expect(page.getByText('نقطهٔ سبز کنار هر کلید نشان می‌دهد اکنون به کجا وصل است.')).toBeVisible()
-  await expect(row(page, 'Sara')).toContainText('وقتی برگردد')
+  // the dot opens with the same words
+  await statusDot(page, 'Sara').click()
+  await expect(popover(page)).toContainText('آنلاین')
+  await expect(popover(page)).toContainText('روی Node 1 · ۳ اتصال')
+  await page.keyboard.press('Escape')
+  // the switches are in the Edit dialog, and one for the node that is down says when it counts
+  await pick(page, 'Sara', 'Edit', 'fa')
+  const places = dialog(page, 'ویرایش Sara').getByRole('group', { name: 'روشن برای' })
+  await expect(places.getByRole('switch')).toHaveCount(2)
+  await expect(places).toContainText('Node 2 در دسترس نیست · وقتی برگردد', { useInnerText: true })
 })
 
-test('the table lays out from the right, with the unreachable node marked in Persian', async ({ page, isMobile }) => {
+test('the table lays out from the right', async ({ page, isMobile }) => {
   test.skip(isMobile, 'the table is for wide screens')
   await openSubscriptions(page)
   const heads = page.getByRole('columnheader')
-  await expect(heads).toHaveText(['اشتراک', 'روشن برای', 'ترافیک', 'سقف ترافیک', 'روزهای مانده', 'کارها', 'Node 1', /^Node 2\s*در دسترس نیست$/])
-  const x = await Promise.all([0, 1, 2, 3].map(async (i) => (await heads.nth(i).boundingBox())!.x))
+  await expect(heads).toHaveText(['اشتراک', 'ترافیک', 'سقف ترافیک', 'روزهای مانده', 'کارها'])
+  const x = await Promise.all([0, 1, 2, 3, 4].map(async (i) => (await heads.nth(i).boundingBox())!.x))
   // the first column is the right-most, and each next one is further left
   for (let i = 1; i < x.length; i += 1) expect(x[i]).toBeLessThan(x[i - 1])
-  // the nodes under their heading run the same way
-  expect((await heads.nth(7).boundingBox())!.x).toBeLessThan((await heads.nth(6).boundingBox())!.x)
   // the action buttons sit at the left end, the name at the right end
   const table = (await page.getByRole('table').boundingBox())!
-  const name = (await row(page, 'Sara').getByRole('rowheader').boundingBox())!
+  const name = (await row(page, 'Sara').getByRole('cell').first().boundingBox())!
   const edit = (await page.getByRole('button', { name: 'ویرایش Sara', exact: true }).boundingBox())!
   expect(name.x + name.width).toBeGreaterThan(table.x + table.width - 40)
   expect(edit.x).toBeLessThan(table.x + 40)
@@ -73,28 +75,31 @@ test('the table lays out from the right, with the unreachable node marked in Per
 
 test('a switch knob moves to the end it points at: left when on in Persian, right when on in English', async ({ page }) => {
   await openSubscriptions(page)
-  const knobSide = async (name: string, node: string, on: string) => {
-    const sw = flipper(page, name, node, on)
-    const track = (await sw.locator('> span').boundingBox())!
-    const knob = (await sw.locator('> span > span').boundingBox())!
+  const knobSide = async (node: string, on: string) => {
+    const sw = flipper(page, 'Ali', node, on)
+    const track = (await sw.boundingBox())!
+    const knob = (await sw.locator('> span').boundingBox())!
     return knob.x + knob.width / 2 < track.x + track.width / 2 ? 'left' : 'right'
   }
-  // Sara is on Node 1; Ali is off on Node 2
-  expect(await knobSide('Sara', 'Node 1', 'روی')).toBe('left')
-  expect(await knobSide('Ali', 'Node 2', 'روی')).toBe('right')
-  await page.getByRole('button', { name: 'English' }).click()
+  // Ali is on Node 1 and off on Node 2
+  await pick(page, 'Ali', 'Edit', 'fa')
+  expect(await knobSide('Node 1', 'روی')).toBe('left')
+  expect(await knobSide('Node 2', 'روی')).toBe('right')
+  await dialog(page, 'ویرایش Ali').getByRole('button', { name: 'لغو' }).click()
+  await pickLanguage(page, 'English')
   await expect(page.locator('html')).toHaveAttribute('dir', 'ltr')
-  expect(await knobSide('Sara', 'Node 1', 'on')).toBe('right')
-  expect(await knobSide('Ali', 'Node 2', 'on')).toBe('left')
+  await pick(page, 'Ali', 'Edit')
+  expect(await knobSide('Node 1', 'on')).toBe('right')
+  expect(await knobSide('Node 2', 'on')).toBe('left')
 })
 
 test('names in Persian are sorted in the Persian alphabet, ahead of Latin names in a Persian page', async ({ page, request }) => {
   for (const name of ['علی', 'پارسا', 'سارا']) expect((await addViaApi(request, name)).ok()).toBe(true)
   await openSubscriptions(page)
-  expect(await listed(page, 'Node 1', 'روی')).toEqual(['پارسا', 'سارا', 'علی', 'Ali', 'Dana', 'Kian', 'Mina', 'Parsa', 'Reza', 'Sara'])
+  expect(await listed(page)).toEqual(['پارسا', 'سارا', 'علی', 'Ali', 'Dana', 'Kian', 'Mina', 'Parsa', 'Reza', 'Sara'])
   // the language button re-sorts at once: Latin names first in English
-  await page.getByRole('button', { name: 'English' }).click()
-  expect(await listed(page, 'Node 1')).toEqual(['Ali', 'Dana', 'Kian', 'Mina', 'Parsa', 'Reza', 'Sara', 'پارسا', 'سارا', 'علی'])
+  await pickLanguage(page, 'English')
+  await expect.poll(() => listed(page)).toEqual(['Ali', 'Dana', 'Kian', 'Mina', 'Parsa', 'Reza', 'Sara', 'پارسا', 'سارا', 'علی'])
 })
 
 test('the add dialog in Persian: right to left, a Persian name goes through, its link keeps the name', async ({ page, context }) => {
@@ -141,8 +146,8 @@ test('the add dialog in Persian: right to left, a Persian name goes through, its
   await s.getByRole('button', { name: 'بستن', exact: true }).click()
 
   // the new name leads the list, ahead of the Latin ones
-  expect((await listed(page, 'Node 1', 'روی'))[0]).toBe('نیکا')
-  await expect(tile(page, 'اشتراک‌ها')).toContainText('۸ از ۱۰')
+  await expect.poll(async () => (await listed(page))[0]).toBe('نیکا')
+  await expect(tile(page, 'اشتراک‌ها')).toContainText('۸ از ۱۰', { useInnerText: true })
 })
 
 test('a name already used, and one that is missing, in Persian', async ({ page }) => {
@@ -200,18 +205,28 @@ test('the node picker, with a node that is down, and the question that names the
   await expect(page.getByRole('alertdialog', { name: 'لینک Sara جایگزین شود؟' })).toContainText('این فقط لینک Node 1 را تغییر می‌دهد.')
 })
 
-test('toasts of the switches in Persian, with Undo', async ({ page }) => {
+test('switching a node off and on in Edit, in Persian', async ({ page }) => {
   await openSubscriptions(page)
-  await flipper(page, 'Sara', 'Node 1', 'روی').click()
-  const off = toast(page, 'Sara روی Node 1 خاموش شد')
-  await expect(off).toBeVisible()
-  await off.getByRole('button', { name: 'واگرد' }).click()
-  await expect(toast(page, 'Sara روی Node 1 روشن شد')).toBeVisible()
-  await flipper(page, 'Ali', 'Node 2', 'روی').click()
-  await expect(toast(page, 'Ali روی Node 2 روشن شد. وقتی نود برگردد اعمال می‌شود.')).toBeVisible()
+  await pick(page, 'Mina', 'Edit', 'fa')
+  const d = dialog(page, 'ویرایش Mina')
+  await expect(d.getByRole('group', { name: 'روشن برای' })).not.toContainText('وقتی برگردد')
+  await flipper(page, 'Mina', 'Node 1', 'روی').click()
+  await flipper(page, 'Mina', 'Node 2', 'روی').click()
+  // the node is down, so it says when the switch counts
+  await expect(d.getByRole('group', { name: 'روشن برای' })).toContainText('وقتی برگردد')
+  await d.getByRole('button', { name: 'ذخیره' }).click()
+  await expect(toast(page, 'Mina ذخیره شد')).toBeVisible()
+  // opened again until the list has what was saved
+  await expect(async () => {
+    await page.keyboard.press('Escape')
+    await expect(d).toHaveCount(0)
+    await pick(page, 'Mina', 'Edit', 'fa')
+    await expect(flipper(page, 'Mina', 'Node 1', 'روی')).toHaveAttribute('aria-checked', 'false', { timeout: 300 })
+    await expect(flipper(page, 'Mina', 'Node 2', 'روی')).toHaveAttribute('aria-checked', 'true', { timeout: 300 })
+  }).toPass({ timeout: 10000 })
 })
 
-test('the limit, in Persian: the count, the badge, the tooltip and the error', async ({ page, request }) => {
+test('the limit, in Persian: the count, the popover that says why, and the error', async ({ page, request }) => {
   await fillToLimit(request, 9)
   await openSubscriptions(page)
   await add(page).click()
@@ -224,10 +239,10 @@ test('the limit, in Persian: the count, the badge, the tooltip and the error', a
   await d.getByRole('button', { name: 'لغو' }).click()
 
   await page.reload()
-  await expect(page.getByText('۱۰ از ۱۰ اشتراک')).toBeVisible()
-  await expect(page.getByText('به حد مجاز رسید')).toBeVisible()
-  await add(page).focus()
-  const tip = page.getByRole('tooltip')
+  await expect(tile(page, 'اشتراک‌ها')).toContainText('۱۰ از ۱۰', { useInnerText: true })
+  await expect(add(page)).toHaveAttribute('aria-disabled', 'true')
+  await add(page).click({ force: true })
+  const tip = popover(page)
   await expect(tip).toContainText('این روتر حداکثر ۱۰ اشتراک نگه می‌دارد. هر اشتراک روی هر نودی که روشن است یک کلاینت است. برای افزودن اشتراک تازه یکی را حذف کنید.')
   // it hangs from the button's end, which is the left in a right-to-left page
   const box = (await tip.boundingBox())!
@@ -249,19 +264,17 @@ test("a node's tab in Persian", async ({ page }) => {
   await expect(tile(page, 'اکنون آنلاین')).toHaveText('اکنون آنلاین ۳ با ۹ اتصال', { useInnerText: true })
   await expect(tile(page, 'امروز')).toHaveText(`امروز ۴٫۱ گیگابایت ↑ ${LRM}۱٫۰ گیگابایت · ↓ ${LRM}۳٫۱ گیگابایت`, { useInnerText: true })
   await expect(tile(page, '۳۰ روز اخیر')).toHaveText(`۳۰ روز اخیر ۱۲۲ گیگابایت ↑ ${LRM}۲۸٫۰ گیگابایت · ↓ ${LRM}۹۴٫۰ گیگابایت`, { useInnerText: true })
-  await expect(page.getByRole('link', { name: 'همهٔ اشتراک‌ها' })).toBeVisible()
   await expect(add(page)).toBeVisible()
-  await expect(row(page, 'Ali').locator('[data-status]')).toHaveText('آنلاین · ۲ اتصال')
-  await expect(row(page, 'Sara').locator('[data-status]')).toHaveText('آنلاین · ۳ اتصال')
-  await expect(row(page, 'Dana').locator('[data-status]')).toHaveText('آفلاین · آخرین بازدید ۲ روز پیش')
-  await expect(row(page, 'Kian').locator('[data-status]')).toHaveText('خاموش')
+  await expect(statusDot(page, 'Ali')).toHaveAccessibleName('آنلاین. ۲ اتصال')
+  await expect(statusDot(page, 'Sara')).toHaveAccessibleName('آنلاین. ۳ اتصال')
+  await expect(statusDot(page, 'Dana')).toHaveAccessibleName('آفلاین. آخرین بازدید ۲ روز پیش')
+  await expect(statusDot(page, 'Kian')).toHaveAccessibleName('خاموش')
   await expect(row(page, 'Kian').getByRole('button', { name: 'اشتراک‌گذاری', exact: true })).toHaveCount(0)
-  await expect(page.getByText('۷ از ۷ نمایش داده می‌شود · مرتب‌شده بر اساس نام')).toBeVisible()
-  await expect(flipper(page, 'Kian', 'Node 1', 'روی')).toHaveAttribute('aria-checked', 'false')
-  // one that is off here has Edit and nothing else, and the dialog it opens holds delete and reset
-  await expect(row(page, 'Kian').getByRole('button')).toHaveCount(1)
+  // one that is off here has Edit and nothing else beside its dot, and the dialog it opens holds the switch, delete and reset
+  await expect(row(page, 'Kian').getByRole('button')).toHaveCount(2)
   await pick(page, 'Kian', 'Edit', 'fa')
   const d = dialog(page, 'ویرایش Kian')
+  await expect(flipper(page, 'Kian', 'Node 1', 'روی')).toHaveAttribute('aria-checked', 'false')
   await expect(d.getByRole('button', { name: 'صفر کردن مصرف', exact: true })).toBeVisible()
   await expect(d.getByRole('button', { name: 'حذف اشتراک…' })).toBeVisible()
 })

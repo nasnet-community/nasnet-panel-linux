@@ -1,7 +1,7 @@
 import type { Locator, Page } from '@playwright/test'
-import { dialog, expect, test } from './fixtures'
-import { contrast, openNode, overflow, panel } from './node-helpers'
-import { ID, LINK, isTable, obRow, openAdd, openOutbounds } from './outbounds'
+import { contrast, dialog, expect, settled, test, touchHeight } from './fixtures'
+import { openNode, overflow, panel } from './node-helpers'
+import { ID, LINK, away, badge, isTable, obRow, openAdd, openOutbounds, testMark, why } from './outbounds'
 
 const fa = (page: Page) => page.addInitScript(() => localStorage.setItem('remote-nodes.language', 'fa'))
 
@@ -13,7 +13,6 @@ test.describe('in Persian', () => {
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl')
     await expect(page.getByRole('tab', { name: 'خروجی‌ها' })).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByText('سرورهای دیگری که ترافیک می‌تواند به‌جای وی پی ان روتر از آن‌ها خارج شود.')).toBeVisible()
-    await expect(page.getByText('۵ از ۱۶ خروجی')).toBeVisible()
     await expect(page.getByRole('button', { name: 'افزودن خروجی' })).toBeVisible()
 
     const frankfurt = obRow(page, 'Frankfurt')
@@ -21,19 +20,22 @@ test.describe('in Persian', () => {
     await expect(frankfurt).toContainText('VLESS · TCP · REALITY')
     await expect(frankfurt).toContainText('de.example.com:443')
     await expect(frankfurt).toContainText('۷٫۶ گیگابایت')
-    await expect(obRow(page, 'Amsterdam').locator('[data-state="fallback"] > span').first()).toHaveText('قطع · روی وی پی ان روتر')
+    await expect(badge(obRow(page, 'Amsterdam'))).toHaveText('قطع · روی وی پی ان روتر')
+    await expect(await why(page, badge(obRow(page, 'Amsterdam')))).toContainText('پاسخ نمی‌دهد، پس ترافیکش فعلاً از وی پی ان روتر خارج می‌شود.')
+    await away(page)
     await expect(obRow(page, 'Paris').locator('[data-state="down"]')).toContainText('قطع')
-    await expect(obRow(page, 'Paris')).toContainText('این روتر')
+    await expect(obRow(page, 'Paris')).toContainText('نود محلی')
     await expect(obRow(page, 'Helsinki').locator('[data-state="idle"]')).toHaveText('استفاده نمی‌شود')
     await expect(obRow(page, 'Helsinki')).toContainText('هیچ‌کدام')
     for (const name of ['آزمایش Frankfurt', 'ویرایش Frankfurt', 'حذف Frankfurt']) await expect(frankfurt.getByRole('button', { name, exact: true })).toBeVisible()
-    await expect(page.getByText('بررسی سلامت', { exact: true })).toBeVisible()
-    await expect(page.getByText('هر ۳۰ ثانیه یک بار بررسی می‌شود.')).toBeVisible()
     if (isTable(page)) {
       // the first column is on the right
       const [first, last] = await Promise.all([page.getByRole('columnheader', { name: 'خروجی' }).boundingBox(), page.getByRole('columnheader', { name: 'استفاده‌کننده‌ها' }).boundingBox()])
       expect(first!.x).toBeGreaterThan(last!.x)
     }
+    await page.getByRole('button', { name: 'بررسی سلامت' }).click()
+    await expect(dialog(page, 'بررسی سلامت')).toContainText('هر خروجیِ در حال استفاده با گرفتن این آدرس از طریق خودش بررسی می‌شود.')
+    await expect(dialog(page, 'بررسی سلامت')).toContainText('هر ۳۰ ثانیه یک بار بررسی می‌شود.')
   })
 
   test('the Add dialog reads, refuses and names in Persian', async ({ page }) => {
@@ -64,17 +66,15 @@ test.describe('in Persian', () => {
   test('one in use says who uses it, in Persian', async ({ page }) => {
     await openOutbounds(page)
     await obRow(page, 'Paris').getByRole('button', { name: 'حذف Paris' }).click()
-    await expect(page.getByRole('alertdialog', { name: 'Paris در حال استفاده است' })).toContainText('ترافیک این روتر از این خروجی خارج می‌شود.')
+    await expect(page.getByRole('alertdialog', { name: 'Paris در حال استفاده است' })).toContainText('ترافیک نود محلی از این خروجی خارج می‌شود.')
   })
 })
 
-// Three pairs of the panel's colours fall a little short of 4.5 in light mode, as the other tabs' theme
-// specs say: green on its tint (4.45), and the faint and muted greys on the page itself (4.3). They are
-// shared tokens; here they are held to what they measure, and may not get worse.
+// One pair of the panel's colours falls a little short of 4.5 in light mode, as the other tabs' theme
+// specs say: green on its tint (4.45). They are shared tokens; here it is held to what it measures, and
+// may not get worse.
 const SHORT_IN_LIGHT: Record<string, number> = {
   'an up badge': 4.4,
-  'the count': 4.3,
-  'the legend': 4.3,
 }
 
 async function check(theme: 'dark' | 'light', texts: Record<string, Locator>) {
@@ -97,25 +97,32 @@ for (const theme of ['dark', 'light'] as const) {
       await expect(obRow(page, 'Frankfurt').getByRole('status')).toHaveText(/Answered/)
       await check(theme, {
         'the intro': page.getByText("Other servers that traffic can leave through, instead of the router's VPN."),
-        'the count': page.getByText('5 of 16 outbounds'),
         'a name': obRow(page, 'Frankfurt').getByText('Frankfurt', { exact: true }),
         'a kind': obRow(page, 'Frankfurt').getByText('VLESS · TCP · REALITY'),
         'a server': obRow(page, 'Frankfurt').getByText('de.example.com:443'),
-        'an up badge': obRow(page, 'Frankfurt').locator('[data-state="up"] > span').first(),
-        'an answer': obRow(page, 'Frankfurt').getByRole('status').locator('span').first(),
-        'a fallback badge': obRow(page, 'Amsterdam').locator('[data-state="fallback"] > span').first(),
-        'a fallback error': obRow(page, 'Amsterdam').getByText('dial tcp 198.51.100.80:443: i/o timeout'),
-        'a down badge': obRow(page, 'Paris').locator('[data-state="down"] > span').first(),
-        'a down error': obRow(page, 'Paris').getByText(/connection refused/),
-        'an idle badge': obRow(page, 'Helsinki').locator('[data-state="idle"] > span').first(),
+        'an up badge': badge(obRow(page, 'Frankfurt')),
+        'a fallback badge': badge(obRow(page, 'Amsterdam')),
+        'a down badge': badge(obRow(page, 'Paris')),
+        'an idle badge': badge(obRow(page, 'Helsinki')),
         'nobody': obRow(page, 'Helsinki').getByText('None', { exact: true }),
         'a user': obRow(page, 'Frankfurt').getByText('Node 1', { exact: true }),
         'a traffic total': obRow(page, 'Frankfurt').getByText('7.6 GB'),
         'a test button': obRow(page, 'Frankfurt').getByRole('button', { name: 'Test Frankfurt' }),
-        'the check hint': page.getByText('Left empty, it is https://www.google.com/generate_204.'),
+        'the health check button': page.getByRole('button', { name: 'Health check' }),
         'the add button': page.getByRole('button', { name: 'Add outbound' }),
         ...(isTable(page) && { 'a column heading': page.getByRole('columnheader', { name: 'Used by' }) }),
       })
+      // what opens from the marks and the badges
+      await check(theme, { 'an answer': (await why(page, testMark(obRow(page, 'Frankfurt')))).getByText(/^Answered in/) })
+      await away(page)
+      const kept = await why(page, badge(obRow(page, 'Amsterdam')))
+      await check(theme, { 'a fallback note': kept.getByText(/^It doesn't answer/), 'a fallback error': kept.getByText('dial tcp 198.51.100.80:443: i/o timeout') })
+      await away(page)
+      await check(theme, { 'a down error': (await why(page, badge(obRow(page, 'Paris')))).getByText(/connection refused/) })
+      await away(page)
+      await page.getByRole('button', { name: 'Health check' }).click()
+      const d = dialog(page, 'Health check')
+      await check(theme, { 'what it does': d.getByText(/^Each outbound in use/), 'the check hint': d.getByText('Left empty, it is https://www.google.com/generate_204.'), 'how often': d.getByText('Checked every 30 seconds.') })
     })
 
     test('the text of the Add dialog and of Leaves through is readable', async ({ page }) => {
@@ -142,7 +149,7 @@ for (const theme of ['dark', 'light'] as const) {
       await check(theme, {
         'the hint': card.getByText('Where traffic from this node goes out to the internet.'),
         'the choice': card.getByRole('combobox'),
-        'the state': card.locator('.rounded-full').first(),
+        'the state': card.getByText("Down · on the router's VPN", { exact: true }),
         'the note': card.getByText("Amsterdam doesn't answer, so this traffic leaves through the router's VPN for now."),
       })
     })
@@ -188,9 +195,11 @@ test.describe('on a phone', () => {
     for (const name of ['Test Frankfurt', 'Edit Frankfurt', 'Remove Frankfurt']) expect((await row.getByRole('button', { name }).boundingBox())!.height, name).toBeGreaterThanOrEqual(44)
     expect((await page.getByRole('button', { name: 'Add outbound' }).boundingBox())!.height).toBeGreaterThanOrEqual(44)
     const d = await openAdd(page, LINK)
-    const sheet = (await d.boundingBox())!
-    expect(sheet.width).toBeGreaterThanOrEqual(page.viewportSize()!.width - 2)
-    expect((await d.getByRole('switch').boundingBox())!.height).toBeGreaterThanOrEqual(44)
+    await settled(d)
+    const box = (await d.boundingBox())!
+    expect(box.width).toBeGreaterThan(page.viewportSize()!.width * 0.85)
+    expect(box.x + box.width).toBeLessThanOrEqual(page.viewportSize()!.width)
+    expect(await touchHeight(d.getByRole('switch'))).toBeGreaterThanOrEqual(44)
     await expect(dialog(page, 'Add an outbound').getByRole('button', { name: 'Add outbound' })).toBeVisible()
   })
 })

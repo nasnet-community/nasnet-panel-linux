@@ -1,4 +1,4 @@
-import { attention, card, dialog, expect, fillAddNode, openAddNode, reset, test, toast } from './fixtures'
+import { attention, card, dialog, expect, fillAddNode, openAddNode, reset, settled, test, toast } from './fixtures'
 
 // These only mean something at phone width; the other specs run there too, as the same flows.
 test.beforeEach(({ isMobile }) => {
@@ -11,7 +11,7 @@ const overflow = (page: import('@playwright/test').Page) =>
 test('no page scrolls sideways, in either language', async ({ page }) => {
   for (const lang of ['en', 'fa']) {
     await page.addInitScript((l) => localStorage.setItem('remote-nodes.language', l), lang)
-    for (const path of ['/', '/#/subscriptions', '/#/settings', '/#/nodes/1', '/#/nodes/2/status', '/#/nodes/3/settings']) {
+    for (const path of ['/', '/#/subscriptions', '/#/outbounds', '/#/backup', '/#/nodes/1', '/#/nodes/1/subscriptions', '/#/nodes/2/events', '/#/nodes/3/settings']) {
       await page.goto(path)
       await page.reload()
       await expect(page.getByRole('tablist').first()).toBeVisible()
@@ -38,7 +38,7 @@ test('the controls are big enough to tap', async ({ page }) => {
   await expect(card(page, 'Node 1')).toBeVisible()
   const controls = [
     page.getByRole('button', { name: 'Installing Node 3' }),
-    page.getByRole('button', { name: 'فارسی' }),
+    page.getByRole('button', { name: 'Language' }),
     page.getByRole('button', { name: /^Switch to (light|dark) theme$/ }),
     page.getByRole('button', { name: 'Add node' }),
     ...(await page.getByRole('tab').all()),
@@ -51,14 +51,18 @@ test('the controls are big enough to tap', async ({ page }) => {
   expect((await card(page, 'Node 1').boundingBox())!.height).toBeGreaterThanOrEqual(100)
 })
 
-test('the add dialog is a sheet from the bottom, its fields and buttons easy to hit', async ({ page, request }) => {
+test('the add dialog fits the screen, its fields and buttons easy to hit', async ({ page, request }) => {
   await reset(request, { nodes: 2 })
   await openAddNode(page)
   const d = dialog(page, 'Add a node')
-  const sheet = (await d.boundingBox())!
+  await settled(d)
+  const box = (await d.boundingBox())!
   const view = page.viewportSize()!
-  expect(sheet.width).toBeGreaterThanOrEqual(view.width - 2)
-  expect(sheet.y + sheet.height).toBeGreaterThanOrEqual(view.height - 2)
+  expect(box.width).toBeGreaterThan(view.width * 0.9)
+  expect(box.x).toBeGreaterThanOrEqual(0)
+  expect(box.x + box.width).toBeLessThanOrEqual(view.width)
+  expect(box.y).toBeGreaterThanOrEqual(0)
+  expect(box.y + box.height).toBeLessThanOrEqual(view.height)
   for (const c of [
     d.getByLabel('Server address'),
     d.getByLabel('SSH port'),
@@ -77,7 +81,7 @@ test('the add dialog is a sheet from the bottom, its fields and buttons easy to 
   expect(await overflow(page)).toBeLessThanOrEqual(0)
 })
 
-test('a toast moves up while a sheet is open, clear of its buttons', async ({ page, request }) => {
+test('a toast stays clear of the buttons of an open dialog', async ({ page, request }) => {
   await reset(request, { nodes: 2 })
   await openAddNode(page)
   await fillAddNode(page, '192.0.2.41')
@@ -86,12 +90,19 @@ test('a toast moves up while a sheet is open, clear of its buttons', async ({ pa
   await expect(done).toBeVisible({ timeout: 20000 })
   const note = toast(page, 'Node 3 added')
   await expect(note).toBeVisible()
+  // the dialog is as tall as one gets, so it is scrolled to its end, where its buttons are
+  const open = done.getByRole('button', { name: 'Open node' })
+  await open.scrollIntoViewIfNeeded()
+  await settled(done)
+  await settled(note)
   const t = (await note.boundingBox())!
-  const sheet = (await done.boundingBox())!
-  expect(t.y + t.height).toBeLessThanOrEqual(sheet.y)
+  for (const b of [open, done.getByRole('button', { name: 'Close', exact: true })]) {
+    const c = (await b.boundingBox())!
+    expect(c.y + c.height <= t.y || c.y >= t.y + t.height).toBe(true)
+  }
 })
 
-test('a toast sits at the bottom when no sheet is open', async ({ page, request }) => {
+test('a toast sits at the bottom of the screen', async ({ page, request }) => {
   await reset(request, { nodes: 2 })
   await openAddNode(page)
   await fillAddNode(page, '192.0.2.41')
@@ -99,6 +110,7 @@ test('a toast sits at the bottom when no sheet is open', async ({ page, request 
   await dialog(page, 'Installing Node 3').getByRole('button', { name: 'Close; it keeps going' }).first().click()
   const note = toast(page, 'Node 3 added')
   await expect(note).toBeVisible({ timeout: 20000 })
+  await settled(note)
   const box = (await note.boundingBox())!
   const view = page.viewportSize()!
   expect(box.y).toBeGreaterThan(view.height / 2)

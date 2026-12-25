@@ -12,9 +12,9 @@
 // destructive ones end with the node installed again, under the same name.
 import { writeFileSync, mkdirSync } from 'node:fs'
 import { test as base, expect, type Page } from '@playwright/test'
-import { PAGE, card, chip, dialog, toast } from '../e2e/fixtures'
-import { menuItem, openMenu } from '../e2e/node-helpers'
-import { qrPath, row, shownQrPath } from '../e2e/subs'
+import { PAGE, card, chip, dialog, entryIs, pickLanguage, toast } from '../e2e/fixtures'
+import { nodeButton, openTab, start } from '../e2e/node-helpers'
+import { addButton, flip, openEditWith, pick, qrPath, row, shownQrPath } from '../e2e/subs'
 
 const HOST = process.env.RN_NODE_HOST ?? ''
 const PASSWORD = process.env.RN_NODE_PASSWORD ?? ''
@@ -82,10 +82,10 @@ test('serves the page, the health check and the API guard', async ({ page, reque
   expect(cfg.status()).toBe(200)
 
   await page.goto('./')
-  await expect(page.getByRole('heading', { name: 'Entry is on' })).toBeVisible()
+  await expect(entryIs(page, 'Entry is on')).toBeVisible()
   await expect(chip(page, 'Domestic link', 'online')).toBeVisible()
   await expect(chip(page, 'VPN', 'WireGuard')).toBeVisible()
-  await expect(chip(page, 'Bridge', 'running')).toBeVisible()
+  await expect(chip(page, "Router's Xray", 'running')).toBeVisible()
   mkdirSync(SHOTS, { recursive: true })
   await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-root.png`, fullPage: true })
 })
@@ -96,7 +96,10 @@ test('the Nodes tab shows the installed node, working, with its address and vers
   await expect(c).toBeVisible()
   await expect(c).toContainText((await nodeInfo(page)).host)
   await expect(c).toContainText('Working')
-  await expect(c).toContainText(/agent 1\.3\.\d · Xray 26\.10\.21/)
+  // the versions are on its own page
+  await c.getByRole('link').click()
+  await expect(page.locator('main')).toContainText(/agent 1\.3\.\d/)
+  await expect(page.locator('main')).toContainText('Xray 26.10.21')
 })
 
 test('adds a subscription, and its link and QR code are the hub\'s', async ({ page, context }) => {
@@ -110,7 +113,7 @@ test('adds a subscription, and its link and QR code are the hub\'s', async ({ pa
   await page.getByRole('button', { name: 'Add subscription' }).click()
   const d = dialog(page, 'Add a subscription')
   await d.getByLabel('Name').fill(SUB)
-  await d.getByRole('button', { name: 'Add subscription' }).click()
+  await addButton(d).click()
   await expect(toast(page, `${SUB} added`)).toBeVisible()
   // its link is ready, so the page opens the share dialog on it
   const share = dialog(page, `Share ${SUB}'s link`)
@@ -146,49 +149,44 @@ test('adds a subscription, and its link and QR code are the hub\'s', async ({ pa
 
 test('the switch turns the subscription off and on, and the link stays the same', async ({ page }) => {
   await page.goto('./#/subscriptions')
-  const sw = page.getByRole('switch', { name: `${SUB} on ${NODE}`, exact: true })
-  await expect(sw).toHaveAttribute('aria-checked', 'true')
   const id = (await (await api(page, 'api/subscriptions')).json()).find((s: { name: string }) => s.name === SUB).id
   const nid = await nodeId(page)
   const before = (await (await api(page, `api/subscriptions/${id}/nodes/${nid}/link`)).json()).vless
 
-  await sw.click()
-  await expect(sw).toHaveAttribute('aria-checked', 'false')
-  await expect(toast(page, /switched off/)).toBeVisible()
+  await flip(page, SUB, NODE, false)
+  await openEditWith(page, SUB, NODE, false)
+  await dialog(page, `Edit ${SUB}`).getByRole('button', { name: 'Cancel' }).click()
   const off = await api(page, `api/subscriptions/${id}/nodes/${nid}/link`)
   expect(off.status(), 'a switched-off subscription has no link').toBe(404)
 
-  await sw.click()
-  await expect(sw).toHaveAttribute('aria-checked', 'true')
-  await expect(toast(page, /switched on/)).toBeVisible()
+  await flip(page, SUB, NODE, true)
+  await openEditWith(page, SUB, NODE, true)
+  await dialog(page, `Edit ${SUB}`).getByRole('button', { name: 'Cancel' }).click()
   const after = (await (await api(page, `api/subscriptions/${id}/nodes/${nid}/link`)).json()).vless
   expect(after).toBe(before)
 })
 
-test('the node page has its tabs, and the status tab says the tunnel is up', async ({ page }) => {
+test('the node page has its tabs, and the General tab says the tunnel is up', async ({ page }) => {
   const id = await nodeId(page)
   await page.goto(`./#/nodes/${id}`)
   await expect(page.getByRole('heading', { level: 1, name: NODE })).toBeVisible()
-  for (const name of ['Subscriptions', 'Status', 'Settings']) await expect(page.getByRole('tab', { name })).toBeVisible()
-  await expect(page.getByRole('switch', { name: `${SUB} on ${NODE}`, exact: true })).toBeVisible()
-  await page.getByRole('tab', { name: 'Status' }).click()
+  await expect(page.getByRole('tab')).toHaveText(['General', 'Subscriptions', 'Events', 'Settings'])
   await expect(page.getByText(/tunnel/i).first()).toBeVisible()
   await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-node-status.png`, fullPage: true })
-  await page.getByRole('tab', { name: 'Settings' }).click()
+  await openTab(page, 'Subscriptions')
+  await expect(row(page, SUB)).toBeVisible()
+  await openTab(page, 'Settings')
   await expect(page.getByRole('heading', { level: 2 }).first()).toBeVisible()
-  await openMenu(page)
-  await expect(menuItem(page, 'Remove node…')).toBeVisible()
-  await page.keyboard.press('Escape')
+  await expect(nodeButton.remove(page)).toBeEnabled()
 })
 
 test('the spec subscription is deleted again', async ({ page }) => {
   await page.goto('./#/subscriptions')
-  await page.getByRole('button', { name: `Actions for ${SUB}`, exact: true }).click()
-  await page.getByRole('menuitem', { name: /Delete/ }).click()
+  await pick(page, SUB, 'Delete subscription')
   const confirm = page.getByRole('alertdialog')
   await expect(confirm).toBeVisible()
   await confirm.getByRole('button', { name: /Delete/ }).click()
-  await expect(page.getByRole('switch', { name: `${SUB} on ${NODE}`, exact: true })).toHaveCount(0)
+  await expect(row(page, SUB)).toHaveCount(0)
   const left = await (await api(page, 'api/subscriptions')).json()
   expect(left.find((s: { name: string }) => s.name === SUB)).toBeUndefined()
 })
@@ -197,22 +195,22 @@ test.describe('Persian, right to left, at the width this project gives', () => {
   test('the language button flips the page and nothing runs off the side', async ({ page, isMobile }) => {
     await page.goto('./')
     await expect(card(page, NODE)).toBeVisible()
-    await page.getByRole('button', { name: 'فارسی' }).click()
+    await pickLanguage(page, 'فارسی')
     const html = page.locator('html')
     await expect(html).toHaveAttribute('lang', 'fa')
     await expect(html).toHaveAttribute('dir', 'rtl')
-    await expect(page.getByRole('heading', { name: 'ورودی روشن است' })).toBeVisible()
-    for (const name of ['نودها', 'اشتراک‌ها', 'تنظیمات']) await expect(page.getByRole('tab', { name })).toBeVisible()
+    await expect(entryIs(page, 'ورودی روشن است')).toBeVisible()
+    await expect(page.getByRole('tab')).toHaveText(['نودها', 'اشتراک‌ها', 'خروجی‌ها', 'پشتیبان‌گیری'])
     // Persian digits in the counts
-    await expect(page.getByText(/[۰-۹]+ از [۰-۹]+ نود/)).toBeVisible()
-    // the tabs run from the right
-    const tabs = await Promise.all(['نودها', 'اشتراک‌ها', 'تنظیمات'].map((name) => page.getByRole('tab', { name }).boundingBox()))
-    expect(tabs[0]!.x).toBeGreaterThan(tabs[1]!.x)
-    expect(tabs[1]!.x).toBeGreaterThan(tabs[2]!.x)
+    await expect(card(page, NODE)).toContainText(/[۰-۹]/)
+    // the tabs run from the right on a phone, and stand in a column at the right on a wide screen
+    const tabs = await Promise.all([0, 1].map((i) => page.getByRole('tab').nth(i).boundingBox()))
+    if (isMobile) expect(tabs[0]!.x).toBeGreaterThan(tabs[1]!.x)
+    else expect(tabs[0]!.x).toBeGreaterThan(page.viewportSize()!.width / 2)
     await expectNoSideScroll(page)
     await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-fa-root.png`, fullPage: true })
 
-    for (const [route, label] of [['#/subscriptions', 'اشتراک‌ها'], ['#/settings', 'تنظیمات']] as const) {
+    for (const [route, label] of [['#/subscriptions', 'اشتراک‌ها'], ['#/backup', 'پشتیبان‌گیری']] as const) {
       await page.goto(`./${route}`)
       await expect(page.getByRole('tab', { name: label })).toHaveAttribute('aria-selected', 'true')
       await expectNoSideScroll(page)
@@ -225,7 +223,7 @@ test.describe('Persian, right to left, at the width this project gives', () => {
     await page.screenshot({ path: `${SHOTS}/${test.info().project.name}-fa-node.png`, fullPage: true })
     if (isMobile) expect(page.viewportSize()!.width).toBeLessThan(500)
     // leave the language as it was found
-    await page.getByRole('button', { name: 'English' }).click()
+    await pickLanguage(page, 'English')
     await expect(html).toHaveAttribute('lang', 'en')
   })
 })
@@ -242,10 +240,9 @@ test.describe('removing the node through the page, then installing it again', ()
     const id = await nodeId(page)
     await page.goto(`./#/nodes/${id}`)
     await expect(page.getByRole('heading', { level: 1, name: NODE })).toBeVisible()
-    await openMenu(page)
-    await menuItem(page, 'Remove node…').click()
+    await start(page, 'remove')
     const d = dialog(page, `Remove ${NODE}?`)
-    await expect(d.getByText('Removing the agent and Xray from the server needs SSH access. Log in to do it.')).toBeVisible()
+    await expect(d.getByRole('heading', { name: 'Remove from the server' })).toBeVisible()
     await d.locator('input[type="password"]').fill(PASSWORD)
     await d.getByRole('button', { name: 'Log in and remove' }).click()
     const job = dialog(page, /^(Removing the node|Node removed)/)
@@ -257,8 +254,8 @@ test.describe('removing the node through the page, then installing it again', ()
 
   test('installs it again: the form, the fifteen steps, the finished node', async ({ page }) => {
     await page.goto('./')
-    await expect(page.getByText(/\d+ of \d+ nodes?/)).toBeVisible()
-    await page.getByRole('button', { name: 'Add node' }).click()
+    // the first node has a button of its own
+    await page.getByRole('button', { name: /^(Add node|Add your first node)$/ }).click()
     const form = dialog(page, 'Add a node')
     await form.getByLabel('Server address').fill(HOST)
     await form.getByLabel('Name', { exact: true }).fill(NODE)

@@ -1,35 +1,8 @@
-import { card, expect, test } from './fixtures'
+import { card, contrast, expect, popover, test } from './fixtures'
 import type { Page } from '@playwright/test'
 
 const color = (page: Page, selector: string, prop: 'color' | 'backgroundColor') =>
   page.locator(selector).first().evaluate((el, p) => getComputedStyle(el)[p as 'color'], prop)
-
-/** The contrast ratio of an element's text on what is behind it (its own and its ancestors' backgrounds, blended). */
-const contrast = (page: Page, el: ReturnType<Page['locator']>) =>
-  el.first().evaluate((node) => {
-    const parse = (c: string) => {
-      const m = c.match(/rgba?\(([^)]+)\)/)![1].split(/[ ,/]+/).filter(Boolean).map(Number)
-      return { r: m[0], g: m[1], b: m[2], a: m[3] ?? 1 }
-    }
-    const chain: Element[] = []
-    for (let e: Element | null = node; e; e = e.parentElement) chain.unshift(e)
-    // from the page down: each background lies over the last
-    let bg = { r: 255, g: 255, b: 255 }
-    for (const e of chain) {
-      const c = parse(getComputedStyle(e).backgroundColor)
-      bg = { r: c.r * c.a + bg.r * (1 - c.a), g: c.g * c.a + bg.g * (1 - c.a), b: c.b * c.a + bg.b * (1 - c.a) }
-    }
-    const fg = parse(getComputedStyle(node).color)
-    const lum = (c: { r: number; g: number; b: number }) => {
-      const f = (v: number) => {
-        const s = v / 255
-        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-      }
-      return 0.2126 * f(c.r) + 0.7152 * f(c.g) + 0.0722 * f(c.b)
-    }
-    const [hi, lo] = [lum(fg), lum(bg)].sort((a, b) => b - a)
-    return (hi + 0.05) / (lo + 0.05)
-  })
 
 test.describe('a browser that prefers dark', () => {
   test.use({ colorScheme: 'dark' })
@@ -40,22 +13,19 @@ test.describe('a browser that prefers dark', () => {
     const html = page.locator('html')
     await expect(html).toHaveAttribute('data-theme', 'dark')
     expect(await color(page, 'body', 'backgroundColor')).toBe('rgb(10, 10, 10)')
-    expect(await color(page, '[data-theme] main section > div', 'backgroundColor')).toBe('rgb(20, 20, 20)')
+    await expect.poll(() => color(page, 'main a[href="#/nodes/1"] > div', 'backgroundColor')).toBe('rgb(20, 20, 20)')
     // the button names where it goes
     await page.getByRole('button', { name: 'Switch to light theme' }).click()
     await expect(html).toHaveAttribute('data-theme', 'light')
     expect(await color(page, 'body', 'backgroundColor')).toBe('rgb(241, 245, 249)')
-    expect(await color(page, '[data-theme] main section > div', 'backgroundColor')).toBe('rgb(255, 255, 255)')
+    await expect.poll(() => color(page, 'main a[href="#/nodes/1"] > div', 'backgroundColor')).toBe('rgb(255, 255, 255)')
     expect(await page.evaluate(() => localStorage.getItem('theme'))).toBe('light')
     await expect(page.getByRole('button', { name: 'Switch to dark theme' })).toBeVisible()
-    // the status colours turn darker on white, so they stay readable
-    expect(await color(page, 'text=Unreachable', 'color')).toBe('rgb(185, 28, 28)')
 
     await page.reload()
     await expect(html).toHaveAttribute('data-theme', 'light')
     await page.getByRole('button', { name: 'Switch to dark theme' }).click()
     await expect(html).toHaveAttribute('data-theme', 'dark')
-    expect(await color(page, 'text=Unreachable', 'color')).toBe('rgb(248, 113, 113)')
     expect(await page.evaluate(() => localStorage.getItem('theme'))).toBe('dark')
   })
 })
@@ -86,26 +56,28 @@ for (const theme of ['dark', 'light'] as const) {
     const one = card(page, 'Node 1')
     const two = card(page, 'Node 2')
     const three = card(page, 'Node 3')
+    // the words behind a status dot are in its popover
+    await two.getByRole('button').click()
+    await expect(popover(page)).toBeVisible()
     const texts = {
-      'page text': page.getByRole('heading', { name: 'Entry is on' }),
-      'faint note': page.getByText('Checked 2 min ago'),
+      'page text': one.getByText('Node 1', { exact: true }),
+      'footer note': page.locator('footer').getByText('V2ray/Xray v0.1.0'),
       'muted line': one.getByText(/online|subscriptions?$/).first(),
-      'a chip label': page.getByRole('listitem').filter({ hasText: 'Domestic link' }).locator('span').first(),
-      'a chip value': page.getByRole('listitem').filter({ hasText: 'Domestic link' }).locator('b'),
+      'a chip label': page.getByRole('listitem').filter({ hasText: 'Domestic link' }).getByText('Domestic link'),
+      'a chip value': page.getByRole('listitem').filter({ hasText: 'Domestic link' }).getByText('online', { exact: true }),
       'selected tab': page.getByRole('tab', { name: 'Nodes' }),
-      'other tab': page.getByRole('tab', { name: 'Settings' }),
-      'working badge': one.getByText('Working'),
-      'unreachable badge': two.getByText('Unreachable'),
-      'installing badge': three.getByText('Installing'),
-      'reason line': two.getByText(/Not reachable since/),
+      'other tab': page.getByRole('tab', { name: 'Backup' }),
       'card address': one.getByText('203.0.113.24'),
-      'card versions': one.getByText(/agent 1\.3\.0/),
+      'install step': three.getByText(/^Step 10 of 15/),
+      'install start': three.getByText(/^started/),
+      'status word': popover(page).getByText('Unreachable', { exact: true }),
+      'reason line': popover(page).getByText(/^Not reachable since/),
       'update chip': two.getByText('Update available'),
       'job chip': page.getByRole('button', { name: 'Installing Node 3' }),
     }
     for (const [what, el] of Object.entries(texts)) {
       const least = theme === 'light' ? (SHORT_IN_LIGHT[what] ?? 4.5) : 4.5
-      expect.soft(await contrast(page, el), `${what} in ${theme}`).toBeGreaterThanOrEqual(least)
+      expect.soft(await contrast(el), `${what} in ${theme}`).toBeGreaterThanOrEqual(least)
     }
   })
 }

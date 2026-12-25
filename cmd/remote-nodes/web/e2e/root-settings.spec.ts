@@ -1,11 +1,11 @@
-import { card, dialog, nodeCards, toast, reset, type Reset, test, stateHolds, expect } from './fixtures'
-import { panel, row } from './node-helpers'
+import { card, dialog, nodeCards, toast, reset, test, stateHolds, expect } from './fixtures'
+import { panel } from './node-helpers'
 
 const PASS = 'correct horse battery staple'
 
 /** Exports a backup from the page as it is, and returns the file the browser got. */
 async function exportBackup(page: import('@playwright/test').Page, passphrase = PASS) {
-  await page.goto('/#/settings')
+  await page.goto('/#/backup')
   await page.getByLabel('Passphrase').fill(passphrase)
   const download = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Export backup' }).click()
@@ -19,20 +19,20 @@ async function collect(stream: NodeJS.ReadableStream | null): Promise<Buffer[]> 
   return chunks
 }
 
-test.describe('the router\'s entry facts and routes', () => {
-  test('say what the router reports, and what its three addresses are for', async ({ page, isMobile }) => {
-    await page.goto('/#/settings')
-    const entry = panel(page, 'Entry')
-    await expect(row(entry, 'Domestic link')).toContainText('online')
-    await expect(row(entry, 'VPN')).toContainText('WireGuard · online')
-    await expect(row(entry, "Router's Xray")).toContainText('running')
-    await expect(row(entry, 'RouterOS')).toContainText('7.24.5')
-    await expect(row(entry, 'RouterOS')).toContainText('Needs 7.20 or newer.')
-    await expect(row(entry, 'Checked')).toContainText('2 min ago')
+test.describe('the Routes button on top of the page', () => {
+  /** The rows of the open dialog: a table on a wide screen, a list on a phone. */
+  const routeRows = (page: import('@playwright/test').Page, isMobile: boolean) => {
+    const d = dialog(page, 'Router routes')
+    return isMobile ? d.getByRole('list', { name: 'Source addresses this plugin uses' }).getByRole('listitem') : d.getByRole('table', { name: 'Source addresses this plugin uses' }).locator('tbody tr')
+  }
 
-    const routes = panel(page, 'Router routes')
-    await expect(routes).toContainText('Each address has its own rule. If a route is missing, that traffic is dropped.')
-    const rows = isMobile ? routes.getByRole('list', { name: 'Source addresses this plugin uses' }).getByRole('listitem') : routes.getByRole('table', { name: 'Source addresses this plugin uses' }).locator('tbody tr')
+  test('says what the router\'s three addresses are for, and whether each has its route', async ({ page, isMobile }) => {
+    await page.goto('/')
+    // nothing is missing, so the button has no badge
+    await page.getByRole('button', { name: 'Routes', exact: true }).click()
+    const d = dialog(page, 'Router routes')
+    await expect(d).toContainText('Each address has its own rule. If a route is missing, that traffic is dropped.')
+    const rows = routeRows(page, isMobile)
     await expect(rows).toHaveCount(3)
     await expect(rows.nth(0)).toContainText('192.168.150.80')
     await expect(rows.nth(0)).toContainText('Downloads')
@@ -43,112 +43,37 @@ test.describe('the router\'s entry facts and routes', () => {
     await expect(rows.nth(2)).toContainText('192.168.150.1')
     await expect(rows.nth(2)).toContainText('Nodes and tunnel')
     await expect(rows.nth(2)).toContainText('Domestic')
-    for (let i = 0; i < 3; i++) await expect(rows.nth(i)).toContainText('ready')
+    // whether a route is there is what matters most, so it is in sight on a phone as well
+    for (let i = 0; i < 3; i++) await expect(rows.nth(i).getByText('ready', { exact: true })).toBeInViewport({ ratio: 1 })
     if (!isMobile) {
       // a table with its columns named, for those who read it by column
-      for (const h of ['Address', 'Used for', 'Route', 'Status']) await expect(routes.getByRole('columnheader', { name: h })).toBeVisible()
+      for (const h of ['Address', 'Used for', 'Route', 'Status']) await expect(d.getByRole('columnheader', { name: h })).toBeVisible()
     }
+    await d.getByRole('button', { name: 'Close', exact: true }).click()
+    await expect(d).toHaveCount(0)
   })
 
-  const CASES: [string, NonNullable<Reset['entry']> | 'fresh', (page: import('@playwright/test').Page) => Promise<void>][] = [
-    [
-      'without a Domestic link or a VPN',
-      'fresh',
-      async (page) => {
-        const entry = panel(page, 'Entry')
-        await expect(row(entry, 'Domestic link')).toContainText('missing')
-        await expect(row(entry, 'VPN')).toContainText('missing')
-        await expect(row(entry, "Router's Xray")).toContainText('stopped')
-        // the address with no route says so; the one for downloads does not need one of these
-        const routes = panel(page, 'Router routes')
-        // the table and the phone's list are both in the page; one of them is shown
-        await expect(routes.getByText('missing', { exact: true }).filter({ visible: true })).toHaveCount(2)
-        await expect(routes.getByText('ready', { exact: true }).filter({ visible: true })).toHaveCount(1)
-      },
-    ],
-    [
-      'with the Domestic link down',
-      'domestic-offline',
-      async (page) => {
-        await expect(row(panel(page, 'Entry'), 'Domestic link')).toContainText('offline')
-        await expect(row(panel(page, 'Entry'), 'VPN')).toContainText('WireGuard · online')
-      },
-    ],
-    [
-      'with the VPN down',
-      'vpn-offline',
-      async (page) => {
-        await expect(row(panel(page, 'Entry'), 'VPN')).toContainText('WireGuard · offline')
-        await expect(row(panel(page, 'Entry'), "Router's Xray")).toContainText('waiting')
-      },
-    ],
-    [
-      'with RouterOS too old',
-      'old-routeros',
-      async (page) => {
-        const r = row(panel(page, 'Entry'), 'RouterOS')
-        await expect(r).toContainText('7.9')
-        await expect(r.locator('dd')).toHaveClass(/text-destructive-text/)
-        await expect(r).toContainText('Needs 7.20 or newer.')
-      },
-    ],
-    [
-      'when the router has not reported for a while',
-      'stale',
-      async (page) => {
-        const r = row(panel(page, 'Entry'), 'Checked')
-        await expect(r).toContainText('20 min ago')
-        await expect(r.locator('dd')).toHaveClass(/text-warning-text/)
-        await expect(r).toContainText("The router hasn't reported for a while, so this may be out of date.")
-      },
-    ],
-  ]
-  for (const [name, state, check] of CASES) {
-    test(`show it ${name}`, async ({ page, request }) => {
-      await reset(request, state === 'fresh' ? { fresh: true } : { entry: state })
-      await page.goto('/#/settings')
-      await expect(panel(page, 'Entry')).toBeVisible()
-      await check(page)
-    })
-  }
+  test('counts the routes that are missing before it is opened', async ({ page, request, isMobile }) => {
+    await reset(request, { fresh: true })
+    await page.goto('/')
+    await page.getByRole('button', { name: /^Routes\s*2 missing$/ }).click()
+    // the address with no route says so; the one for downloads does not need one of these
+    const rows = routeRows(page, isMobile)
+    await expect(rows.getByText('missing', { exact: true })).toHaveCount(2)
+    await expect(rows.getByText('ready', { exact: true })).toHaveCount(1)
+  })
 })
 
-test.describe('about', () => {
-  test('gives the version, the commit, the licence, and where the source is', async ({ page }) => {
-    await page.goto('/#/settings')
-    const about = panel(page, 'About')
-    await expect(row(about, 'Version')).toContainText('V2ray/Xray 0.1.0')
-    await expect(row(about, 'Commit')).toContainText('a1b2c3d')
-    await expect(row(about, 'License')).toContainText('AGPL-3.0')
-    await expect(about).toContainText('Update this plugin from the Plugins page in NasNet Panel.')
-    const source = about.getByRole('link', { name: 'Source code' })
-    await expect(source).toHaveAttribute('href', 'https://github.com/nasnet-community/nasnet-panel-linux/tree/a1b2c3d')
-    const notices = about.getByRole('link', { name: 'Notices' })
-    // relative, so it follows the page's base path to the hub's own /licenses
-    await expect(notices).toHaveAttribute('href', 'licenses')
-    for (const link of [source, notices]) {
-      await expect(link).toHaveAttribute('target', '_blank')
-      await expect(link).toHaveAttribute('rel', /noopener noreferrer/)
-    }
-  })
-
-  test('opens the notices the hub serves, as text, in a tab of their own', async ({ page, context }) => {
-    await page.goto('/#/settings')
-    const [tab] = await Promise.all([context.waitForEvent('page'), panel(page, 'About').getByRole('link', { name: 'Notices' }).click()])
-    await expect(tab).toHaveURL(/\/licenses$/)
-    await expect(tab.locator('body')).toContainText('Sample licence text for LICENSE')
-    await expect(tab.locator('body')).toContainText('Sample licence text for web-notices.txt')
-    expect(await tab.evaluate(() => document.contentType)).toBe('text/plain')
-    // the page is still where it was
-    await expect(page).toHaveURL(/#\/settings$/)
-    await expect(panel(page, 'About')).toBeVisible()
-    await tab.close()
-  })
+test('the footer gives the version and the commit on every tab', async ({ page }) => {
+  for (const path of ['/', '/#/backup', '/#/nodes/1']) {
+    await page.goto(path)
+    await expect(page.locator('footer')).toHaveText(/^V2ray\/Xray v0\.1\.0\s*a1b2c3d$/)
+  }
 })
 
 test.describe('the backup', () => {
   test('warns until the first one, and asks for a passphrase', async ({ page }) => {
-    await page.goto('/#/settings')
+    await page.goto('/#/backup')
     const backup = panel(page, 'Backup')
     await expect(backup).toContainText('The backup holds the certificate authority every node trusts. Keep it safe.')
     await expect(backup).toContainText("No backup yet. If this router's data is lost, every node has to be installed again.")
@@ -163,7 +88,7 @@ test.describe('the backup', () => {
   })
 
   test('exports a file under the name the hub gives, and then it is no longer "no backup yet"', async ({ page }) => {
-    await page.goto('/#/settings')
+    await page.goto('/#/backup')
     await page.getByLabel('Passphrase').fill(PASS)
     const sent = page.waitForRequest((r) => r.url().endsWith('/api/backup/export') && r.method() === 'POST')
     const download = page.waitForEvent('download')
@@ -187,7 +112,7 @@ test.describe('the backup', () => {
 
   test('says what went wrong when the hub can not make the file', async ({ page }) => {
     await page.route('**/api/backup/export', (route) => route.fulfill({ status: 500, contentType: 'application/json', body: JSON.stringify({ code: 'internal', error: 'disk is full' }) }))
-    await page.goto('/#/settings')
+    await page.goto('/#/backup')
     await page.getByLabel('Passphrase').fill(PASS)
     await page.getByRole('button', { name: 'Export backup' }).click()
     await expect(panel(page, 'Backup').getByText('disk is full')).toBeVisible()
@@ -199,7 +124,7 @@ test.describe('the backup', () => {
 
 test.describe('importing a backup', () => {
   test('is not for an install that has nodes, and says so', async ({ page }) => {
-    await page.goto('/#/settings')
+    await page.goto('/#/backup')
     await page.getByRole('button', { name: 'Import…' }).click()
     const d = dialog(page, 'Import a backup')
     await expect(d).toContainText('The nodes come back and reconnect on their own, with no SSH login.')
@@ -215,7 +140,7 @@ test.describe('importing a backup', () => {
     expect(backup.data.length).toBeGreaterThan(100)
 
     await reset(request, { fresh: true })
-    await page.goto('/#/settings')
+    await page.goto('/#/backup')
     await page.reload()
     await page.getByRole('button', { name: 'Import…' }).click()
     const d = dialog(page, 'Import a backup')

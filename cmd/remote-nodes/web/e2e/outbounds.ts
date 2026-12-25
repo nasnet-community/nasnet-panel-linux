@@ -1,9 +1,9 @@
 import type { APIRequestContext, Locator, Page } from '@playwright/test'
-import { PAGE, dialog, expect } from './fixtures'
+import { PAGE, dialog, expect, popover } from './fixtures'
 import type { Outbound, OutboundList } from '../src/lib/api'
 
-// the Outbounds list is a table from Tailwind's lg width; below that it is cards
-const TABLE_FROM = 1024
+// the Outbounds list is a table from Tailwind's xl width; below that it is cards
+const TABLE_FROM = 1280
 
 export const isTable = (page: Page) => page.viewportSize()!.width >= TABLE_FROM
 
@@ -24,6 +24,26 @@ export const obRow = (page: Page, name: string): Locator =>
   isTable(page)
     ? page.getByRole('row').filter({ has: page.getByRole('rowheader').getByText(name, { exact: true }) })
     : page.getByRole('list', { name: /^(Outbounds|خروجی‌ها)$/ }).getByRole('listitem').filter({ has: page.getByText(name, { exact: true }) })
+
+/** The badge that says how an outbound is doing. */
+export const badge = (row: Locator) => row.locator('[data-state] [data-slot="badge"]')
+
+/** Opens what explains a badge, or the mark of a test's answer, the way a tap does; put it away with `away`. */
+export async function why(page: Page, trigger: Locator): Promise<Locator> {
+  await trigger.click()
+  await expect(popover(page)).toBeVisible()
+  return popover(page)
+}
+export async function away(page: Page) {
+  // more than once if need be: one that has only just opened doesn't hear the first Escape
+  await expect(async () => {
+    await page.keyboard.press('Escape')
+    await expect(popover(page)).toHaveCount(0, { timeout: 500 })
+  }).toPass({ timeout: 5000 })
+}
+
+/** The tick or cross that a row's Test leaves before its badge. */
+export const testMark = (row: Locator) => row.locator('[data-state]').getByRole('button', { name: /^(Test|آزمایش)\b/ })
 
 /** The Add dialog, opened and with `text` pasted into it. */
 export async function openAdd(page: Page, text?: string) {
