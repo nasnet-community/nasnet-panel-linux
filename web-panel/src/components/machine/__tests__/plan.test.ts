@@ -29,7 +29,7 @@ const route = (vpns: [string, VpnState][], up = lines("live", "live")) => routeS
     vpns: vpns.map(([id, state]): RouteVpn => ({ id, label: id, state, over: "dish" })),
 }, 728)
 
-const outside = (o: Partial<AwayInput>): AwayInput => ({ via: "modem", state: "live", name: "Phones away from home", viaName: "Your modem", ...o })
+const outside = (o: Partial<AwayInput>): AwayInput => ({ via: "modem", state: "live", name: "People away from home", viaName: "Your modem", ...o })
 
 const at = (changes: Change[], id: string) => {
     const c = changes.find((x) => x.id === id)

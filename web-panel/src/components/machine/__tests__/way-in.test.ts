@@ -1,4 +1,4 @@
-import { Building, Smartphone } from "lucide-react"
+import { Building, MonitorSmartphone, Smartphone } from "lucide-react"
 import { describe, expect, it } from "vitest"
 import { pathEnds, SERVERS } from "../geometry"
 import { routerScene, type RouterSceneInput } from "../router-scene"
@@ -10,7 +10,7 @@ const ports: MachinePort[] = [1, 2, 3, 4].map((id) => ({ id, name: `enp${id}s0`,
 const home = (state: LineState = "live", o: Partial<MachineLine> = {}): MachineLine => ({ id: "home", port: 1, label: "Home internet", state, kind: "domestic", ...o })
 const dish = (o: Partial<MachineLine> = {}): MachineLine => ({ id: "dish", port: 2, label: "Starlink", state: "live", kind: "foreign", ...o })
 const paths = { domestic: { label: "Domestic sites", state: "live" as const }, foreign: { label: "Foreign sites", state: "live" as const } }
-const away = (o: Partial<AwayInput> = {}): AwayInput => ({ via: "modem", state: "live", name: "Phones away from home", short: "Phones", viaName: o.via === "vps" ? "VPS in Iran" : "Your modem", ...o })
+const away = (o: Partial<AwayInput> = {}): AwayInput => ({ via: "modem", state: "live", name: "People away from home", short: "People", viaName: o.via === "vps" ? "VPS in Iran" : "Your modem", ...o })
 const draw = (a: Partial<AwayInput>, o: Partial<RouterSceneInput> = {}, room = 700) => routerScene({
     ports, wifi: true, name: "This router", up: [home(), dish()], down: [], paths, setup: "two_lines",
     vpn: { state: "working", over: 2, label: "NasNet VPN", detail: "connected, 74 ms" }, away: away(a), ...o,
@@ -88,7 +88,9 @@ describe("people from outside, places", () => {
             const s = draw({ via }, o, room)
             const line = node(s, "node:up:home")!
             const phone = node(s, "node:away")!
-            expect(phone.icon).toBe(Smartphone)
+            // They come with computers too.
+            expect(phone.icon).toBe(MonitorSmartphone)
+            expect(node(draw({ via, phone: true }, o, room), "node:away")!.icon).toBe(Smartphone)
             expect(phone.x).toBe(line.x)
             expect(phone.y).toBeLessThan(line.y - line.r)
             expect(pathEnds(wire(s, via === "direct" ? "away:phone" : "away:link")!.d).to).toEqual({ x: line.x, y: line.y - line.r })
@@ -166,9 +168,9 @@ describe("people from outside, places", () => {
 describe("people from outside, words", () => {
     it("get shorter on phones only when there are words under them", () => {
         const name = (a: Partial<AwayInput>, room: number) => label(draw(a, {}, room), "label:away")!
-        expect(name({ sub: "2 connected" }, 700)).toMatchObject({ name: "Phones away from home", detail: "2 connected" })
-        expect(name({ sub: "2 connected" }, 356)).toMatchObject({ name: "Phones", detail: "2 connected" })
-        expect(name({}, 356)).toMatchObject({ name: "Phones away from home", wrap: true })
+        expect(name({ sub: "2 connected" }, 700)).toMatchObject({ name: "People away from home", detail: "2 connected" })
+        expect(name({ sub: "2 connected" }, 356)).toMatchObject({ name: "People", detail: "2 connected" })
+        expect(name({}, 356)).toMatchObject({ name: "People away from home", wrap: true })
         expect(name({ name: "Sara's phone", short: undefined, sub: "not yet" }, 356)).toMatchObject({ name: "Sara's phone" })
     })
 
@@ -211,7 +213,7 @@ describe("people from outside, words", () => {
 
     it("get shorter where even two lines are too narrow, and then keep their hint", () => {
         const s = draw({ state: "idle", sub: "can't connect now" }, {}, 332)
-        expect(label(s, "label:away")).toMatchObject({ name: "Phones", detail: "can't connect now", wrap: "detail" })
+        expect(label(s, "label:away")).toMatchObject({ name: "People", detail: "can't connect now", wrap: "detail" })
     })
 
     it("give the first line's name its room in the brief one", () => {

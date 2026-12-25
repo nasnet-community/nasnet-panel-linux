@@ -5,6 +5,8 @@ import type {
     HomeVPNFirst,
     HomeVPNLink,
     HomeVPNPerson,
+    HomeVPNPersonChange,
+    NewHomeVPNPerson,
     HomeVPNRemoved,
     HomeVPNRun,
     HomeVPNSites,
@@ -81,8 +83,17 @@ export async function setHomeVPNSite(name: string): Promise<ApiResponse<HomeVPNV
     return api.put<HomeVPNView>(`${BASE}/site`, { name }, CHANGE_TIMEOUT_MS)
 }
 
-export async function addHomeVPNPerson(name: string): Promise<ApiResponse<HomeVPNPerson & HomeVPNLink>> {
-    return api.post<HomeVPNPerson & HomeVPNLink>(`${BASE}/people`, { name }, CHANGE_TIMEOUT_MS)
+export async function addHomeVPNPerson(person: NewHomeVPNPerson): Promise<ApiResponse<HomeVPNPerson & HomeVPNLink>> {
+    return api.post<HomeVPNPerson & HomeVPNLink>(`${BASE}/people`, person, CHANGE_TIMEOUT_MS)
+}
+
+export async function changeHomeVPNPerson(subscriptionId: number, change: HomeVPNPersonChange): Promise<ApiResponse<HomeVPNPerson>> {
+    return api.patch<HomeVPNPerson>(`${BASE}/people/${subscriptionId}`, change, CHANGE_TIMEOUT_MS)
+}
+
+/** The old link stops working. */
+export async function replaceHomeVPNLink(subscriptionId: number): Promise<ApiResponse<HomeVPNLink>> {
+    return api.post<HomeVPNLink>(`${BASE}/people/${subscriptionId}/new-link`, {}, CHANGE_TIMEOUT_MS)
 }
 
 /** Reading it counts as handing it out: needs_new_code is cleared. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest"
 import names from "../../../../../../internal/network/domain/testdata/wifi_names.json"
 import {
     betterName, byHandConfig, byHandProblems, goodPassword, homeProblem, leases, maskBits, nameTooLong, netOf, netText,
-    newName, newPassword, overlap, readHome, refusedWord,
+    newName, newNickname, newPassword, overlap, readHome, refusedWord,
 } from "../rules"
 
 describe("addresses", () => {
@@ -93,6 +93,12 @@ describe("the home Wi-Fi", () => {
         expect(made.filter((name) => refusedWord(name) || nameTooLong(name) || !/^[A-Z][a-z]+ [A-Z][a-z]+$/.test(name))).toEqual([])
         expect(new Set(made).size).toBeGreaterThan(100)
         expect(betterName("NasNet Home")).toBe("Home")
+    })
+
+    it("makes up a nickname for the first person", () => {
+        const made = Array.from({ length: 200 }, newNickname)
+        expect(made.filter((name) => !/^[A-Z][a-z]+ [A-Z][a-z]+$/.test(name))).toEqual([])
+        expect(new Set(made).size).toBeGreaterThan(80)
     })
 
     it("counts bytes, not letters", () => {

@@ -34,6 +34,7 @@ describe("while it is set up", () => {
         await open(viaVPS, homeRunWorkingVPS)
         await title("VPN server is being set up")
         expect(screen.getByText(/You can leave this page/)).toBeVisible()
+        await screen.findByRole("heading", { level: 3, name: "Setup" })
         const list = stages()
         expect(list).toHaveLength(5)
         expect(list[0]).toHaveTextContent("Signed in to the VPS")
@@ -43,6 +44,12 @@ describe("while it is set up", () => {
         expect(screen.getByText("After setup")).toBeVisible()
         expect(screen.queryByRole("switch", { name: "VPN server" })).not.toBeInTheDocument()
         expect(screen.getByRole("heading", { name: "While you wait" })).toBeVisible()
+    })
+
+    it("names the port it moves to, not the one still in use", async () => {
+        await open({ ...viewOn, state: "setting_up" }, { ...homeRunWorking, port: 8443 })
+        expect(await screen.findByText("Port 8443 is open on your modem")).toBeVisible()
+        expect(document.body).not.toHaveTextContent(/port 443\b/i)
     })
 
     it("shows a stage it doesn't know in the panel's words", async () => {
@@ -165,10 +172,10 @@ describe("a setup that stopped", () => {
 
     it("lets somebody pick the site it didn't find, and goes on", async () => {
         const { user, sent } = await open({ ...viewFailed, site: null }, homeRunFailed.no_site, { "GET /home-vpn/sites": sitesFound })
-        await title("No site that fits was found")
-        await user.click(screen.getByRole("button", { name: "Choose a site" }))
+        await title("No Reality target was found")
+        await user.click(screen.getByRole("button", { name: "Choose a Reality target" }))
         await user.click(await screen.findByRole("radio", { name: /shop\.example\.net/ }))
-        await user.click(screen.getByRole("button", { name: "Pair with this site" }))
+        await user.click(screen.getByRole("button", { name: "Use this site" }))
         await waitFor(() => expect(sent("POST /home-vpn/retry")).toHaveLength(1))
         expect(sent("PUT /home-vpn/site")).toEqual([{ name: "shop.example.net" }])
     })
@@ -194,7 +201,7 @@ describe("signing in once more", () => {
     it("goes on with the password, and keeps it nowhere", async () => {
         const { user, sent, client } = await signedIn()
         await title("Sign in to the VPS once more")
-        await user.click(screen.getByRole("button", { name: "Sign in and go on" }))
+        await user.click(await screen.findByRole("button", { name: "Sign in and go on" }))
         expect(await screen.findByText("Type the password.")).toBeVisible()
         expect(sent("POST /home-vpn/retry")).toHaveLength(0)
 
@@ -210,7 +217,7 @@ describe("signing in once more", () => {
     it("takes a key with its password", async () => {
         const { user, sent } = await signedIn()
         await title("Sign in to the VPS once more")
-        await user.click(screen.getByRole("radio", { name: "Key" }))
+        await user.click(await screen.findByRole("radio", { name: "Key" }))
         await user.click(screen.getByRole("button", { name: "Sign in and go on" }))
         expect(await screen.findByText("Paste the private key.")).toBeVisible()
         await user.type(screen.getByLabelText("Private key"), "invented-key")
@@ -222,7 +229,7 @@ describe("signing in once more", () => {
     it("says a wrong password where it was typed", async () => {
         const { user } = await signedIn({ "POST /home-vpn/retry": new ApiError("The VPS refused the login.", undefined, 409, { code: "vps_login" }) })
         await title("Sign in to the VPS once more")
-        await user.type(screen.getByLabelText("Password", { selector: "input" }), "invented-pass")
+        await user.type(await screen.findByLabelText("Password", { selector: "input" }), "invented-pass")
         await user.click(screen.getByRole("button", { name: "Sign in and go on" }))
         await waitFor(() => expect(screen.getByLabelText("Password", { selector: "input" })).toHaveAccessibleDescription("The VPS didn’t accept the login"))
         expect(toast.error).toHaveBeenCalledWith("That didn’t work", { description: "The VPS didn’t accept the login" })

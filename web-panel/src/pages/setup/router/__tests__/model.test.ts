@@ -66,7 +66,7 @@ describe("the VPN server's step", () => {
 
 describe("the VPN server's answers", () => {
     const server = (over: Partial<VPNServerAnswer>, more: Partial<Answers> = {}) => ({ ...named(), ...more, vpnServer: { ...NO_ANSWERS.vpnServer, on: true, person: "Sara", ...over } })
-    const vps = { address: "192.0.2.45", sshPort: 22, user: "root", system: "", port: 443, port443By: "" }
+    const vps = { address: "192.0.2.45", sshPort: 22, user: "root", system: "", port: 443, wanted: 0, takenBy: "" }
     const sent = (a: Answers) => toRequest(a, NO_SECRETS, model(a), "r1").vpn_server
 
     it("are sent the way the router reads them", () => {
@@ -88,6 +88,14 @@ describe("the VPN server's answers", () => {
             expect(sent(a)).toEqual(request.vps ? { ...request, vps: { ...request.vps, login_id: "" } } : request)
             expect(sent({ ...a, vpnServer: { ...a.vpnServer, on: false } })?.on).toBe(false)
         }
+    })
+
+    it("keep the port of the VPS this router has, but not for another VPS", () => {
+        const a = fromRequest({ ...currentSetup, vpn_server: { ...vpsRequest, port: 2053 } }, true)
+        const withVPS = (over: Partial<VPNServerAnswer["vps"]>) => ({ ...a, vpnServer: { ...a.vpnServer, loginId: "login-2", vps: { ...a.vpnServer.vps, ...over } } })
+        expect(sent(withVPS({ port: 8443 }))?.port).toBe(2053)
+        expect(model(withVPS({ port: 8443 })).vpnServer?.port).toBe(2053)
+        expect(sent(withVPS({ address: "192.0.2.46", port: 8443 }))?.port).toBe(8443)
     })
 
     it("lead to the step while something is missing", () => {

@@ -52,7 +52,7 @@ function VPNServer({ state: network, interfaces }: RouterData) {
         <>
             {view.left_on_vps && <LeftOnVPS left={view.left_on_vps} open={open} />}
             {view.state === "not_set_up" ? <NotSetUp view={view} /> : <VPNServerTab data={data} />}
-            <Dialogs dialog={dialog} view={view} open={open} askLogin={askLogin} close={() => open(null)} />
+            <Dialogs dialog={dialog} view={view} now={now} open={open} askLogin={askLogin} close={() => open(null)} />
         </>
     )
 }

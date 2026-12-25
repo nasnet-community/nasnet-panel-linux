@@ -1,15 +1,17 @@
 import { useEffect, useEffectEvent, useState } from "react"
 import { useTranslation } from "react-i18next"
 import {
+    useChangeHomeVPNPerson,
     useHomeVPNCheck,
     useRemoveHomeVPNPerson,
+    useReplaceHomeVPNLink,
     useRetryHomeVPN,
     useStartHomeVPNCheck,
     useTurnHomeVPN,
     useTurnHomeVPNPerson,
 } from "@/lib/queries"
 import { toast } from "@/lib/toast"
-import type { HomeVPNPerson, HomeVPNView } from "@/lib/types/home-vpn"
+import type { HomeVPNPerson, HomeVPNPersonChange, HomeVPNView } from "@/lib/types/home-vpn"
 import { problemOf, sayFailed, tell } from "./say"
 import { portOf } from "./story"
 import type { TabData } from "./types"
@@ -32,6 +34,33 @@ export function useTurnPerson({ subscription_id: id, name, on }: HomeVPNPerson) 
         busy: turn.isPending,
         on: turn.isPending ? turn.variables.on : on,
         turn: (next: boolean) => void tell(turn.mutateAsync({ id, on: next }), t(next ? "toast.personOn" : "toast.personOff", { name })),
+    }
+}
+
+/** Saves what the edit dialog changed. Gives the person as they are now, or nothing when it failed. */
+export function useChangePerson({ subscription_id: id, name }: HomeVPNPerson) {
+    const { t } = useTranslation("homeVpn")
+    const change = useChangeHomeVPNPerson()
+    return {
+        busy: change.isPending,
+        change: async (what: HomeVPNPersonChange) => {
+            const only = Object.keys(what).length === 1 && what.reset_used
+            const saved = change.mutateAsync({ id, change: what })
+            const done = await tell(saved, only ? t("toast.usageReset", { name }) : t("toast.personSaved", { name: what.name ?? name }))
+            return done ? saved : undefined
+        },
+    }
+}
+
+export function useReplaceLink({ subscription_id: id, name }: HomeVPNPerson) {
+    const { t } = useTranslation("homeVpn")
+    const replace = useReplaceHomeVPNLink()
+    return {
+        busy: replace.isPending,
+        replace: async () => {
+            const link = replace.mutateAsync(id)
+            return (await tell(link, t("toast.newLink", { name }))) ? link : undefined
+        },
     }
 }
 

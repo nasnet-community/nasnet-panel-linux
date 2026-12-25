@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query"
 import {
     addHomeVPNPerson,
+    changeHomeVPNPerson,
     forgetLeftOnVPS,
     getHomeVPN,
     getHomeVPNCheck,
@@ -11,6 +12,7 @@ import {
     leaveHomeVPNRun,
     removeHomeVPN,
     removeHomeVPNPerson,
+    replaceHomeVPNLink,
     retryHomeVPN,
     searchHomeVPNSites,
     setHomeVPNHost,
@@ -28,9 +30,11 @@ import { useMode } from "@/lib/queries/use-setup"
 import type {
     HomeVPNCheck,
     HomeVPNCheckRequest,
+    HomeVPNPersonChange,
     HomeVPNRun,
     HomeVPNSites,
     HomeVPNView,
+    NewHomeVPNPerson,
     RemoveVPS,
     VPNServerRequest,
     VPSLogin,
@@ -257,7 +261,23 @@ export function useSetHomeVPNSite() {
 export function useAddHomeVPNPerson() {
     const qc = useQueryClient()
     return useMutation({
-        mutationFn: async (name: string) => unwrap(await addHomeVPNPerson(name), "Failed to add the person"),
+        mutationFn: async (person: NewHomeVPNPerson) => unwrap(await addHomeVPNPerson(person), "Failed to add the person"),
+        onSuccess: () => void refreshView(qc),
+    })
+}
+
+export function useChangeHomeVPNPerson() {
+    const qc = useQueryClient()
+    return useMutation({
+        mutationFn: async ({ id, change }: { id: number; change: HomeVPNPersonChange }) => unwrap(await changeHomeVPNPerson(id, change), "Failed to change the person"),
+        onSuccess: () => refreshView(qc),
+    })
+}
+
+export function useReplaceHomeVPNLink() {
+    const qc = useQueryClient()
+    return useMutation({
+        mutationFn: async (subscriptionId: number) => unwrap(await replaceHomeVPNLink(subscriptionId), "Failed to replace the link"),
         onSuccess: () => void refreshView(qc),
     })
 }

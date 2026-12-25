@@ -56,6 +56,7 @@ export const vpnServerVerdicts: Record<string, Verdict> = {
     newCodes: { rule: "setup_vpn_server", level: "warn", field: "vpn_server.way", message: "Everyone needs a new QR code after this." },
     /** From PUT /home-vpn/host, beside the saved view. */
     elsewhere: { rule: "setup_vpn_server", level: "warn", field: "vpn_server.host", message: "This name doesn't lead to this router yet." },
+    /** From PUT /network/panel-access. */
     homeOnly: { rule: "setup_vpn_server", level: "confirm", field: "home", message: "After this the panel opens only from home. Connect to the home network to go on." },
 }
 
@@ -79,7 +80,7 @@ const publicIP = (over: Partial<PublicIPCheck>): HomeVPNCheck => ({
         outside_address: PUBLIC_IP, outside_from: "lookup", shared: "unknown",
         modem: silentModem,
         forward: { proto: "tcp", from_port: 443, to_address: "192.168.1.34", to_port: 443 },
-        called: false, call: "",
+        called: false, call: "", port_taken_by: "", port_free: 0,
         ...over,
     },
 })
@@ -104,6 +105,10 @@ export const checkNoAddress = publicIP({ reason: "no_answer", outside_address: "
 export const checkNoPublicIP = publicIP({
     result: "no_public_ip", shared: "yes", outside_address: "100.64.12.7", outside_from: "modem", modem: goodModem,
 })
+/** Something on the router itself has the port. The modem would let it through. */
+export const checkPortTakenHere = publicIP({
+    result: "modem_opens", shared: "no", outside_from: "modem", modem: goodModem, port_taken_by: "nginx", port_free: 8443,
+})
 
 // ── The check, VPS ───────────────────────────────────────────────────────
 
@@ -114,14 +119,14 @@ const vps = (result: VPSResult, over: Partial<VPSCheck> = {}): HomeVPNCheck => (
     id: "c2",
     kind: "vps",
     vps: {
-        result, address: VPS_IP, host_key: "", system: "", arch: "", firewall: "", port: 0, port_443_by: "", login_id: "", login_seconds: 0, ...over,
+        result, address: VPS_IP, host_key: "", system: "", arch: "", firewall: "", port: 0, port_taken_by: "", login_id: "", login_seconds: 0, ...over,
     },
 })
 const signedIn = { host_key: "SHA256:sample", system: "Ubuntu 24.04", arch: "amd64", firewall: "ufw" }
 
 export const vpsReady = vps("ready", { ...signedIn, port: 443, login_id: "login-1", login_seconds: 1800 })
 /** Something else has port 443 there, so another one is used. */
-export const vpsReadyOtherPort = vps("ready", { ...signedIn, port: 8443, port_443_by: "nginx", login_id: "login-1", login_seconds: 1800 })
+export const vpsReadyOtherPort = vps("ready", { ...signedIn, port: 8443, port_taken_by: "nginx", login_id: "login-1", login_seconds: 1800 })
 export const vpsForeign = vps("foreign", { address: "198.51.100.45" })
 export const vpsUnreachable = vps("unreachable")
 export const vpsLoginFailed = vps("login_failed", { host_key: "SHA256:sample" })
@@ -136,13 +141,21 @@ export const vpsMissingTool = vps("missing_tool", signedIn)
 // ── The view ─────────────────────────────────────────────────────────────
 
 const person = (id: number, name: string, over: Partial<HomeVPNPerson> = {}): HomeVPNPerson => ({
-    subscription_id: id, name, on: true, online: false, last_seen: null, needs_new_code: false, used_today_bytes: 0, bits_per_second: 0, ...over,
+    subscription_id: id, name, on: true, stopped: "", limit_bytes: 0, used_bytes: 0, ends_at: null, shared: false, online: false, last_seen: null, needs_new_code: false, used_today_bytes: 0, bits_per_second: 0, ...over,
 })
 
 const people: HomeVPNPerson[] = [
     person(7, "Sara", { online: true, last_seen: "2026-12-22T21:39:40Z", used_today_bytes: 412_000_000, bits_per_second: 5_600_000 }),
     person(8, "Reza", { online: true, last_seen: "2026-12-22T21:39:12Z", used_today_bytes: 96_000_000, bits_per_second: 240_000 }),
     person(9, "Mina", { last_seen: "2026-12-22T18:05:00Z", used_today_bytes: 38_000_000 }),
+]
+const GB = 1024 ** 3
+/** One of every kind a limit and an end date make. */
+export const limited: HomeVPNPerson[] = [
+    person(7, "Sara", { online: true, last_seen: "2026-12-22T21:39:40Z", limit_bytes: 50 * GB, used_bytes: 21 * GB, ends_at: "2027-01-31T20:29:59Z" }),
+    person(8, "Reza", { last_seen: "2026-12-22T19:00:00Z", stopped: "limit", limit_bytes: 10 * GB, used_bytes: 10 * GB }),
+    person(9, "Mina", { last_seen: "2026-12-20T18:05:00Z", stopped: "ended", ends_at: "2026-12-20T20:29:59Z" }),
+    person(11, "Omid", { on: false, shared: true, limit_bytes: 20 * GB, used_bytes: 17 * GB, ends_at: "2026-12-25T20:29:59Z" }),
 ]
 const offline = people.map((p) => ({ ...p, online: false, bits_per_second: 0 }))
 
@@ -169,6 +182,7 @@ export const viewOn: HomeVPNView = {
     people,
     connected: 2,
 }
+export const viewLimits: HomeVPNView = { ...viewOn, people: limited, connected: 1 }
 export const viewByHand: HomeVPNView = { ...viewOn, modem: { opened_by: "by_hand", name: "", outside: "unknown", checked_at: null } }
 export const viewNoModem: HomeVPNView = { ...viewOn, modem: { opened_by: "none", name: "", outside: "reached", checked_at: "2026-12-22T21:30:00Z" } }
 export const viewOwnDomain: HomeVPNView = { ...viewOn, host: "vpn.example.org", own_domain: true }
@@ -222,8 +236,8 @@ const steps = (ids: HomeVPNStepId[], at: HomeVPNStepId | null, state: HomeVPNSte
     return ids.map((id, i) => ({ id, state: i < now ? "ok" : i === now ? state : "next", detail: "", percent: null }))
 }
 
-export const homeRunIdle: HomeVPNRun = { id: "", way: "", phase: "idle", attempt: 0, steps: [], error: null, result: null }
-export const homeRunHeld: HomeVPNRun = { ...homeRunIdle, id: "r1", way: "public_ip", phase: "held", steps: steps(PUBLIC_IP_STEPS, "modem", "next") }
+export const homeRunIdle: HomeVPNRun = { id: "", way: "", phase: "idle", port: 0, attempt: 0, steps: [], error: null, result: null }
+export const homeRunHeld: HomeVPNRun = { ...homeRunIdle, id: "r1", way: "public_ip", phase: "held", port: 443, steps: steps(PUBLIC_IP_STEPS, "modem", "next") }
 export const homeRunWorking: HomeVPNRun = { ...homeRunHeld, phase: "working", attempt: 1, steps: steps(PUBLIC_IP_STEPS, "start") }
 export const homeRunWorkingVPS: HomeVPNRun = { ...homeRunWorking, id: "r2", way: "vps", steps: steps(VPS_STEPS, "install").map((s) => (s.id === "install" ? { ...s, percent: 40 } : s)) }
 export const homeRunDone: HomeVPNRun = {
@@ -305,6 +319,8 @@ export const homeVPNAnswers: Record<string, unknown> = {
     "PUT /home-vpn/site": viewOn,
     "POST /home-vpn/people": { ...person(10, "Nima"), ...personLink, link: personLink.link.replace("Sara", "Nima") },
     "GET /home-vpn/people/7/link": personLink,
+    "PATCH /home-vpn/people/7": person(7, "Sara"),
+    "POST /home-vpn/people/7/new-link": { ...personLink, link: personLink.link.replace("000000000007", "000000000077") },
     "PUT /home-vpn/people/7": person(7, "Sara", { on: false }),
     "DELETE /home-vpn/people/7": () => new Response(null, { status: 204 }),
     "GET /home-vpn/first": firstWaiting,

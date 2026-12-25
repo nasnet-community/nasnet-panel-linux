@@ -345,7 +345,7 @@
     "noCheck": "The router couldn’t check this yet. It checks again when you apply.",
     "notApplied": "The setup wasn’t applied",
     "noAnswer": "The router didn’t answer. Try again.",
-    "promise": "Applying takes about a minute, and the home network drops out for a moment. If the panel can’t be reached again within 3 minutes, everything goes back."
+    "promise": "Setup takes about a minute, and the home network drops out for a moment."
   },
   "vpn": {
     "title": "Which VPN carries foreign sites?",
@@ -587,32 +587,33 @@
   },
   "vpnServer": {
     "switchText": "People away from home connect to this router and use its internet.",
-    "title": "How do phones reach this router?",
-    "lead": "Phones away from home come in over {{line}} and leave through the VPN.",
-    "ways": "How phones reach this router",
+    "title": "How do people connect from outside?",
+    "lead": "Directly if you have a public IP, or through a VPS in Iran if you don’t.",
+    "ways": "How people connect from outside",
     "later": "You can change this later. People then need a new QR code.",
     "person": "Who connects first?",
     "personHelp": "They get a QR code at the end. Add more people later.",
     "someone": "The first person",
-    "otherWay": "Choose another way in",
+    "otherWay": "Choose another way",
     "public": {
       "title": "Public IP",
-      "start": "{{line}} has one, <ip>{{ip}}</ip>. Phones come straight in, and nothing else is needed.",
-      "unknown": "Phones come straight in over {{line}}, if it has one. The router checks that for you.",
+      "start": "{{line}} has one, <ip>{{ip}}</ip>. People connect straight to it, and nothing else is needed.",
+      "unknown": "People connect straight over {{line}}, if it has one. The router checks that for you.",
       "reachable": "{{line}} can be reached from outside. Nothing else is needed.",
-      "forward": "{{line}} has a public IP. Your modem has to let phones through.",
+      "forward": "{{line}} has a public IP. Your modem has to let people through.",
       "none": "Not on this line. {{line}} has no public IP."
     },
     "vps": {
       "title": "VPS in Iran",
       "text": "For mobile internet and lines without a public IP. A small server passes people on to this router.",
-      "start": "Works on this line too. You rent a small server in Iran, and it passes phones on to this router.",
+      "start": "Works on this line too. You rent a small server in Iran, and it passes people on to this router.",
       "system": ", {{system}}"
     },
     "why": {
       "checking": "Checking {{line}}",
       "none": "This line needs a VPS",
       "modem": "Check the modem first",
+      "port": "Choose another port first",
       "vpsChecking": "Checking the VPS",
       "iran": "Needs a VPS in Iran",
       "vps": "Check the VPS first",
@@ -621,7 +622,7 @@
     "check": {
       "wait": "This takes a few seconds.",
       "failed": "{{line}} couldn’t be checked",
-      "failedText": "You can go on. The first phone will show if it works.",
+      "failedText": "You can go on. The first connection will show if it works.",
       "has": "{{line}} has a public IP",
       "atRouter": "<ip>{{ip}}</ip>, held by this router.",
       "atModem": "<ip>{{ip}}</ip>, held by your modem.",
@@ -631,7 +632,7 @@
       "canOpenText": "It answered. The port opens when you apply.",
       "open": "Port {{port}} is open",
       "openText": "The router called it from outside and got in.",
-      "fine": "Phones can get in on this line"
+      "fine": "People can connect over this line"
     },
     "guide": {
       "title": "Add this port forward on your modem",
@@ -646,16 +647,21 @@
       "toAddress": "To address",
       "toPort": "To port",
       "sees": "The internet sees <ip>{{ip}}</ip> here. The modem’s page should show the same address.",
-      "keep": "Also keep <ip>{{ip}}</ip> for this router on the modem. If it changes, phones can’t get in.",
+      "keep": "Also keep <ip>{{ip}}</ip> for this router on the modem. If it changes, people can’t connect.",
       "shared": "Your provider may share this address with others. If it doesn’t work, use a VPS.",
-      "firstPhone": "This can’t be tested from here. The first phone will show if it works.",
+      "firstPhone": "This can’t be tested from here. The first connection will show if it works.",
       "otherPort": "Use port {{port}} instead",
+      "pickPort": "Choose another port",
       "openModem": "Open the modem’s page",
       "still": "The modem still needs this port forward",
       "taken_unknown": "The modem already sends port {{port}} to another device. Change that one to this router."
     },
+    "taken": {
+      "title": "Port {{port}} is taken",
+      "text": "{{holder}} on this router uses it."
+    },
     "none": {
-      "title": "Phones can’t find this home from outside",
+      "title": "This home can’t be reached from outside",
       "text": "Your provider shares one address between many homes, so nothing outside leads to yours. A VPS in Iran works on this line.",
       "useVps": "Use a VPS in Iran",
       "ask": "Some providers give a home its own public IP if you ask. Two modems in a row?",
@@ -664,7 +670,7 @@
     },
     "notReached": {
       "title": "The check didn’t get through",
-      "text": "The router called <ip>{{ip}}</ip>, port {{port}}, from abroad and got no answer. Phones in Iran may still get in. You see it at the end, with the first phone.",
+      "text": "The router called <ip>{{ip}}</ip>, port {{port}}, from abroad and got no answer. People in Iran may still be able to connect. You see it at the end, with the first connection.",
       "see": "See the port forward"
     },
     "sign": {
@@ -687,7 +693,7 @@
       "noKey": "Paste the key."
     },
     "vpsCheck": {
-      "foreign": "This address isn’t in Iran. Phones and this router reach the VPS over domestic lines, so use one in Iran.",
+      "foreign": "This address isn’t in Iran. People and this router reach the VPS over domestic lines, so use one in Iran.",
       "unreachable": "Nothing answers there on SSH port {{port}}. See if the address is right and the VPS is on.",
       "login_failed": "The VPS answered, but it didn’t accept this password for {{user}}. Type it again, or sign in with a key.",
       "key_failed": "The VPS answered, but it didn’t accept this key for {{user}}. Use another key, or sign in with a password.",
@@ -707,13 +713,15 @@
       "inIran": "The address is in Iran",
       "free": "Port {{port}} is free",
       "freeText": "Nothing on it was changed yet.",
-      "otherPort": "Phones will use port {{port}}",
-      "otherPortText": "{{holder}} uses port 443 there. It stays as it is."
+      "otherPort": "People will connect to port {{port}}",
+      "otherPortText": "{{holder}} uses port {{wanted}} there. It stays as it is.",
+      "portStays": "The port wasn’t changed",
+      "loginForPort": "Sign in to the VPS again to change the port."
     },
     "host": {
-      "title": "Which address do phones use?",
+      "title": "Which address do people connect to?",
       "text": "It is part of every QR code. If it changes, people need a new code.",
-      "label": "Address for phones",
+      "label": "Address people connect to",
       "ip": "<ip>{{ip}}</ip>, works right away. Your provider may change it one day.",
       "ipLater": "The router finds it when you apply. Your provider may change it one day.",
       "own": "My own domain",
@@ -730,7 +738,7 @@
       "elsewhere": "Leads to {{address}}, not to this home",
       "record": "Add this record where you manage the domain.",
       "proxied": "The domain goes through a proxy",
-      "proxiedText": "Turn the proxy off for this record, so phones come straight here.",
+      "proxiedText": "Turn the proxy off for this record, so people come straight here.",
       "useIp": "Use the public IP",
       "useDomain": "Use this domain"
     },
@@ -740,8 +748,7 @@
       "first": "{{name}} connects first",
       "off": "Turned off",
       "offText": "People away from home can’t connect any more.",
-      "loginAgain": "Sign in to the VPS again. The router keeps a login for half an hour.",
-      "promise": "Applying takes about a minute, and the home network drops out for a moment. The VPN server is set up after that. If the panel can’t be reached again within 3 minutes, everything goes back."
+      "loginAgain": "Sign in to the VPS again. The router keeps a login for half an hour."
     },
     "run": {
       "title": "Your home network is ready",
@@ -759,7 +766,7 @@
       "notAgain": "Couldn’t start again",
       "usePort": "Use port {{port}}",
       "gone": "Is the VPS gone?",
-      "pickSite": "Choose a site"
+      "pickSite": "Choose a Reality target"
     },
     "signAgain": {
       "title": "Sign in to the VPS once more",
@@ -808,7 +815,7 @@
       "anotherText": "Turn Wi-Fi off on it, then scan this in the app. The code is only for {{name}}."
     },
     "connected": {
-      "title": "{{name}}’s phone is connected",
+      "title": "{{name}} is connected",
       "lead": "The VPN server is ready to use. You can turn Wi-Fi on again on the phone.",
       "reached": "Reached from outside",
       "modem": "Through port {{port}} on your modem",
@@ -818,7 +825,7 @@
       "anotherText": "They get a code of their own."
     },
     "noPhone": {
-      "title": "{{name}}’s phone hasn’t connected",
+      "title": "{{name}} hasn’t connected",
       "port": {
         "nothing_one": "Nothing arrived on port {{port}} in {{count}} minute.",
         "nothing_other": "Nothing arrived on port {{port}} in {{count}} minutes.",
@@ -849,8 +856,8 @@
       "anywhere": "Anywhere",
       "code": "Does the app have the whole code?",
       "codeText": "Delete {{name}} in the app, then scan the code again.",
-      "clock": "Is the phone’s clock right?",
-      "clockText": "Let the phone set its date and time by itself.",
+      "clock": "Is the clock on that device right?",
+      "clockText": "Let the device set its date and time by itself.",
       "allRight2": "Both are right?",
       "allRight3": "All three are right?",
       "isOpen": "Both are right? The port is open, so try it once more over another mobile network.",
@@ -862,7 +869,7 @@
       "still": "Still no connection"
     },
     "draw": {
-      "notChosen": "way in not chosen yet",
+      "notChosen": "way not chosen yet",
       "needsForward": "needs a port forward",
       "noAnswer": "no answer from abroad",
       "cantGetIn": "can’t get in",

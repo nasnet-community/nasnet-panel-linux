@@ -77,13 +77,13 @@ describe("RouterDrawing", () => {
 
         it("tells who comes in and past what", () => {
             render(<RouterDrawing ports={ports} wifi up={lines} paths={paths} title="VPN server is working" away={{ via: "modem", state: "live", count: 2, address: "203.0.113.57" }} />)
-            expect(words()).toContain("VPN server is working. Phones away from home, 2 connected: connected. Your modem, 203.0.113.57, over Home fiber: working. Foreign sites: not working.")
+            expect(words()).toContain("VPN server is working. People away from home, 2 connected: connected. Your modem, 203.0.113.57, over Home fiber: working. Foreign sites: not working.")
             expect(words()).not.toContain("Domestic sites")
         })
 
         it("tells what is wrong", () => {
             const { rerender } = render(<RouterDrawing ports={ports} wifi up={lines} away={{ via: "vps", state: "idle", viaState: "down", note: "doesn't answer", address: "192.0.2.45" }} />)
-            expect(words()).toContain("Phones away from home: not connected. VPS in Iran, 192.0.2.45, doesn't answer, over Home fiber: not working.")
+            expect(words()).toContain("People away from home: not connected. VPS in Iran, 192.0.2.45, doesn't answer, over Home fiber: not working.")
             rerender(<RouterDrawing ports={ports} wifi up={lines} away={{ via: "vps", name: "Sara's phone", state: "down", viaState: "live", block: { label: "Provider's firewall", detail: "probably closed" } }} />)
             expect(words()).toContain("Sara's phone: can't connect. VPS in Iran, over Home fiber: working. Provider's firewall, probably closed.")
             rerender(<RouterDrawing ports={ports} wifi up={lines} away={{ via: "modem", state: "live", lost: { name: "Reza and Mina", address: "203.0.113.57", note: "nobody answers here" } }} />)
@@ -92,7 +92,7 @@ describe("RouterDrawing", () => {
 
         it("doesn't call anybody connected over a line that is down", () => {
             render(<RouterDrawing ports={ports} wifi up={[{ ...up[0], state: "down" }, up[1]]} away={{ via: "direct", state: "live" }} />)
-            expect(words()).toContain("Phones away from home, over Home fiber: not connected.")
+            expect(words()).toContain("People away from home, over Home fiber: not connected.")
         })
 
         it("counts nobody in words", () => {
@@ -106,7 +106,7 @@ describe("RouterDrawing", () => {
             const before = place()
             await act(() => i18n.changeLanguage("fa"))
             expect(place()).toEqual(before)
-            expect(screen.getByText("گوشی های بیرون از خانه")).toHaveAttribute("dir", "auto")
+            expect(screen.getByText("افراد بیرون از خانه")).toHaveAttribute("dir", "auto")
             expect(screen.getByText("2 نفر وصل هستند")).toBeInTheDocument()
             expect(words()).toContain("مودم شما")
         })

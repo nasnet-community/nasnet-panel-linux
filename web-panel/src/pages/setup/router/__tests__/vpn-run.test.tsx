@@ -247,7 +247,7 @@ describe("when it stops", () => {
         const run = homeRunFailed.no_site
         open({ ...run, steps: run.steps.map((s) => (s.state === "failed" ? { ...s, detail: "It looked at 40 sites." } : s)) })
         expect(await screen.findByText("It looked at 40 sites.")).toBeInTheDocument()
-        expect(screen.getByRole("link", { name: "Choose a site" })).toHaveAttribute("href", "/vpn-server")
+        expect(screen.getByRole("link", { name: "Choose a Reality target" })).toHaveAttribute("href", "/vpn-server")
     })
 
     it("says why it stopped the next time, after signing in", async () => {
@@ -312,7 +312,7 @@ describe("the first phone", () => {
 
         j.say(firstConnected)
         await later(2500)
-        await page("Sara’s phone is connected")
+        await page("Sara is connected")
         expect(screen.getByText("Through port 443 on your modem")).toBeInTheDocument()
         expect(screen.getByRole("link", { name: /Add another person/ })).toHaveAttribute("href", "/vpn-server")
         await w.user.click(button("Open the dashboard"))
@@ -338,7 +338,7 @@ describe("the first phone", () => {
 
     it("asks about the phone, the app and the modem after two minutes", async () => {
         const w = open(homeRunDoneByHand, { "GET /home-vpn": viewByHand, "GET /home-vpn/first": firstNothingArrives, "GET /home-vpn/check": checkNoAnswer })
-        await page("Sara’s phone hasn’t connected")
+        await page("Sara hasn’t connected")
         expect(screen.getByText("Nothing arrived on port 443 in 2 minutes. Check these three, from the top.")).toBeInTheDocument()
         expect(await screen.findByRole("link", { name: "Open the modem’s page" })).toHaveAttribute("href", "http://192.168.1.1")
         expect(within(screen.getByText("Send to").parentElement!).getByText("192.168.1.34")).toBeInTheDocument()
@@ -354,14 +354,14 @@ describe("the first phone", () => {
 
     it("leaves the modem out when the port is known to be open", async () => {
         open(homeRunDone, { "GET /home-vpn/first": firstNothingArrives, "GET /home-vpn/check": checkReached })
-        await page("Sara’s phone hasn’t connected")
+        await page("Sara hasn’t connected")
         expect(screen.queryByText("Does the modem let it in?")).not.toBeInTheDocument()
         expect(screen.getByText(/The port is open/)).toBeInTheDocument()
     })
 
     it("looks at the code when something did arrive", async () => {
         open(homeRunDone, { "GET /home-vpn/first": firstWrongCode })
-        await page("Sara’s phone hasn’t connected")
+        await page("Sara hasn’t connected")
         expect(screen.getByText(/^Something arrived on port 443, but nobody got in/)).toBeInTheDocument()
         expect(screen.getByText("Does the app have the whole code?")).toBeInTheDocument()
         expect(screen.queryByText("Is Wi-Fi off on the phone?")).not.toBeInTheDocument()
@@ -369,7 +369,7 @@ describe("the first phone", () => {
 
     it("asks about the provider's firewall for a VPS", async () => {
         const w = open(homeRunDoneVPS, { "GET /home-vpn": viewVPS, "GET /home-vpn/first": firstNothingArrives })
-        await page("Sara’s phone hasn’t connected")
+        await page("Sara hasn’t connected")
         expect(screen.getByText("Nothing reached the VPS in 2 minutes. Check these two, from the top.")).toBeInTheDocument()
         expect(screen.getByText("Does the VPS provider let it in?")).toBeInTheDocument()
         expect(screen.queryByText("Does the modem let it in?")).not.toBeInTheDocument()
@@ -380,7 +380,7 @@ describe("the first phone", () => {
         const w = open(homeRunDone, { "GET /home-vpn": { ...viewOn, modem: { ...viewOn.modem!, outside: "unknown" } }, "GET /home-vpn/check": checkModemOpens })
         await page("Scan this with Sara’s phone")
         await w.user.click(button("Not connecting?"))
-        await page("Sara’s phone hasn’t connected")
+        await page("Sara hasn’t connected")
         expect(screen.getByText("Nothing has arrived on port 443 yet. Check these three, from the top.")).toBeInTheDocument()
     })
 

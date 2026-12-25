@@ -58,6 +58,10 @@ export interface VPSCheckRequest {
     password: string
     key: string
     key_passphrase: string
+    /** The port people should use. Left out it is the usual one. */
+    port?: number
+    /** A login the panel still holds, to look again without typing it. */
+    login_id?: string
 }
 
 export type HomeVPNCheckRequest = PublicIPCheckRequest | VPSCheckRequest
@@ -86,6 +90,9 @@ export interface PublicIPCheck {
     forward: { proto: "tcp"; from_port: number; to_address: string; to_port: number }
     called: boolean
     call: "" | "ok" | "failed" | "no_outside_line" | "no_address"
+    /** What has the port on this router, and another one that is free. */
+    port_taken_by: string
+    port_free: number
 }
 
 export type VPSResult =
@@ -109,8 +116,8 @@ export interface VPSCheck {
     arch: string
     firewall: string
     port: number
-    /** What holds port 443 there, "" when nothing does. */
-    port_443_by: string
+    /** What has the port that was asked for, when `port` is another one. */
+    port_taken_by: string
     /** Only with ready. */
     login_id: string
     /** How long the panel still remembers the login. */
@@ -137,7 +144,16 @@ export type SiteFoundIn = "nearby" | "hosting" | "known" | "by_hand"
 export interface HomeVPNPerson {
     subscription_id: number
     name: string
+    /** The switch. `stopped` can still keep them out. */
     on: boolean
+    stopped: "" | "limit" | "ended"
+    /** Both directions, 0 for none. */
+    limit_bytes: number
+    /** Since it was last reset. */
+    used_bytes: number
+    ends_at: string | null
+    /** Made under Subscriptions, and may be used elsewhere too. */
+    shared: boolean
     online: boolean
     last_seen: string | null
     /** The code this person has is out of date. */
@@ -145,6 +161,23 @@ export interface HomeVPNPerson {
     used_today_bytes: number
     /** Right now, both directions. */
     bits_per_second: number
+}
+
+export interface NewHomeVPNPerson {
+    name: string
+    /** Left out: no limit. */
+    limit_bytes?: number
+    /** Left out: no end. */
+    ends_at?: string
+}
+
+/** What is left out stays as it is. */
+export interface HomeVPNPersonChange {
+    name?: string
+    limit_bytes?: number
+    ends_at?: string
+    no_end?: boolean
+    reset_used?: boolean
 }
 
 export interface HomeVPNLink {
@@ -239,6 +272,8 @@ export interface HomeVPNRun {
     id: string
     way: HomeVPNWay | ""
     phase: HomeVPNPhase
+    /** The one it sets up. 0 while nobody knows. */
+    port: number
     attempt: number
     steps: HomeVPNStep[]
     error: HomeVPNError | null

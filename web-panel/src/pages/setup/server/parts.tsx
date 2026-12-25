@@ -240,7 +240,7 @@ export function RecordTable({ rows }: { rows: RecordRow[] }) {
     )
 }
 
-function CopyValue({ value }: { value: string }) {
+export function CopyValue({ value }: { value: string }) {
     const { t } = useTranslation("setupServer")
     const [copied, copy] = useCopy()
     return (

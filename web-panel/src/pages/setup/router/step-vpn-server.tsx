@@ -5,7 +5,8 @@ import { Reveal, Swap } from "@/components/motion"
 import { Input } from "@/components/ui/input"
 import type { HomeVPNWay } from "@/lib/types/home-vpn"
 import { onWay, type VPNServerAnswer } from "./answers"
-import { Choices, Note } from "./parts"
+import { Choices, Note, TextButton } from "./parts"
+import { newNickname } from "./rules"
 import { Screen, WHY_ID } from "./shell"
 import type { Away } from "./shown"
 import { usePublicIP } from "./use-public-ip"
@@ -47,7 +48,7 @@ export function StepVPNServer() {
 
     return (
         <Screen
-            id="vpnServer" title={t("vpnServer.title")} lead={t("vpnServer.lead", { line: line?.name ?? "" })}
+            id="vpnServer" title={t("vpnServer.title")} lead={t("vpnServer.lead")}
             back={<Button variant="outline" onClick={back}>{t("back")}</Button>} why={why}
             next={<Button type="submit" disabled={!!why} aria-describedby={WHY_ID}>{t("next")}</Button>}
             onSubmit={() => {
@@ -70,7 +71,10 @@ export function StepVPNServer() {
                     : <PublicIPPart ip={ip} onVPS={() => pick("vps")} />}
             </Swap>
             <Reveal open={asks && !closed}>
-                <label htmlFor={`${id}-person`} className="mb-2 block text-sm font-medium">{t("vpnServer.person")}</label>
+                <div className="mb-2 flex items-baseline justify-between gap-3">
+                    <label htmlFor={`${id}-person`} className="text-sm font-medium">{t("vpnServer.person")}</label>
+                    <TextButton onClick={() => set({ person: newNickname() })}>{t("wifi.anotherName")}</TextButton>
+                </div>
                 <Input
                     id={`${id}-person`} className="h-11" value={v.person} maxLength={64} autoComplete="off" aria-describedby={`${id}-person-help`}
                     onChange={(e) => set({ person: e.target.value })}

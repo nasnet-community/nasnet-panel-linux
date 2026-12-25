@@ -23,7 +23,7 @@ export function Failed({ data, run }: { data: TabData; run: HomeVPNRun }) {
     const setUp = useSetUpHomeVPN()
     const { error } = run
     const code = error?.code ?? ""
-    const port = portOf(view)
+    const port = portOf(view, run)
     const way = wayOf(view, run)
     const free = Number(error?.params?.free) || 0
     const first = view.people[0]?.name

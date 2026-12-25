@@ -67,10 +67,10 @@ describe("which page it is", () => {
 describe("what is said about the check", () => {
     it("never claims more than was seen", () => {
         const unseen = { ...viewOn, connected: 0, modem: { ...viewOn.modem!, outside: "unknown" as const, checked_at: null } }
-        expect(told("working").lead).toBe("Phones can get in. Checked 10 minutes ago.")
+        expect(told("working").lead).toBe("People can connect. Checked 10 minutes ago.")
         expect(told("working", unseen).lead).toMatch(/couldn’t be checked from outside/)
-        expect(told("working", { ...unseen, connected: 1 }).lead).toBe("Phones can get in.")
-        expect(told("working", viewVPS).lead).toBe("Phones can get in. Checked 3 seconds ago.")
+        expect(told("working", { ...unseen, connected: 1 }).lead).toBe("People can connect.")
+        expect(told("working", viewVPS).lead).toBe("People can connect. Checked 3 seconds ago.")
         expect(awayOf("working", unseen).state).toBe("wait")
     })
 })
@@ -89,6 +89,8 @@ describe("what went wrong", () => {
         expect(problemWords({ code: "from_later", params: null, message: "Something new." }).next).toBe("Something new.")
         expect(reasonOf(new ApiError("The VPS doesn't answer.", undefined, 409, { code: "vps_unreachable" }))).toBe("The VPS stopped answering")
         expect(reasonOf(new Error("boom"))).toBe("boom")
+        const verdicts = [{ rule: "setup_vpn_server", level: "reject", field: "vpn_server.person", message: "Raise the limit or reset the usage first." }]
+        expect(reasonOf(new ApiError("some answers need to change first", undefined, 400, { verdicts }))).toBe(verdicts[0].message)
     })
 
     it.each([0, undefined])("names no port when none is free: %s", async (free) => {

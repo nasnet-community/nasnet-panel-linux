@@ -37,7 +37,7 @@ function addressOf(view: HomeVPNView, via: Away["via"]): string | undefined {
 function setupNews(via: Away["via"], view: HomeVPNView, run?: HomeVPNRun): Partial<Away> {
     const step = (id: string) => run?.steps.find((s) => s.id === id)?.state
     if (via === "vps") return { viaState: "wait", answers: step("sign_in") === "ok" }
-    if (step("modem") === "ok") return { viaState: "live", note: t("open", { port: portOf(view) }) }
+    if (step("modem") === "ok") return { viaState: "live", note: t("open", { port: portOf(view, run) }) }
     return { viaState: "wait", note: step("modem") === "warn" ? t("forward") : undefined }
 }
 

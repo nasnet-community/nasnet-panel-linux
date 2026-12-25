@@ -1,39 +1,59 @@
 import { useTranslation } from "react-i18next"
-import { TextAction } from "@/components/router/parts"
-import { Fact, Facts, Mono } from "@/pages/setup/server/parts"
-import { lineName, portOf, wayOf } from "./story"
+import { Globe, Server, TriangleAlert } from "lucide-react"
+import { Alert, AlertDescription, AlertTitle } from "@nasnet-community/ui"
+import { Segment } from "@/components/router/parts"
+import { Button } from "@/components/ui/button"
+import { ltr } from "@/lib/net-format"
+import { CopyValue, Mono } from "@/pages/setup/server/parts"
+import { lineName, portOf } from "./story"
 import type { TabData } from "./types"
 
-/** How phones get in: the way, the address and the site. */
+/** What people connect through, and the address and port they end up at. */
 export function WayFacts({ data: { kind, view, open } }: { data: TabData }) {
     const { t } = useTranslation("homeVpn")
-    const vps = view.way === "vps"
-    const port = portOf(view)
-    const openOn = kind === "switched_off" ? "off" : vps ? "onVps" : kind === "port_closed" ? "closed" : view.modem?.opened_by === "none" || kind === "line_down" ? "plain" : "onModem"
+    const way = view.way || "public_ip"
+    // The port of a VPS is opened by its install, not by a modem here.
+    const port = kind === "switched_off" ? "off"
+        : way === "vps" ? "onVps"
+        : kind === "port_closed" ? "closed"
+        : view.modem?.opened_by === "none" || kind === "line_down" ? "plain" : "onModem"
     return (
-        <Facts className="md:[&>div]:grid-cols-[80px_minmax(0,1fr)_auto]">
-            <Fact label={t("fact.way")} value={t(`way.${view.way || "public_ip"}`)} onChange={() => open({ what: "way" })} />
-            <Fact
-                label={t("fact.address")}
-                value={<Mono>{view.host}</Mono>}
-                detail={t(`fact.port.${openOn}`, { port, line: lineName(view) })}
-                // The address of a VPS is the VPS's own.
-                onChange={vps ? undefined : () => open({ what: "address" })}
+        <div>
+            <p className="mb-1.5 text-sm font-semibold">{t("fact.way")}</p>
+            <Segment
+                size="lg"
+                label={t("fact.way")}
+                value={way}
+                options={[
+                    { value: "public_ip", label: t("way.public_ip"), icon: Globe },
+                    { value: "vps", label: t("way.vps"), icon: Server },
+                ]}
+                // Only asks. It stays where it is until the wizard is through with the other one.
+                onChange={() => open({ what: "way" })}
             />
-            {view.site && (
-                <Fact
-                    label={t("fact.site")}
-                    value={<bdi dir="ltr">{view.site.name}</bdi>}
-                    detail={t("fact.siteSub")}
-                    problem={view.site.ok ? undefined : { level: "warn", text: t("fact.siteBad") }}
-                    onChange={() => open({ what: "site" })}
-                />
-            )}
-        </Facts>
+            <div className="mt-2 flex items-center gap-2 rounded-md border border-border bg-surface-alt py-2 ps-3.5 pe-1.5">
+                <div className="min-w-0 flex-1">
+                    {view.host && <p className="font-medium [overflow-wrap:anywhere]"><Mono>{view.host}</Mono></p>}
+                    <p className="text-sm text-text-secondary">{t(`fact.port.${port}`, { port: portOf(view), line: lineName(view) })}</p>
+                </div>
+                {view.host && <CopyValue value={view.host} />}
+            </div>
+        </div>
     )
 }
 
-export function RemoveLink({ data: { view, run, open } }: { data: TabData }) {
+/** A target that went bad stays in sight. The good one is behind the three dots. */
+export function TargetProblem({ data: { view, open } }: { data: TabData }) {
     const { t } = useTranslation("homeVpn")
-    return <TextAction className="mt-auto self-start" onClick={() => open({ what: "remove", view, way: wayOf(view, run) })}>{t("remove.button")}</TextAction>
+    if (!view.site || view.site.ok) return null
+    return (
+        <Alert variant="warning">
+            <TriangleAlert />
+            <AlertTitle>{t("fact.site")}</AlertTitle>
+            <AlertDescription>
+                <p className="[overflow-wrap:anywhere]">{t("fact.siteBad", { site: ltr(view.site.name) })}</p>
+                <Button variant="outline" size="sm" className="mt-2.5 max-md:h-11" onClick={() => open({ what: "site" })}>{t("fact.siteOther")}</Button>
+            </AlertDescription>
+        </Alert>
+    )
 }

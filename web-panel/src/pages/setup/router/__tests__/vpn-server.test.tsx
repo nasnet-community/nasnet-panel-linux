@@ -5,7 +5,7 @@ import { toast } from "@/lib/toast"
 import type { HomeVPNCheck } from "@/lib/types/home-vpn"
 import type { SetupRequest } from "@/lib/types/setup"
 import {
-    PUBLIC_IP, VPS_IP, checkDirect, checkIdle, checkMaybeShared, checkModemOpens, checkNoAnswer, checkNoOutsideLine, checkNoPublicIP, checkNotReached, checkPortTaken, checkReached,
+    PUBLIC_IP, VPS_IP, checkDirect, checkIdle, checkMaybeShared, checkModemOpens, checkNoAnswer, checkNoOutsideLine, checkNoPublicIP, checkNotReached, checkPortTaken, checkPortTakenHere, checkReached,
     checkRefused, checkRunning, publicIPRequest, vpnServerVerdicts, vpsCheckRequest, vpsCheckRunning, vpsForeign, vpsHasAgent, vpsHasXray, vpsHostKeyChanged, vpsLoginFailed,
     vpsMissingTool, vpsNeedsRoot, vpsNoSpace, vpsReady, vpsReadyOtherPort, vpsRequest, vpsUnreachable, vpsUnsupported,
 } from "@/test/fixtures/home-vpn"
@@ -13,7 +13,7 @@ import { currentSetup, detectOneLine, domainElsewhere, domainHere, planGood, rou
 import { NO_ANSWERS, type VPNServerAnswer } from "../answers"
 import { PASSWORD, chosen, named, noAnswer, openWizard } from "./open"
 
-const STEP = "How do phones reach this router?"
+const STEP = "How do people connect from outside?"
 const REVIEW = "Check it, then apply"
 const SECRET = "sample-pass-22"
 const page = (name: string) => screen.findByRole("heading", { level: 1, name })
@@ -25,7 +25,7 @@ const password = () => screen.getByLabelText("Password", PASS)
 const row = (label: string) => screen.getByText(label, { selector: "dt" }).parentElement!
 const server = (over: Partial<VPNServerAnswer> = {}) => ({ ...named(), vpnServer: { ...NO_ANSWERS.vpnServer, on: true, ...over } })
 const signedIn: Partial<VPNServerAnswer> = {
-    way: "vps", person: "Sara", loginId: "login-1", vps: { address: VPS_IP, sshPort: 22, user: "root", system: "Ubuntu 24.04", port: 443, port443By: "" },
+    way: "vps", person: "Sara", loginId: "login-1", vps: { address: VPS_IP, sshPort: 22, user: "root", system: "Ubuntu 24.04", port: 443, wanted: 0, takenBy: "" },
 }
 
 /** The router's check: idle until somebody asks, then the answers in order. The last one stays. */
@@ -38,6 +38,14 @@ function checks(...after: (HomeVPNCheck | ApiError)[]) {
             return { id: "c1" }
         },
     }
+}
+/** Types another port into the dialog that asks for one. */
+async function pickPort(w: ReturnType<typeof openWizard>, port: string, from = "Change Port") {
+    await w.user.click(await screen.findByRole("button", { name: from }))
+    const field = within(await screen.findByRole("dialog", { name: "Which port do people connect to?" })).getByLabelText("Port")
+    await w.user.clear(field)
+    await w.user.type(field, `${port}{Enter}`)
+    return field
 }
 /** The Wi-Fi password is gone after a reload, and without it there is no plan yet. */
 const noWifi = { "GET /network/wifi/radios": [] }
@@ -133,9 +141,18 @@ describe("the public IP", () => {
         // The drawing says it too.
         expect(screen.getByText(PUBLIC_IP, { selector: ".font-mono" })).toBeInTheDocument()
         expect(w.sent("POST /home-vpn/check")).toEqual([{ kind: "public_ip", interface_id: 1, outside_interface_id: 2, port: 443, call: false }])
-        expect(button("Next")).toHaveAccessibleDescription("Name the first person")
 
-        await w.user.type(screen.getByLabelText("Who connects first?"), "Sara")
+        // Nobody has to think of a name.
+        const who = screen.getByLabelText("Who connects first?")
+        const offered = (who as HTMLInputElement).value
+        expect(offered).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+$/)
+        expect(button("Next")).toBeEnabled()
+        vi.spyOn(crypto, "getRandomValues").mockImplementation((n) => n)
+        await w.user.click(button("Suggest another"))
+        expect(who).toHaveValue("Brave Deer")
+        await w.user.clear(who)
+        expect(button("Next")).toHaveAccessibleDescription("Name the first person")
+        await w.user.type(who, "Sara")
         await w.user.click(button("Next"))
         await page(REVIEW)
         await waitFor(() => expect((w.sent("POST /network/setup/plan").at(-1) as SetupRequest).vpn_server).toEqual(publicIPRequest))
@@ -196,9 +213,57 @@ describe("the public IP", () => {
         await waitFor(() => expect(w.sent("POST /home-vpn/check").at(-1)).toMatchObject({ port: 8443, call: false }))
     })
 
+    it("checks again for a port that was picked, and says how that went", async () => {
+        const w = openStep(checks(checkModemOpens), { way: "public_ip", person: "Sara" })
+        await screen.findByText("The modem can open port 443")
+        const field = await pickPort(w, "70000")
+        expect(field).toHaveAccessibleDescription("Type a number from 1 to 65535.")
+        // Nobody has a code yet.
+        expect(screen.queryByText("Everyone needs a new QR code after this.")).not.toBeInTheDocument()
+        expect(w.sent("POST /home-vpn/check")).toHaveLength(1)
+        await w.user.clear(field)
+        await w.user.type(field, "۲۰۵۳{Enter}")
+        expect(await screen.findByText("The modem can open port 2053")).toBeInTheDocument()
+        expect(screen.queryByRole("dialog")).not.toBeInTheDocument()
+        expect(w.sent("POST /home-vpn/check").at(-1)).toMatchObject({ port: 2053, call: false })
+        await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    })
+
+    it.each([["the port forward", checkPortTaken, null], ["a call that got no answer", checkNotReached, null], ["its port forward", checkNotReached, "See the port forward"]])(
+        "offers any other port beside %s", async (_, answer, first) => {
+            const w = openStep(checks(answer), { way: "public_ip", person: "Sara" })
+            if (first) await w.user.click(await screen.findByRole("button", { name: first }))
+            await pickPort(w, "2053", "Choose another port")
+            await waitFor(() => expect(w.sent("POST /home-vpn/check").at(-1)).toMatchObject({ port: 2053, call: false }))
+        })
+
+    it("wants another port when something on this router has this one", async () => {
+        const w = openStep(checks(checkPortTakenHere, checkModemOpens), { way: "public_ip", person: "Sara" })
+        expect(await screen.findByText("Port 443 is taken")).toBeInTheDocument()
+        expect(screen.getByText("nginx on this router uses it.")).toBeInTheDocument()
+        expect(screen.queryByText("The modem can open port 443")).not.toBeInTheDocument()
+        expect(button("Choose another port")).toBeInTheDocument()
+        expect(button("Next")).toBeDisabled()
+        expect(button("Next")).toHaveAccessibleDescription("Choose another port first")
+        await w.user.click(button("Use port 8443 instead"))
+        expect(await screen.findByText("The modem can open port 8443")).toBeInTheDocument()
+        expect(button("Next")).toBeEnabled()
+        await waitFor(() => expect(toast.success).toHaveBeenCalledTimes(1))
+    })
+
+    it("says that the port somebody picked is taken too, and suggests none when there is none", async () => {
+        const taken = { ...checkPortTakenHere, public_ip: { ...checkPortTakenHere.public_ip!, port_taken_by: "another program", port_free: 0 } }
+        const w = openStep(checks(checkModemOpens, taken), { way: "public_ip", person: "Sara" })
+        await pickPort(w, "2053")
+        expect(await screen.findByText("Port 2053 is taken")).toBeInTheDocument()
+        await waitFor(() => expect(toast.info).toHaveBeenCalledWith("Port 2053 is taken"))
+        expect(screen.queryByRole("button", { name: /^Use port/ })).not.toBeInTheDocument()
+        expect(button("Choose another port")).toBeInTheDocument()
+    })
+
     it("sends a home without a public IP to a VPS, or on anyway", async () => {
         const w = openStep(checks(checkNoPublicIP), { way: "public_ip", person: "Sara" })
-        expect(await screen.findByText("Phones can’t find this home from outside")).toBeInTheDocument()
+        expect(await screen.findByText("This home can’t be reached from outside")).toBeInTheDocument()
         expect(card(/^Public IP/)).toHaveAccessibleDescription(/Not on this line/)
         expect(button("Next")).toHaveAccessibleDescription("This line needs a VPS")
         await w.user.click(button("Use it anyway"))
@@ -360,8 +425,88 @@ describe("the VPS", () => {
     it("names the port when something else has 443", async () => {
         const w = openStep(checks(vpsReadyOtherPort), { way: "vps", person: "Sara" })
         await signIn(w)
-        expect(await screen.findByText("Phones will use port 8443")).toBeInTheDocument()
+        expect(await screen.findByText("People will connect to port 8443")).toBeInTheDocument()
         expect(screen.getByText(/nginx uses port 443 there/)).toBeInTheDocument()
+    })
+
+    const readyAt = (port: number, takenBy = "") => ({ ...vpsReady, vps: { ...vpsReady.vps!, port, port_taken_by: takenBy, login_id: "login-2" } })
+    const again = { ...vpsCheckRequest, password: "", port: 2053, login_id: "login-1" }
+
+    it("looks for another port with the login it has", async () => {
+        let answer: HomeVPNCheck = vpsCheckRunning
+        const w = openStep({ ...checks(checkIdle), "GET /home-vpn/check": () => answer }, signedIn)
+        await screen.findByText("Port 443 is free")
+        await pickPort(w, "2053")
+        await waitFor(() => expect(w.sent("POST /home-vpn/check")).toEqual([again]))
+        expect(button("Next")).toHaveAccessibleDescription("Checking the VPS")
+        expect(button("Change VPS in Iran")).toBeDisabled()
+        expect(screen.queryByText("Port 443 is free")).not.toBeInTheDocument()
+
+        answer = readyAt(2053)
+        expect(await screen.findByText("Port 2053 is free")).toBeInTheDocument()
+        expect(toast.success).toHaveBeenCalledWith("People will connect to port 2053")
+        expect(button("Next")).toBeEnabled()
+        // The old login is gone with this check.
+        expect(kept(w)).toContain("login-2")
+        expect(kept(w)).not.toContain("login-1")
+    })
+
+    it("names the port it got when that one is taken there", async () => {
+        const w = openStep(checks(readyAt(8443, "nginx")), signedIn)
+        await pickPort(w, "2053")
+        expect(await screen.findByText("People will connect to port 8443")).toBeInTheDocument()
+        expect(screen.getByText("nginx uses port 2053 there. It stays as it is.")).toBeInTheDocument()
+        expect(toast.info).toHaveBeenCalledWith("People will connect to port 8443")
+    })
+
+    it.each([
+        ["the check finds out", checks(vpsLoginFailed, readyAt(2053))],
+        ["the router says so", (() => {
+            const after = checks(readyAt(2053))
+            let gone = true
+            return {
+                ...after,
+                "POST /home-vpn/check": () => {
+                    if (!gone) return after["POST /home-vpn/check"]()
+                    gone = false
+                    return new ApiError("Sign in to the VPS again.", undefined, 409, { code: "vps_login_gone" })
+                },
+            }
+        })()],
+    ])("asks for the login when it is gone, and keeps the port: %s", async (_, answers) => {
+        const w = openStep(answers, signedIn)
+        await pickPort(w, "2053")
+        expect(await screen.findByLabelText("VPS address")).toHaveValue(VPS_IP)
+        expect(toast.error).toHaveBeenCalledWith("Sign in to the VPS again to change the port.")
+        expect(button("Next")).toBeDisabled()
+        expect(kept(w)).not.toContain("login-1")
+        await w.user.type(password(), `${SECRET}{Enter}`)
+        expect(await screen.findByText("Port 2053 is free")).toBeInTheDocument()
+        expect(w.sent("POST /home-vpn/check").at(-1)).toEqual({ ...vpsCheckRequest, port: 2053 })
+    })
+
+    it.each([
+        ["the VPS is silent", checks(vpsUnreachable), "Nothing answers there on SSH port 22. See if the address is right and the VPS is on."],
+        ["the router refuses", { ...checks(checkIdle), "POST /home-vpn/check": new ApiError("Another check runs.", undefined, 409) }, "Another check runs."],
+    ])("stays on the old port when %s", async (_, answers, description) => {
+        const w = openStep(answers, signedIn)
+        await pickPort(w, "2053")
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith("The port wasn’t changed", { description }))
+        expect(await screen.findByText("Port 443 is free")).toBeInTheDocument()
+        expect(button("Next")).toBeEnabled()
+        expect(kept(w)).toContain("login-1")
+    })
+
+    it("keeps the port of a VPS that is set up already", async () => {
+        const w = openWizard({
+            view: routerEasy, url: "/setup?step=vpnServer",
+            answers: { "GET /network/setup/current": { ...currentSetup, vpn_server: { ...vpsRequest, port: 2053 } } },
+        })
+        expect(await screen.findByText("People will connect to port 2053")).toBeInTheDocument()
+        expect(screen.queryByRole("button", { name: "Change Port" })).not.toBeInTheDocument()
+        await w.user.click(button("Next"))
+        await page(REVIEW)
+        await waitFor(() => expect((w.sent("POST /network/setup/plan").at(-1) as SetupRequest).vpn_server?.port).toBe(2053))
     })
 
     it("asks for the login again after a change", async () => {
@@ -396,10 +541,10 @@ describe("the review", () => {
         expect(line.getByText("Public IP")).toBeInTheDocument()
         expect(row("VPN server")).toHaveTextContent(`${PUBLIC_IP}, port 443`)
         expect(line.getByText("Sara connects first")).toBeInTheDocument()
-        expect(screen.getByText(/The VPN server is set up after that/)).toBeInTheDocument()
+        expect(screen.getByText("Setup takes about a minute, and the home network drops out for a moment.")).toBeInTheDocument()
 
         await w.user.click(line.getByRole("button", { name: "Change VPN server" }))
-        const dialog = within(await screen.findByRole("dialog", { name: "Which address do phones use?" }))
+        const dialog = within(await screen.findByRole("dialog", { name: "Which address do people connect to?" }))
         await w.user.click(dialog.getByRole("radio", { name: /My own domain/ }))
         expect(dialog.getByRole("button", { name: "Use this domain" })).toBeDisabled()
         await w.user.type(dialog.getByLabelText("Domain"), "home.example.com")

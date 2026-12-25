@@ -205,6 +205,19 @@ const THINGS = [
 /** A name for the home Wi-Fi that says nothing about the home. */
 export const newName = () => `${KINDS[random(KINDS.length)]} ${THINGS[random(THINGS.length)]}`
 
+const MOODS = [
+    "Brave", "Bright", "Calm", "Cheerful", "Clever", "Gentle", "Golden", "Happy", "Jolly", "Kind",
+    "Little", "Lucky", "Merry", "Quick", "Quiet", "Silver", "Sunny", "Swift",
+]
+// No owl, fox or donkey: in Persian those are bad luck or an insult.
+const ANIMALS = [
+    "Deer", "Dolphin", "Eagle", "Falcon", "Gazelle", "Koala", "Lion", "Otter", "Panda", "Penguin",
+    "Robin", "Seal", "Sparrow", "Squirrel", "Swallow", "Swan", "Tiger", "Turtle",
+]
+
+/** A nickname for whoever connects first, until somebody types a real one. */
+export const newNickname = () => `${MOODS[random(MOODS.length)]} ${ANIMALS[random(ANIMALS.length)]}`
+
 /** Two made-up words and a number: easy to read out loud, too many to guess. */
 export function newPassword(): string {
     const word = () => Array.from({ length: 4 }, () => HARD[random(HARD.length)] + SOFT[random(SOFT.length)]).join("")

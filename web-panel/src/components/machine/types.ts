@@ -103,8 +103,10 @@ export type AwayState = "idle" | "wait" | "live" | "down"
 /** People away from home and their way in: over the home internet line, past a modem or a VPS. */
 export interface MachineAway {
     via: "modem" | "direct" | "vps"
-    /** "Phones away from home" when left out. */
+    /** "People away from home" when left out. */
     name?: string
+    /** Surely a phone. Else the picture has a computer beside it. */
+    phone?: boolean
     /** Under the name. How many are connected when left out. */
     sub?: string
     /** Colour of sub. Follows the state when left out. */

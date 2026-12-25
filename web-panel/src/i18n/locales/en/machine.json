@@ -32,8 +32,8 @@
     "unknown": "not checked yet"
   },
   "away": {
-    "phones": "Phones away from home",
-    "phonesShort": "Phones",
+    "phones": "People away from home",
+    "phonesShort": "People",
     "modem": "Your modem",
     "vps": "VPS in Iran",
     "connected_one": "{{n}} connected",

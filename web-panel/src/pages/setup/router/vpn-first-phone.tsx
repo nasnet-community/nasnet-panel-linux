@@ -38,7 +38,7 @@ interface PhoneProps extends VPNRunProps {
 
 const Text = ({ children }: { children: ReactNode }) => <p className="text-sm text-pretty text-text-secondary">{children}</p>
 
-/** The code for the first person, then whether their phone came in. */
+/** The code for the first person, then whether they came in. */
 export function FirstPhone(props: VPNRunProps & { result: HomeVPNRunResult }) {
     const first = useHomeVPNFirst(props.result.subscription_id)
     const { data } = first
@@ -132,7 +132,7 @@ function ThisPhone(props: PhoneProps) {
             id="scan" title={t("vpnServer.phone.title")} lead={t("vpnServer.phone.lead", { name: person })}
             back={<Button type="button" variant="outline" onClick={later}>{t("vpnServer.scan.later")}</Button>}
             next={<TextButton className="max-md:flex-1 max-md:justify-center" onClick={onStuck}>{t("vpnServer.scan.not")}</TextButton>}
-            view={{ stage: "done", ...view, away: { ...way, state: "wait", name: t("vpnServer.draw.thisPhone"), sub: t("vpnServer.draw.notConnected"), viaState: "live" } }}
+            view={{ stage: "done", ...view, away: { ...way, state: "wait", name: t("vpnServer.draw.thisPhone"), phone: true, sub: t("vpnServer.draw.notConnected"), viaState: "live" } }}
         >
             <ol>
                 <NumberedStep n={1} title={t("vpnServer.phone.open")}>
@@ -168,7 +168,7 @@ function Connected({ first, ...props }: VPNRunProps & { first: FirstConnection }
         <Screen
             id="connected" title={t("vpnServer.connected.title", { name: person })} lead={t("vpnServer.connected.lead")}
             next={<Button type="button" onClick={() => navigate("/dashboard")}>{t("done.dashboard")}</Button>}
-            view={{ stage: "done", ...home.view, away: { ...way, state: "live", count: 1, name: t("vpnServer.scan.phone", { name: person }), sub: t("vpnServer.draw.connected") } }}
+            view={{ stage: "done", ...home.view, away: { ...way, state: "live", count: 1, name: person, sub: t("vpnServer.draw.connected") } }}
         >
             <div>
                 <ul>
@@ -281,7 +281,7 @@ function NoPhone({ first, check, show, ...props }: NoPhoneProps) {
             back={<Button type="button" variant="outline" onClick={show}>{t("vpnServer.noPhone.show")}</Button>}
             next={<Button type="submit" loading={asking}>{t("wan.checkAgain")}</Button>}
             onSubmit={() => void (asking || again())}
-            view={{ stage: "done", ...home.view, away: noPhoneAway(way, t("vpnServer.scan.phone", { name: person }), port, open, t) }}
+            view={{ stage: "done", ...home.view, away: noPhoneAway(way, person, port, open, t) }}
         >
             <ol>{steps.map(({ title, body }, i) => <NumberedStep key={title} n={i + 1} title={title}>{body}</NumberedStep>)}</ol>
             <Text>{rest} <Link to={VPN_TAB} className={inText}>{t(vps || open ? "vpnServer.otherWay" : "vpnServer.noPhone.useVps")}</Link></Text>
