@@ -133,7 +133,7 @@ func (u *networkUsecase) addLinks(ctx context.Context, lan *domain.LANConfig, ds
 	if u.IfRepo != nil {
 		rows, _ := u.IfRepo.List(ctx)
 		for _, r := range rows {
-			radio[r.IfName] = r.PhyName != ""
+			radio[r.IfName] = radio[r.IfName] || r.PhyName != "" // a gone card can have the same name
 		}
 	}
 	online := false

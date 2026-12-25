@@ -64,6 +64,66 @@ func TestInterfaceRepository_UpsertIsKeyedNotIDKeyed(t *testing.T) {
 	}
 }
 
+// A replugged USB card is the same card with another radio number.
+func TestInterfaceRepository_UpsertTakesInEverythingSeen(t *testing.T) {
+	ctx := context.Background()
+	r := NewInterfaceRepository(newDB(t))
+	see := func(in domain.NetworkInterface) domain.NetworkInterface {
+		t.Helper()
+		in.Key, in.Present = "02:00:5e:00:53:01", true
+		if err := r.Upsert(ctx, &in); err != nil {
+			t.Fatal(err)
+		}
+		got, err := r.GetByKey(ctx, in.Key)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return *got
+	}
+	first := see(domain.NetworkInterface{KeyKind: "ifname", IfName: "wlan0", Source: "unknown",
+		SourceConfidence: 10, PhyName: "phy1", USBSpeedMbit: 480})
+	got := see(domain.NetworkInterface{KeyKind: "permaddr", IfName: "wlan1", PermMAC: "02:00:5e:00:53:01",
+		IDPath: "usb-2", Source: "wifi_usb", SourceConfidence: 90, PhyName: "phy2", USBSpeedMbit: 5000})
+
+	if got.ID != first.ID {
+		t.Fatalf("a second row %d for the same card", got.ID)
+	}
+	want := first
+	want.KeyKind, want.IfName, want.PermMAC, want.IDPath = "permaddr", "wlan1", "02:00:5e:00:53:01", "usb-2"
+	want.Source, want.SourceConfidence, want.PhyName, want.USBSpeedMbit = "wifi_usb", 90, "phy2", 5000
+	want.LastSeenAt, want.UpdatedAt = got.LastSeenAt, got.UpdatedAt
+	if got != want {
+		t.Errorf("got  %+v\nwant %+v", got, want)
+	}
+}
+
+func TestInterfaceRepository_AGoneCardHasNoRadio(t *testing.T) {
+	ctx := context.Background()
+	db := newDB(t)
+	r := NewInterfaceRepository(db)
+	for key, phy := range map[string]string{"k1": "phy0", "k2": "phy1", "k3": "phy2"} {
+		if err := r.Upsert(ctx, &domain.NetworkInterface{Key: key, IfName: key, PhyName: phy, Present: true}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// Gone since an older version, which kept the number.
+	if err := db.Model(&domain.NetworkInterface{}).Where("key = ?", "k3").Update("present", false).Error; err != nil {
+		t.Fatal(err)
+	}
+	if err := r.MarkAbsent(ctx, []string{"k1"}); err != nil {
+		t.Fatal(err)
+	}
+	rows, _ := r.List(ctx)
+	for _, in := range rows {
+		if want := map[string]string{"k1": "phy0"}[in.Key]; in.PhyName != want {
+			t.Errorf("%s: radio %q, want %q", in.Key, in.PhyName, want)
+		}
+		if in.Key == "k3" && in.LastSeenAt != nil {
+			t.Error("a card that was gone already was not seen now")
+		}
+	}
+}
+
 // A vanished device must keep its row and its role.
 func TestInterfaceRepository_MarkAbsentPreservesRole(t *testing.T) {
 	ctx := context.Background()

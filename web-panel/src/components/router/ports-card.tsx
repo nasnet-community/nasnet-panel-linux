@@ -89,7 +89,9 @@ export function PortsCard({ interfaces, health, home, mode, onUseForHome, onChan
     }
 
     const air = (p: NetworkInterfaceView): StripPort => {
-        const serves = isHome(p) && !!home?.wifi_name
+        const live = home?.wifi_live.state
+        // a free card isn't the home's, but Wi-Fi isn't off while the home's own card is unplugged
+        const serves = !!home?.wifi_name && (live === "failed" || (isHome(p) && live !== "off"))
         const open = <Link to="/wifi" className={TEXT_ACTION}>{t("ports.openWifi")}</Link>
         return {
             id: p.key,
@@ -98,9 +100,9 @@ export function PortsCard({ interfaces, health, home, mode, onUseForHome, onChan
             tech: full ? [...new Set(cards.map((c) => c.driver).filter(Boolean))].join(", ") || undefined : undefined,
             title: p.role === "wan" ? portTitle(p) : serves ? home!.wifi_name : t("ports.wifiOff"),
             detail: p.role === "wan" ? t(kindOf(p.slot) === "domestic" ? "ports.domesticLine" : "ports.foreignLine")
-                : serves ? t("ports.wifiDevices", { count: home!.wifi }) : undefined,
+                : !serves ? undefined : live === "failed" || live === "starting" ? t(`wifi.${live}`) : t("ports.wifiDevices", { count: home!.wifi }),
             use: p.role === "wan" ? { side: "in", icon: kindOf(p.slot) === "domestic" ? Building : SatelliteDish, state: lineIs(p) }
-                : serves ? { side: "out", icon: Smartphone, state: "live" } : undefined,
+                : serves ? { side: "out", icon: Smartphone, state: live === "on" ? "live" : live === "failed" ? "down" : "checking" } : undefined,
             action: p.role === "wan" ? undefined : full && !isHome(p) ? change(p) : open,
         }
     }

@@ -2,9 +2,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { screen, waitFor, within } from "@testing-library/react"
 import { ApiError } from "@/lib/api"
 import { toast } from "@/lib/toast"
-import type { AssignRoleRequest } from "@/lib/types/network"
+import type { AssignRoleRequest, WifiLive } from "@/lib/types/network"
 import { applied, dish, fiber, home, iface, interfaces, networkState, radio, routerHealth, spare, uplink, wifiCard } from "@/test/fixtures/network"
-import { routerAdvanced, routerEasy } from "@/test/fixtures/setup"
+import { overviewWorking, routerAdvanced, routerEasy } from "@/test/fixtures/setup"
 import { openRouterPage } from "@/test/router-page"
 
 const byHand = { method: "static" as const, static_address: "192.168.1.34/24", static_gateway: "192.168.1.1", gateway_on_link: false, dns_mode: "custom" as const, dns_servers: ["192.0.2.53"], mtu: 1492, mac: "02:aa:bb:cc:dd:ee" }
@@ -152,6 +152,13 @@ describe("Wi-Fi from two cards", () => {
         expect(ports().queryByText("wlp6s0")).not.toBeInTheDocument()
         expect(ports().queryByRole("button", { name: /wlp/ })).not.toBeInTheDocument()
         expect(ports().getAllByRole("link", { name: "Open WIFI" })).toHaveLength(1)
+    })
+
+    it.each<[WifiLive["state"], string]>([["failed", "Wi-Fi isn't working"], ["starting", "Wi-Fi is starting"], ["off", "Wi-Fi is off"]])("says so in Ports when it is %s", async (state, words) => {
+        const home = { ...overviewWorking.home, wifi_live: { state, reason: "" as const, network: "" } }
+        await openRouterPage("/wan", routerEasy, { "GET /network/overview": { ...overviewWorking, home } })
+        await screen.findByText("wlp5s0")
+        expect(await ports().findByText(words)).toBeVisible()
     })
 
     it("leaves a card that isn't part of it changeable in Advanced", async () => {

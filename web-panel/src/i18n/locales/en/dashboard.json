@@ -171,6 +171,11 @@
       "title": "Checking your lines",
       "lead": "This takes a few seconds."
     },
+    "wifiFailed": {
+      "title": "Home Wi-Fi isn’t working",
+      "unplugged": "The Wi-Fi card isn’t plugged in. Plug it back in, or connect with a cable.",
+      "not_started": "It didn’t start. The WIFI tab says what to do."
+    },
     "spareDown": {
       "title": "Sites open, but one line is out",
       "lead": "{{line}} isn’t working. The other line does its work too."
@@ -206,6 +211,8 @@
   "home": {
     "title": "Home network",
     "both": "{{wired}} by cable, {{wifi}} on {{name}}",
+    "wifiStarting": "{{wired}} by cable, {{name}} is starting",
+    "wifiFailed": "{{wired}} by cable, {{name}} isn’t working",
     "cableOnly": "{{n}} by cable",
     "connected_one": "{{n}} device connected",
     "connected_other": "{{n}} devices connected",
@@ -256,6 +263,8 @@
     "wifiNow": "{{devices}}, {{rate}} now",
     "nobody": "nobody yet",
     "off": "off",
+    "wifiStarting": "starting",
+    "wifiUnknown": "not known right now",
     "lineDown": "not working",
     "lineSlow": "slow",
     "lineWorks": "this line works",

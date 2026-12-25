@@ -426,7 +426,8 @@ func TestOverview_Names(t *testing.T) {
 			"rx_bps", "slot", "state", "today_rx", "today_tx", "tx_bps"}},
 		"vpn": {first(v, "vpns"), []string{"id", "internet_ms", "last_handshake", "line", "loss_pct", "ms_high", "ms_low", "name", "place",
 			"rx_bps", "server", "share_pct", "since", "source", "state", "today_rx", "today_tx", "tx_bps"}},
-		"home":   {v["home"], []string{"devices", "wifi", "wifi_bps", "wifi_name", "wired", "wired_bps"}},
+		"home":   {v["home"], []string{"devices", "wifi", "wifi_bps", "wifi_live", "wifi_name", "wired", "wired_bps"}},
+		"wifi":   {v["home"].(map[string]any)["wifi_live"], []string{"network", "reason", "state"}},
 		"device": {first(v["home"], "devices"), []string{"by", "ip", "mac", "name", "port", "rx_bps", "tx_bps"}},
 	} {
 		got := keys(c.got.(map[string]any))

@@ -1,10 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { render, screen, waitFor, within } from "@testing-library/react"
+import i18n from "@/i18n"
 import { WifiFields } from "@/components/network/wifi-fields"
 import { ApiError } from "@/lib/api"
 import { toast } from "@/lib/toast"
 import { wifiDraft } from "@/lib/wifi"
-import type { RadioView, WifiNetwork } from "@/lib/types/network"
+import type { RadioView, WifiLive, WifiNetwork } from "@/lib/types/network"
 import { applied, home, interfaces, lan, radio, wifiCard } from "@/test/fixtures/network"
 import { routerAdvanced, routerEasy } from "@/test/fixtures/setup"
 import { openRouterPage } from "@/test/router-page"
@@ -23,9 +24,10 @@ beforeEach(() => {
     vi.spyOn(toast, "success")
     vi.spyOn(toast, "error")
 })
-afterEach(() => {
+afterEach(async () => {
     vi.unstubAllGlobals()
     vi.restoreAllMocks()
+    await i18n.changeLanguage("en")
 })
 
 describe.each([["Easy", routerEasy], ["Advanced", routerAdvanced]])("the home Wi-Fi in %s", (_, view) => {
@@ -120,6 +122,60 @@ describe("turning it on and off", () => {
         await openRouterPage("/wifi", routerEasy, { [RADIOS]: [unused], "GET /network/lan": { ...lan, enabled: false } })
         expect(await screen.findByRole("link", { name: "Open LAN" })).toHaveAttribute("href", "/lan")
         expect(screen.getByRole("button", { name: "Turn on Wi-Fi" })).toBeDisabled()
+    })
+})
+
+describe("what the home Wi-Fi really does", () => {
+    const is = (state: WifiLive["state"], reason: WifiLive["reason"] = "", over: Partial<RadioView> = {}) => ({ [RADIOS]: [radio({ ...over, live: { state, reason, network: "" } })] })
+    const heading = (name: string) => screen.findByRole("heading", { name })
+
+    it("doesn't say on when it didn't start, and says what to do", async () => {
+        await openRouterPage("/wifi", routerEasy, is("failed", "not_started"))
+        expect(await heading("Wi-Fi isn't working")).toBeVisible()
+        expect(within(screen.getByRole("alert")).getByText(/It didn't start\. Turn it off and on again/)).toBeVisible()
+        expect(screen.queryByTitle(/Join code/)).not.toBeInTheDocument()
+        expect(screen.getByRole("switch", { name: "Wi-Fi" })).toBeChecked()
+    })
+
+    it("says that the card is unplugged, and can still be turned off", async () => {
+        const gone = { phy: "", supports_ap: false, supports_sta: false, bands: {}, can_both_bands: false }
+        const { user, sent } = await openRouterPage("/wifi", routerAdvanced, { ...is("failed", "unplugged", gone), "DELETE /network/wifi/k5": () => applied() })
+        expect(await heading("Wi-Fi isn't working")).toBeVisible()
+        expect(within(screen.getByRole("alert")).getByText("The Wi-Fi card wlp5s0 isn't plugged in. Plug it back in.")).toBeVisible()
+        expect(screen.getByLabelText("Name")).toBeDisabled()
+        expect(within(screen.getByRole("region", { name: "Wi-Fi cards" })).queryByText(/Can make|Can join/)).not.toBeInTheDocument()
+        await user.click(screen.getByRole("switch", { name: "Wi-Fi" }))
+        await user.click(within(dialog()).getByRole("button", { name: "Turn off" }))
+        await within(dialog()).findByRole("timer")
+        expect(sent("DELETE /network/wifi/k5")).toHaveLength(1)
+    })
+
+    it("says that it is starting", async () => {
+        await openRouterPage("/wifi", routerEasy, is("starting"))
+        expect(await heading("Wi-Fi is starting")).toBeVisible()
+        expect(screen.queryByTitle(/Join code/)).not.toBeInTheDocument()
+    })
+
+    it("doesn't call it off when the router can't tell", async () => {
+        await openRouterPage("/wifi", routerEasy, is("unknown"))
+        expect(await heading("Wi-Fi should be on")).toBeVisible()
+        expect(await screen.findByTitle("Join code for Rahimi Home")).toBeInTheDocument()
+    })
+
+    it("claims no more than that in Persian", async () => {
+        await i18n.changeLanguage("fa")
+        await openRouterPage("/wifi", routerEasy, is("failed", "not_started"))
+        expect(await heading("وای فای کار نمی کند")).toBeVisible()
+        expect(screen.queryByText(/وای فای روشن است/)).not.toBeInTheDocument()
+    })
+})
+
+describe("a card that was just plugged in", () => {
+    it("isn't offered before the router has taken it in", async () => {
+        await openRouterPage("/wifi", routerAdvanced, { [RADIOS]: [{ ...unused, interface_id: 0, key: "", if_name: "" }] })
+        expect(await screen.findByText(/A Wi-Fi card was just plugged in/)).toBeVisible()
+        expect(screen.getByText("Not ready yet")).toBeVisible()
+        expect(screen.queryByRole("button", { name: "Turn on Wi-Fi" })).not.toBeInTheDocument()
     })
 })
 
@@ -228,6 +284,25 @@ describe("a line that joins somebody's Wi-Fi", () => {
         await user.click(within(dialog()).getByRole("button", { name: "Join" }))
         await within(dialog()).findByRole("timer")
         expect(sent("POST /network/wifi/connect/k8")).toEqual([expect.objectContaining({ ssid: "Library", psk: "quiet-please" })])
+    })
+
+    it.each<[WifiLive["state"], WifiLive["reason"], RegExp]>([
+        ["failed", "unplugged", /The Wi-Fi card isn't plugged in/],
+        ["failed", "not_started", /Wi-Fi didn't start on this card/],
+        ["failed", "out_of_reach", /Cafe is out of reach/],
+        ["failed", "refused", /The password may be wrong/],
+        ["starting", "", /^Joining Cafe$/],
+        ["unknown", "", /can't tell right now whether it is connected/],
+    ])("doesn't say joined when it is %s %s", async (state, reason, words) => {
+        await openRouterPage("/wifi", routerEasy, { [RADIOS]: [{ ...joined, phy: reason === "unplugged" ? "" : "phy1", live: { state, reason, network: "" } }] })
+        expect(await screen.findByText(words)).toBeVisible()
+        expect(screen.queryByText("Joined Cafe")).not.toBeInTheDocument()
+        expect(screen.queryAllByText("Not connected.")).toHaveLength(state === "failed" ? 1 : 0)
+    })
+
+    it("names the network it is really on", async () => {
+        await openRouterPage("/wifi", routerEasy, { [RADIOS]: [{ ...joined, live: { state: "on", reason: "", network: "Library" } }] })
+        expect(await screen.findByText("Joined Library")).toBeVisible()
     })
 
     it("says so when looking for networks fails", async () => {

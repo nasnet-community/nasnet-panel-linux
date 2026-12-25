@@ -271,6 +271,8 @@ type Deps struct {
 	// where V11/V12 then read every radio as incapable, which fails closed.
 	RadioProber system.RadioProber
 	Station     system.StationClient
+	// WifiWatch says what the Wi-Fi really does. Nil means nobody can tell.
+	WifiWatch system.WifiWatch
 	// Events is the flow page's timeline history. Nil means no history.
 	Events     *events.Recorder
 	Backend    system.Backend
@@ -333,7 +335,9 @@ type networkUsecase struct {
 	// reconcile tick would be waste.
 	setsMu sync.Mutex
 	// Serialises the two-phase applies; the dead-man marker holds one at a time.
-	planMu    sync.Mutex
+	planMu sync.Mutex
+	// portsMu lets one look at the ports write their rows at a time.
+	portsMu   sync.Mutex
 	lanSets   []nft.Set
 	nftSetOK  bool
 	setsBuilt bool
@@ -345,6 +349,7 @@ type networkUsecase struct {
 	start          startState
 	ownWifiNext    time.Time // when to look again at which Wi-Fi the lines are on
 	lostAPNext     time.Time // when to bring the home Wi-Fi back again
+	lostAPTries    int
 
 	// tunnelWasUp keeps the per-member events edge-triggered; tunnelLastResolve
 	// stops a silent tunnel re-resolving its endpoint every tick.
@@ -502,6 +507,9 @@ func NewNetworkUsecase(d Deps) NetworkUsecase {
 				u.Station = c
 			}
 		}
+		if u.WifiWatch == nil {
+			u.WifiWatch = system.NewWifiWatch()
+		}
 	}
 	u.applier = &system.Applier{
 		Snap:   snap,
@@ -541,7 +549,8 @@ type startState struct {
 	settled bool // the first full pass is done
 	tries   int
 	at      time.Time // the next try, zero for none
-	links   []string  // the ports seen last
+	// links are the ports seen last, with the kernel's number, 0 when unknown.
+	links map[string]int
 }
 
 // startEvery is the longest wait between tries. A try restarts the home's DNS,
@@ -562,6 +571,12 @@ func (s *startState) note(err error) {
 	}
 }
 
+func (s *startState) lastLinks() map[string]int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.links
+}
+
 // again asks for new tries, for a network the dead-man put back.
 func (s *startState) again() {
 	s.mu.Lock()
@@ -575,57 +590,100 @@ func (s *startState) due() bool {
 	return !s.at.IsZero() && !time.Now().Before(s.at)
 }
 
-// newLinks are the names that weren't there last time.
-func (s *startState) newLinks(now []string) []string {
+// newLinks are the ports that weren't there last time, and whether any came or
+// went. A card pulled and put back between two looks has a new number.
+func (s *startState) newLinks(now map[string]int) (fresh []string, moved bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	had := s.links
 	s.links = now
 	if had == nil {
-		return nil
+		return nil, false
 	}
-	return slices.DeleteFunc(slices.Clone(now), func(n string) bool { return slices.Contains(had, n) })
+	for name, index := range now {
+		if was, ok := had[name]; !ok || (was != 0 && index != 0 && was != index) {
+			fresh = append(fresh, name)
+		}
+	}
+	for name := range had {
+		if _, ok := now[name]; !ok {
+			moved = true
+		}
+	}
+	return fresh, moved || len(fresh) > 0
 }
 
-// catchUp finishes a start that failed, and takes in a port that came late.
+// linksNow lists the ports. Only the ones we know are asked for their number.
+func (u *networkUsecase) linksNow(ctx context.Context) (map[string]int, error) {
+	names, err := u.Backend.Links(ctx)
+	if err != nil {
+		return nil, err
+	}
+	links := make(map[string]int, len(names))
+	for _, n := range names {
+		links[n] = 0
+	}
+	rows, _ := u.IfRepo.List(ctx)
+	for _, r := range rows {
+		if _, ok := links[r.IfName]; ok {
+			st, _ := u.lines().Link(ctx, r.IfName)
+			links[r.IfName] = st.Index
+		}
+	}
+	return links, nil
+}
+
+// catchUp finishes a start that failed, and takes in ports that come and go.
 func (u *networkUsecase) catchUp(ctx context.Context) {
 	unlock, err := u.lockHealthNetwork()
 	if err != nil {
 		return
 	}
 	defer unlock()
+	came := u.portCame(ctx)
 	u.ownWifi(ctx)
-	if !u.start.due() && !u.portCame(ctx) && !u.lostAP() {
+	if !came && !u.start.due() && !u.lostAP(ctx) {
 		return
+	}
+	if came {
+		u.start.again() // no undo stands behind this one, so a failure is tried again
 	}
 	if err := u.Reconcile(ctx); err != nil {
 		logger.GetLogger().WithError(err).Warn("[Network] the router's start is still not complete")
 	}
 }
 
-// portCame says whether a port with a job just showed up.
+// portCame notes which ports came or went, so a new card can be used at once.
+// It says whether one with a job just showed up.
 func (u *networkUsecase) portCame(ctx context.Context) bool {
-	links, err := u.Backend.Links(ctx)
+	links, err := u.linksNow(ctx)
 	if err != nil {
 		return false
 	}
-	fresh := u.start.newLinks(links)
-	if len(fresh) == 0 || u.Agent == nil {
+	had := u.start.lastLinks()
+	fresh, moved := u.start.newLinks(links)
+	if !moved || u.Agent == nil {
 		return false
 	}
-	found, err := u.Agent.ListInterfaces(ctx)
+	var rows []domain.NetworkInterface
+	if err = u.refreshInterfaces(ctx); err == nil {
+		rows, err = u.IfRepo.List(ctx)
+	}
 	if err != nil {
+		u.start.newLinks(had) // look again on the next tick
 		return false
 	}
-	rows, err := u.IfRepo.List(ctx)
-	if err != nil {
-		return false
-	}
-	return slices.ContainsFunc(found, func(in agent.NetInterface) bool {
-		return slices.Contains(fresh, in.IfName) && slices.ContainsFunc(rows, func(r domain.NetworkInterface) bool {
-			return r.Key == in.Key && r.Role != domain.RoleUnassigned
-		})
+	came := slices.DeleteFunc(rows, func(r domain.NetworkInterface) bool {
+		return !r.Present || r.Role == domain.RoleUnassigned || !slices.Contains(fresh, r.IfName)
 	})
+	// hostapd takes a replugged card back, but not into the home's bridge.
+	// Stopped, it is started anew by the reconcile.
+	if slices.ContainsFunc(came, func(r domain.NetworkInterface) bool { return u.makesHomeWifi(ctx, r) }) {
+		if err := u.hostapd.Stopper(ctx); err != nil {
+			logger.GetLogger().WithError(err).Warn("[Wi-Fi] hostapd didn't stop for a card that came back")
+		}
+	}
+	return len(came) > 0
 }
 
 // Reconcile makes the kernel and config dir match the DB. Runs at boot before
@@ -648,7 +706,7 @@ func (u *networkUsecase) reconcile(ctx context.Context) error {
 		// If this stops early, whoever writes the table next must not open the home
 		u.Nft.Seed(nft.Ruleset{FilterForward: &nft.FilterForward{BridgeName: lan.BridgeName}})
 	}
-	if links, err := u.Backend.Links(ctx); err == nil {
+	if links, err := u.linksNow(ctx); err == nil {
 		u.start.newLinks(links)
 	}
 
@@ -888,6 +946,9 @@ func (u *networkUsecase) refreshInterfaces(ctx context.Context) error {
 	if u.Agent == nil {
 		return nil
 	}
+	// Two at once would both add the row of a new card.
+	u.portsMu.Lock()
+	defer u.portsMu.Unlock()
 	found, err := u.Agent.ListInterfaces(ctx)
 	if err != nil {
 		return err

@@ -36,6 +36,8 @@ describe("what the answers add up to", () => {
         expect(model(chosen()).steps).toEqual(["choose", "wan", "wifi", "review"])
         expect(model(chosen(), { radios: [] }).steps).toEqual(["choose", "wan", "review"])
         expect(model(chosen(), { radios: [{ ...radio, supports_ap: false }] }).steps).toEqual(["choose", "wan", "review"])
+        // one that is unplugged is listed too, but there is nothing to set up
+        expect(model(chosen(), { radios: [{ ...radio, phy: "", supports_ap: false, supports_sta: false }] }).hasRadio).toBe(false)
         expect(model(joined, {}, { starlink: "pass" }).steps).toEqual(["choose", "wan", "review"])
         const second = { ...radio, phy: "phy1", if_name: "wlp5s0", interface_id: 6 }
         expect(model(joined, { radios: [radio, second] }, { starlink: "pass" }).card?.interface_id).toBe(6)

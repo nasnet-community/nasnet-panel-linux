@@ -371,6 +371,7 @@ export const overviewWorking: NetworkOverview = {
         wired_bps: 18.2 * MBIT,
         wifi_bps: 7.8 * MBIT,
         wifi_name: "Rahimi Home",
+        wifi_live: { state: "on", reason: "", network: "Rahimi Home" },
         devices: [
             device(1, "Living room TV", "cable", 17.8, 0.4),
             device(2, "Sara's laptop", "wifi", 5.9, 0.5),
@@ -449,7 +450,7 @@ export const overviewNotSetUp: NetworkOverview = {
     today: { rx: 0, tx: 0, domestic: { rx: 0, tx: 0 }, foreign: { rx: 0, tx: 0 } },
     vpn_retry: null,
     last_vpn_drop: null,
-    home: { wired: 0, wifi: 0, wired_bps: 0, wifi_bps: 0, wifi_name: "", devices: [] },
+    home: { wired: 0, wifi: 0, wired_bps: 0, wifi_bps: 0, wifi_name: "", wifi_live: { state: "off", reason: "", network: "" }, devices: [] },
 }
 
 // Share of the day's traffic per hour, from 22:00 yesterday to now.

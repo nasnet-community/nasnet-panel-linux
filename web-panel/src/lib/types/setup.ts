@@ -1,5 +1,5 @@
 import type { SetupRunVPNServer, VPNServerRequest } from "./home-vpn"
-import type { UplinkSlot, Verdict, WANConfig } from "./network"
+import type { UplinkSlot, Verdict, WANConfig, WifiLive } from "./network"
 
 // ── Panel state ──────────────────────────────────────────────────────────
 
@@ -275,7 +275,9 @@ export interface NetworkOverview {
         wifi: number
         wired_bps: number
         wifi_bps: number
+        /** The saved name, also while the Wi-Fi isn't there. */
         wifi_name: string
+        wifi_live: WifiLive
         /** All of them, the busiest first. */
         devices: OverviewDevice[]
     }

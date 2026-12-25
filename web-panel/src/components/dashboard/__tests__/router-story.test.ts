@@ -55,6 +55,13 @@ describe("routerStory", () => {
         expect(routerStory(o, now)).toMatchObject({ kind: "attention", title: "Sites open, but one line is out" })
     })
 
+    it("doesn't say everything works while the home Wi-Fi doesn't", () => {
+        const wifi = (wifi_live: NetworkOverview["home"]["wifi_live"]) => routerStory({ ...overviewWorking, home: { ...overviewWorking.home, wifi_live } }, now)
+        expect(wifi({ state: "failed", reason: "not_started", network: "" })).toEqual({ kind: "attention", title: "Home Wi-Fi isn’t working", lead: "It didn’t start. The WIFI tab says what to do." })
+        expect(wifi({ state: "failed", reason: "unplugged", network: "" }).lead).toMatch(/isn’t plugged in/)
+        for (const state of ["on", "starting", "unknown", "off"] as const) expect(wifi({ state, reason: "", network: "" }).kind).toBe("fine")
+    })
+
     it("asks for the setup first", () => {
         expect(routerStory(overviewNotSetUp, now).kind).toBe("setup")
     })

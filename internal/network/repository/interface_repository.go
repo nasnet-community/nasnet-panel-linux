@@ -86,6 +86,8 @@ func (r *interfaceRepository) Upsert(ctx context.Context, in *domain.NetworkInte
 		"id_path":           in.IDPath,
 		"source":            in.Source,
 		"source_confidence": in.SourceConfidence,
+		"phy_name":          in.PhyName,
+		"usb_speed_mbit":    in.USBSpeedMbit,
 		"present":           true,
 		"last_seen_at":      &now,
 	}
@@ -105,7 +107,12 @@ func (r *interfaceRepository) MarkAbsent(ctx context.Context, presentKeys []stri
 	if len(presentKeys) > 0 {
 		q = q.Where("key NOT IN ?", presentKeys)
 	}
-	return q.Updates(map[string]any{"present": false, "last_seen_at": &now}).Error
+	if err := q.Updates(map[string]any{"present": false, "last_seen_at": &now}).Error; err != nil {
+		return err
+	}
+	// The kernel may give a gone card's radio number to the next one.
+	return r.db.WithContext(ctx).Model(&domain.NetworkInterface{}).
+		Where("present = ? AND phy_name <> ''", false).Update("phy_name", "").Error
 }
 
 // SetRoleTx assigns a role inside the caller's transaction. A role change

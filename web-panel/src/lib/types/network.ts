@@ -344,7 +344,16 @@ export interface WifiConfigView {
     follows_id?: number
 }
 
+/** What a Wi-Fi card really does, next to what was saved for it. */
+export interface WifiLive {
+    state: "on" | "starting" | "failed" | "off" | "unknown"
+    reason: "" | "unplugged" | "not_started" | "out_of_reach" | "refused" | "no_home"
+    /** The name it sends out, or the network it is on. */
+    network: string
+}
+
 export interface RadioView {
+    /** Empty for a card that isn't plugged in. */
     phy: string
     if_name: string
     key: string
@@ -364,6 +373,7 @@ export interface RadioView {
     /** 2.4 and 5 GHz at once, which takes two radios. */
     can_both_bands?: boolean
     config?: WifiConfigView
+    live: WifiLive
 }
 
 export interface WifiNetwork {

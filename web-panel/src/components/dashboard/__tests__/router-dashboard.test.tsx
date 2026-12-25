@@ -127,6 +127,18 @@ describe("a router that works", () => {
         expect(screen.getByRole("img", { name: "Domestic sites: No breaks" })).toBeInTheDocument()
     })
 
+    it("doesn't send anybody to a Wi-Fi that isn't there", async () => {
+        const home = { ...overviewWorking.home, wired: 0, wifi: 0, devices: [], wifi_live: { state: "failed" as const, reason: "not_started" as const, network: "" } }
+        answerApi(routerEasy, { "GET /network/overview": { ...overviewWorking, home } })
+        const first = show(<DashboardPage />)
+        expect(await screen.findByRole("heading", { level: 1, name: "Home Wi-Fi isn’t working" })).toBeInTheDocument()
+        expect(screen.getByText("Plug a cable into a home port.")).toBeInTheDocument()
+        first.unmount()
+        answerApi(routerEasy, { ...down, "GET /network/overview": { ...overviewVPNDown, home } })
+        show(<DashboardPage />)
+        expect(await screen.findByRole("link", { name: /Home network.*0 by cable, Rahimi Home isn’t working/ })).toBeInTheDocument()
+    })
+
     it("can keep a change that still waits", async () => {
         const state = { ...networkState, pending_plan_id: 8, confirm_seconds_left: 60, last_apply_id: 8, last_apply_phase: "applied" }
         const { sent } = answerApi(routerEasy, { "GET /network/state": state, "POST /network/confirm": null })
