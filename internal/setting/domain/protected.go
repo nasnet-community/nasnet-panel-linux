@@ -5,6 +5,7 @@ import "context"
 // protectedKeys may only be written by their owning feature; the generic
 // settings API skips them.
 var protectedKeys = map[string]bool{
+	AdminPasswordHashKey:     true, // changing it takes the old password
 	"agent_cert_strict_mode": true,
 	SelfSignedCertKey:        true,
 	BuiltinXrayKey:           true,

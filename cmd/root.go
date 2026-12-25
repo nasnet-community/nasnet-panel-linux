@@ -951,6 +951,16 @@ func runServe(cmd *cobra.Command, args []string) {
 		Issuer:             "nasnet-panel",
 	})
 	jwtManager.SetBlacklist(blacklist)
+	jwtManager.SetPasswordSource(func(ctx context.Context) (string, error) {
+		s, err := repos.Setting.GetByKey(ctx, settingDomain.AdminPasswordHashKey)
+		if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+			return "", err
+		}
+		if err == nil && s.Value != "" {
+			return s.Value, nil
+		}
+		return cfg.Admin.PasswordHash, nil
+	})
 	log.Info("JWT Manager initialized with token blacklist")
 
 	tokenManager := auth.NewTokenManager(cfg.JWT.SecretKey)

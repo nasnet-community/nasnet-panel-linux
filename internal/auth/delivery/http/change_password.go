@@ -5,6 +5,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 	auditDomain "github.com/nasnet-community/nasnet-panel-linux/internal/audit/domain"
+	authMiddleware "github.com/nasnet-community/nasnet-panel-linux/internal/auth/middleware"
 	settingDomain "github.com/nasnet-community/nasnet-panel-linux/internal/setting/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/httputil"
 	httpMiddleware "github.com/nasnet-community/nasnet-panel-linux/transport/http/middleware"
@@ -48,7 +49,7 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 
 	// Get current password hash — try DB setting first, fall back to config
 	currentHash := ""
-	if val, err := h.settingUsecase.GetByKey(c.Request.Context(), "admin_password_hash"); err == nil && val != "" {
+	if val, err := h.settingUsecase.GetByKey(c.Request.Context(), settingDomain.AdminPasswordHashKey); err == nil && val != "" {
 		currentHash = val
 	} else {
 		currentHash = h.adminConfig.PasswordHash
@@ -73,9 +74,21 @@ func (h *AuthHandler) ChangePassword(c *gin.Context) {
 	}
 
 	setting := settingDomain.AdminPasswordHashSetting(string(newHash))
-	if err := h.settingUsecase.UpdateMany(c.Request.Context(), []*settingDomain.Setting{setting}); err != nil {
+	ctx := settingDomain.AllowProtectedWrite(c.Request.Context())
+	if err := h.settingUsecase.UpdateMany(ctx, []*settingDomain.Setting{setting}); err != nil {
 		httputil.Error(c, http.StatusInternalServerError, "failed to save new password")
 		return
+	}
+
+	// Every login made with the old password is over now; this browser gets a
+	// new one. Failing that it only has to log in again.
+	h.jwtManager.PasswordChanged()
+	if claims, ok := authMiddleware.GetUserClaims(c); ok {
+		accessExpiry, refreshExpiry := h.resolveTokenExpiry(c)
+		pair, err := h.jwtManager.GenerateTokenPairWithExpiry(claims.UserID, claims.TelegramID, claims.Username, claims.IsAdmin, claims.RememberMe, accessExpiry, refreshExpiry)
+		if err == nil {
+			h.setTokenCookies(c, pair, claims.RememberMe, accessExpiry, refreshExpiry)
+		}
 	}
 
 	// Audit log for password change

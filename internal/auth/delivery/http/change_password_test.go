@@ -14,6 +14,7 @@ import (
 	settingDomain "github.com/nasnet-community/nasnet-panel-linux/internal/setting/domain"
 	settingRepo "github.com/nasnet-community/nasnet-panel-linux/internal/setting/repository"
 	settingUsecase "github.com/nasnet-community/nasnet-panel-linux/internal/setting/usecase"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/jwt"
 	"golang.org/x/crypto/bcrypt"
 	"gorm.io/gorm"
 )
@@ -61,7 +62,7 @@ func TestChangePasswordAuditHasNoHash(t *testing.T) {
 	audit := &auditRecorder{}
 	settings := settingUsecase.NewSettingUsecase(settingRepo.NewSettingRepository(db), &settingUsecase.InitialConfig{})
 	settings.SetAuditUsecase(audit)
-	h := NewAuthHandler(nil, nil, settings, audit, "", config.AdminConfig{Username: "admin", PasswordHash: string(legacy)})
+	h := NewAuthHandler(nil, jwt.NewManager(jwt.Config{SecretKey: "test"}), settings, audit, "", config.AdminConfig{Username: "admin", PasswordHash: string(legacy)})
 	router := gin.New()
 	h.RegisterAdminRoutes(router.Group(""))
 
