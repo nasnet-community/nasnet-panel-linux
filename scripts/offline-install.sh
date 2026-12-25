@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # offline-install.sh — Bootstrap script for offline nasnet-panel-linux installation
 # This script is bundled inside the offline tarball and handles:
-#   - Fresh install (default)
+#   - Fresh install (default; --yes asks nothing)
 #   - Update (--update)
 #   - Rollback (--rollback)
 set -euo pipefail
@@ -32,18 +32,37 @@ header(){ echo ""; echo -e "  ${BOLD}── $* ──${RESET}"; echo ""; }
 
 # ── CLI Parsing ──────────────────────────────────────────────────────────────
 MODE="install"
-case "${1:-}" in
-    --update)   MODE="update" ;;
-    --rollback) MODE="rollback" ;;
-    --help|-h)
-        echo "Usage: sudo ./install.sh [--update|--rollback]"
-        echo ""
-        echo "  (default)    Fresh install — deploy all artifacts and run setup wizard"
-        echo "  --update     Update existing installation from this bundle"
-        echo "  --rollback   Restore previous version from rollback backup"
-        exit 0
-        ;;
-esac
+ASSUME_YES=false
+TOOL_ARGS=()
+
+print_usage() {
+    echo "Usage: sudo ./install.sh [options]"
+    echo ""
+    echo "  (default)      Fresh install — deploy all artifacts and run setup wizard"
+    echo "  --update       Update existing installation from this bundle"
+    echo "  --rollback     Restore previous version from rollback backup"
+    echo ""
+    echo "  Install options:"
+    echo "  --yes          Ask nothing"
+    echo "  --router       A router even where the box looks like a cloud server"
+    echo "  --vpn-server   A VPN server instead of a router"
+    echo "  --postgres     PostgreSQL instead of SQLite"
+    echo "  --use-copy     Install with the data the last uninstall saved"
+}
+
+parse_args() {
+    while [[ $# -gt 0 ]]; do
+        case "$1" in
+            --update)   MODE="update" ;;
+            --rollback) MODE="rollback" ;;
+            --yes|-y)   ASSUME_YES=true; TOOL_ARGS+=(--yes) ;;
+            --router|--vpn-server|--postgres|--use-copy) TOOL_ARGS+=("$1") ;;
+            --help|-h)  print_usage; exit 0 ;;
+            *) fail "Unknown option: $1"; print_usage; exit 1 ;;
+        esac
+        shift
+    done
+}
 
 # ── Preflight ────────────────────────────────────────────────────────────────
 preflight() {
@@ -513,6 +532,15 @@ do_install() {
         warn "Panel binaries will be replaced; existing database data and configuration are preserved"
     fi
 
+    # nasnet-tool.sh knows what a router needs; ask it before unpacking anything
+    local role=0
+    NASNET_INSTALL_COMMAND="sudo ./install.sh" bash "$SCRIPT_DIR/nasnet-tool.sh" router-check ${TOOL_ARGS[@]+"${TOOL_ARGS[@]}"} || role=$?
+    case $role in
+        0) ;;
+        3) TOOL_ARGS+=(--vpn-server) ;;
+        *) exit 1 ;;
+    esac
+
     header "Review Offline Deployment"
     info "Bundle: ${BUNDLE_VERSION} (${BUNDLE_ARCH})"
     info "Panel binaries and management tools: ${INSTALL_DIR}"
@@ -520,11 +548,13 @@ do_install() {
     info "File owner and panel service user: root"
     info "Next: review the panel configuration in the setup wizard before services are configured"
     echo ""
-    local confirm=""
-    read -rp "  Deploy these bundle files and open the setup wizard? [y/N] " confirm
-    if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
-        info "Cancelled — no files were deployed"
-        return 0
+    if [[ "$ASSUME_YES" != true ]]; then
+        local confirm=""
+        read -rp "  Deploy these bundle files and open the setup wizard? [y/N] " confirm
+        if [[ ! "$confirm" =~ ^[Yy]$ ]]; then
+            info "Cancelled — no files were deployed"
+            return 0
+        fi
     fi
 
     install_postgresql
@@ -535,10 +565,12 @@ do_install() {
     info "Handing off to nasnet-tool.sh for interactive configuration..."
     echo ""
 
-    exec "$INSTALL_DIR/nasnet-tool.sh" --offline
+    exec "$INSTALL_DIR/nasnet-tool.sh" --offline ${TOOL_ARGS[@]+"${TOOL_ARGS[@]}"}
 }
 
 # ── Main ─────────────────────────────────────────────────────────────────────
+parse_args "$@"
+
 echo ""
 echo -e "  ${BOLD}nasnet-panel-linux Offline Installer${RESET}"
 echo -e "  ${DIM}─────────────────────────────${RESET}"

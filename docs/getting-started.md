@@ -49,7 +49,7 @@ The username is `admin`. The address looks like this:
 
 > 💡 On a VPN server, also open that port in your provider's firewall. The installer opens it only in `ufw` or `firewalld` on the server itself.
 
-If you installed a router on a cloud server by mistake, the installer stops and tells you to add `--vpn-server`.
+A router needs Ubuntu 24.04. On another system the installer stops before it changes anything and offers a VPN server instead. If you installed a router on a cloud server by mistake, it stops too and tells you to add `--vpn-server`.
 
 ## First login
 
