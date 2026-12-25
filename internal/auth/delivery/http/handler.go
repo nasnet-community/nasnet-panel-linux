@@ -385,8 +385,7 @@ func (h *AuthHandler) setTokenCookies(c *gin.Context, tokenPair *jwt.TokenPair, 
 	cfg := h.jwtManager.GetConfig()
 
 	// Over HTTPS the cookies are Secure whatever JWT_COOKIE_SECURE says, and
-	// named apart (see SecureCookiePrefix). SameSite follows JWT_COOKIE_SECURE
-	// alone: Lax is the panel's only CSRF defence.
+	// named apart (see SecureCookiePrefix).
 	secure := cfg.CookieSecure || c.Request.TLS != nil
 	accessName, refreshName := AccessTokenCookie, RefreshTokenCookie
 	if c.Request.TLS != nil {
@@ -394,12 +393,8 @@ func (h *AuthHandler) setTokenCookies(c *gin.Context, tokenPair *jwt.TokenPair, 
 		refreshName = authMiddleware.SecureCookiePrefix + refreshName
 	}
 
-	// Determine SameSite based on whether it's cross-origin
-	sameSite := http.SameSiteLaxMode
-	if cfg.CookieSecure {
-		// For cross-origin (production), use SameSite=None
-		sameSite = http.SameSiteNoneMode
-	}
+	// Never None: other websites must not get to send the login along.
+	const sameSite = http.SameSiteLaxMode
 
 	// Refresh token specific logic
 	// Go's http.Cookie: MaxAge < 0 means delete, > 0 means max-age in seconds, 0 means no Max-Age attribute (session cookie)
