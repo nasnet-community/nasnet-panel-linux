@@ -30,7 +30,7 @@ export function RouterCard({ local, entry, alone, onTurnOn }: { local: Local; en
   }
 
   return (
-    <div className="relative">
+    <div className="relative min-w-0">
       <RouteLink to={{ page: 'router' }} className="group block h-full">
         <Card className="flex h-full flex-col gap-3 p-4 transition group-hover:border-border-strong">
           <div className="flex items-start gap-3 pe-8">

@@ -239,8 +239,8 @@ describe('the notes on the node page', () => {
       id: 'entryOff',
       tone: 'info',
       title: 'Entry is off',
-      detail: 'This node works, but its tunnel starts only when entry is on. Settings shows what is missing.',
-      acts: [{ id: 'openSettings' }],
+      detail: 'This node works, but its tunnel starts only when entry is on. The first page shows what is missing.',
+      acts: [{ id: 'openFirstPage' }],
     })
   })
 
@@ -287,7 +287,7 @@ describe('the notes on the node page', () => {
   })
 
   it('name a button the page has words for, in both languages', () => {
-    const acts: NodeAct[] = ['updateXray', 'checkAgain', 'remove', 'showJob', 'openSettings', 'renewCert']
+    const acts: NodeAct[] = ['updateXray', 'checkAgain', 'remove', 'showJob', 'openFirstPage', 'renewCert']
     for (const act of acts) {
       expect(enDict, act).toHaveProperty(`act.${act}`)
       expect(translate('fa', `act.${act}` as MsgKey), act).not.toBe(translate('en', `act.${act}` as MsgKey))

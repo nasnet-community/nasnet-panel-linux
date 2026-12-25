@@ -46,7 +46,7 @@ function LanguageMenu() {
     label: <span lang={code}>{LANGS[code].name}</span>,
     flag: FLAGS[code],
   }))
-  return <LanguageSwitcher options={options} value={lang} onValueChange={(v) => setLang(v as keyof typeof LANGS)} label={t('app.language')} />
+  return <LanguageSwitcher options={options} value={lang} onValueChange={(v) => setLang(v as keyof typeof LANGS)} label={t('app.language')} className="max-sm:h-11" />
 }
 
 // The plugin is set up from the panel, so its guide is the panel guide's page on plugins (English or Farsi).
@@ -104,7 +104,10 @@ export function App() {
           <div className="flex items-center gap-1 sm:gap-2">
             <JobTray />
             <LanguageMenu />
-            <Theme />
+            {/* a thumb needs 44 px, and the toggle takes no class of its own */}
+            <span className="inline-flex max-sm:[&>button]:size-11">
+              <Theme />
+            </span>
           </div>
         }
       />

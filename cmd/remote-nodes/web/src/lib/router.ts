@@ -46,7 +46,7 @@ const startingText = (l: Sick, t: T) =>
 const natText = (l: Sick, t: T) => t('router.reason.behindNat', { port: String(l.port ?? ''), addr: l.domesticAddr })
 
 /** What a note's button does; the page supplies the handler. */
-export type RouterAct = 'setName' | 'setTarget' | 'openSettings'
+export type RouterAct = 'setName' | 'setTarget' | 'openFirstPage'
 
 export interface RouterNote {
   id: string
@@ -70,7 +70,7 @@ export function routerNotes(l: Sick, entry: Entry | null, t: T): RouterNote[] {
   if (l.state === 'working') return l.behindNat ? [note('behindNat', 'warn', t('router.note.behindNat'), natText(l, t))] : []
   switch (l.reason) {
     case 'entry_off':
-      return [note('entryOff', 'warn', t('router.note.paused'), entryOffText(entry, t), [{ id: 'openSettings' }])]
+      return [note('entryOff', 'warn', t('router.note.paused'), entryOffText(entry, t), [{ id: 'openFirstPage' }])]
     case 'no_port':
       return [note('noPort', 'danger', t('router.reason.noPort'), t('router.note.noPort'))]
     case 'no_address':

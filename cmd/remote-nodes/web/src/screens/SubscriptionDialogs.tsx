@@ -368,8 +368,11 @@ function EditSubscription({ sub, places, onClose, onChanged }: { sub: EditTarget
   const [gb, setGb] = useState(limitText(sub.trafficLimit))
   const [day, setDay] = useState(dayOf(sub.expiresAt))
   const [reset, setReset] = useState(false)
-  // where it is switched on: what the hub holds, and what the switches say until Save
-  const [baseOn, setBaseOn] = useState(() => new Set(sub.here ? (sub.here.on ? [sub.here.place.id] : []) : sub.nodes && sub.local ? places.filter((p) => enabledAt({ nodes: sub.nodes!, local: sub.local! }, p.id)).map((p) => p.id) : []))
+  // where it is switched on: what the hub holds, and what the switches say until Save. Not read from `places`: they may
+  // still be loading, and every switch would say off
+  const [baseOn, setBaseOn] = useState(
+    () => new Set<PlaceId>(sub.here ? (sub.here.on ? [sub.here.place.id] : []) : [...(sub.local?.enabled ? ['router' as const] : []), ...(sub.nodes ?? []).filter((n) => n.enabled).map((n) => n.nodeId)]),
+  )
   const [on, setOn] = useState(baseOn)
   const [calendar, setCalendar] = useState(false)
   const [askDelete, setAskDelete] = useState(false)
@@ -826,7 +829,7 @@ export function useSubscriptionDialogs({ nodes, count, max, onChanged }: { nodes
         />
       )}
       {modal.kind === 'share' && <ShareDialog target={modal.target} onClose={close} />}
-      {modal.kind === 'edit' && <EditSubscription sub={modal.sub} places={modal.sub.here ? [modal.sub.here.place] : modal.sub.nodes && modal.sub.local ? (nodes ?? []).filter((n) => !n.installing) : []} onClose={close} onChanged={onChanged} />}
+      {modal.kind === 'edit' && <EditSubscription sub={modal.sub} places={modal.sub.here ? [modal.sub.here.place] : modal.sub.nodes ? (nodes ?? []).filter((n) => !n.installing) : []} onClose={close} onChanged={onChanged} />}
     </>
   )
 

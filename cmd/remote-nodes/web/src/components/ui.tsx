@@ -2,7 +2,7 @@
 // screens call these under the names and props they always had; each one hands the work to the
 // design system's component and adds only what the page needs on top: 44 px tap targets on
 // phones, the page's own words for close buttons, and errors that keep a dialog open.
-import { useId, useMemo, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useState, type FocusEvent, type InputHTMLAttributes, type MouseEvent, type PointerEvent, type ReactNode, type Ref, type SelectHTMLAttributes, type TextareaHTMLAttributes } from 'react'
 import {
   Alert,
   AlertDialog,
@@ -81,6 +81,12 @@ const SIZES: Record<Size, [UIButtonProps['size'], string]> = {
   xs: ['xs', 'max-sm:h-8'],
 }
 
+// the design system's bright green leaves white text at 2.3:1, and its red in the dark at 3.8:1; these are 5:1
+const DEEPER: Partial<Record<Variant, string>> = {
+  success: 'bg-[#15803d] hover:bg-[#166534]',
+  danger: 'dark:bg-[#dc2626] dark:hover:bg-[#b91c1c]',
+}
+
 export type ButtonProps = Omit<UIButtonProps, 'variant' | 'size'> & {
   variant?: Variant
   size?: Size
@@ -90,20 +96,20 @@ export type ButtonProps = Omit<UIButtonProps, 'variant' | 'size'> & {
 
 /** A button's classes, for the few things that can't be a Button (a link that looks like one). */
 export const btn = (variant: Variant = 'secondary', size: Size = 'md', className?: string) =>
-  cn(buttonVariants({ variant: VARIANTS[variant], size: SIZES[size][0] }), SIZES[size][1], className)
+  cn(buttonVariants({ variant: VARIANTS[variant], size: SIZES[size][0] }), SIZES[size][1], DEEPER[variant], className)
 
 export function Button({ variant = 'secondary', size = 'md', busy = false, className, ...rest }: ButtonProps) {
-  return <UIButton variant={VARIANTS[variant]} size={SIZES[size][0]} loading={busy} className={cn(SIZES[size][1], className)} {...rest} />
+  return <UIButton variant={VARIANTS[variant]} size={SIZES[size][0]} loading={busy} className={cn(SIZES[size][1], DEEPER[variant], className)} {...rest} />
 }
 
 /** A field's look, for a control the design system doesn't have. */
 export const FIELD = fieldClasses
 
-export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement>) {
+export function Input({ className, ...rest }: InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> }) {
   return <UIInput className={cn('max-sm:h-11', className)} {...rest} />
 }
 
-export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement>) {
+export function Textarea({ className, ...rest }: TextareaHTMLAttributes<HTMLTextAreaElement> & { ref?: Ref<HTMLTextAreaElement> }) {
   return <UITextarea className={cn('min-h-[88px] font-mono text-xs', className)} {...rest} />
 }
 
@@ -188,16 +194,35 @@ const DOT_STATUS: Record<Tone, string> = {
 }
 
 /**
+ * A popover that explains its trigger: it opens under the mouse, on keyboard focus and on a press. A tap also sends
+ * mouse events just before its click, so hovering counts only when a mouse does it, and a press never closes what is open.
+ */
+function useExplain() {
+  const [open, setOpen] = useState(false)
+  const trigger = {
+    onPointerEnter: (e: PointerEvent<HTMLElement>) => e.pointerType === 'mouse' && setOpen(true),
+    onPointerLeave: (e: PointerEvent<HTMLElement>) => e.pointerType === 'mouse' && setOpen(false),
+    onFocus: (e: FocusEvent<HTMLElement>) => e.currentTarget.matches(':focus-visible') && setOpen(true),
+    onBlur: () => setOpen(false),
+    onClick: (e: MouseEvent<HTMLElement>) => {
+      // instead of Radix's toggle
+      e.preventDefault()
+      setOpen(true)
+    },
+  }
+  return { open, setOpen, trigger }
+}
+
+/**
  * A place's status as nasnet-ui's blinking status dot (amber while it is busy). Hovering, focusing or tapping it opens a
  * popover with the status and, when there is one, the reason. Keep it outside a link: it is a button.
  */
 export function StatusDot({ tone, label, reason, busy, align = 'end', className }: { tone: Tone; label: string; reason?: string; busy?: boolean; /** which edge of the dot the popover lines up with: end for a card's corner, start for the start of a row */ align?: 'start' | 'end'; className?: string }) {
-  const [open, setOpen] = useState(false)
+  const { open, setOpen, trigger } = useExplain()
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        onMouseEnter={() => setOpen(true)}
-        onMouseLeave={() => setOpen(false)}
+        {...trigger}
         className={cn('inline-flex size-8 cursor-help items-center justify-center rounded-full outline-none focus-visible:ring-2 focus-visible:ring-info', className)}
       >
         {/* blinks like nasnet-panel's live dots, unless it is idle */}
@@ -208,7 +233,7 @@ export function StatusDot({ tone, label, reason, busy, align = 'end', className 
           {reason && `. ${reason}`}
         </span>
       </PopoverTrigger>
-      <PopoverContent align={align} className="w-auto max-w-72 p-3 text-sm" onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()}>
+      <PopoverContent collisionPadding={8} align={align} className="w-auto max-w-72 p-3 text-sm" onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()}>
         <div className="flex items-center gap-2 font-medium">
           <UIStatusDot status={busy ? 'pending' : DOT_STATUS[tone]} />
           {label}
@@ -228,15 +253,15 @@ export function StatusDot({ tone, label, reason, busy, align = 'end', className 
  * focusing or tapping it opens a popover that says why it can't add.
  */
 export function CappedAddButton({ label, full, title, why, onAdd }: { label: string; full: boolean; title: string; why: string; onAdd: () => void }) {
-  const [open, setOpen] = useState(false)
+  const { open, setOpen, trigger } = useExplain()
+  const whyId = useId()
   const button = (
     <button
       type="button"
       aria-disabled={full || undefined}
-      onClick={() => (full ? setOpen(true) : onAdd())}
-      onMouseEnter={() => full && setOpen(true)}
-      onMouseLeave={() => full && setOpen(false)}
-      className={btn('success', 'md', 'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-success')}
+      aria-describedby={full ? whyId : undefined}
+      onClick={full ? undefined : onAdd}
+      className={btn('success', 'md', 'aria-disabled:cursor-not-allowed aria-disabled:opacity-50 aria-disabled:hover:bg-[#15803d]')}
     >
       <Plus className="h-4 w-4" /> {label}
     </button>
@@ -244,8 +269,14 @@ export function CappedAddButton({ label, full, title, why, onAdd }: { label: str
   if (!full) return button
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger asChild>{button}</PopoverTrigger>
-      <PopoverContent align="end" className="w-[300px] p-3 text-sm leading-normal" onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()}>
+      <PopoverTrigger asChild {...trigger}>
+        {button}
+      </PopoverTrigger>
+      {/* the reason goes with the button, for screen readers that don't open it */}
+      <span id={whyId} hidden>
+        {title} {why}
+      </span>
+      <PopoverContent collisionPadding={8} align="end" className="w-[300px] p-3 text-sm leading-normal" onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()}>
         <b>{title}</b> {why}
       </PopoverContent>
     </Popover>
@@ -257,18 +288,17 @@ export function CappedAddButton({ label, full, title, why, onAdd }: { label: str
  * popover's text is also read with the trigger, so screen readers get it without opening it.
  */
 export function Explained({ children, details }: { children: ReactNode; details: ReactNode }) {
-  const [open, setOpen] = useState(false)
+  const { open, setOpen, trigger } = useExplain()
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger
-        onMouseEnter={() => setOpen(true)}
-        onMouseLeave={() => setOpen(false)}
+        {...trigger}
         className="inline-flex max-w-full cursor-help rounded-full text-start outline-none focus-visible:ring-2 focus-visible:ring-info"
       >
         {children}
         <span className="sr-only">. {details}</span>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-auto max-w-80 p-3 text-sm" onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()}>
+      <PopoverContent collisionPadding={8} align="start" className="w-auto max-w-80 p-3 text-sm" onOpenAutoFocus={(e) => e.preventDefault()} onCloseAutoFocus={(e) => e.preventDefault()}>
         {details}
       </PopoverContent>
     </Popover>
@@ -303,7 +333,7 @@ export function Switch({
       onCheckedChange={onChange}
       disabled={disabled}
       aria-label={label}
-      className="relative max-sm:after:absolute max-sm:after:-inset-3 max-sm:after:content-['']"
+      className="relative max-sm:after:absolute max-sm:after:-inset-3.5 max-sm:after:content-['']"
     />
   )
 }
@@ -319,6 +349,27 @@ export function Bar({ pct, className }: { pct: number; className?: string }) {
 }
 
 // --- dialogs -------------------------------------------------------------------
+
+// what had the focus before the dialog that is closing right now: when another follows it (Add, then Share), it is that one's too
+let closing: HTMLElement | null = null
+
+/** Gives the focus back to what opened the dialog. Radix does that only for a trigger of its own, and these open from state. */
+function useFocusBack(open: boolean) {
+  useLayoutEffect(() => {
+    if (!open) return
+    const opener = closing ?? (document.activeElement as HTMLElement | null)
+    return () => {
+      closing ??= opener
+      setTimeout(() => {
+        closing = null
+        // nothing to do when the focus is somewhere already, or the opener went away
+        if (opener?.isConnected && document.activeElement === document.body) opener.focus()
+      })
+    }
+  }, [open])
+}
+
+const asked = () => document.querySelector('[role="alertdialog"]') !== null
 
 export function Dialog({
   open = true,
@@ -343,6 +394,7 @@ export function Dialog({
   closeLabel?: string
 }) {
   const { t } = useLang()
+  useFocusBack(open)
   if (alert) {
     return (
       <AlertDialog open={open} onOpenChange={(o) => !o && onClose()}>
@@ -365,6 +417,10 @@ export function Dialog({
         className="gap-0 p-0"
         // without a description there is nothing to point at
         {...(description ? {} : { 'aria-describedby': undefined })}
+        // for its first moment Radix doesn't count a question over this dialog, and a quick key or tap would close both
+        // the calendar in a dialog takes its own Escape
+        onEscapeKeyDown={(e) => (asked() || (e.target as Element).closest('[data-calendar]')) && e.preventDefault()}
+        onInteractOutside={(e) => asked() && e.preventDefault()}
       >
         <DialogHeader className="border-b border-border px-5 py-4">
           <DialogTitle className="text-lg">{title}</DialogTitle>
@@ -396,6 +452,7 @@ export function Confirm({
 }) {
   const { t } = useLang()
   const [error, setError] = useState<string | null>(null)
+  useFocusBack(true)
   return (
     <ConfirmDialog
       open
@@ -718,7 +775,8 @@ export function Disclosure({
       defaultOpen={defaultOpen}
       className={className}
       title={
-        <span className="flex flex-col">
+        // with the padding around it, 44 px on phones
+        <span className="flex flex-col justify-center max-sm:min-h-6">
           <span className="font-semibold">{title}</span>
           {hint && <span className="text-sm font-normal text-muted-foreground">{hint}</span>}
         </span>
@@ -728,6 +786,20 @@ export function Disclosure({
     </UIDisclosure>
   )
 }
+
+/** Whether the window is at least Tailwind's md wide, where vertical tabs stand in a column. */
+function useWide(): boolean {
+  const [wide, setWide] = useState(() => window.matchMedia(WIDE).matches)
+  useEffect(() => {
+    const media = window.matchMedia(WIDE)
+    const onChange = () => setWide(media.matches)
+    onChange()
+    media.addEventListener('change', onChange)
+    return () => media.removeEventListener('change', onChange)
+  }, [])
+  return wide
+}
+const WIDE = '(min-width: 768px)'
 
 /** The page's tabs, with arrow keys that move between them. The panel below is the caller's. */
 export function Tabs<T extends string>({
@@ -753,8 +825,10 @@ export function Tabs<T extends string>({
   /** the panel, beside the column when vertical */
   children?: ReactNode
 }) {
+  // up and down move in a column, left and right in the row it is on a phone
+  const column = useWide() && vertical
   return (
-    <UITabs value={value} onValueChange={(v) => onChange(v as T)} orientation={vertical ? 'vertical' : 'horizontal'}>
+    <UITabs value={value} onValueChange={(v) => onChange(v as T)} orientation={column ? 'vertical' : 'horizontal'}>
       <div className={cn('flex flex-col gap-3', vertical && 'md:sticky md:top-20 md:w-55 md:shrink-0')}>
       <TabsList aria-label={label} className={cn(tight ? 'gap-0.5 min-[400px]:gap-1' : 'gap-1')}>
         {tabs.map(([t, text, icon]) => (
@@ -763,7 +837,8 @@ export function Tabs<T extends string>({
             value={t}
             id={`${idBase}-${t}`}
             aria-controls={`${idBase}-panel`}
-            className={cn('max-sm:h-11', tight && 'px-1 min-[400px]:px-3')}
+            // no icons on a phone: with them the last of four tabs is off the screen
+            className={cn('max-sm:h-11 max-sm:[&>svg]:hidden', tight && 'px-1 min-[400px]:px-3')}
             // Radix focuses the tab from code on mousedown, which browsers mark as keyboard focus and ring;
             // focusing it first without the ring keeps the ring for the keyboard only
             onMouseDown={(e) => e.button === 0 && (e.currentTarget as HTMLElement).focus({ focusVisible: false } as FocusOptions)}

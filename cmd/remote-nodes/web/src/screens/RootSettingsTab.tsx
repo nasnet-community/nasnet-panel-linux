@@ -12,25 +12,46 @@ type RouteRow = Entry['routes'][number]
 /** The router's routes, one per address, in a dialog the Routes button opens. */
 function RoutesDialog({ routes, onClose }: { routes: RouteRow[]; onClose: () => void }) {
   const { t } = useLang()
+  const used = (r: RouteRow) => t(`route.${r.usedFor}` as MsgKey)
+  const via = (r: RouteRow) => t(`route.${r.via}` as MsgKey)
+  const status = (r: RouteRow) => <Badge tone={r.ready ? 'online' : 'warn'}>{r.ready ? t('route.ready') : t('route.missing')}</Badge>
   return (
     <Dialog wide title={t('rs.routes')} description={t('rs.routes.hint')} onClose={onClose}>
-      <DataTable
-        rows={routes}
-        rowKey={(r) => r.address}
-        caption={<span className="sr-only">{t('rs.routes.caption')}</span>}
-        columns={[
-          { key: 'address', header: t('rs.col.address'), sortValue: (r) => r.address, className: 'font-mono whitespace-nowrap', cell: (r) => <span dir="ltr">{r.address}</span> },
-          { key: 'usedFor', header: t('rs.col.usedFor'), sortValue: (r) => t(`route.${r.usedFor}` as MsgKey), cell: (r) => t(`route.${r.usedFor}` as MsgKey) },
-          { key: 'via', header: t('rs.col.route'), sortValue: (r) => t(`route.${r.via}` as MsgKey), cell: (r) => t(`route.${r.via}` as MsgKey) },
-          {
-            key: 'status',
-            header: t('rs.col.status'),
-            sortValue: (r) => (r.ready ? 1 : 0),
-            className: 'whitespace-nowrap',
-            cell: (r) => <Badge tone={r.ready ? 'online' : 'warn'}>{r.ready ? t('route.ready') : t('route.missing')}</Badge>,
-          },
-        ]}
-      />
+      <div className="max-sm:hidden">
+        <DataTable
+          rows={routes}
+          rowKey={(r) => r.address}
+          caption={<span className="sr-only">{t('rs.routes.caption')}</span>}
+          columns={[
+            { key: 'address', header: t('rs.col.address'), sortValue: (r) => r.address, className: 'font-mono whitespace-nowrap', cell: (r) => <span dir="ltr">{r.address}</span> },
+            { key: 'usedFor', header: t('rs.col.usedFor'), sortValue: used, cell: used },
+            { key: 'via', header: t('rs.col.route'), sortValue: via, cell: via },
+            {
+              key: 'status',
+              header: t('rs.col.status'),
+              sortValue: (r) => (r.ready ? 1 : 0),
+              className: 'whitespace-nowrap',
+              cell: status,
+            },
+          ]}
+        />
+      </div>
+      {/* a phone has no room for four columns: each address becomes two lines */}
+      <ul className="divide-y divide-border sm:hidden" aria-label={t('rs.routes.caption')}>
+        {routes.map((r) => (
+          <li key={r.address} className="py-2.5 text-sm">
+            <div className="flex items-center justify-between gap-3">
+              <span dir="ltr" className="font-mono">
+                {r.address}
+              </span>
+              {status(r)}
+            </div>
+            <div className="mt-0.5 text-xs text-muted-foreground">
+              {used(r)} · {via(r)}
+            </div>
+          </li>
+        ))}
+      </ul>
     </Dialog>
   )
 }

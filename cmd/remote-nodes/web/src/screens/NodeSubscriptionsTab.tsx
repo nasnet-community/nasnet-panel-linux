@@ -127,8 +127,8 @@ export function PlaceSubscriptions({ place: node }: { place: ListPlace }) {
 
         {shown.length > 0 && (
           <>
-            {/* a table on wide screens: nasnet-ui's DataTable, as nasnet-panel's tables are */}
-            <div className="hidden md:block">
+            {/* a table from 1024 px, nasnet-ui's DataTable as in nasnet-panel: below that the tabs beside it leave no room for its actions */}
+            <div className="hidden lg:block">
               <DataTable
                 rows={shown}
                 rowKey={(r) => String(r.s.id)}
@@ -176,8 +176,8 @@ export function PlaceSubscriptions({ place: node }: { place: ListPlace }) {
               />
             </div>
 
-            {/* cards on phones */}
-            <ul aria-label={t('tabs.subscriptions')} className="flex flex-col gap-3 md:hidden">
+            {/* cards below that */}
+            <ul aria-label={t('tabs.subscriptions')} className="flex flex-col gap-3 lg:hidden">
               {shown.map(({ s, status, traffic, actions }) => (
                 <li key={s.id} className={cx('flex flex-col gap-2.5 rounded-lg border border-border bg-card p-4', !s.enabled && 'text-muted-foreground')}>
                   <NameWithStatus name={s.name} status={status} off={!s.enabled} />

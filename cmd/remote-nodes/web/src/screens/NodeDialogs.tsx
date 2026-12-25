@@ -9,7 +9,8 @@ import {
   keyTrusted,
   loginError,
   removeWithLogin,
-  withoutSecrets,
+  useSecrets,
+  wipe,
   type LoginForm,
 } from '../components/login'
 import { Badge, Button, Confirm, Dialog, ErrorBox, Field, Input, Notice, cx, useToast } from '../components/ui'
@@ -389,6 +390,7 @@ export function RemoveDialog({
   const { t } = useLang()
   const errorText = useErrorText()
   const [login, setLogin] = useState<LoginForm>(() => emptyLogin(node.sshPort, node.sshUser))
+  const secrets = useSecrets()
   const [busy, setBusy] = useState<'remove' | 'force' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const key = useHostKey(node, login)
@@ -396,7 +398,7 @@ export function RemoveDialog({
 
   const start = async (how: 'remove' | 'force', hostKey?: string) => {
     if (how === 'remove') {
-      const problem = loginError(login)
+      const problem = loginError(login, secrets)
       if (problem) return setError(t(problem))
     }
     setBusy(how)
@@ -407,10 +409,10 @@ export function RemoveDialog({
         const fingerprint = hostKey ?? (await key.check())
         // a key that changed is shown first, and Trust and remove comes back here with it
         if (fingerprint === null) return
-        req = removeWithLogin(login, fingerprint)
+        req = removeWithLogin(login, secrets, fingerprint)
       }
       const res = await api.remove(node.id, req)
-      setLogin(withoutSecrets)
+      wipe(secrets)
       onStarted(res.jobId)
     } catch (e) {
       // every request carries a login or force, so the hub has nothing to ask for; if it asks anyway, the login form is where it goes on
@@ -455,7 +457,7 @@ export function RemoveDialog({
           {/* two ways out: with the server's login, or forget it and leave the server as it is */}
           {!cleanup && <h3 className="col-span-6 text-sm font-semibold">{t('remove.withLogin')}</h3>}
           {!cleanup && <p className="col-span-6 -mt-1 text-xs text-muted-foreground">{t('remove.needsLogin')}</p>}
-          <LoginFields form={login} onChange={setLogin} />
+          <LoginFields form={login} onChange={setLogin} secrets={secrets} />
           {!cleanup && (
             <div className="col-span-6 flex flex-col gap-2 border-t border-border pt-3">
               <h3 className="text-sm font-semibold">{t('remove.orForget')}</h3>

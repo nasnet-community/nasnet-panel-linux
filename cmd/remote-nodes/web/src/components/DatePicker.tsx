@@ -247,6 +247,7 @@ export function CalendarPopover({
     <div
       ref={box}
       role="dialog"
+      data-calendar=""
       aria-label={t('date.choose')}
       onKeyDown={onKey}
       style={{ position: 'fixed', top: place?.top ?? 0, left: place?.left ?? 0, width: place?.width ?? 304, visibility: place ? undefined : 'hidden' }}

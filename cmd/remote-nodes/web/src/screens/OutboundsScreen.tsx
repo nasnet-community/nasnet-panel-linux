@@ -65,22 +65,23 @@ const Server = ({ o }: { o: Outbound }) => (
   </span>
 )
 
-/** What came back from a row's Test, read out when it arrives. */
 /** The last test's answer, as a tick or a cross in front of the state; what came back opens from it. */
 function TestMark({ test }: { test: RowTest | undefined }) {
   const { t } = useLang()
-  if (!test || test.busy) return null
-  const ok = 'result' in test && test.result.ok
-  const answer = 'result' in test ? <TestAnswer result={test.result} /> : <span dir="auto" className="break-words text-xs text-destructive-text">{test.error}</span>
+  const done = test && !test.busy ? test : null
+  const ok = !!done && 'result' in done && done.result.ok
+  const answer = !done ? null : 'result' in done ? <TestAnswer result={done.result} /> : <span dir="auto" className="break-words text-xs text-destructive-text">{done.error}</span>
   return (
     <>
-      <Explained details={answer}>
-        {ok ? <CircleCheck className="h-4 w-4 text-success-text" /> : <CircleX className="h-4 w-4 text-destructive-text" />}
-        <span className="sr-only">{t('ob.test')}</span>
-      </Explained>
-      {/* read out when the answer comes */}
+      {done && (
+        <Explained details={answer}>
+          {ok ? <CircleCheck className="h-4 w-4 text-success-text" /> : <CircleX className="h-4 w-4 text-destructive-text" />}
+          <span className="sr-only">{t('ob.test')}</span>
+        </Explained>
+      )}
+      {/* always there: screen readers only read what changes in it */}
       <span role="status" className="sr-only">
-        {'result' in test ? (test.result.ok ? t('ob.test.ok', { delay: t('unit.ms', { n: test.result.delayMs ?? 0 }) }) : t('ob.test.failed')) : test.error}
+        {answer}
       </span>
     </>
   )
@@ -107,8 +108,7 @@ function RowActions({ o, test, onTest, onEdit, onRemove, className }: { o: Outbo
   )
 }
 
-/** The address the health check fetches through each outbound in use. Empty is the hub's default, which the field shows. */
-/** The health check's address, in a dialog the sidebar's button opens. */
+/** The address the health check fetches through each outbound in use, in a dialog. Empty is the hub's default, which the field shows. */
 function CheckDialog({ check, onSaved, onClose }: { check: OutboundCheck; onSaved: (c: OutboundCheck) => void; onClose: () => void }) {
   const { t } = useLang()
   const errorText = useErrorText()
@@ -264,8 +264,8 @@ export function OutboundsScreen() {
 
       {rows.length > 0 && (
         <>
-          {/* a table from 1024 px: below that its six columns don't fit beside each other */}
-          <Card className="hidden overflow-hidden lg:block">
+          {/* a table from 1280 px: below that its six columns don't fit beside the tabs */}
+          <Card className="hidden overflow-hidden xl:block">
             {/* relative, so the hidden text of a cell scrolls with the table instead of widening the page */}
             <div className="relative overflow-x-auto">
               <table aria-label={t('tabs.outbounds')} className="w-full text-sm">
@@ -320,7 +320,7 @@ export function OutboundsScreen() {
           </Card>
 
           {/* cards on phones and tablets */}
-          <ul aria-label={t('tabs.outbounds')} className="grid gap-3 sm:grid-cols-2 lg:hidden">
+          <ul aria-label={t('tabs.outbounds')} className="grid gap-3 sm:grid-cols-2 xl:hidden">
             {rows.map((o) => (
               <li key={o.id} className="flex min-w-0 flex-col gap-3 rounded-lg border border-border bg-card p-4">
                 <div className="flex items-start justify-between gap-3">
@@ -340,7 +340,7 @@ export function OutboundsScreen() {
                   <dt className="text-muted-foreground">{t('ob.col.traffic')}</dt>
                   <dd className="tabular">{trafficText(fmt, o)}</dd>
                   <dt className="text-muted-foreground">{t('ob.col.usedBy')}</dt>
-                  <dd dir="auto" className={cx('min-w-0 break-words', users(o).length ? '' : 'text-muted-foreground')}>
+                  <dd dir="auto" className={cx('min-w-0 break-words rtl:text-right', users(o).length ? '' : 'text-muted-foreground')}>
                     {usersText(t, lang, users(o))}
                   </dd>
                 </dl>
@@ -352,8 +352,6 @@ export function OutboundsScreen() {
           </ul>
         </>
       )}
-
-      {/* a new key when the hub's address changes, so the field starts from it */}
 
       {modal?.kind === 'add' && <AddOutboundDialog onClose={close} onAdded={changed} />}
       {modal?.kind === 'edit' && open && (

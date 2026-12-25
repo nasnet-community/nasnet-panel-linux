@@ -100,7 +100,7 @@ describe('routerNotes', () => {
     const acts = (l: Local) => routerNotes(l, entry(), t).map((n) => [n.id, n.tone, n.acts.map((a) => a.id)])
     expect(acts(local({ state: 'starting', reason: 'waiting_router' }))).toEqual([['starting', 'info', []]])
     expect(acts(local({ behindNat: true }))).toEqual([['behindNat', 'warn', []]])
-    expect(acts(sick('entry_off'))).toEqual([['entryOff', 'warn', ['openSettings']]])
+    expect(acts(sick('entry_off'))).toEqual([['entryOff', 'warn', ['openFirstPage']]])
     expect(acts(sick('no_port'))).toEqual([['noPort', 'danger', []]])
     expect(acts(sick('no_address'))).toEqual([['noAddress', 'warn', ['setName']]])
     expect(acts(sick('target_failed'))).toEqual([['targetFailed', 'warn', ['setTarget']]])

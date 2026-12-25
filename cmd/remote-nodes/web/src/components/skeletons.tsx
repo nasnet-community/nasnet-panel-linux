@@ -34,7 +34,7 @@ export function CardsSkeleton({ n = 3 }: { n?: number }) {
 /** The four numbers above a list. */
 export function TilesSkeleton() {
   return (
-    <div aria-hidden="true" className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+    <div aria-hidden="true" className="grid grid-cols-2 gap-3 lg:grid-cols-4">
       {Array.from({ length: 4 }, (_, i) => (
         <div key={i} className={`${box} flex flex-col gap-3 p-4`}>
           <div className="flex items-center gap-2">
@@ -118,7 +118,7 @@ export function PlaceSkeleton() {
         <div className="flex min-w-0 flex-1 flex-col gap-4">
           <div className={`${box} flex flex-col gap-3 p-4`}>
             <Skeleton className="h-5 w-48" />
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Skeleton className="h-5 w-28" />
               <Skeleton className="h-5 w-28" />
               <Skeleton className="h-5 w-28" />
@@ -136,7 +136,7 @@ export function PlaceSkeleton() {
 /** The badges at the top of the page and the Routes button, while the router's state loads. */
 export const BadgesSkeleton = () => (
   <div aria-hidden="true" className="flex items-center justify-between gap-2">
-    <div className="flex gap-2">
+    <div className="flex min-w-0 flex-wrap gap-2">
       <Skeleton className="h-6 w-32 rounded-md" />
       <Skeleton className="h-6 w-28 rounded-md" />
       <Skeleton className="h-6 w-36 rounded-md" />
