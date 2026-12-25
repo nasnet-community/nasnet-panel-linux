@@ -36,13 +36,13 @@ import { useCommandPalette } from "@/store/command-palette-store"
 import { ShortcutsDialog } from "@/components/command-palette/shortcuts-dialog"
 import { useGlobalShortcuts } from "@/hooks/use-global-shortcuts"
 import {
-    BACKUP_ITEM, SETTINGS_ITEM, USERS_ITEM, activeNavHref, advancedPage, navFor, navItemLabel, type NavItem,
+    BACKUP_ITEM, DASHBOARD, SETTINGS_ITEM, USERS_ITEM, activeNavHref, advancedPage, navFor, navItemLabel, type NavItem,
 } from "./nav-config"
 import { useNavBadges, type NavBadges, type NavBadgeValue } from "./use-nav-badges"
 import { AlertsBell } from "./alerts-bell"
 import { SearchField } from "./search-field"
 import { ThemeRow, ThemeSwitch } from "./theme-switch"
-import { LanguageMenu } from "./language-menu"
+import { LanguageMenu, LanguagePicker } from "./language-menu"
 import { GuideLink } from "./guide-link"
 import { LiveStatus } from "./live-status"
 
@@ -51,9 +51,11 @@ const ACCOUNT_ITEMS = [USERS_ITEM, BACKUP_ITEM, SETTINGS_ITEM]
 
 const renderLink: RenderLink = ({ href, ...rest }) => <Link to={href} {...rest} />
 
-const renderMenuLink: RenderLink = (props) => props.href !== ACCOUNT_ITEMS[0].href ? renderLink(props) : (
+// The phone menu has room only for links: the language goes before the first one, a line before the account's.
+const renderMenuLink: RenderLink = (props) => (
     <Fragment>
-        <hr className="-mx-2 my-2 border-border" />
+        {props.href === DASHBOARD.href && <div className="px-3 pt-2 pb-3"><LanguagePicker /></div>}
+        {props.href === ACCOUNT_ITEMS[0].href && <hr className="-mx-2 my-2 border-border" />}
         {renderLink(props)}
     </Fragment>
 )
@@ -201,7 +203,7 @@ export function DashboardLayout() {
                         <>
                             <LiveStatus />
                             <SearchField onOpen={() => setPaletteOpen(true)} />
-                            <LanguageMenu />
+                            <LanguageMenu className="max-md:hidden" />
                             <AlertsBell />
                             <AccountMenu username={username} updateDot={badges.settings} onLogout={handleLogout} />
                             <MobileNav

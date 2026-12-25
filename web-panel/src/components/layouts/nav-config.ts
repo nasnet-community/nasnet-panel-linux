@@ -20,7 +20,7 @@ export interface NavItem {
     also?: string[]
 }
 
-const DASHBOARD: NavItem = { label: "Dashboard", key: "dashboard", href: "/dashboard", icon: House }
+export const DASHBOARD: NavItem = { label: "Dashboard", key: "dashboard", href: "/dashboard", icon: House }
 const WAN: NavItem = { label: "WAN", key: "wan", href: "/wan", icon: Cable }
 const LAN: NavItem = { label: "LAN", key: "lan", href: "/lan", icon: Network }
 const WIFI: NavItem = { label: "WIFI", key: "wifi", href: "/wifi", icon: Wifi }
