@@ -1,0 +1,62 @@
+name: Installer app
+
+# The desktop app in graphical-installer/. CI builds it on every pull request
+# the way a release does, and the release ships these files.
+on:
+  workflow_call:
+    inputs:
+      version:
+        description: Shown in the app, such as v1.5.0
+        type: string
+        default: v0.0.0-dev
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.system }}
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      matrix:
+        include:
+          - system: macos
+            runner: macos-latest
+          - system: windows
+            runner: depot-ubuntu-24.04
+          # the oldest Ubuntu with WebKitGTK 4.1: a build made on a newer one doesn't start there
+          - system: linux
+            runner: depot-ubuntu-22.04
+    defaults:
+      run:
+        working-directory: graphical-installer
+    steps:
+      - uses: actions/checkout@v7.0.1
+
+      - uses: actions/setup-go@v7.0.0
+        with:
+          go-version: "1.27.4"
+          cache-dependency-path: graphical-installer/go.sum
+
+      - name: Install GTK and WebKitGTK
+        if: matrix.system == 'linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+
+      - name: Format, vet and test
+        run: |
+          test -z "$(gofmt -l .)"
+          go vet ./...
+          go test -count=1 ./...
+
+      - name: Build
+        env:
+          VERSION: ${{ inputs.version }}
+        run: ./build.sh "${{ matrix.system }}" "$VERSION"
+
+      - uses: actions/upload-artifact@v7.0.2
+        with:
+          name: installer-app-${{ matrix.system }}
+          path: graphical-installer/dist/
+          if-no-files-found: error

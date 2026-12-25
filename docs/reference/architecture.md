@@ -100,6 +100,7 @@ The web panel receives live updates from the API over a server-sent event stream
 | `proto/` | The gRPC definitions between panel and agent |
 | `web-panel/` | The React app |
 | `nasnet-tool.sh` | The installer and the `nasnet` command |
+| `graphical-installer/` | The installer app for macOS, Windows and Linux, a Go module of its own. It runs `nasnet-tool.sh` over SSH. |
 
 Each feature in `internal/` has the same layers: `delivery` (HTTP or Telegram handlers) → `usecase` (the logic) → `repository` (the database) → `domain` (the types).
 

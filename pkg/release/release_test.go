@@ -181,6 +181,14 @@ func TestAgentGzNamesStayClearOfOtherAssets(t *testing.T) {
 		published = append(published, "nasnet-panel-linux-"+arch, "nasnet-tool-linux-"+arch,
 			"nasnet-agent-linux-"+arch, "nasnet-panel-offline-linux-"+arch+".tar.gz")
 	}
+	// the installer app's files, which no updater may take for its own
+	for _, app := range []string{"nasnet-panel-linux-installer-macos.dmg", "nasnet-panel-linux-installer-windows.exe", "nasnet-panel-linux-installer-linux.tar.gz"} {
+		for _, name := range published {
+			if strings.Contains(app, name) || strings.Contains(name, app) {
+				t.Errorf("%s and %s contain one another", app, name)
+			}
+		}
+	}
 	for _, arch := range []string{"amd64", "arm64"} {
 		for _, name := range []string{AgentAsset(arch), BundleAsset(arch)} {
 			if !slices.Contains(published, name) {

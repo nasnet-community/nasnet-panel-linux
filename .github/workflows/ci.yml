@@ -39,6 +39,10 @@ jobs:
       - name: Compose installation variants and bcrypt preservation
         run: python3 scripts/test-installer-compose.py
 
+  installer-app:
+    name: Installer app
+    uses: ./.github/workflows/installer-app.yml
+
   go:
     name: Go
     runs-on: depot-ubuntu-24.04
