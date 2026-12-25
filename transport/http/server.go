@@ -9,6 +9,7 @@ import (
 	"io/fs"
 	"net"
 	"net/http"
+	"os"
 	"strings"
 	"time"
 
@@ -324,6 +325,20 @@ func NewServer(deps ServerDeps) *Server {
 
 	// API routes base
 	api := panel.Group("/api/v1")
+	// a login never works for a request another website sent
+	api.Use(authMiddleware.SameSite(
+		append(append([]string{}, deps.Config.AppConfig.CORSOrigins...), strings.Split(os.Getenv("NASNET_WS_ALLOWED_ORIGINS"), ",")...),
+		func(c *gin.Context) []string {
+			own := []string{deps.Config.AppConfig.BaseURL, deps.Config.AppConfig.SubPanelURL}
+			if deps.Admin.SettingUsecase != nil {
+				for _, key := range []string{"app_base_url", "sub_panel_url"} {
+					if v, err := deps.Admin.SettingUsecase.GetByKey(c.Request.Context(), key); err == nil {
+						own = append(own, v)
+					}
+				}
+			}
+			return own
+		}))
 
 	// Create JWT middleware if manager is provided
 	var jwtMW *authMiddleware.JWTMiddleware
