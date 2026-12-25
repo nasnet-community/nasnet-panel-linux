@@ -5,6 +5,12 @@
     "message": "This is not a domain name.",
     "rule": "setup_vpn_server"
   },
+  "bad_limit": {
+    "field": "limit_bytes",
+    "level": "reject",
+    "message": "Type a number of gigabytes above zero, or leave it empty.",
+    "rule": "setup_vpn_server"
+  },
   "bad_port": {
     "field": "vpn_server.port",
     "level": "reject",
@@ -15,6 +21,18 @@
     "field": "vpn_server.site",
     "level": "reject",
     "message": "This is not a domain name.",
+    "rule": "setup_vpn_server"
+  },
+  "day_first": {
+    "field": "vpn_server.person",
+    "level": "reject",
+    "message": "Pick a later end date first.",
+    "rule": "setup_vpn_server"
+  },
+  "day_passed": {
+    "field": "ends_at",
+    "level": "reject",
+    "message": "Pick a day that has not passed yet.",
     "rule": "setup_vpn_server"
   },
   "elsewhere": {
@@ -33,6 +51,12 @@
     "field": "home",
     "level": "confirm",
     "message": "After this the panel opens only from home. Connect to the home network to go on.",
+    "rule": "setup_vpn_server"
+  },
+  "limit_first": {
+    "field": "vpn_server.person",
+    "level": "reject",
+    "message": "Raise the limit or reset the usage first.",
     "rule": "setup_vpn_server"
   },
   "new_codes": {
@@ -63,6 +87,12 @@
     "field": "vpn_server.vps.login_id",
     "level": "reject",
     "message": "Sign in to the VPS again.",
+    "rule": "setup_vpn_server"
+  },
+  "turn_on": {
+    "field": "vpn_server.person",
+    "level": "reject",
+    "message": "Turn this person on first.",
     "rule": "setup_vpn_server"
   },
   "turns_off": {

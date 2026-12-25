@@ -127,6 +127,10 @@
       "test"
     ]
   },
+  "stopped": [
+    "limit",
+    "ended"
+  ],
   "tunnel": [
     "connected",
     "down"

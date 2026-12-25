@@ -59,8 +59,16 @@ func (notBuilt) SetSite(context.Context, string) (domain.View, error) {
 	return domain.View{}, domain.ErrNotReady
 }
 
-func (notBuilt) AddPerson(context.Context, string) (domain.NewPerson, error) {
+func (notBuilt) AddPerson(context.Context, domain.PersonRequest) (domain.NewPerson, error) {
 	return domain.NewPerson{}, domain.ErrNotReady
+}
+
+func (notBuilt) ChangePerson(context.Context, uint, domain.PersonChange) (domain.Person, error) {
+	return domain.Person{}, domain.ErrNoSuchPerson
+}
+
+func (notBuilt) NewLink(context.Context, uint) (domain.Link, error) {
+	return domain.Link{}, domain.ErrNoSuchPerson
 }
 
 func (notBuilt) PersonLink(context.Context, uint) (domain.Link, error) {

@@ -271,15 +271,23 @@ type VPS struct {
 	Newer []domain.VPSUpdate
 	// OwnAddrs is what the install finds.
 	OwnAddrs []netip.Addr
+	// Holders is what has a port there already.
+	Holders map[int]string
 }
 
 // LookAtVPS gives no login to a server with another key than a asks for.
-func (v *VPS) LookAtVPS(_ context.Context, a domain.VPSAccess) (domain.VPSCheck, error) {
-	err := v.note("LookAtVPS", a.Address)
+func (v *VPS) LookAtVPS(_ context.Context, a domain.VPSAccess, port int) (domain.VPSCheck, error) {
+	err := v.note("LookAtVPS", a.Address, port)
 	if a.HostKey != "" && a.HostKey != v.Look.HostKey {
 		return domain.VPSCheck{Result: domain.VPSHostKeyChanged, Address: a.Address.String(), HostKey: v.Look.HostKey}, err
 	}
-	return v.Look, err
+	look := v.Look
+	if port != 0 {
+		if look.PortTakenBy = v.Holders[port]; look.PortTakenBy == "" {
+			look.Port = port
+		}
+	}
+	return look, err
 }
 
 func (v *VPS) InstallOnVPS(_ context.Context, in domain.VPSInstall, tell domain.Progress) (domain.VPSInstalled, error) {

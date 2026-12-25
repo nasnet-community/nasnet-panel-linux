@@ -621,6 +621,7 @@ func newSetUpFixture(t *testing.T) *setUpFixture {
 	}).(*networkUsecase)
 	f.asker = f.far
 	f.ladders = map[string]uplinkLadder{"enp2s0": {Internet: "up"}}
+	f.inetState("enp2s0").observe(true, defaultInternetLimits(), time.Now())
 	f.k.DialFn = func(ctx context.Context, p *system.LinePath, ifName, network, addr string) (net.Conn, error) {
 		if f.forward != nil && !strings.HasPrefix(addr, "api") {
 			f.far.mu.Lock()
@@ -713,6 +714,23 @@ func TestHomeLine(t *testing.T) {
 	if st, _ := f.HomeLine(bg); st != want || f.asked() != n {
 		t.Errorf("after it: %+v, asked %d times more", st, f.asked()-n)
 	}
+	for _, c := range []struct {
+		now     uplinkLadder
+		unknown bool
+	}{{uplinkLadder{}, true}, {uplinkLadder{Internet: "unknown"}, true}, {uplinkLadder{Internet: "unknown", Verdict: "no-carrier"}, false}, {uplinkLadder{Internet: "down", Verdict: "no-internet"}, false}} {
+		had := f.ladders["enp2s0"]
+		f.ladders["enp2s0"] = c.now
+		if st, _ := f.HomeLine(bg); st.Up || st.Unknown != c.unknown {
+			t.Errorf("%+v: up %v, unknown %v", c.now, st.Up, st.Unknown)
+		}
+		f.ladders["enp2s0"] = had
+	}
+	answered := f.inetStates["enp2s0"]
+	f.inetStates["enp2s0"] = &internetState{}
+	if st, _ := f.HomeLine(bg); st.Up || !st.Unknown {
+		t.Errorf("nothing answered since the start: up %v, unknown %v", st.Up, st.Unknown)
+	}
+	f.inetStates["enp2s0"] = answered
 
 	f.homeVPN.seenAt = time.Now().Add(-homeOutsideFor)
 	if st, _ := f.HomeLine(bg); st.Outside.IsValid() {

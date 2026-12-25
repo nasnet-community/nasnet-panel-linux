@@ -145,7 +145,7 @@ type slowVPS struct {
 	asked chan struct{}
 }
 
-func (s slowVPS) LookAtVPS(ctx context.Context, _ domain.VPSAccess) (domain.VPSCheck, error) {
+func (s slowVPS) LookAtVPS(ctx context.Context, _ domain.VPSAccess, _ int) (domain.VPSCheck, error) {
 	s.asked <- struct{}{}
 	<-ctx.Done()
 	return domain.VPSCheck{Result: domain.VPSReady}, nil
@@ -308,7 +308,7 @@ func TestTheFingerprintIsKept(t *testing.T) {
 	begin := map[string]func(p *panel, req domain.Request) error{
 		"set up at once": func(p *panel, req domain.Request) error { _, err := p.SetUp(t.Context(), req); return err },
 		"held first": func(p *panel, req domain.Request) error {
-			return errors.Join(p.Hold(t.Context(), "s1", &req), p.Begin(t.Context(), "s1"))
+			return errors.Join(p.Hold(t.Context(), "s1", &req), p.begin(t.Context(), "s1"))
 		},
 	}
 	for name, do := range begin {

@@ -28,7 +28,7 @@ func otherWay(way domain.Way) domain.Way {
 func family(t *testing.T, way domain.Way) (*world, *panel) {
 	t.Helper()
 	w, p := setUp(t, way)
-	if _, err := p.AddPerson(t.Context(), "Reza"); err != nil {
+	if _, err := p.AddPerson(t.Context(), domain.PersonRequest{Name: "Reza"}); err != nil {
 		t.Fatal(err)
 	}
 	return w, p
@@ -239,7 +239,7 @@ func TestOffAndOn(t *testing.T) {
 		if way == domain.WayPublicIP && !w.did("CloseModemPort") {
 			t.Error("the modem still has the port open")
 		}
-		if _, err := p.AddPerson(t.Context(), "Mina"); !errors.Is(err, domain.ErrNotSetUp) {
+		if _, err := p.AddPerson(t.Context(), domain.PersonRequest{Name: "Mina"}); !errors.Is(err, domain.ErrNotSetUp) {
 			t.Errorf("%s: a new person while it is off: %v", way, err)
 		}
 		if _, known := w.Xray.Source.XrayPart(routerID); known {

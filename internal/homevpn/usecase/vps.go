@@ -69,7 +69,7 @@ func (s *Service) signIn(ctx context.Context) (domain.StepState, string, error) 
 	var look domain.VPSCheck
 	err = s.overLine(ctx, 0, "", func(ctx context.Context, dial domain.DialFunc) (err error) {
 		a.Dial = dial
-		look, err = s.p.VPS.LookAtVPS(ctx, a)
+		look, err = s.p.VPS.LookAtVPS(ctx, a, j.Request.Port)
 		return err
 	})
 	if err != nil {

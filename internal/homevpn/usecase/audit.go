@@ -9,21 +9,23 @@ import (
 )
 
 const (
-	auditSetUp        auditDomain.AuditAction = "home_vpn.set_up"
-	auditRetry        auditDomain.AuditAction = "home_vpn.retry"
-	auditTurn         auditDomain.AuditAction = "home_vpn.turn"
-	auditHost         auditDomain.AuditAction = "home_vpn.host"
-	auditSite         auditDomain.AuditAction = "home_vpn.site"
-	auditRemove       auditDomain.AuditAction = "home_vpn.remove"
-	auditLeave        auditDomain.AuditAction = "home_vpn.leave_run"
-	auditLeft         auditDomain.AuditAction = "home_vpn.left_on_vps"
-	auditUpdate       auditDomain.AuditAction = "home_vpn.vps_update"
-	auditAddress      auditDomain.AuditAction = "home_vpn.address_changed"
-	auditPersonAdd    auditDomain.AuditAction = "home_vpn.person_add"
-	auditPersonLink   auditDomain.AuditAction = "home_vpn.person_link"
-	auditPersonTurn   auditDomain.AuditAction = "home_vpn.person_turn"
-	auditPersonRemove auditDomain.AuditAction = "home_vpn.person_remove"
-	auditPanelAccess  auditDomain.AuditAction = "network.panel_access"
+	auditSetUp         auditDomain.AuditAction = "home_vpn.set_up"
+	auditRetry         auditDomain.AuditAction = "home_vpn.retry"
+	auditTurn          auditDomain.AuditAction = "home_vpn.turn"
+	auditHost          auditDomain.AuditAction = "home_vpn.host"
+	auditSite          auditDomain.AuditAction = "home_vpn.site"
+	auditRemove        auditDomain.AuditAction = "home_vpn.remove"
+	auditLeave         auditDomain.AuditAction = "home_vpn.leave_run"
+	auditLeft          auditDomain.AuditAction = "home_vpn.left_on_vps"
+	auditUpdate        auditDomain.AuditAction = "home_vpn.vps_update"
+	auditAddress       auditDomain.AuditAction = "home_vpn.address_changed"
+	auditPersonAdd     auditDomain.AuditAction = "home_vpn.person_add"
+	auditPersonLink    auditDomain.AuditAction = "home_vpn.person_link"
+	auditPersonTurn    auditDomain.AuditAction = "home_vpn.person_turn"
+	auditPersonRemove  auditDomain.AuditAction = "home_vpn.person_remove"
+	auditPersonEdit    auditDomain.AuditAction = "home_vpn.person_edit"
+	auditPersonNewLink auditDomain.AuditAction = "home_vpn.person_new_link"
+	auditPanelAccess   auditDomain.AuditAction = "network.panel_access"
 )
 
 // eventAddressChanged tells the open pages that everybody needs a new code.

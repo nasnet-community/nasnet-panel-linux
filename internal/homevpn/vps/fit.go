@@ -39,6 +39,10 @@ func from(port, step int) []int {
 	return ports
 }
 
+func without(ports []int, port int) []int {
+	return slices.DeleteFunc(ports, func(p int) bool { return p == port })
+}
+
 // unfit is a VPS that can't be used, or not yet.
 type unfit domain.VPSResult
 

@@ -34,6 +34,7 @@ type service struct {
 	forgot  bool
 	left    bool
 	turned  map[uint]bool
+	change  domain.PersonChange
 	access  [2]bool
 }
 
@@ -65,8 +66,17 @@ func (s *service) LeaveRun(context.Context) error { s.left = true; return s.err 
 
 func (s *service) ForgetLeft(context.Context) error { s.forgot = true; return s.err }
 
-func (s *service) AddPerson(_ context.Context, name string) (domain.NewPerson, error) {
-	return domain.NewPerson{Person: domain.Person{SubscriptionID: 7, Name: name}, Link: domain.Link{Link: "vless://sample"}}, s.err
+func (s *service) AddPerson(_ context.Context, who domain.PersonRequest) (domain.NewPerson, error) {
+	return domain.NewPerson{Person: domain.Person{SubscriptionID: 7, Name: who.Name, Limit: who.Limit, EndsAt: who.EndsAt}, Link: domain.Link{Link: "vless://sample"}}, s.err
+}
+
+func (s *service) ChangePerson(_ context.Context, id uint, change domain.PersonChange) (domain.Person, error) {
+	s.change = change
+	return domain.Person{SubscriptionID: id}, s.err
+}
+
+func (s *service) NewLink(context.Context, uint) (domain.Link, error) {
+	return domain.Link{Link: "vless://another"}, s.err
 }
 
 func (s *service) TurnPerson(_ context.Context, id uint, on bool) (domain.Person, error) {
@@ -117,6 +127,8 @@ var routes = []struct {
 	{"POST", "/home-vpn/people", `{"name":"Reza"}`, 501},
 	{"GET", "/home-vpn/people/7/link", "", 404},
 	{"PUT", "/home-vpn/people/7", `{"on":false}`, 404},
+	{"PATCH", "/home-vpn/people/7", `{"limit_bytes":0}`, 404},
+	{"POST", "/home-vpn/people/7/new-link", "", 404},
 	{"DELETE", "/home-vpn/people/7", "", 404},
 	{"GET", "/home-vpn/first?subscription_id=7", "", 404},
 	{"DELETE", "/home-vpn", `{"vps":"clean"}`, 409},
@@ -334,5 +346,21 @@ func TestPanelAccess(t *testing.T) {
 	w := call(t, s, true, "PUT", "/network/panel-access", `{"home_only":true,"confirmed":true}`)
 	if w.Code != http.StatusOK || !bytes.Contains(w.Body.Bytes(), []byte(`{"home_only":true}`)) || s.access != [2]bool{true, true} || s.from.Peer != "10.77.0.120" {
 		t.Errorf("%d %s %v %+v", w.Code, w.Body, s.access, s.from)
+	}
+}
+
+// What the page leaves out has to stay as it is.
+func TestChangePerson(t *testing.T) {
+	s := &service{}
+	w := call(t, s, true, "PATCH", "/home-vpn/people/7", `{"limit_bytes":0,"ends_at":"2027-01-31T20:29:59Z"}`)
+	if c := s.change; w.Code != http.StatusOK || c.Limit == nil || *c.Limit != 0 || c.EndsAt == nil || c.Name != nil || c.NoEnd || c.ResetUsed {
+		t.Errorf("%d %+v", w.Code, c)
+	}
+	if w := call(t, &service{}, true, "PATCH", "/home-vpn/people/7", `{"ends_at":"tomorrow"}`); w.Code != http.StatusBadRequest {
+		t.Errorf("no date: %d", w.Code)
+	}
+	w = call(t, s, true, "POST", "/home-vpn/people", `{"name":"Reza","limit_bytes":1024}`)
+	if w.Code != http.StatusCreated || !strings.Contains(w.Body.String(), `"limit_bytes":1024`) {
+		t.Errorf("%d %s", w.Code, w.Body)
 	}
 }

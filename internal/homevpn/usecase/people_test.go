@@ -26,7 +26,7 @@ func TestPeople(t *testing.T) {
 	for _, way := range bothWays {
 		w, p := setUp(t, way)
 		ctx := t.Context()
-		reza, err := p.AddPerson(ctx, "  Reza\n ")
+		reza, err := p.AddPerson(ctx, domain.PersonRequest{Name: "  Reza\n "})
 		if err != nil || reza.Name != "Reza" || !reza.On || !strings.HasPrefix(reza.Link.Link, "vless://") || reza.Port != 443 {
 			t.Fatalf("%s: %+v %v", way, reza, err)
 		}
@@ -77,18 +77,18 @@ func TestPeople(t *testing.T) {
 func TestAddPersonGoesWrong(t *testing.T) {
 	w, p := setUp(t, domain.WayPublicIP)
 	var no *Refused
-	if _, err := p.AddPerson(t.Context(), " \t"); !errors.As(err, &no) || no.Verdicts[0].Message != domain.SayNoPerson {
+	if _, err := p.AddPerson(t.Context(), domain.PersonRequest{Name: " \t"}); !errors.As(err, &no) || no.Verdicts[0].Message != domain.SayNoPerson {
 		t.Errorf("no name: %v", err)
 	}
 	p.until("the start is over", func() bool { p.mu.Lock(); defer p.mu.Unlock(); return p.turn == nil })
 	w.fail("save", errors.New("disk I/O error"))
-	if _, err := p.AddPerson(t.Context(), "Reza"); err == nil {
+	if _, err := p.AddPerson(t.Context(), domain.PersonRequest{Name: "Reza"}); err == nil {
 		t.Error("nobody knows that Reza was made here")
 	}
 	w.sound(domain.WayPublicIP, "Sara")
 
 	p = newWorld(t).boot().start()
-	_, err1 := p.AddPerson(t.Context(), "Reza")
+	_, err1 := p.AddPerson(t.Context(), domain.PersonRequest{Name: "Reza"})
 	_, err2 := p.PersonLink(t.Context(), 7)
 	_, err3 := p.TurnPerson(t.Context(), 7, true)
 	for i, err := range []error{err1, err2, err3, p.RemovePerson(t.Context(), 7)} {

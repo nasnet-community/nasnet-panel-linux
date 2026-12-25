@@ -215,12 +215,17 @@ func TestLook_EveryResult(t *testing.T) {
 		set  func(b *bench, a *domain.VPSAccess)
 		want domain.VPSCheck
 		none bool // nothing may leave the router
+		port int  // the one somebody asks for
 	}{
 		{name: "ready", want: domain.VPSCheck{Result: domain.VPSReady, Port: 443}},
-		{name: "a web server", set: func(b *bench, _ *domain.VPSAccess) { b.says.Listeners = on443 }, want: domain.VPSCheck{Result: domain.VPSReady, Port: 8443, Port443By: "nginx"}},
+		{name: "another port", port: 2053, want: domain.VPSCheck{Result: domain.VPSReady, Port: 2053}},
+		{name: "another port, taken", port: 2053, set: func(b *bench, _ *domain.VPSAccess) {
+			b.says.Listeners = []agentops.Listener{{Proto: "tcp", Port: 2053, Process: "x-ui"}}
+		}, want: domain.VPSCheck{Result: domain.VPSReady, Port: 443, PortTakenBy: "x-ui"}},
+		{name: "a web server", set: func(b *bench, _ *domain.VPSAccess) { b.says.Listeners = on443 }, want: domain.VPSCheck{Result: domain.VPSReady, Port: 8443, PortTakenBy: "nginx"}},
 		{name: "somebody on 443", set: func(b *bench, _ *domain.VPSAccess) {
 			b.says.Listeners = []agentops.Listener{{Proto: "tcp", Port: 443}}
-		}, want: domain.VPSCheck{Result: domain.VPSReady, Port: 8443, Port443By: "another program"}},
+		}, want: domain.VPSCheck{Result: domain.VPSReady, Port: 8443, PortTakenBy: "another program"}},
 		{name: "the first time", set: func(_ *bench, a *domain.VPSAccess) { a.HostKey = "" }, want: domain.VPSCheck{Result: domain.VPSReady, Port: 443, HostKey: "SHA256:first"}},
 		{name: "ours from before", set: func(b *bench, _ *domain.VPSAccess) { b.says.Agent, b.says.AgentNode = agentops.AgentOurs, 12 }, want: domain.VPSCheck{Result: domain.VPSReady, Port: 443}},
 		{name: "abroad", set: func(_ *bench, a *domain.VPSAccess) { a.Address = abroad }, want: domain.VPSCheck{Result: domain.VPSForeign}, none: true},
@@ -249,12 +254,12 @@ func TestLook_EveryResult(t *testing.T) {
 		if c.set != nil {
 			c.set(b, &a)
 		}
-		got, err := b.LookAtVPS(context.Background(), a)
+		got, err := b.LookAtVPS(context.Background(), a, c.port)
 		if err != nil {
 			t.Errorf("%s: %v", c.name, err)
 			continue
 		}
-		if got.Result != c.want.Result || got.Port != c.want.Port || got.Port443By != c.want.Port443By || got.LoginID != "" {
+		if got.Result != c.want.Result || got.Port != c.want.Port || got.PortTakenBy != c.want.PortTakenBy || got.LoginID != "" {
 			t.Errorf("%s: %+v", c.name, got)
 		}
 		if want := map[string]string{"": hostFP, "-": ""}[c.want.HostKey] + strings.TrimPrefix(c.want.HostKey, "-"); got.HostKey != want {
@@ -282,7 +287,7 @@ func TestLook_ACancelIsNoResult(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	b.fail["inspect"] = context.Canceled
-	if got, err := b.LookAtVPS(ctx, b.access()); !errors.Is(err, context.Canceled) || got.Result != "" {
+	if got, err := b.LookAtVPS(ctx, b.access(), 0); !errors.Is(err, context.Canceled) || got.Result != "" {
 		t.Errorf("%+v, %v", got, err)
 	}
 }
@@ -290,7 +295,7 @@ func TestLook_ACancelIsNoResult(t *testing.T) {
 func TestLook_AFirewallNobodyCanRead(t *testing.T) {
 	b := newBench(t)
 	b.fail["inspect"] = agentops.ErrFirewall
-	_, err := b.LookAtVPS(context.Background(), b.access())
+	_, err := b.LookAtVPS(context.Background(), b.access(), 0)
 	if p := domain.ProblemOf(err); p == nil || p.Code != domain.CodeVPSUnfit || p.Params["why"] != "its firewall can't be opened" {
 		t.Errorf("%v", err)
 	}
@@ -545,7 +550,7 @@ func TestThePasswordShowsNowhere(t *testing.T) {
 		var d net.Dialer
 		return d.DialContext(ctx, "tcp", ln.Addr().String())
 	}
-	check, err := b.LookAtVPS(context.Background(), a)
+	check, err := b.LookAtVPS(context.Background(), a, 0)
 	if err != nil || check.Result != domain.VPSLoginFailed || check.HostKey != ssh.FingerprintSHA256(signer.PublicKey()) {
 		t.Errorf("%+v, %v", check, err)
 	}

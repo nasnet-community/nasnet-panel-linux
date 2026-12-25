@@ -16,14 +16,18 @@ type CheckRequest struct {
 	// InterfaceID is the port of the home internet line. 0 is the one that is set up.
 	InterfaceID uint `json:"interface_id"`
 
+	// Port is the one people should use, 0 for the usual one.
+	Port int `json:"port"`
+
 	OutsideInterfaceID uint `json:"outside_interface_id"` // the Starlink port
-	Port               int  `json:"port"`
-	Call               bool `json:"call"` // "Check again": call from outside too
+	Call               bool `json:"call"`                 // "Check again": call from outside too
 
 	Address string `json:"address"`
 	SSHPort int    `json:"ssh_port"`
 	User    string `json:"user"`
 	Login
+	// LoginID is a login the panel still holds, to look again without typing it.
+	LoginID string `json:"login_id"`
 }
 
 type CheckStarted struct {
@@ -121,6 +125,9 @@ type PublicIPCheck struct {
 	Forward        Forward        `json:"forward"`
 	Called         bool           `json:"called"`
 	Call           CallResult     `json:"call"`
+	// PortTakenBy is what has the port on this router. PortFree is another one.
+	PortTakenBy string `json:"port_taken_by"`
+	PortFree    int    `json:"port_free"`
 }
 
 type ModemCheck struct {
@@ -156,14 +163,15 @@ const (
 )
 
 type VPSCheck struct {
-	Result    VPSResult `json:"result"`
-	Address   string    `json:"address"`
-	HostKey   string    `json:"host_key"`
-	System    string    `json:"system"`
-	Arch      string    `json:"arch"`
-	Firewall  string    `json:"firewall"` // "ufw", "firewalld", "nftables" or "none"
-	Port      int       `json:"port"`     // the one people will use
-	Port443By string    `json:"port_443_by"`
+	Result   VPSResult `json:"result"`
+	Address  string    `json:"address"`
+	HostKey  string    `json:"host_key"`
+	System   string    `json:"system"`
+	Arch     string    `json:"arch"`
+	Firewall string    `json:"firewall"` // "ufw", "firewalld", "nftables" or "none"
+	Port     int       `json:"port"`     // the one people will use
+	// PortTakenBy is what has the port that was asked for, when Port is another.
+	PortTakenBy string `json:"port_taken_by"`
 	// LoginID and LoginSeconds only with ready.
 	LoginID      string `json:"login_id"`
 	LoginSeconds int    `json:"login_seconds"`

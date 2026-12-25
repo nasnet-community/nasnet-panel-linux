@@ -626,6 +626,24 @@ func (u *nodeUsecase) GetNodeWithSystemStats(ctx context.Context, id uint) (*dom
 	return node, nil
 }
 
+// XrayPID asks the node now which process its Xray is, 0 while none runs.
+func (u *nodeUsecase) XrayPID(ctx context.Context, id uint) (int64, error) {
+	node, err := u.nodeRepo.GetNode(ctx, id)
+	if err != nil {
+		return 0, err
+	}
+	client, err := u.getAgentClient(node)
+	if err != nil {
+		return 0, err
+	}
+	defer closeAgentClient(client)
+	status, err := client.GetStatus(ctx)
+	if err != nil || !status.XrayRunning {
+		return 0, err
+	}
+	return status.XrayPid, nil
+}
+
 // ListNodesWithSystemStats retrieves all nodes and populates system stats for agent-enabled nodes
 func (u *nodeUsecase) ListNodesWithSystemStats(ctx context.Context) ([]*domain.Node, error) {
 	nodes, err := u.nodeRepo.ListNodes(ctx)

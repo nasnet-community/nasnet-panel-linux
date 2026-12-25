@@ -150,10 +150,23 @@ const (
 	NeedsLoginAgain Needs = "login"
 )
 
+// StopReason is why somebody who is switched on still can't connect.
+type StopReason string
+
+const (
+	StoppedByLimit StopReason = "limit"
+	StoppedByEnd   StopReason = "ended"
+)
+
 type Person struct {
 	SubscriptionID uint       `json:"subscription_id"`
 	Name           string     `json:"name"`
-	On             bool       `json:"on"`
+	On             bool       `json:"on"` // the switch; Stopped can still keep them out
+	Stopped        StopReason `json:"stopped"`
+	Limit          int64      `json:"limit_bytes"` // both directions, 0 for none
+	Used           int64      `json:"used_bytes"`  // since it was last reset
+	EndsAt         *time.Time `json:"ends_at"`
+	Shared         bool       `json:"shared"` // made under Subscriptions, and may be used elsewhere
 	Online         bool       `json:"online"`
 	LastSeen       *time.Time `json:"last_seen"`
 	NeedsNewCode   bool       `json:"needs_new_code"`

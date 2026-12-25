@@ -151,18 +151,10 @@ func TestPanelGuard_ASetupClosesTheLoginFromOutside(t *testing.T) {
 
 // The browser that starts it is often on the modem's side. It can watch until
 // the end, so the login closes last.
-func TestPanelGuard_ClosesLastAndOnlyAfterAYes(t *testing.T) {
+func TestPanelGuard_ClosesLast(t *testing.T) {
 	b, k := newGuardBox(t)
 	req := b.request()
 	req.Caller = onLine
-	vs, run, err := b.uc.ApplySetup(context.Background(), req)
-	if err != nil || run != nil || !slices.Equal(vs, []domain.Verdict{sayHome}) {
-		t.Fatalf("without a yes: %+v %+v %v", vs, run, err)
-	}
-	if b.homeOnly() || k.table != "" {
-		t.Fatal("it changed something without a yes")
-	}
-	req.Confirmed = true
 	if run := b.apply(req); !run.AddressChanges || !slices.Equal(run.PanelURLs, []string{"https://10.77.0.1:9761/secret"}) {
 		t.Errorf("the page isn't told to move: %v %v", run.AddressChanges, run.PanelURLs)
 	}

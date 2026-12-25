@@ -64,6 +64,7 @@ type Run struct {
 	ID      string     `json:"id"`
 	Way     Way        `json:"way"`
 	Phase   Phase      `json:"phase"`
+	Port    int        `json:"port"` // the one it sets up, 0 while nobody knows
 	Attempt int        `json:"attempt"`
 	Steps   []Step     `json:"steps"`
 	Error   *RunError  `json:"error"`

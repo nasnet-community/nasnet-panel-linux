@@ -3,6 +3,7 @@
     "id": "r1",
     "way": "public_ip",
     "phase": "done",
+    "port": 443,
     "attempt": 1,
     "steps": [
       {
@@ -49,6 +50,7 @@
     "id": "r1",
     "way": "public_ip",
     "phase": "done",
+    "port": 443,
     "attempt": 1,
     "steps": [
       {
@@ -95,6 +97,7 @@
     "id": "r1",
     "way": "public_ip",
     "phase": "held",
+    "port": 443,
     "attempt": 0,
     "steps": [
       {
@@ -135,6 +138,7 @@
     "id": "",
     "way": "",
     "phase": "idle",
+    "port": 0,
     "attempt": 0,
     "steps": [],
     "error": null,
@@ -144,6 +148,7 @@
     "id": "r2",
     "way": "vps",
     "phase": "failed",
+    "port": 443,
     "attempt": 1,
     "steps": [
       {
@@ -203,6 +208,7 @@
     "id": "r2",
     "way": "vps",
     "phase": "needs_login",
+    "port": 443,
     "attempt": 1,
     "steps": [
       {
@@ -260,6 +266,7 @@
     "id": "r1",
     "way": "public_ip",
     "phase": "failed",
+    "port": 443,
     "attempt": 1,
     "steps": [
       {
@@ -305,6 +312,7 @@
     "id": "r1",
     "way": "public_ip",
     "phase": "failed",
+    "port": 443,
     "attempt": 1,
     "steps": [
       {
@@ -354,6 +362,7 @@
     "id": "r2",
     "way": "vps",
     "phase": "failed",
+    "port": 443,
     "attempt": 1,
     "steps": [
       {
@@ -413,6 +422,7 @@
     "id": "r2",
     "way": "vps",
     "phase": "failed",
+    "port": 443,
     "attempt": 1,
     "steps": [
       {
@@ -470,6 +480,7 @@
     "id": "r1",
     "way": "public_ip",
     "phase": "working",
+    "port": 443,
     "attempt": 1,
     "steps": [
       {
@@ -510,6 +521,7 @@
     "id": "r2",
     "way": "vps",
     "phase": "working",
+    "port": 443,
     "attempt": 1,
     "steps": [
       {

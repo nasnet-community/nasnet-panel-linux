@@ -205,6 +205,7 @@ func TestHealth(t *testing.T) {
 		{open, up, false, time.Hour, domain.Working},
 		{open, domain.LineStatus{Up: true}, false, time.Hour, domain.VPNDown},
 		{open, domain.LineStatus{VPNUp: true}, false, time.Hour, domain.LineDown},
+		{open, domain.LineStatus{VPNUp: true, Unknown: true}, false, time.Second, domain.Starting},
 		{shut, up, false, time.Hour, domain.PortClosed},
 		{moved, up, false, time.Hour, domain.AddressChanged},
 		{far, up, true, time.Hour, domain.Working},

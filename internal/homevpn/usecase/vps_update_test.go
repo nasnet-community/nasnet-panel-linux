@@ -222,9 +222,12 @@ func TestNoUpdateWhileSomethingElseIsOn(t *testing.T) {
 // panel that stops, doesn't wait for it.
 func TestAnUpdateGivesWay(t *testing.T) {
 	for name, other := range map[string]func(p *panel) error{
-		"a person is added": func(p *panel) error { _, err := p.AddPerson(t.Context(), "Reza"); return err },
-		"switched off":      func(p *panel) error { _, err := p.TurnOn(t.Context(), false); return err },
-		"the panel stops":   func(p *panel) error { p.Stop(); return nil },
+		"a person is added": func(p *panel) error {
+			_, err := p.AddPerson(t.Context(), domain.PersonRequest{Name: "Reza"})
+			return err
+		},
+		"switched off":    func(p *panel) error { _, err := p.TurnOn(t.Context(), false); return err },
+		"the panel stops": func(p *panel) error { p.Stop(); return nil },
 	} {
 		w, p := behind(t, newXray)
 		started := make(chan struct{})
@@ -428,10 +431,13 @@ func TestNoClickWaitsForAnXrayByHand(t *testing.T) {
 	<-started
 
 	for name, click := range map[string]func(ctx context.Context) error{
-		"a person is added": func(ctx context.Context) error { _, err := p.AddPerson(ctx, "Reza"); return err },
-		"switched off":      func(ctx context.Context) error { _, err := p.TurnOn(ctx, false); return err },
-		"another name":      func(ctx context.Context) error { _, _, err := p.SetHost(ctx, ownName); return err },
-		"removed":           func(ctx context.Context) error { _, err := p.Remove(ctx, domain.VPSClean); return err },
+		"a person is added": func(ctx context.Context) error {
+			_, err := p.AddPerson(ctx, domain.PersonRequest{Name: "Reza"})
+			return err
+		},
+		"switched off": func(ctx context.Context) error { _, err := p.TurnOn(ctx, false); return err },
+		"another name": func(ctx context.Context) error { _, _, err := p.SetHost(ctx, ownName); return err },
+		"removed":      func(ctx context.Context) error { _, err := p.Remove(ctx, domain.VPSClean); return err },
 	} {
 		ctx, cancel := context.WithTimeout(t.Context(), time.Second)
 		if err := click(ctx); !errors.Is(err, domain.ErrBusy) {
@@ -457,7 +463,7 @@ func TestNoClickWaitsForAnXrayByHand(t *testing.T) {
 	if len(w.sent()) != 1 || len(w.usualWay()) != 1 || p.now().Server.Home != movedTo {
 		t.Errorf("sent %q, did %q, home %s", w.sent(), w.usualWay(), p.now().Server.Home)
 	}
-	if _, err := p.AddPerson(t.Context(), "Reza"); err != nil {
+	if _, err := p.AddPerson(t.Context(), domain.PersonRequest{Name: "Reza"}); err != nil {
 		t.Errorf("once more: %v", err)
 	}
 }

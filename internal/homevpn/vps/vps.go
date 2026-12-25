@@ -123,13 +123,13 @@ func (i *Installer) env(ctx context.Context) (*agentops.Env, error) {
 	}}, nil
 }
 
-func (i *Installer) LookAtVPS(ctx context.Context, a domain.VPSAccess) (_ domain.VPSCheck, err error) {
+func (i *Installer) LookAtVPS(ctx context.Context, a domain.VPSAccess, port int) (_ domain.VPSCheck, err error) {
 	defer func() { err = tame(err) }()
 	check := domain.VPSCheck{Address: a.Address.Unmap().String(), HostKey: a.HostKey}
 	v, err := i.visit(ctx, a)
 	if err == nil {
 		check.HostKey = v.node.SSHHostKey
-		err = i.look(ctx, v, &check)
+		err = i.look(ctx, v, port, &check)
 	}
 	if errors.Is(ctx.Err(), context.Canceled) {
 		return check, ctx.Err()
@@ -145,8 +145,12 @@ func (i *Installer) LookAtVPS(ctx context.Context, a domain.VPSAccess) (_ domain
 	return check, problem(ctx, err, "")
 }
 
-func (i *Installer) look(ctx context.Context, v *visit, check *domain.VPSCheck) error {
-	found, err := v.srv.Inspect(ctx, v.node, v.login(), peoplePorts(), agentPorts(defaultAgentPort))
+func (i *Installer) look(ctx context.Context, v *visit, port int, check *domain.VPSCheck) error {
+	if port == 0 {
+		port = peoplePorts()[0]
+	}
+	ports := append([]int{port}, without(peoplePorts(), port)...)
+	found, err := v.srv.Inspect(ctx, v.node, v.login(), ports, agentPorts(defaultAgentPort))
 	if err != nil {
 		return err
 	}
@@ -157,8 +161,8 @@ func (i *Installer) look(ctx context.Context, v *visit, check *domain.VPSCheck) 
 	if slices.Contains(found.Ports, 0) {
 		return unfit(domain.VPSUnsupported)
 	}
-	if check.Port = found.Ports[0]; check.Port != 443 {
-		check.Port443By = holder(found, 443)
+	if check.Port = found.Ports[0]; check.Port != port {
+		check.PortTakenBy = holder(found, port)
 	}
 	return nil
 }
@@ -230,8 +234,7 @@ func ownAddrs(first netip.Addr, others []netip.Addr) []netip.Addr {
 // ready looks at the VPS once more and settles the port the panel calls.
 func (i *Installer) ready(ctx context.Context, v *visit, agentPort int) (*agentops.Inspection, error) {
 	want := v.node.EntryPort
-	but := func(ports []int) []int { return slices.DeleteFunc(ports, func(p int) bool { return p == want }) }
-	found, err := v.srv.Inspect(ctx, v.node, v.login(), []int{want}, but(peoplePorts()), but(agentPorts(agentPort)))
+	found, err := v.srv.Inspect(ctx, v.node, v.login(), []int{want}, without(peoplePorts(), want), without(agentPorts(agentPort), want))
 	if err != nil {
 		return nil, err
 	}
