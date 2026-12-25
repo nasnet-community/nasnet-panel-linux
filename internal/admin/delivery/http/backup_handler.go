@@ -1,6 +1,8 @@
 package http
 
 import (
+	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -277,15 +279,6 @@ func (h *BackupHandler) RestoreBackup(c *gin.Context) {
 	// Cleanup temp file when done
 	defer os.Remove(tempPath)
 
-	// Validate SQL content
-	if err := h.validateSQLFile(tempPath); err != nil {
-		c.JSON(http.StatusBadRequest, gin.H{
-			"success": false,
-			"error":   err.Error(),
-		})
-		return
-	}
-
 	h.executeRestore(c, tempPath, header.Filename)
 }
 
@@ -319,8 +312,17 @@ func (h *BackupHandler) RestoreFromExisting(c *gin.Context) {
 // restore-from-existing flows.
 func (h *BackupHandler) executeRestore(c *gin.Context, sqlFilePath, displayName string) {
 	log := logger.GetLogger()
-	ctx := c.Request.Context()
+	// a browser that goes away must not stop a restore halfway
+	ctx := context.WithoutCancel(c.Request.Context())
 	backupDir := h.backupSvc.BackupDir()
+
+	if err := h.backupSvc.CheckBackup(ctx, sqlFilePath); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{
+			"success": false,
+			"error":   err.Error() + "; nothing was changed",
+		})
+		return
+	}
 
 	// Audit: restore start
 	h.logAudit(c, auditDomain.AuditRestoreStart, displayName)
@@ -354,41 +356,34 @@ func (h *BackupHandler) executeRestore(c *gin.Context, sqlFilePath, displayName 
 	// Execute atomic restore (PG: single transaction, SQLite: file replace)
 	output, err := h.backupSvc.AtomicRestore(ctx, sqlFilePath)
 	if err != nil {
-		errMsg := fmt.Sprintf("restore failed: %v", err)
-		if len(output) > 0 {
-			errMsg += " — " + string(output)
+		detail := err.Error()
+		if out := strings.TrimSpace(string(output)); out != "" {
+			detail += " — " + out
 		}
 		log.WithError(err).WithField("output", string(output)).Error("Restore failed")
-		h.logAudit(c, auditDomain.AuditRestoreFailed, errMsg)
+		h.logAudit(c, auditDomain.AuditRestoreFailed, "restore failed: "+detail)
+		keepMaintenance = errors.Is(err, adminUC.ErrRestarting)
 
-		// Auto-recover from safety backup (PostgreSQL only). SQLite leaves
-		// the live DB untouched on pre-rename failure; post-rename failure
-		// is unrecoverable in-process — operator uses safetyPath manually.
-		if database.IsPostgres() {
-			log.Info("Attempting auto-recovery from safety backup")
-			recoveryOutput, recoveryErr := h.backupSvc.AtomicRestore(ctx, safetyPath)
+		// A failed SQLite restore leaves the old file in place, and PostgreSQL
+		// rolls back; only data the panel couldn't use has to be put back.
+		if errors.Is(err, adminUC.ErrDataReplaced) || (database.IsPostgres() && !h.backupSvc.DataIntact(ctx)) {
+			log.Info("Putting the safety backup back")
+			recoveryOutput, recoveryErr := h.backupSvc.PutBack(ctx, safetyPath)
 			if recoveryErr != nil {
-				log.WithError(recoveryErr).WithField("output", string(recoveryOutput)).Error("Auto-recovery from safety backup also failed")
+				log.WithError(recoveryErr).WithField("output", string(recoveryOutput)).Error("Putting the safety backup back also failed")
 				c.JSON(http.StatusInternalServerError, gin.H{
 					"success":       false,
-					"error":         fmt.Sprintf("restore failed AND auto-recovery failed: %v — safety backup available on disk: %s", recoveryErr, safetyFilename),
+					"error":         fmt.Sprintf("the restore failed, and so did putting the old data back: %v. The old data is in the backup %s", recoveryErr, safetyFilename),
 					"safety_backup": safetyFilename,
 				})
 				return
 			}
-			log.Info("Auto-recovered from safety backup after failed restore")
-			c.JSON(http.StatusInternalServerError, gin.H{
-				"success":       false,
-				"error":         fmt.Sprintf("restore failed: %v — database was automatically recovered from safety backup", err),
-				"recovered":     true,
-				"safety_backup": safetyFilename,
-			})
-			return
 		}
 
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"success":       false,
-			"error":         errMsg,
+			"error":         "the restore failed and the old data is back: " + detail,
+			"recovered":     true,
 			"safety_backup": safetyFilename,
 		})
 		return
@@ -423,47 +418,6 @@ func (h *BackupHandler) executeRestore(c *gin.Context, sqlFilePath, displayName 
 			RequiresRestart: true,
 		},
 	})
-}
-
-// validateSQLFile reads the first 4KB of the file and checks that it looks
-// like a valid SQL backup for the current database driver.
-func (h *BackupHandler) validateSQLFile(filePath string) error {
-	probe, err := os.Open(filePath)
-	if err != nil {
-		return fmt.Errorf("failed to read uploaded file")
-	}
-	buf := make([]byte, 4096)
-	n, _ := probe.Read(buf)
-	probe.Close()
-	header4k := string(buf[:n])
-
-	// Reject binary pg_dump format (custom/directory/tar)
-	if strings.HasPrefix(header4k, "PGDMP") {
-		return fmt.Errorf("binary pg_dump format (custom/tar) is not supported — please use plain SQL format")
-	}
-
-	if database.IsSQLite() {
-		// SQLite backups are raw database files — check magic bytes
-		if strings.HasPrefix(header4k, "SQLite format 3") {
-			return nil
-		}
-		return fmt.Errorf("file does not appear to be a valid SQLite database")
-	}
-
-	// PostgreSQL: require the pg_dump header comment
-	if !strings.Contains(header4k, "-- PostgreSQL database dump") {
-		return fmt.Errorf("file does not appear to be a valid PostgreSQL dump (missing pg_dump header)")
-	}
-
-	// Reject dangerous standalone statements
-	upper := strings.ToUpper(header4k)
-	for _, pattern := range []string{"DROP DATABASE", "DROP ROLE", "CREATE ROLE", "ALTER ROLE"} {
-		if strings.Contains(upper, pattern) {
-			return fmt.Errorf("file contains disallowed statement: %s", pattern)
-		}
-	}
-
-	return nil
 }
 
 // logAudit logs a backup/restore action to the audit trail.

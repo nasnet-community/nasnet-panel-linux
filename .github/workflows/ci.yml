@@ -18,10 +18,20 @@ jobs:
   installer:
     name: Installer
     runs-on: depot-ubuntu-24.04
+    services: &postgres
+      # the backup and restore tests drop everything in it
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports: ["127.0.0.1:5432:5432"]
+        options: --health-cmd pg_isready --health-interval 2s --health-retries 30
     steps:
       - uses: actions/checkout@v7.0.1
 
       - name: Shell syntax and mocked installation regressions
+        env:
+          TEST_POSTGRES: 127.0.0.1:5432
         run: |
           bash -n nasnet-tool.sh scripts/offline-install.sh scripts/docker-entrypoint.sh
           bash scripts/test-installer.sh
@@ -32,6 +42,7 @@ jobs:
   go:
     name: Go
     runs-on: depot-ubuntu-24.04
+    services: *postgres
     steps:
       - uses: actions/checkout@v7.0.1
 
@@ -76,6 +87,8 @@ jobs:
         # Root package embeds the frontend dist; skip it here (the web
         # job covers the SPA build). All real coverage lives in sub-
         # packages.
+        env:
+          TEST_POSTGRES: 127.0.0.1:5432
         run: go test -race -count=1 ./internal/... ./pkg/... ./transport/... ./cmd/... ./config/...
 
       - name: go test (VLESS reverse tunnel, no race)

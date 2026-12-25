@@ -149,41 +149,9 @@ func (a *nodeSyncerAdapter) SyncInbounds(ctx context.Context, nodeID uint) error
 	return err
 }
 
-func runServe(cmd *cobra.Command, args []string) {
-	// Load configuration
-	cfg := config.Load()
-
-	// Validate configuration
-	if result := cfg.Validate(); result.HasErrors() {
-		fmt.Fprintf(os.Stderr, "Configuration errors:\n%s", result)
-		os.Exit(1)
-	} else if len(result.Warnings) > 0 {
-		// Warnings are logged after logger init below
-		defer func() {
-			for _, w := range result.Warnings {
-				logger.GetLogger().WithField("field", w.Field).Warn("Config warning: " + w.Message)
-			}
-		}()
-	}
-
-	// Create a root context for background services
-	bgCtx, bgCancel := context.WithCancel(context.Background())
-	defer bgCancel()
-
-	logger.Init(cfg.Log.Level, cfg.Log.Format)
-	log := logger.GetLogger()
-
-	log.Info("Starting...")
-
-	// Database connection
-	db, err := database.Connect(&cfg.Database)
-	if err != nil {
-		log.WithError(err).Fatal("Failed to connect to database")
-	}
-	log.Info("Connected to database")
-
-	// Auto migrate models
-	if err := database.AutoMigrate(db,
+// migrateModels brings the database's tables up to this version.
+func migrateModels(db *gorm.DB) error {
+	return database.AutoMigrate(db,
 		&userDomain.User{},
 		&subDomain.Subscription{},
 		&nodeDomain.Node{},
@@ -243,7 +211,44 @@ func runServe(cmd *cobra.Command, args []string) {
 		&coreDomain.CoreUser{},
 		&coreDomain.NodeCoreSetting{},
 		&updateDomain.PanelUpdate{},
-	); err != nil {
+	)
+}
+
+func runServe(cmd *cobra.Command, args []string) {
+	// Load configuration
+	cfg := config.Load()
+
+	// Validate configuration
+	if result := cfg.Validate(); result.HasErrors() {
+		fmt.Fprintf(os.Stderr, "Configuration errors:\n%s", result)
+		os.Exit(1)
+	} else if len(result.Warnings) > 0 {
+		// Warnings are logged after logger init below
+		defer func() {
+			for _, w := range result.Warnings {
+				logger.GetLogger().WithField("field", w.Field).Warn("Config warning: " + w.Message)
+			}
+		}()
+	}
+
+	// Create a root context for background services
+	bgCtx, bgCancel := context.WithCancel(context.Background())
+	defer bgCancel()
+
+	logger.Init(cfg.Log.Level, cfg.Log.Format)
+	log := logger.GetLogger()
+
+	log.Info("Starting...")
+
+	// Database connection
+	db, err := database.Connect(&cfg.Database)
+	if err != nil {
+		log.WithError(err).Fatal("Failed to connect to database")
+	}
+	log.Info("Connected to database")
+
+	// Auto migrate models
+	if err := migrateModels(db); err != nil {
 		log.WithError(err).Fatal("Failed to run migrations")
 	}
 	if n, err := dropMTProtoNodes(db); err != nil {
@@ -616,6 +621,7 @@ func runServe(cmd *cobra.Command, args []string) {
 	// The transport wrapper is what the monitor notifier and shutdown need.
 	var transportBotRef atomic.Pointer[telegramTransport.Bot]
 	backupSvc := adminUC.NewBackupService(db, cfg.Database, cfg.App.BackupDir)
+	backupSvc.Migrate = migrateModels
 	// Scheduled backups run with the bot off too (dump + rotation); the bot
 	// becomes the sender once it exists.
 	backupRunner := adminUC.NewScheduledBackupRunner(backupSvc, repos.Setting, nil, cfg.Admin.InitialAdminIDs)
