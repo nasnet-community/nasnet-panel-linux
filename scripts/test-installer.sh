@@ -14,6 +14,7 @@ setup() {
     ENV_FILE="$PROJECT_DIR/.env"; EVENT_LOG="$PROJECT_DIR/events"; : > "$EVENT_LOG"
     OFFLINE_MODE=false; NASNET_HEALTH_ATTEMPTS=1
     clear() { :; }; press_any_key() { :; }; draw_box() { :; }; draw_header() { :; }; draw_table() { :; }
+    router_problems() { :; }; SAVED_COPIES_DIR="$PROJECT_DIR/saved"
     show_service_logs() { :; }; action_view_status_inline() { :; }
     sudo() { echo "unexpected sudo: $*" >> "$EVENT_LOG"; return 99; }
     systemctl() { echo "unexpected systemctl: $*" >> "$EVENT_LOG"; return 99; }
@@ -911,6 +912,173 @@ test_install_yes_skips_review() {
     wizard_install < /dev/null > "$PROJECT_DIR/out" 2>&1 || return 1
     contains applied "$EVENT_LOG" && contains fixture-generated-password "$PROJECT_DIR/out"
 }
-for case_name in first_run_default_yes router_address_detection router_defaults_and_credentials password_masking navigation_access_preserves_urls navigation_install_after_review install_flags cloud_guard install_vpn_domain install_docker_postgres saved_engine_change_blocked install_yes_skips_review navigation_text_commands navigation_access_back navigation_access_tls navigation_access_cancel navigation_saved_back navigation_menu_keys root_sudo tls_probe panel_marker readiness_failure path_validation config_roundtrip config_failure cancel_before_changes template_rejected prereq_stops_install write_stops_install start_failure deploy_failure no_access_bypass xray_dirs offline_xray pg_preserves_role existing_pg_dependency unit_runs_as_root router_unit_caps old_unit_switched_to_root root_unit_left_alone docker_unit_ignored update_system_writes_units auto_update_delegates menu_reads_the_panel_check release_manifest_fields unverifiable_signature_is_said release_signature_checked cli_fetch_takes_the_release_copy file_run_copies_itself pipe_run_fetches_its_copy runs_from_a_pipe sources_without_home reset_password_takes_effect reset_password_failure_changes_nothing reset_password_before_first_start reset_password_sql_fallback_sqlite reset_password_postgres_systemd reset_password_docker security_menu_has_no_create_admin wizard_new_password_systemd_sqlite wizard_new_password_systemd_postgres wizard_new_password_docker wizard_generated_password_router wizard_password_fresh_install wizard_saved_settings_keep_panel_password wizard_password_store_retry; do
+# ── What a router needs ──
+not_a_router() {
+    unset -f router_problems; source <(sed -n '/^router_problems() {/,/^}/p' "$ROOT/nasnet-tool.sh")
+    NASNET_OS_RELEASE="$PROJECT_DIR/os-release"
+    printf 'PRETTY_NAME="%s"\nID=%s\nVERSION_ID="%s"\n' "$1" "$2" "$3" > "$NASNET_OS_RELEASE"
+    in_container() { return 1; }; has_systemd() { return 0; }; systemctl() { [[ "$1" == is-active ]]; }
+    bounded() { shift; "$@"; }; cloud_server_signal() { return 1; }
+    wizard_apply_install() { echo applied >> "$EVENT_LOG"; return 1; }
+}
+test_router_needs_ubuntu_2404() {
+    not_a_router 'Debian GNU/Linux 12 (bookworm)' debian 12
+    local try
+    for try in '--yes' '--yes --router' '' '--offline --yes' '--yes --postgres'; do
+        INSTALL_ROLE=""; INSTALL_FORCE_ROUTER=false; INSTALL_YES=false; INSTALL_DB=""; OFFLINE_MODE=false
+        parse_install_flags $try || return 1
+        if wizard_install < /dev/null > "$PROJECT_DIR/out" 2>&1; then fail "installed a router: $try"; return 1; fi
+        contains 'A router needs Ubuntu 24.04. This machine runs Debian GNU/Linux 12 (bookworm).' "$PROJECT_DIR/out" || return 1
+        grep -Eq 'install.* --vpn-server --yes$' "$PROJECT_DIR/out" || { fail "no command for: $try"; return 1; }
+    done
+    contains '--postgres --vpn-server --yes' "$PROJECT_DIR/out" || return 1
+    # saved settings of a router too
+    answers; WIZ_ROUTER_MODE=true; wizard_write_env systemd test > /dev/null; INSTALL_YES=true; INSTALL_ROLE=""
+    if wizard_install < /dev/null > "$PROJECT_DIR/out" 2>&1; then fail 'installed from saved settings'; return 1; fi
+    contains 'A router needs Ubuntu 24.04' "$PROJECT_DIR/out" && [[ ! -s "$EVENT_LOG" ]]
+}
+test_router_needs_the_rest() {
+    not_a_router 'Ubuntu 24.04.3 LTS' ubuntu 24.04
+    [[ -z "$(router_problems)" ]] || return 1
+    in_container() { return 0; }; systemctl() { return 3; }
+    router_problems > "$PROJECT_DIR/out"
+    contains "can't run in a container" "$PROJECT_DIR/out" && contains 'systemctl enable --now systemd-networkd' "$PROJECT_DIR/out" || return 1
+    has_systemd() { return 1; }; WIZ_ROUTER_MODE=true
+    if wizard_router_check > "$PROJECT_DIR/out"; then return 1; fi
+    contains "doesn't use systemd" "$PROJECT_DIR/out" && absent '--vpn-server' "$PROJECT_DIR/out"
+}
+test_router_check_offers_a_vpn_server() {
+    not_a_router 'Ubuntu 26.04 LTS' ubuntu 26.04
+    somebody_to_ask() { return 0; }; confirm_action() { echo "$1" >> "$EVENT_LOG"; return "$ANSWER"; }
+    wizard_random_port() { echo 12345; }; wizard_detect_ip() { echo 192.0.2.1; }
+    wizard_gen_password() { echo fixture-generated-password; }
+    arrow_menu() { [[ "$1" == 'Ready to install' ]] && echo "ready router=$WIZ_ROUTER_MODE" >> "$EVENT_LOG"; printf -v "$2" 1; }
+    local ANSWER=1
+    if wizard_install > "$PROJECT_DIR/out"; then return 1; fi
+    absent ready "$EVENT_LOG" || return 1
+    ANSWER=0
+    if wizard_install > "$PROJECT_DIR/out"; then return 1; fi
+    contains 'Install a VPN server here instead?' "$EVENT_LOG" && contains 'ready router=false' "$EVENT_LOG" && absent applied "$EVENT_LOG"
+}
+
+# ── Backups, restoring and uninstalling, on real databases ──
+PANEL_SQL="CREATE TABLE settings (key text, value text); CREATE TABLE users (id int); CREATE TABLE nodes (id int); CREATE TABLE subscriptions (id int);"
+data_fixture() {
+    DEPLOY_MODE=systemd; DB_DRIVER="$1"; SAVED_COPIES_DIR="$PROJECT_DIR/saved"; NASNET_RESTORE_TIMEOUT=1
+    BACKUP_DIR="$INSTALL_DIR/data/backups"; mkdir -p "$BACKUP_DIR" "$INSTALL_DIR/data/acme" "$INSTALL_DIR/bin"
+    BACKEND_UNIT_FILE="$PROJECT_DIR/nasnet-panel.service"; touch "$BACKEND_UNIT_FILE"
+    DB_PATH="$INSTALL_DIR/data/nasnet_panel.db"
+    if [[ "$1" == postgres ]]; then DB_HOST="${TEST_POSTGRES%%:*}"; DB_PORT="${TEST_POSTGRES##*:}"; DB_USER=postgres; DB_PASSWORD=postgres; DB_NAME=postgres; fi
+    printf 'DEPLOY_MODE=systemd\nDB_DRIVER=%s\nDB_PATH=%s\nROUTER_MODE=false\nJWT_SECRET_KEY=kept\nAPP_PORT=9761\n' "$1" "$DB_PATH" > "$ENV_FILE"
+    sudo() { "$@"; }; run_as_root() { :; }; remove_cli_command() { :; }; sleep() { :; }
+    systemctl() { echo "systemctl $*" >> "$EVENT_LOG"; }
+    _health_ok() { [[ "$(value)" != unusable ]]; }; curl() { return 7; }
+    db_run "$PANEL_SQL INSERT INTO settings VALUES ('v', 'old');"
+}
+db_run() { if is_sqlite; then sqlite3 "$DB_PATH" "$1" > /dev/null; else psql_exec -q -v ON_ERROR_STOP=1 -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;" -c "$1" > /dev/null 2>&1; fi; }
+value() { _stored_setting v; }
+set_value() { if is_sqlite; then sqlite3 "$DB_PATH" "UPDATE settings SET value='$1'"; else psql_exec -q -c "UPDATE settings SET value='$1'"; fi; }
+skip_data_test() {
+    if [[ "$1" == sqlite ]]; then command -v sqlite3 > /dev/null || { echo 'SKIP: sqlite3 not installed'; return 0; }
+    else [[ -n "${TEST_POSTGRES:-}" ]] || { echo 'SKIP: TEST_POSTGRES not set'; return 0; }; fi
+    return 1
+}
+refused() {
+    if restore_database "$1" > "$PROJECT_DIR/out" 2>&1; then fail "restored: $2"; return 1; fi
+    [[ "$(value)" == current ]] || { fail "$2 changed the data to '$(value)'"; return 1; }
+    absent 'Database restored' "$PROJECT_DIR/out"
+}
+restore_round_trip() {
+    data_fixture "$1"
+    local good="$PROJECT_DIR/good" bad="$PROJECT_DIR/bad"
+    pg_dump_to_file "$good" && [[ -z "$(backup_problem "$good")" ]] || { fail "$(backup_problem "$good")"; return 1; }
+    set_value current
+    echo hello > "$bad"; refused "$bad" 'a text file' || return 1
+    : > "$bad"; refused "$bad" 'an empty file' || return 1
+    head -c "$(( $(wc -c < "$good") * 2 / 3 ))" "$good" > "$bad"; refused "$bad" 'half a file' || return 1
+    if is_sqlite; then
+        cp "$good" "$bad"; dd if=/dev/zero of="$bad" bs=1 seek=4096 count=2000 conv=notrunc 2> /dev/null; refused "$bad" 'a damaged file' || return 1
+        rm "$bad"; sqlite3 "$bad" 'CREATE TABLE other (id int)'; refused "$bad" 'another database' || return 1
+    else
+        sed 's/subscriptions/other/' "$good" > "$bad"; refused "$bad" 'another database' || return 1
+        sed '0,/^SET /s//\\! touch pwned\nSET /' "$good" > "$bad"; refused "$bad" 'a psql command' || return 1
+        sed 's/^CREATE TABLE public.users/CREATE TABLE public.oops (id nonsense);\n&/' "$good" > "$bad"; refused "$bad" 'an SQL error' || return 1
+        contains 'The old data is back' "$PROJECT_DIR/out" || return 1
+    fi
+    absent 'systemctl stop' <(is_sqlite && cat "$EVENT_LOG") || return 1
+    # a good file the panel doesn't start on
+    set_value unusable; pg_dump_to_file "$bad"; set_value current
+    refused "$bad" 'data the panel fails on' || return 1
+    contains 'The old data is back' "$PROJECT_DIR/out" && [[ ! -e "$BACKUP_DIR/.reseed_after_restore" ]] || return 1
+    restore_database "$good" > "$PROJECT_DIR/out" 2>&1 || { cat "$PROJECT_DIR/out"; return 1; }
+    [[ "$(value)" == old && -e "$BACKUP_DIR/.reseed_after_restore" && ! -e "$DB_PATH.old" ]] || { fail "value $(value)"; return 1; }
+    tail -1 "$EVENT_LOG" | grep -q 'systemctl start' || return 1
+    contains 'pre_restore_' <(ls "$BACKUP_DIR")
+}
+test_restore_sqlite() { skip_data_test sqlite || restore_round_trip sqlite; }
+test_restore_postgres() { skip_data_test postgres || restore_round_trip postgres; }
+uninstall_and_back() {
+    data_fixture "$1"
+    [[ "$1" != sqlite ]] || sqlite3 "$DB_PATH" 'PRAGMA journal_mode=WAL' > /dev/null
+    echo cert > "$INSTALL_DIR/data/acme/key.pem"; echo b > "$BACKUP_DIR/backup_1.sql"; echo ADMIN_PASSWORD=x > "$INSTALL_DIR/admin-credentials.env"
+    mkdir "$INSTALL_DIR/certs"; echo own > "$INSTALL_DIR/certs/own.pem"; TLS_CERT_FILE="$INSTALL_DIR/certs/own.pem"
+    local env_before copy; env_before=$(cat "$ENV_FILE")
+    # the copy fails: nothing goes
+    ( _save_into() { return 1; }; if action_uninstall --yes > "$PROJECT_DIR/out"; then exit 1; fi ) || { fail 'uninstalled without a copy'; return 1; }
+    [[ -f "$ENV_FILE" && -f "$BACKEND_UNIT_FILE" && "$(value)" == old && -z "$(ls "$SAVED_COPIES_DIR")" ]] || { fail 'a failed copy removed something'; return 1; }
+    tail -1 "$EVENT_LOG" | grep -q 'systemctl start' || return 1
+
+    _local_postgres() { return 1; }
+    action_uninstall --yes > "$PROJECT_DIR/out" 2>&1 || { cat "$PROJECT_DIR/out"; return 1; }
+    copy=$(latest_saved_copy)
+    [[ -n "$copy" && ! -e "$INSTALL_DIR" && ! -e "$ENV_FILE" && ! -e "$BACKEND_UNIT_FILE" ]] || { fail 'not uninstalled'; return 1; }
+    contains "$copy" "$PROJECT_DIR/out" && [[ "$(ls -ld "$copy")" == drwx------* && "$(ls -ld "$SAVED_COPIES_DIR")" == drwx------* ]] || return 1
+    [[ "$(cat "$copy/.env")" == "$env_before" && "$(cat "$copy/data/acme/key.pem")" == cert && -f "$copy/data/backups/backup_1.sql" ]] || return 1
+
+    # an install finds it
+    INSTALL_YES=true; WIZ_SAVED_COPY=""
+    wizard_offer_saved_copy > "$PROJECT_DIR/out" && contains '--use-copy' "$PROJECT_DIR/out" && [[ -z "$WIZ_SAVED_COPY" ]] || return 1
+    INSTALL_USE_COPY=true; JWT_SECRET_KEY=""; WIZ_DEPLOY_MODE=systemd
+    wizard_offer_saved_copy > /dev/null || return 1
+    [[ "$WIZ_SAVED_COPY" == "$copy" && "$JWT_SECRET_KEY" == kept ]] || return 1
+    wizard_place_saved_files || return 1
+    [[ "$(cat "$INSTALL_DIR/data/acme/key.pem")" == cert && "$(cat "$INSTALL_DIR/certs/own.pem")" == own && -f "$INSTALL_DIR/admin-credentials.env" ]] || return 1
+    BACKUP_DIR="$INSTALL_DIR/data/backups"
+    db_run "$PANEL_SQL INSERT INTO settings VALUES ('v', 'fresh');"
+    wizard_restore_saved_database > "$PROJECT_DIR/out" 2>&1 || { cat "$PROJECT_DIR/out"; return 1; }
+    [[ "$(value)" == old && -z "$WIZ_SAVED_COPY" ]]
+}
+test_uninstall_keeps_the_data_sqlite() { skip_data_test sqlite || uninstall_and_back sqlite; }
+test_uninstall_keeps_the_data_postgres() { skip_data_test postgres || uninstall_and_back postgres; }
+test_uninstall_deletes_only_after_a_second_yes() {
+    skip_data_test sqlite && return 0
+    data_fixture sqlite
+    local answers_left=()
+    confirm_dangerous() { echo "asked $2" >> "$EVENT_LOG"; local a="${answers_left[0]:-no}"; answers_left=("${answers_left[@]:1}"); [[ "$a" == yes ]]; }
+    # --delete-data asks twice before anything goes
+    answers_left=(yes no)
+    if action_uninstall --delete-data > /dev/null; then return 1; fi
+    [[ "$(value)" == old ]] || return 1
+    # keep is the default
+    ( answers_left=(yes no); action_uninstall > /dev/null ) || return 1
+    [[ -n "$(latest_saved_copy)" ]] || return 1
+    # and without a person, only when told
+    setup; data_fixture sqlite; SAVED_COPIES_DIR="$PROJECT_DIR/saved2"
+    action_uninstall --yes --delete-data > /dev/null || return 1
+    [[ ! -e "$SAVED_COPIES_DIR" && ! -e "$INSTALL_DIR" ]]
+}
+test_guarded_removals() {
+    SAVED_COPIES_DIR="$PROJECT_DIR/saved"; mkdir -p "$SAVED_COPIES_DIR/20260101_000000" "$PROJECT_DIR/20260101_000000"
+    local bad
+    for bad in '' / "$SAVED_COPIES_DIR" "$SAVED_COPIES_DIR/" "$SAVED_COPIES_DIR/../20260101_000000" "$PROJECT_DIR/20260101_000000"; do
+        if remove_saved_copy "$bad"; then fail "removed '$bad'"; return 1; fi
+    done
+    sudo() { echo "$*" >> "$EVENT_LOG"; }
+    for bad in '' / /usr /usr/local /usr/local/../x/y; do
+        if INSTALL_DIR="$bad" remove_install_dir > /dev/null; then fail "removed '$bad'"; return 1; fi
+    done
+    [[ ! -s "$EVENT_LOG" ]] && remove_saved_copy "$SAVED_COPIES_DIR/20260101_000000" && [[ -d "$PROJECT_DIR/20260101_000000" ]]
+}
+for case_name in router_needs_ubuntu_2404 router_needs_the_rest router_check_offers_a_vpn_server restore_sqlite restore_postgres uninstall_keeps_the_data_sqlite uninstall_keeps_the_data_postgres uninstall_deletes_only_after_a_second_yes guarded_removals first_run_default_yes router_address_detection router_defaults_and_credentials password_masking navigation_access_preserves_urls navigation_install_after_review install_flags cloud_guard install_vpn_domain install_docker_postgres saved_engine_change_blocked install_yes_skips_review navigation_text_commands navigation_access_back navigation_access_tls navigation_access_cancel navigation_saved_back navigation_menu_keys root_sudo tls_probe panel_marker readiness_failure path_validation config_roundtrip config_failure cancel_before_changes template_rejected prereq_stops_install write_stops_install start_failure deploy_failure no_access_bypass xray_dirs offline_xray pg_preserves_role existing_pg_dependency unit_runs_as_root router_unit_caps old_unit_switched_to_root root_unit_left_alone docker_unit_ignored update_system_writes_units auto_update_delegates menu_reads_the_panel_check release_manifest_fields unverifiable_signature_is_said release_signature_checked cli_fetch_takes_the_release_copy file_run_copies_itself pipe_run_fetches_its_copy runs_from_a_pipe sources_without_home reset_password_takes_effect reset_password_failure_changes_nothing reset_password_before_first_start reset_password_sql_fallback_sqlite reset_password_postgres_systemd reset_password_docker security_menu_has_no_create_admin wizard_new_password_systemd_sqlite wizard_new_password_systemd_postgres wizard_new_password_docker wizard_generated_password_router wizard_password_fresh_install wizard_saved_settings_keep_panel_password wizard_password_store_retry; do
     if (setup; "test_$case_name"); then echo "PASS $case_name"; else echo "FAIL $case_name" >&2; exit 1; fi
 done

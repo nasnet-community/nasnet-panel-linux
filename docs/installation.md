@@ -14,7 +14,7 @@ For how the panel supervises its local Xray-core process once it's up, see [Serv
 
 ## Prerequisites
 
-- A 64-bit Linux server (`amd64` or `arm64`).
+- A 64-bit Linux server (`amd64` or `arm64`). A **router** needs **Ubuntu 24.04** with systemd-networkd, on the machine itself rather than in a container. The guided installer's **VPN server** needs Debian or Ubuntu with systemd.
 - A domain name (recommended) so the panel can get an automatic TLS certificate. You can run on a bare IP over HTTP, but HTTPS is strongly preferred — secure cookies require it.
 - One open inbound port for the panel (default **`9761`**), plus whatever ports your proxy inbounds will use.
 - For Docker installs: **Docker Engine** and the **Docker Compose** plugin.
@@ -95,6 +95,9 @@ The install asks nothing. Out of the box it sets up a **router** with systemd, S
 | `--source` | Build from source instead of release binaries |
 | `--router` | Install a router even where the box looks like a cloud server |
 | `--yes` | Skip the review screen, for scripted installs |
+| `--use-copy` | Install with the data the last uninstall saved |
+
+A router needs Ubuntu 24.04, systemd-networkd and the machine's own network. The installer checks this before it touches anything; on another system it says what is missing and offers to install a VPN server instead. With `--yes`, or without a terminal, it stops with an error and prints the command for a VPN server.
 
 A router install takes over the box's network, so it stops on what looks like a cloud server: a known cloud vendor in the hardware info, a cloud-init datasource, or a public IPv4 address right on the wired uplink. Rerun with `--vpn-server`, or with `--router` if it really is your router. A one-port home router behind a modem, or on PPPoE, passes.
 
@@ -152,7 +155,7 @@ Run it under `systemd` for production so it restarts on boot and on failure. The
 
 ## Offline bundle
 
-For servers without outbound internet access, releases also include an **offline bundle** (`nasnet-panel-offline-linux-<arch>`) that packages the panel together with a standalone **PostgreSQL** and the **Xray-core** binary, so you can install without pulling anything at runtime.
+For servers without outbound internet access, releases also include an **offline bundle** (`nasnet-panel-offline-linux-<arch>`) that packages the panel together with a standalone **PostgreSQL** and the **Xray-core** binary, so you can install without pulling anything at runtime. Unpack it and run `sudo ./install.sh`; it takes `--vpn-server`, `--router`, `--postgres`, `--use-copy` and `--yes` like the guided installer.
 
 ---
 
@@ -189,4 +192,13 @@ Database schema migrations run automatically on startup.
 
 ## Uninstalling
 
-Use `nasnet-tool.sh` → *Uninstall*, or for Docker simply `docker compose down` (add `-v` to also delete data volumes — this is destructive).
+Use `nasnet` → *Uninstall*, or `nasnet uninstall`. For Docker, run `./nasnet-tool.sh uninstall` in the project folder.
+
+Your data is saved first, to a folder such as `/var/backups/nasnet-panel/20260131_120000` that only root can read: the database, `.env`, certificates and backups. If that fails, nothing is removed. The uninstaller shows the folder at the end and asks once more whether to delete the data too; press Enter to keep it. The next install on the machine offers to use it.
+
+| Option | What it does |
+|---|---|
+| `--yes` | Ask nothing; the data is saved and kept |
+| `--delete-data` | Delete the data as well, without saving a copy |
+
+`docker compose down` also removes the containers; with `-v` it deletes the data volumes **without a copy**.

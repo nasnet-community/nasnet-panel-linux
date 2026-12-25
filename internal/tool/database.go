@@ -2,7 +2,6 @@ package tool
 
 import (
 	"fmt"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -66,67 +65,8 @@ func ActionDBRestore(cfg *Config) {
 	ui.ClearScreen()
 	ui.DrawHeader("Restore: " + selected)
 
-	confirmed, err := ui.ConfirmDangerous("This will DROP the current database and restore from backup.", "RESTORE")
-	if err != nil || !confirmed {
-		ui.StepInfo("Cancelled")
-		ui.PressAnyKey()
-		return
-	}
-
-	// Create safety backup first
-	if err := os.MkdirAll(cfg.BackupDir, 0755); err != nil {
-		ui.StepFail("Failed to create backup directory: " + err.Error())
-		ui.PressAnyKey()
-		return
-	}
-
-	safetyExt := "sql"
-	if cfg.IsSQLite() {
-		safetyExt = "db"
-	}
-	safety := fmt.Sprintf("pre_restore_%s.%s", time.Now().Format("20060102_150405"), safetyExt)
-	safetyPath := filepath.Join(cfg.BackupDir, safety)
-
-	ui.StepInfo("Creating safety backup...")
-	if err := ui.Spinner("Safety backup", cfg.PGDumpToFile(safetyPath)); err != nil {
-		ui.StepFail("Safety backup failed - aborting restore")
-		ui.PressAnyKey()
-		return
-	}
-	ui.StepOk("Safety backup: " + safety)
-
-	selectedPath := filepath.Join(cfg.BackupDir, selected)
-
-	if cfg.IsSQLite() {
-		ui.StepInfo("Restoring from " + selected + "...")
-		if err := restoreSQLite(cfg, selectedPath); err != nil {
-			ui.StepFail("Restore failed - safety backup: " + safety)
-		} else {
-			ui.StepOk("Database restored successfully")
-			ui.StepInfo("Safety backup available: " + safety)
-			fmt.Println()
-			ui.StepWarn("You may need to restart the backend for changes to take effect")
-		}
-	} else {
-		ui.StepInfo("Dropping schema...")
-		dropCmd := cfg.PSQLExec("DROP SCHEMA public CASCADE; CREATE SCHEMA public;")
-		if err := dropCmd.Run(); err != nil {
-			ui.StepFail("Schema reset failed - safety backup: " + safety)
-			ui.PressAnyKey()
-			return
-		}
-		ui.StepOk("Schema reset")
-
-		ui.StepInfo("Restoring from " + selected + "...")
-		if err := ui.Spinner("Restoring database", psqlRestoreFromFile(cfg, selectedPath)); err != nil {
-			ui.StepFail("Restore failed - safety backup: " + safety)
-		} else {
-			ui.StepOk("Database restored successfully")
-			ui.StepInfo("Safety backup available: " + safety)
-			fmt.Println()
-			ui.StepWarn("You may need to restart the backend for changes to take effect")
-		}
-	}
+	// nasnet-tool.sh checks the file, asks, and puts the old data back if it fails
+	runScript(cfg, "restore", filepath.Join(cfg.BackupDir, selected))
 	ui.PressAnyKey()
 }
 
@@ -309,28 +249,6 @@ func listBackupFiles(dir string) []string {
 	return names
 }
 
-// psqlRestoreFromFile returns a command that pipes the file into psql.
-func psqlRestoreFromFile(cfg *Config, fpath string) *exec.Cmd {
-	if cfg.IsDocker() {
-		return exec.Command("bash", "-c",
-			fmt.Sprintf("cat %q | docker exec -i %s psql -U %s -d %s --single-transaction -q",
-				fpath, DefaultContainerDB, cfg.DBUser, cfg.DBName))
-	}
-	return exec.Command("bash", "-c",
-		fmt.Sprintf("PGPASSWORD='%s' psql -h %s -U %s -d %s --single-transaction -q < %q",
-			cfg.DBPassword, cfg.DBHost, cfg.DBUser, cfg.DBName, fpath))
-}
-
-// restoreSQLite copies a backup file over the SQLite database (no spinner, small file).
-func restoreSQLite(cfg *Config, src string) error {
-	if cfg.IsDocker() {
-		cmd := exec.Command("docker", "cp", src,
-			fmt.Sprintf("%s:%s", DefaultContainerBackend, cfg.DBPath))
-		return cmd.Run()
-	}
-	return copyFile(src, cfg.DBPath)
-}
-
 // wipeSQLite removes the SQLite database file.
 func wipeSQLite(cfg *Config) error {
 	if cfg.IsDocker() {
@@ -338,26 +256,6 @@ func wipeSQLite(cfg *Config) error {
 		return cmd.Run()
 	}
 	return os.Remove(cfg.DBPath)
-}
-
-// copyFile copies src to dst.
-func copyFile(src, dst string) error {
-	in, err := os.Open(src)
-	if err != nil {
-		return err
-	}
-	defer in.Close()
-
-	out, err := os.Create(dst)
-	if err != nil {
-		return err
-	}
-
-	if _, err = io.Copy(out, in); err != nil {
-		out.Close()
-		return err
-	}
-	return out.Close()
 }
 
 // fileSizeHuman returns a human-readable file size string.

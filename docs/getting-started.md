@@ -12,7 +12,7 @@ Pick **one** of the two paths below. If you're not sure, use **Option A**.
 
 You need:
 
-- ✅ A **64-bit Linux server** (`amd64` or `arm64`) — for example a fresh Ubuntu/Debian VPS.
+- ✅ A **64-bit Linux server** (`amd64` or `arm64`) — for example a fresh Ubuntu/Debian VPS. A **router** needs **Ubuntu 24.04**.
 - ✅ **Root or `sudo` access** on that server (log in over SSH).
 - ✅ Either a **domain name** pointed at the server (recommended — enables automatic HTTPS) **or** just the server's **IP address** (works over plain HTTP).
 - ✅ One free port for the panel — default **`9761`** (open it in your firewall / provider panel).
@@ -118,7 +118,7 @@ docker compose -f docker-compose.yml -f docker-compose.sqlite.yml up -d
 
 - **Update:** `nasnet` → **Update**, or (Docker) `git pull && docker compose up -d --build`.
 - **Back up first** — schema migrations run automatically on update. See [Backup & Restore](./backup-and-restore.md).
-- **Uninstall:** `nasnet` → **Uninstall**, or (Docker) `docker compose down` (`-v` also deletes data — destructive).
+- **Uninstall:** `nasnet` → **Uninstall**, or (Docker) `./nasnet-tool.sh uninstall`. Your data is saved to `/var/backups/nasnet-panel` first, and a new install offers to use it.
 
 ---
 
