@@ -24,7 +24,7 @@ NasNet Panel exposes Prometheus-compatible metrics at a configurable HTTP endpoi
 
 | Environment Variable | Default | Description |
 |---|---|---|
-| `METRICS_ENABLED` | `true` | Initialize the metrics subsystem at startup. When `false`, no registry is created, no `/metrics` endpoint is registered, and zero runtime overhead is incurred. |
+| `METRICS_ENABLED` | `false` | Where the `metrics_enabled` setting starts on a new install. The setting decides from then on. |
 | `METRICS_PATH` | `/metrics` | HTTP path where the Prometheus scrape endpoint is served. |
 
 These are startup-time settings. Changing them requires a server restart.
@@ -37,9 +37,8 @@ The metrics collector reads this setting from the database on every scheduler ti
 
 | State | Behavior |
 |---|---|
-| Env `METRICS_ENABLED=false` | Metrics never initialized. No endpoint, no overhead. |
-| Env `METRICS_ENABLED=true` + DB `metrics_enabled=true` | Fully active. All metrics collected and exposed. |
-| Env `METRICS_ENABLED=true` + DB `metrics_enabled=false` | Endpoint exists but returns stale/empty data. No collection overhead. |
+| DB `metrics_enabled=true` | Metrics are collected and served: to this machine, or with the metrics user and password to anyone. |
+| DB `metrics_enabled=false` | The endpoint answers 404 and nothing is collected. |
 
 ---
 

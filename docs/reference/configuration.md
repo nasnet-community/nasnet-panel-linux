@@ -13,7 +13,7 @@ After editing `.env`, restart the panel: `sudo systemctl restart nasnet-panel`.
 
 | Kind | Values | Change it |
 |------|--------|-----------|
-| Only in `.env` | Database, `JWT_SECRET_KEY`, `APP_PORT`, Telegram on/off and token, `ADMIN_IDS`, `ADMIN_USERNAME`, `METRICS_ENABLED` | Edit `.env`, restart |
+| Only in `.env` | Database, `JWT_SECRET_KEY`, `APP_PORT`, Telegram on/off and token, `ADMIN_IDS`, `ADMIN_USERNAME` | Edit `.env`, restart |
 | `.env` sets the first value, Settings owns it after | `APP_BASE_URL`, `SUB_PANEL_URL`, `AGENT_HUB_URL`, `APP_PANEL_BASE_PATH`, `LOG_LEVEL`, session lengths | **Settings**. Later edits to `.env` are ignored. |
 | A value saved in Settings overrides `.env` | Admin password, HTTPS mode and certificates, Let's Encrypt, Telegram proxy, metrics sign-in | **Settings**, then restart |
 
@@ -97,9 +97,10 @@ See [Telegram bot](../vpn-server/telegram.md).
 |----------|---------|---------|
 | `LOG_LEVEL` | `debug` | `debug`, `info`, `warn` or `error`. The installer writes `info`. |
 | `LOG_FORMAT` | `text` | `text` or `json` |
-| `METRICS_ENABLED` | `false` | Serve Prometheus metrics. The installer writes `true`. |
+| `METRICS_ENABLED` | `false` | Whether metrics are on in a new install. After that the switch in **Settings** decides. |
 | `METRICS_PATH` | `/metrics` | Where they are served |
-| `METRICS_USERNAME`, `METRICS_PASSWORD` | empty | A sign-in for the metrics. Set both, or the endpoint is open. |
+| `METRICS_USERNAME`, `METRICS_PASSWORD` | empty | A sign-in for the metrics. Without both, only this machine can read them. |
+| `METRICS_SCRAPE_PASSWORD_FILE` | empty | Set by `docker-compose.yml`: a password the panel makes for the bundled Prometheus |
 
 See [Monitoring](../operate/monitoring.md).
 
