@@ -101,17 +101,19 @@ export interface Local {
   reason: LocalReason
   /** a sentence with more, when there is more to say */
   detail: string
-  /** the name its links carry: the one set by hand, else the router's IP Cloud name, else '' */
+  /** what its links carry: the name or address set by hand, else the router's own address, else '' */
   host: string
-  hostSource: 'own' | 'cloud' | ''
-  /** the name set by hand, '' when none */
+  /** own: set by hand; domestic: the router's address on the Domestic link; public: the one IP Cloud last saw, for a router behind another one */
+  hostSource: 'own' | 'domestic' | 'public' | ''
+  /** the one set by hand, '' when none */
   ownHost: string
-  cloudName: string
-  /** the router as IP Cloud sees it */
+  /** what the links shared before carry, while they have to be shared again: an address, or 'ddns' for the router's IP Cloud name */
+  oldHost: string
+  /** the router as IP Cloud last saw it */
   publicAddr: string
   /** the router's own address on the Domestic link */
   domesticAddr: string
-  /** those two differ: another router sits in front and has to forward the port too */
+  /** the internet can't reach that one: another router sits in front and has to forward the port too */
   behindNat: boolean
   /** on the Domestic link; null while the router has opened none */
   port: number | null
@@ -490,7 +492,7 @@ export interface NodeSettings {
 
 /** What may change on the router's own entry. What is left out stays; an empty string clears it. */
 export interface LocalSettings {
-  /** the name its links carry; '' goes back to the router's IP Cloud name */
+  /** the name or address its links carry; '' goes back to the router's own address */
   host?: string
   /** '' lets the router choose one */
   handshakeTarget?: string
@@ -662,6 +664,8 @@ export const local = {
   rotateKeys: () => request<Local>('POST', 'local/rotate-keys'),
   /** stop accepting the old server names it kept */
   forgetOldNames: () => request<Local>('POST', 'local/forget-old-names'),
+  /** the links were shared again since its address changed, so stop asking for it */
+  linksShared: () => request<Local>('POST', 'local/links-shared'),
   /** tries a Reality target from the router */
   handshakeCheck: (target: string) => request<HandshakeCheck>('POST', 'local/handshake-check', { target }),
   subscriptions: () => request<NodeSubscription[]>('GET', 'local/subscriptions'),

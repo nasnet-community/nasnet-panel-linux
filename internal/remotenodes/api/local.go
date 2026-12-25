@@ -30,7 +30,7 @@ const (
 	LocalWaitingRouter  = "waiting_router"  // starting: the router has not opened the port yet
 	LocalEntryOff       = "entry_off"       // the router's entry gate is off, so nothing is carried
 	LocalNoPort         = "no_port"         // the router never opened the port
-	LocalNoAddress      = "no_address"      // there is no name to put in a link
+	LocalNoAddress      = "no_address"      // there is no address to put in a link
 	LocalBridgeDown     = "bridge_down"     // the bridge that holds the inbound isn't running
 	LocalTargetFailed   = "target_failed"   // no Reality target works from the router
 )
@@ -41,16 +41,20 @@ type Local struct {
 	State   string `json:"state"`  // off, starting, working or attention
 	Reason  string `json:"reason"` // why it is starting or needs attention, "" otherwise
 	Detail  string `json:"detail"` // a sentence with more, when there is more to say
-	// Host is the name its links carry: the one set by hand, else the router's
-	// IP Cloud name, else "". HostSource says which: own, cloud or "".
-	Host         string `json:"host"`
-	HostSource   string `json:"hostSource"`
-	OwnHost      string `json:"ownHost"`      // the name set by hand, "" when none
-	CloudName    string `json:"cloudName"`    // the router's IP Cloud name
-	PublicAddr   string `json:"publicAddr"`   // the router as IP Cloud sees it
+	// Host is what its links carry: the name or address set by hand, else the
+	// router's own address, else "". HostSource says which: own, domestic (its
+	// address on the Domestic link), public (the one IP Cloud saw, for a router
+	// behind another one) or "".
+	Host       string `json:"host"`
+	HostSource string `json:"hostSource"`
+	OwnHost    string `json:"ownHost"` // the one set by hand, "" when none
+	// OldHost is what the links shared before carry, while they have to be
+	// shared again: an address, or "ddns" for the router's IP Cloud name.
+	OldHost      string `json:"oldHost"`
+	PublicAddr   string `json:"publicAddr"`   // the router as IP Cloud saw it last
 	DomesticAddr string `json:"domesticAddr"` // the router's own address on the Domestic link
-	// BehindNAT is set when those two differ: another router sits in front and
-	// has to forward the port too.
+	// BehindNAT is set when the internet can't reach DomesticAddr: another
+	// router sits in front and has to forward the port too.
 	BehindNAT bool `json:"behindNat"`
 	Port      *int `json:"port"` // on the Domestic link; null while the router has opened none
 	// CanChoosePort is whether the router's script takes a port of the
@@ -90,9 +94,9 @@ type LocalLive struct {
 	State         string
 	Reason        string
 	Detail        string
-	CloudName     string
 	PublicAddr    string
 	DomesticAddr  string
+	BehindNAT     bool
 	Port          int // 0: none
 	CanChoosePort bool
 	PortRefused   int // 0: none
@@ -117,7 +121,7 @@ type SubscriptionLocal struct {
 }
 
 // LocalSettings is what PATCH /api/local/settings may change. What isn't in it
-// stays. An empty host goes back to the router's own name, an empty target
+// stays. An empty host goes back to the router's own address, an empty target
 // lets the router choose one, and an empty SNI is the target's host.
 type LocalSettings struct {
 	Host            *string `json:"host"`
@@ -143,6 +147,9 @@ type LocalOps interface {
 	// ForgetLocalOldNames stops the entry accepting the server names it kept
 	// for old links.
 	ForgetLocalOldNames(ctx context.Context) (Local, error)
+	// LocalLinksShared takes the person's word that the entry's links were
+	// shared again since its address changed.
+	LocalLinksShared(ctx context.Context) (Local, error)
 	// CheckLocalTarget tries a Reality target from the router.
 	CheckLocalTarget(ctx context.Context, target string) (HandshakeCheck, error)
 	SetLocalSubscription(ctx context.Context, subID uint, enabled bool) (Subscription, error)
@@ -191,8 +198,7 @@ func localView(st model.State, live Live) Local {
 		if ll.State != "" {
 			v.State, v.Reason, v.Detail = ll.State, ll.Reason, ll.Detail
 		}
-		v.CloudName, v.PublicAddr, v.DomesticAddr = ll.CloudName, ll.PublicAddr, ll.DomesticAddr
-		v.BehindNAT = ll.PublicAddr != "" && ll.DomesticAddr != "" && ll.PublicAddr != ll.DomesticAddr
+		v.PublicAddr, v.DomesticAddr, v.BehindNAT = ll.PublicAddr, ll.DomesticAddr, ll.BehindNAT
 		if ll.Port > 0 {
 			p := ll.Port
 			v.Port = &p
@@ -206,11 +212,16 @@ func localView(st model.State, live Live) Local {
 		v.TargetUnkept = ll.TargetUnkept
 		v.XrayVersion = live.Xray()
 	}
+	v.Host = l.LinkHost()
 	switch {
 	case l.Host != "":
-		v.Host, v.HostSource = l.Host, "own"
-	case v.CloudName != "":
-		v.Host, v.HostSource = v.CloudName, "cloud"
+		v.HostSource = "own"
+	default:
+		v.HostSource = l.AutoSource
+		// with nobody on it there is nobody to share a link with again
+		if v.SubscriptionCount > 0 {
+			v.OldHost = l.OldHost
+		}
 	}
 	return v
 }
@@ -288,6 +299,7 @@ func (a *API) localRoutes(route func(pattern string, h http.HandlerFunc)) {
 	route("PUT /api/local/port", a.chooseLocalPort)
 	route("POST /api/local/rotate-keys", a.rotateLocalKeys)
 	route("POST /api/local/forget-old-names", a.forgetLocalOldNames)
+	route("POST /api/local/links-shared", a.localLinksShared)
 	route("POST /api/local/handshake-check", a.checkLocalTarget)
 	route("PUT /api/subscriptions/{id}/local", a.switchLocalSubscription)
 	route("GET /api/subscriptions/{id}/local/link", a.localLink)
@@ -383,6 +395,11 @@ func (a *API) rotateLocalKeys(w http.ResponseWriter, r *http.Request) {
 
 func (a *API) forgetLocalOldNames(w http.ResponseWriter, r *http.Request) {
 	v, err := a.cfg.Local.ForgetLocalOldNames(r.Context())
+	a.answerLocal(w, r, v, err)
+}
+
+func (a *API) localLinksShared(w http.ResponseWriter, r *http.Request) {
+	v, err := a.cfg.Local.LocalLinksShared(r.Context())
 	a.answerLocal(w, r, v, err)
 }
 

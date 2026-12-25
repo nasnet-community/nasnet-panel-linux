@@ -21,6 +21,7 @@ import {
   roundTrip,
   settingsState,
   sourceUrl,
+  validLinkHost,
   validServerName,
   versionRelation,
   targetText,
@@ -180,6 +181,13 @@ describe('what can be typed in', () => {
     expect(validServerName('a.b')).toBe(true)
     for (const bad of ['', 'example', '1.2.3.4', 'a_b.com', '-a.com', 'a.com-', 'a b.com', `${'a'.repeat(250)}.com`]) {
       expect(validServerName(bad), JSON.stringify(bad)).toBe(false)
+    }
+  })
+
+  it('takes a host name or an IPv4 address for links', () => {
+    for (const ok of ['home.example.com', ' Home.Example.COM ', '203.0.113.9', ' 1.2.3.4 ']) expect(validLinkHost(ok), JSON.stringify(ok)).toBe(true)
+    for (const bad of ['', 'home', '1.2.3', '1.2.3.4.5', '256.1.1.1', '01.2.3.4', '0.0.0.0', '1.2.3.4:443', '2001:db8::1']) {
+      expect(validLinkHost(bad), JSON.stringify(bad)).toBe(false)
     }
   })
 })

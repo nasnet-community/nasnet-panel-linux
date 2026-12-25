@@ -14,10 +14,10 @@ const local = (o: Partial<Local> = {}): Local => ({
   state: 'working',
   reason: '',
   detail: '',
-  host: 'a1b2c3d4e5f6.sn.mynetname.net',
-  hostSource: 'cloud',
+  host: '198.51.100.24',
+  hostSource: 'domestic',
   ownHost: '',
-  cloudName: 'a1b2c3d4e5f6.sn.mynetname.net',
+  oldHost: '',
   publicAddr: '198.51.100.24',
   domesticAddr: '198.51.100.24',
   behindNat: false,
@@ -69,6 +69,10 @@ describe('routerHealth', () => {
     expect(h.reason).toBe("Forward port 41873 on the router in front to 192.168.1.20, or links can't reach this router.")
   })
 
+  it('still works on a new address, and says the links have to be shared again', () => {
+    expect(routerHealth(local({ oldHost: 'ddns' }), entry(), t)).toEqual({ tone: 'online', label: 'Working', reason: 'Share the links for Local node again' })
+  })
+
   it('is paused while entry is off, and names the half that is down', () => {
     const paused = (e: Entry | null) => routerHealth(sick('entry_off'), e, t)
     expect(paused(entry({ on: false, vpn: { state: 'offline', kind: 'wireguard', label: 'WireGuard' } }))).toEqual({
@@ -84,7 +88,7 @@ describe('routerHealth', () => {
 
   it('needs attention for the rest, in red only when no port was opened', () => {
     expect(routerHealth(sick('no_port', { port: null }), entry(), t)).toEqual({ tone: 'danger', label: 'Needs attention', reason: 'The router has not opened the port' })
-    expect(routerHealth(sick('no_address', { host: '' }), entry(), t)).toEqual({ tone: 'warn', label: 'Needs attention', reason: 'There is no name to put in links' })
+    expect(routerHealth(sick('no_address', { host: '' }), entry(), t)).toEqual({ tone: 'warn', label: 'Needs attention', reason: 'There is no address to put in links' })
     expect(routerHealth(sick('target_failed', { handshakeTarget: '' }), entry(), t).reason).toBe('The router found no Reality target that works')
     expect(routerHealth(sick('bridge_down'), entry(), t).reason).toBe("The router's Xray is not running")
   })
@@ -100,6 +104,8 @@ describe('routerNotes', () => {
     const acts = (l: Local) => routerNotes(l, entry(), t).map((n) => [n.id, n.tone, n.acts.map((a) => a.id)])
     expect(acts(local({ state: 'starting', reason: 'waiting_router' }))).toEqual([['starting', 'info', []]])
     expect(acts(local({ behindNat: true }))).toEqual([['behindNat', 'warn', []]])
+    expect(acts(local({ oldHost: 'ddns' }))).toEqual([['moved', 'warn', ['openSubs', 'linksShared']]])
+    expect(acts(local({ behindNat: true, oldHost: '198.51.100.7' })).map(([id]) => id)).toEqual(['behindNat', 'moved'])
     expect(acts(sick('entry_off'))).toEqual([['entryOff', 'warn', ['openFirstPage']]])
     expect(acts(sick('no_port'))).toEqual([['noPort', 'danger', []]])
     expect(acts(sick('no_address'))).toEqual([['noAddress', 'warn', ['setName']]])
@@ -113,8 +119,18 @@ describe('routerNotes', () => {
     expect(routerNotes(sick('target_failed'), entry(), t)[0].detail).toBe('It tries again in a few minutes. You can set one yourself.')
   })
 
+  it('says why the links have to be shared again', () => {
+    const detail = (oldHost: string) => routerNotes(local({ oldHost }), entry(), t)[0].detail
+    expect(detail('ddns')).toBe("Links now carry 198.51.100.24. The ones you shared before carry the router's IP Cloud name, which stops working when international traffic is cut.")
+    expect(detail('198.51.100.7')).toBe("The router's address changed from 198.51.100.7 to 198.51.100.24. The links you shared before no longer reach it.")
+  })
+
   it('has every note in Persian too', () => {
     const fa = speak('fa')
+    for (const oldHost of ['ddns', '198.51.100.7']) {
+      const [note] = routerNotes(local({ oldHost }), entry(), fa.t)
+      expect(`${note.title} ${note.detail}`.replace(/IP Cloud/g, ''), oldHost).not.toMatch(/[A-Za-z]{3,}/)
+    }
     const states: [LocalState, LocalReason][] = [['starting', ''], ['starting', 'choosing_target'], ['starting', 'waiting_router'], ['attention', 'entry_off'], ['attention', 'no_port'], ['attention', 'no_address'], ['attention', 'target_failed'], ['attention', 'bridge_down']]
     for (const [state, reason] of states) {
       const [note] = routerNotes(local({ state, reason }), entry(), fa.t)
@@ -134,8 +150,10 @@ describe('routerVerdict', () => {
     expect(chips(local())).toEqual({ port: 'online:open', target: 'online:set', xray: 'online:running' })
   })
 
-  it('counts the router in front as a warning', () => {
+  it('counts the router in front as a warning, and links to share again as another', () => {
     expect(routerVerdict(local({ behindNat: true }), entry(), t, fmt, NOW).title).toBe('Working, with 1 warning')
+    expect(routerVerdict(local({ oldHost: 'ddns' }), entry(), t, fmt, NOW).title).toBe('Working, with 1 warning')
+    expect(routerVerdict(local({ behindNat: true, oldHost: 'ddns' }), entry(), t, fmt, NOW).title).toBe('Working, with 2 warnings')
   })
 
   it('has no report time before the first report', () => {

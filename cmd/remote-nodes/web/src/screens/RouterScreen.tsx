@@ -3,7 +3,7 @@ import { PlaceSkeleton } from '../components/skeletons'
 import { Activity, History, ChevronLeft, KeyRound, Power, RefreshCw, SettingsIcon, Users } from '../components/icons'
 import { EventsTab } from './EventsTab'
 import { RouteLink } from '../components/link'
-import { Badge, Button, Card, ErrorBox, Tabs } from '../components/ui'
+import { Badge, Button, Card, ErrorBox, Tabs, useToast } from '../components/ui'
 import { useConfigState } from '../hooks/useConfig'
 import { usePoll } from '../hooks/usePoll'
 import { navigate, type NodeTab } from '../hooks/useRoute'
@@ -51,6 +51,7 @@ export function RouterIntro({ onTurnOn, steps = false }: { onTurnOn: () => void;
 export function RouterScreen({ tab }: { tab: NodeTab }) {
   const { t, fmt } = useLang()
   const errorText = useErrorText()
+  const toast = useToast()
   const config = useConfigState()
   const [modal, setModal] = useState<Modal | null>(null)
   // the router's script runs every minute, so a start is watched more closely than a steady state
@@ -95,6 +96,8 @@ export function RouterScreen({ tab }: { tab: NodeTab }) {
     setName: () => setModal({ kind: 'name' }),
     setTarget: () => setModal({ kind: 'target' }),
     openFirstPage: () => navigate({ page: 'root', tab: 'nodes' }),
+    openSubs: () => navigate({ page: 'router', tab: 'subscriptions' }),
+    linksShared: () => void localApi.linksShared().then(take, (e) => toast(errorText(e), 'error')),
   }
   const notes: AttentionItem[] = routerNotes(local, entry, t).map((note) => ({
     tone: note.tone,

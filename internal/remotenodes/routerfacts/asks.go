@@ -20,9 +20,10 @@ const (
 	// askLocal holds "on" while the router should forward a port on its
 	// Domestic link to the router's own entry. Absent means it should not.
 	askLocal = "local"
-	// askHost holds the name the entry's links carry when one was set by hand,
-	// so the script can count its address among those a device at home reaches
-	// the entry by. Absent means the router's own name is used.
+	// askHost holds the name or address the entry's links carry when the script
+	// may not know it, one set by hand or kept from IP Cloud, so it can count
+	// it among those a device at home reaches the entry by. Absent means the
+	// links carry the router's own address on the Domestic link.
 	askHost = "host"
 	// askRequest holds one thing for the script to do once; it removes the
 	// file when it has: "new-port", or "port=" and the port to move to.
@@ -52,7 +53,8 @@ func (a *Asks) SetLocal(on bool) error {
 	return a.put(askLocal, "")
 }
 
-// SetHost leaves the name the entry's links carry, or takes it away with "".
+// SetHost leaves the name or address the entry's links carry, or takes it away
+// with "".
 func (a *Asks) SetHost(host string) error {
 	if strings.ContainsAny(host, "\r\n") {
 		return fmt.Errorf("routerfacts: a host name can't hold a line break")

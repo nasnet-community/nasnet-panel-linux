@@ -14,7 +14,7 @@ function entryOffText(entry: Entry | null, t: T): string {
   return t('router.reason.entryOff')
 }
 
-type Sick = Pick<Local, 'state' | 'reason' | 'detail' | 'port' | 'domesticAddr' | 'behindNat'>
+type Sick = Pick<Local, 'state' | 'reason' | 'detail' | 'port' | 'host' | 'oldHost' | 'domesticAddr' | 'behindNat'>
 
 /** The entry's health for its card: a tone, a word, and the reason when it is not simply working. */
 export function routerHealth(l: Sick, entry: Entry | null, t: T): { tone: HealthTone; label: string; reason: string } {
@@ -24,7 +24,7 @@ export function routerHealth(l: Sick, entry: Entry | null, t: T): { tone: Health
     case 'starting':
       return { tone: 'idle', label: t('node.starting'), reason: startingText(l, t) }
     case 'working':
-      return { tone: 'online', label: t('node.working'), reason: l.behindNat ? natText(l, t) : '' }
+      return { tone: 'online', label: t('node.working'), reason: l.behindNat ? natText(l, t) : l.oldHost ? t('router.note.moved') : '' }
   }
   switch (l.reason) {
     case 'entry_off':
@@ -45,8 +45,11 @@ const startingText = (l: Sick, t: T) =>
 
 const natText = (l: Sick, t: T) => t('router.reason.behindNat', { port: String(l.port ?? ''), addr: l.domesticAddr })
 
+/** Why the links have to be shared again: they carried the IP Cloud name, or the router had another address. */
+const movedText = (l: Sick, t: T) => (l.oldHost === 'ddns' ? t('router.note.movedDdns', { host: l.host }) : t('router.note.movedAddr', { old: l.oldHost, host: l.host }))
+
 /** What a note's button does; the page supplies the handler. */
-export type RouterAct = 'setName' | 'setTarget' | 'openFirstPage'
+export type RouterAct = 'setName' | 'setTarget' | 'openFirstPage' | 'openSubs' | 'linksShared'
 
 export interface RouterNote {
   id: string
@@ -67,7 +70,12 @@ export function routerNotes(l: Sick, entry: Entry | null, t: T): RouterNote[] {
   const note = (id: string, tone: RouterNote['tone'], title: string, detail: string, acts: RouterNote['acts'] = []): RouterNote => ({ id, tone, title, detail, acts })
   if (l.state === 'off') return []
   if (l.state === 'starting') return [note('starting', 'info', t('router.note.starting'), startingText(l, t))]
-  if (l.state === 'working') return l.behindNat ? [note('behindNat', 'warn', t('router.note.behindNat'), natText(l, t))] : []
+  if (l.state === 'working') {
+    const notes: RouterNote[] = []
+    if (l.behindNat) notes.push(note('behindNat', 'warn', t('router.note.behindNat'), natText(l, t)))
+    if (l.oldHost) notes.push(note('moved', 'warn', t('router.note.moved'), movedText(l, t), [{ id: 'openSubs', primary: true }, { id: 'linksShared' }]))
+    return notes
+  }
   switch (l.reason) {
     case 'entry_off':
       return [note('entryOff', 'warn', t('router.note.paused'), entryOffText(entry, t), [{ id: 'openFirstPage' }])]
@@ -95,8 +103,9 @@ type Seen = Sick & Pick<Local, 'handshakeTarget' | 'usage'>
 /** The Status tab's one-line answer, and the three things of its own it rests on. The note is kept for a reason to show one; when it was read is no longer said. */
 /** The Status tab's one-line answer, when its numbers were read, and the three things of its own it rests on. */
 export function routerVerdict(l: Seen, entry: Entry | null, t: T, _fmt: Format, _now = Date.now()): { title: string; note: string; chips: RouterChip[] } {
+  const warnings = Number(l.behindNat) + Number(!!l.oldHost)
   const title =
-    l.state === 'working' ? (l.behindNat ? t('status.title.warn', { n: 1 }) : t('status.title.ok'))
+    l.state === 'working' ? (warnings ? t('status.title.warn', { n: warnings }) : t('status.title.ok'))
     : l.state === 'starting' ? t('router.note.starting')
     : l.reason === 'entry_off' ? t('router.note.paused')
     : t('status.title.blocked')

@@ -2,7 +2,7 @@ import qrcode from 'qrcode-generator'
 import { describe, expect, it } from 'vitest'
 import { qrCells, qrFileName, qrLayout } from './qr'
 
-const LINK = 'vless://3f0c9a52-7d1e-4b8a-9c44-0e5b2a1d6f73@a1b2c3d4e5f6.sn.mynetname.net:41873?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.example.com&fp=chrome&pbk=Hq3vT9mXb2KdR7wLpN5sYc8ZfA1eJ4uG6oQ0iVtBnMk&sid=9f3a1c7e&type=tcp#Sara'
+const LINK = 'vless://3f0c9a52-7d1e-4b8a-9c44-0e5b2a1d6f73@198.51.100.24:41873?encryption=none&flow=xtls-rprx-vision&security=reality&sni=www.example.com&fp=chrome&pbk=Hq3vT9mXb2KdR7wLpN5sYc8ZfA1eJ4uG6oQ0iVtBnMk&sid=9f3a1c7e&type=tcp#Sara'
 
 describe('a QR code as an image', () => {
   it('has the cells of the code the page shows', () => {

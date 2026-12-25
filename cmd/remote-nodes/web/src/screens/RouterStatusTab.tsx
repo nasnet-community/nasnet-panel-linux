@@ -26,7 +26,7 @@ export function RouterStatusTab({ local }: { local: Local }) {
   const { usage } = local
   // the hub lists them in the order it keeps them; the page puts the newest first
   const working = local.state === 'working'
-  const source = local.hostSource === 'own' ? t('router.source.ownShort') : local.hostSource === 'cloud' ? t('router.source.cloudShort') : '–'
+  const source = local.hostSource ? t(`router.source.${local.hostSource}Short`) : '–'
 
   return (
     <div className="flex flex-col gap-4">
@@ -72,7 +72,7 @@ export function RouterStatusTab({ local }: { local: Local }) {
             tone={local.behindNat ? 'warn' : undefined}
             hint={local.behindNat && t('router.reason.behindNat', { port: String(local.port ?? ''), addr: local.domesticAddr })}
           >
-            {local.behindNat ? t('router.status.frontYes') : local.publicAddr && local.domesticAddr ? t('router.status.frontNo') : '–'}
+            {local.behindNat ? t('router.status.frontYes') : local.domesticAddr ? t('router.status.frontNo') : '–'}
           </Item>
         </Section>
 

@@ -10,10 +10,12 @@
 //   "off"          switched off, as on a first run (what the e2e fixture resets to unless a test asks otherwise)
 //   "starting"     switched on a moment ago: the router has not opened the port yet (it does after a few seconds)
 //   "no-port"      the router never opened the port
-//   "no-address"   no IP Cloud name and no name of its own, so no link can be made
+//   "no-address"   behind another router whose public address isn't known, and nothing set by hand, so no link can be made
 //   "bridge-down"  the router's Xray is not running
 //   "target"       the router found no Reality target that works
-//   "nat"          working, behind another router
+//   "nat"          working, behind another router, on the public address IP Cloud last saw
+//   "from-ddns"    working, updated from a release whose links carried the IP Cloud name: they have to be shared again
+//   "moved"        working, on a new address since the links were shared
 //   "random-only"  working, with a router script from before that can only pick a port at random
 //   "legacy"       working, on www.google.com, a foreign default an older release chose
 //   "kept"         working, moved off that default onto a popular Iranian site, still accepting the old name
@@ -37,13 +39,14 @@ const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d+Z$/, 'Z')
 /** The router as a place in the mock's sets of node ids. */
 export const ROUTER = 0
 
-export type LocalMode = 'off' | 'on' | 'starting' | 'no-port' | 'no-address' | 'bridge-down' | 'target' | 'nat' | 'random-only' | 'legacy' | 'kept' | 'unkept'
+export type LocalMode = 'off' | 'on' | 'starting' | 'no-port' | 'no-address' | 'bridge-down' | 'target' | 'nat' | 'from-ddns' | 'moved' | 'random-only' | 'legacy' | 'kept' | 'unkept'
 
 interface State {
   enabled: boolean
   mode: LocalMode
   ownHost: string
-  cloudName: string
+  /** what the links shared before carry, while they have to be shared again: an address, or 'ddns' */
+  oldHost: string
   publicAddr: string
   domesticAddr: string
   port: number | null
@@ -70,7 +73,6 @@ interface State {
   month: { up: number; down: number }
 }
 
-const CLOUD = 'a1b2c3d4e5f6.sn.mynetname.net'
 const randomKey = () => {
   const chars = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
   return Array.from({ length: 43 }, () => chars[Math.floor(Math.random() * chars.length)]).join('')
@@ -93,7 +95,7 @@ function blank(): State {
     enabled: false,
     mode: 'off',
     ownHost: '',
-    cloudName: CLOUD,
+    oldHost: '',
     publicAddr: '198.51.100.24',
     domesticAddr: '198.51.100.24',
     port: null,
@@ -142,9 +144,11 @@ export function seedLocal(mode: LocalMode = 'on') {
     s.events = [{ at: iso(now), kind: 'local_on', detail: '' }]
   }
   if (mode === 'no-port') s.port = null
-  if (mode === 'no-address') s.cloudName = ''
+  if (mode === 'no-address') Object.assign(s, { domesticAddr: '192.168.1.20', publicAddr: '' })
   if (mode === 'target') s.target = ''
   if (mode === 'nat') s.domesticAddr = '192.168.1.20'
+  if (mode === 'from-ddns') s.oldHost = 'ddns'
+  if (mode === 'moved') s.oldHost = '198.51.100.7'
   if (mode === 'legacy' || mode === 'unkept') Object.assign(s, { target: 'www.google.com:443', source: 'legacy' })
   if (mode === 'kept') Object.assign(s, { target: 'www.digikala.com:443', source: 'site', kept: ['www.google.com'] })
 }
@@ -188,13 +192,16 @@ function stateOf(): { state: LocalState; reason: LocalReason; detail: string } {
   if (!entryIsOn()) return is('attention', 'entry_off')
   if (s.portAt) return is('starting', 'waiting_router')
   if (s.port === null) return is('attention', 'no_port')
-  if (!s.ownHost && !s.cloudName) return is('attention', 'no_address')
+  if (!host()) return is('attention', 'no_address')
   if (s.mode === 'bridge-down') return is('attention', 'bridge_down')
   return is('working')
 }
 
 const working = () => stateOf().state === 'working'
-const host = () => s.ownHost || s.cloudName
+const behindNat = () => s.domesticAddr.startsWith('192.168.')
+/** The router's own address: its own on the Domestic link, else the one IP Cloud last saw. */
+const autoHost = () => (behindNat() ? s.publicAddr : s.domesticAddr)
+const host = () => s.ownHost || autoHost()
 
 const enabledHere = () => subs.filter((x) => x.on.has(ROUTER))
 const onlineHere = () => enabledHere().filter((x) => x.onlineOn === ROUTER)
@@ -212,12 +219,12 @@ export function localView(): Local {
     enabled: s.enabled,
     ...st,
     host: host(),
-    hostSource: s.ownHost ? 'own' : s.cloudName ? 'cloud' : '',
+    hostSource: s.ownHost ? 'own' : !autoHost() ? '' : behindNat() ? 'public' : 'domestic',
     ownHost: s.ownHost,
-    cloudName: s.cloudName,
+    oldHost: !s.ownHost && enabledHere().length ? s.oldHost : '',
     publicAddr: s.enabled ? s.publicAddr : '',
     domesticAddr: s.enabled ? s.domesticAddr : '',
-    behindNat: s.enabled && s.publicAddr !== s.domesticAddr,
+    behindNat: s.enabled && behindNat(),
     port: s.enabled ? s.port : null,
     canChoosePort: s.mode !== 'random-only',
     // the answer to the last request, so none while one is under way
@@ -335,6 +342,7 @@ const vless = (id: string, name: string) =>
 
 const TARGET = /^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?:\d{1,5}$/
 const HOST = /^(?:[a-z0-9](?:[a-z0-9-]*[a-z0-9])?\.)+[a-z](?:[a-z0-9-]*[a-z0-9])?$/
+const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/
 
 function handshake(target: string): HandshakeCheck {
   if (target.includes('fail'))
@@ -389,7 +397,7 @@ export function localApi({ method, path, body, send, fail, view }: LocalCall): b
   if (path === 'local/settings' && method === 'PATCH') {
     const { host: name, handshakeTarget, sni } = body
     if (name === undefined && handshakeTarget === undefined && sni === undefined) return refuse(400, 'bad_request', 'There is nothing to change.')
-    if (name !== undefined && name !== '' && !(typeof name === 'string' && HOST.test(name))) return refuse(400, 'bad_request', 'Give a host name, such as home.example.com.')
+    if (name !== undefined && name !== '' && !(typeof name === 'string' && (HOST.test(name) || IPV4.test(name)))) return refuse(400, 'bad_request', 'Give a host name, such as home.example.com, or an IPv4 address.')
     if (sni !== undefined && sni !== '' && !(typeof sni === 'string' && HOST.test(sni))) return refuse(400, 'bad_request', 'Give a host name, such as cdn.example.com.')
     if (handshakeTarget !== undefined && handshakeTarget !== '') {
       if (typeof handshakeTarget !== 'string' || !TARGET.test(handshakeTarget)) return refuse(400, 'bad_request', 'give the target as host:port, such as www.example.com:443')
@@ -398,6 +406,7 @@ export function localApi({ method, path, body, send, fail, view }: LocalCall): b
     }
     if (name !== undefined && name !== s.ownHost) {
       s.ownHost = name
+      s.oldHost = ''
       event('host_changed', name)
     }
     if (handshakeTarget !== undefined && handshakeTarget !== s.target) {
@@ -445,6 +454,11 @@ export function localApi({ method, path, body, send, fail, view }: LocalCall): b
     return reply(200, localView())
   }
 
+  if (path === 'local/links-shared' && method === 'POST') {
+    s.oldHost = ''
+    return reply(200, localView())
+  }
+
   if (path === 'local/handshake-check' && method === 'POST') {
     const target = body.target
     if (typeof target !== 'string' || !TARGET.test(target)) return refuse(400, 'bad_request', 'give the target as host:port, such as www.example.com:443')
@@ -475,7 +489,7 @@ export function localApi({ method, path, body, send, fail, view }: LocalCall): b
     if (!s.enabled) return refuse(409, 'local_off', OFF)
     // a link exists while the subscription is on for the entry
     if (!x.on.has(ROUTER)) return refuse(404, 'not_found', 'no link for this subscription on this router')
-    if (!host() || s.port === null) return refuse(409, 'no_address', 'This router has no name or no port to put in a link yet.')
+    if (!host() || s.port === null) return refuse(409, 'no_address', 'This router has no address or no port to put in a link yet.')
     const out: Link = { nodeId: 0, nodeName: '', local: true, vless: vless(linkId(x, m[2] === 'replace-link'), x.name) }
     return reply(200, out)
   }

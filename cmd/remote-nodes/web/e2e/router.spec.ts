@@ -6,7 +6,7 @@ import { addButton, flip, flipper, isTable, linkText, openEditWith, openSubscrip
 // Local node: the router's own entry, which subscriptions connect to with no node. The fixture resets
 // with it off, so each test here asks for the state it is about.
 
-const CLOUD = 'a1b2c3d4e5f6.sn.mynetname.net'
+const ADDR = '198.51.100.24'
 const KEY = 'Hq3vT9mXb2KdR7wLpN5sYc8ZfA1eJ4uG6oQ0iVtBnMk'
 
 /** The card of the entry while it is off: no link, a heading and a button. */
@@ -54,7 +54,7 @@ test.describe('the card on the Nodes tab', () => {
     await expect(dot(page)).toHaveAccessibleName('Starting. Waiting for the router to open the port. This takes up to a minute.')
     // the router picks the port, and the card has it once it is open
     await expect(dot(page)).toHaveAccessibleName('Working', { timeout: 15000 })
-    await expect(on).toContainText(new RegExp(`${CLOUD}:\\d{5}`))
+    await expect(on).toContainText(new RegExp(`${ADDR}:\\d{5}`))
     await expect(on).toContainText('0 subscriptions')
   })
 
@@ -74,7 +74,7 @@ test.describe('the card on the Nodes tab', () => {
     await reset(request, { local: 'on' })
     await page.goto('/')
     const c = card(page, 'Local node')
-    await expect(c).toContainText(`${CLOUD}:41873`)
+    await expect(c).toContainText(`${ADDR}:41873`)
     await expect(c).toContainText('Working')
     await expect(c).toContainText('2 of 5 online')
     await expect(c).toContainText(/1\.\d GB today/)
@@ -100,7 +100,8 @@ test.describe('the card on the Nodes tab', () => {
     await shows({ local: 'on', entry: 'vpn-offline' }, 'Paused', 'The VPN is down. Links stop until it is back, so nothing leaves another way.')
     await shows({ local: 'on', entry: 'domestic-offline' }, 'Paused', 'The Domestic link is down. Links stop until it is back.')
     await shows({ local: 'no-port' }, 'Needs attention', 'The router has not opened the port')
-    await shows({ local: 'no-address' }, 'Needs attention', 'There is no name to put in links')
+    await shows({ local: 'no-address' }, 'Needs attention', 'There is no address to put in links')
+    await shows({ local: 'from-ddns' }, 'Working', 'Share the links for Local node again')
     await shows({ local: 'target' }, 'Needs attention', 'The router found no Reality target that works')
     await shows({ local: 'bridge-down' }, 'Needs attention', "The router's Xray is not running")
   })
@@ -114,7 +115,7 @@ test.describe("the router's page", () => {
   test('has a header with its address, and the four tabs of a node', async ({ page }) => {
     await openRouter(page)
     const main = page.locator('main')
-    await expect(main).toContainText(CLOUD)
+    await expect(main).toContainText(ADDR)
     await expect(main).toContainText('port 41873')
     await expect(main).toContainText('Xray 26.10.21')
     await expect(main).toContainText(/up 6d 4h/)
@@ -149,20 +150,20 @@ test.describe("the router's page", () => {
     await expect(statusDot(page, 'Kian')).toHaveAccessibleName('Off')
   })
 
-  test("shares a link that carries the router's name and port, and replaces it", async ({ page }) => {
+  test("shares a link that carries the router's address and port, and replaces it", async ({ page }) => {
     await openRouter(page, 'subscriptions')
     await row(page, 'Sara').getByRole('button', { name: 'Share' }).click()
     const d = dialog(page, "Share Sara's link")
     await expect(d.locator('[data-link]')).toBeVisible()
     const first = await linkText(page)
-    expect(first).toMatch(new RegExp(`^vless://[0-9a-f-]{36}@${CLOUD}:41873\\?.*security=reality.*pbk=${KEY}.*#Sara$`))
+    expect(first).toMatch(new RegExp(`^vless://[0-9a-f-]{36}@${ADDR}:41873\\?.*security=reality.*pbk=${KEY}.*#Sara$`))
     expect(await shownQrPath(page)).toBe(qrPath(first))
 
     await d.getByRole('button', { name: 'Replace this link…' }).click()
     await confirmDialog(page, "Replace Sara's link?").getByRole('button', { name: 'Replace link' }).click()
     await expect(toast(page, 'Sara has a new link')).toBeVisible()
     await expect.poll(() => linkText(page)).not.toBe(first)
-    expect(await linkText(page)).toContain(`@${CLOUD}:41873?`)
+    expect(await linkText(page)).toContain(`@${ADDR}:41873?`)
   })
 
   test('says how it is doing on the General tab, and what happened on the Events tab', async ({ page }) => {
@@ -175,8 +176,8 @@ test.describe("the router's page", () => {
     await expect(verdictChip(page, 'VPN', 'WireGuard')).toBeVisible()
 
     const address = panel(page, 'Address')
-    await expect(statusRow(address, 'Name in links')).toContainText(CLOUD)
-    await expect(statusRow(address, 'Name comes from')).toContainText('IP Cloud')
+    await expect(statusRow(address, 'Address in links')).toContainText(ADDR)
+    await expect(statusRow(address, 'Address comes from')).toContainText('The router itself')
     await expect(statusRow(address, 'Port')).toContainText('41873')
     await expect(statusRow(address, 'Public address')).toContainText('198.51.100.24')
     await expect(statusRow(address, 'In front of it')).toContainText('no other router')
@@ -201,9 +202,9 @@ test.describe("the router's page", () => {
   test('shows what can be changed on the Settings tab, each with its own button', async ({ page }) => {
     await openRouter(page, 'settings')
     const address = panel(page, 'Address')
-    await expect(address).toContainText(CLOUD)
-    await expect(address).toContainText('from IP Cloud')
-    await expect(address.getByRole('button', { name: 'Use my own name…' })).toBeEnabled()
+    await expect(address).toContainText(ADDR)
+    await expect(address).toContainText("the router's own address")
+    await expect(address.getByRole('button', { name: 'Change address…' })).toBeEnabled()
     await expect(panel(page, 'Port')).toContainText('Port 41873')
     await expect(panel(page, 'Port')).toContainText('The port on the Domestic link that every link for Local node carries.')
     await expect(panel(page, 'Reality target')).toContainText('www.example.com:443')
@@ -213,24 +214,24 @@ test.describe("the router's page", () => {
     await expect(page.getByRole('heading', { name: 'Server name' })).toBeVisible()
   })
 
-  test('takes a name of its own for the links, and goes back to the IP Cloud name', async ({ page }) => {
+  test("takes a name or an address of its own for the links, and goes back to the router's address", async ({ page }) => {
     await openRouter(page, 'settings')
-    await panel(page, 'Address').getByRole('button', { name: 'Use my own name…' }).click()
-    const d = dialog(page, 'Name in links')
+    await panel(page, 'Address').getByRole('button', { name: 'Change address…' }).click()
+    const d = dialog(page, 'Address in links')
     await expect(d).toContainText("It must point at this router's address on the Domestic link, 198.51.100.24.")
     await expect(d).toContainText('This changes every link for Local node.')
     const save = d.getByRole('button', { name: 'Save and apply' })
     await expect(save).toBeDisabled()
-    await d.getByLabel('Name', { exact: true }).fill('not a name')
-    await expect(d).toContainText('Give a host name, such as home.example.com.')
+    await d.getByLabel('Name or address', { exact: true }).fill('not a name')
+    await expect(d).toContainText('Give a host name, such as home.example.com, or an IPv4 address.')
     await expect(save).toBeDisabled()
-    await d.getByLabel('Name', { exact: true }).fill('Home.Example.com')
+    await d.getByLabel('Name or address', { exact: true }).fill('Home.Example.com')
     await save.click()
     await expect(toast(page, 'Links now carry home.example.com')).toBeVisible()
     await expect(d).toBeHidden()
     const address = panel(page, 'Address')
     await expect(address).toContainText('home.example.com')
-    await expect(address).toContainText('your own name')
+    await expect(address).toContainText('set by you')
 
     // a link carries it from then on
     await openTab(page, 'Subscriptions')
@@ -240,11 +241,17 @@ test.describe("the router's page", () => {
     await dialog(page, "Share Sara's link").getByRole('button', { name: 'Close' }).click()
 
     await openTab(page, 'Settings')
-    await panel(page, 'Address').getByRole('button', { name: 'Use my own name…' }).click()
-    await expect(d).toContainText(`Or go back to the router's IP Cloud name, ${CLOUD}.`)
-    await d.getByRole('button', { name: 'Use the IP Cloud name' }).click()
-    await expect(toast(page, "Links now carry the router's IP Cloud name")).toBeVisible()
-    await expect(panel(page, 'Address')).toContainText('from IP Cloud')
+    await panel(page, 'Address').getByRole('button', { name: 'Change address…' }).click()
+    await expect(d).toContainText(`Or go back to the router's own address, ${ADDR}.`)
+    await d.getByRole('button', { name: "Use the router's address" }).click()
+    await expect(toast(page, "Links now carry the router's own address")).toBeVisible()
+    await expect(panel(page, 'Address')).toContainText("the router's own address")
+
+    // an address works as well as a name
+    await panel(page, 'Address').getByRole('button', { name: 'Change address…' }).click()
+    await d.getByLabel('Name or address', { exact: true }).fill('203.0.113.9')
+    await save.click()
+    await expect(toast(page, 'Links now carry 203.0.113.9')).toBeVisible()
   })
 
   test('asks the router for a new port at random, which every link then carries', async ({ page }) => {
@@ -267,7 +274,7 @@ test.describe("the router's page", () => {
     await openTab(page, 'Subscriptions')
     await row(page, 'Sara').getByRole('button', { name: 'Share' }).click()
     await expect(page.locator('[data-link]')).toBeVisible()
-    expect(await linkText(page)).toContain(`@${CLOUD}:${port}?`)
+    expect(await linkText(page)).toContain(`@${ADDR}:${port}?`)
   })
 
   test('takes a port of your own, which every link then carries', async ({ page }) => {
@@ -296,7 +303,7 @@ test.describe("the router's page", () => {
     await openTab(page, 'Subscriptions')
     await row(page, 'Sara').getByRole('button', { name: 'Share' }).click()
     await expect(page.locator('[data-link]')).toBeVisible()
-    expect(await linkText(page)).toContain(`@${CLOUD}:443?`)
+    expect(await linkText(page)).toContain(`@${ADDR}:443?`)
   })
 
   test('keeps its port when the one given is forwarded to something else, and says so', async ({ page }) => {
@@ -416,15 +423,15 @@ test.describe("the router's page", () => {
 })
 
 test.describe('what is in the way', () => {
-  test('a router with no name offers to set one', async ({ page, request }) => {
+  test('a router with no address for links offers to set one', async ({ page, request }) => {
     await reset(request, { local: 'no-address' })
     await openRouter(page)
     const note = attention(page)
-    await expect(note).toContainText('There is no name to put in links')
-    await expect(note).toContainText('IP Cloud has given the router no name.')
-    await note.getByRole('button', { name: 'Set a name…' }).click()
-    const d = dialog(page, 'Name in links')
-    await d.getByLabel('Name', { exact: true }).fill('home.example.com')
+    await expect(note).toContainText('There is no address to put in links')
+    await expect(note).toContainText("that router's public address isn't known")
+    await note.getByRole('button', { name: 'Set an address…' }).click()
+    const d = dialog(page, 'Address in links')
+    await d.getByLabel('Name or address', { exact: true }).fill('home.example.com')
     await d.getByRole('button', { name: 'Save and apply' }).click()
     await expect(attention(page)).toHaveCount(0)
     await expect(page.locator('main')).toContainText('home.example.com')
@@ -477,7 +484,7 @@ test.describe('what is in the way', () => {
     await dialog(page, 'Edit Kian').getByRole('button', { name: 'Cancel' }).click()
     await row(page, 'Sara').getByRole('button', { name: 'Share' }).click()
     const d = dialog(page, "Share Sara's link")
-    await expect(d.getByRole('alert')).toContainText('Local node has no port or no name to put in a link yet.')
+    await expect(d.getByRole('alert')).toContainText('Local node has no port or no address to put in a link yet.')
     await expect(d.getByRole('button', { name: 'Copy link' })).toBeDisabled()
   })
 
@@ -488,6 +495,31 @@ test.describe('what is in the way', () => {
     await expect(page.getByRole('heading', { name: 'Working, with 1 warning' })).toBeVisible()
     await expect(statusRow(panel(page, 'Address'), 'In front of it')).toContainText('another router')
     await expect(statusRow(panel(page, 'Address'), 'On the Domestic link')).toContainText('192.168.1.20')
+    // its links carry the public address, which the router in front has
+    await expect(statusRow(panel(page, 'Address'), 'Address in links')).toContainText(ADDR)
+    await expect(statusRow(panel(page, 'Address'), 'Address comes from')).toContainText('IP Cloud, last seen')
+  })
+
+  test('links shared with the IP Cloud name have to be shared again, until the person says they were', async ({ page, request }) => {
+    await reset(request, { local: 'from-ddns' })
+    await openRouter(page, 'status')
+    const note = attention(page)
+    await expect(note).toContainText('Share the links for Local node again')
+    await expect(note).toContainText(`Links now carry ${ADDR}.`)
+    await expect(page.getByRole('heading', { name: 'Working, with 1 warning' })).toBeVisible()
+    await note.getByRole('button', { name: 'Open subscriptions' }).click()
+    await expect(page.getByRole('tab', { name: 'Subscriptions' })).toHaveAttribute('aria-selected', 'true')
+    await attention(page).getByRole('button', { name: 'I shared them' }).click()
+    await expect(attention(page)).toHaveCount(0)
+    await page.reload()
+    await expect(page.getByRole('heading', { level: 1, name: 'Local node' })).toBeVisible()
+    await expect(attention(page)).toHaveCount(0)
+  })
+
+  test('a new address says which one the shared links carry', async ({ page, request }) => {
+    await reset(request, { local: 'moved' })
+    await openRouter(page)
+    await expect(attention(page)).toContainText(`The router's address changed from 198.51.100.7 to ${ADDR}.`)
   })
 })
 
@@ -524,7 +556,7 @@ test.describe('the Subscriptions tab', () => {
     await expect(places).toHaveText(['Local node', /^Node 1/, /^Node 2/])
     await expect(places.first()).toHaveAttribute('aria-selected', 'true')
     await expect(d.locator('[data-link]')).toBeVisible()
-    expect(await linkText(page)).toContain(`@${CLOUD}:41873?`)
+    expect(await linkText(page)).toContain(`@${ADDR}:41873?`)
     // the router's link works at home too, and the dialog says so for it alone
     await expect(d).toContainText('Works away from home and on your own Wi-Fi.')
     await places.nth(1).click()
@@ -557,7 +589,7 @@ test.describe('the Subscriptions tab', () => {
     await expect(toast(page, 'Tara added')).toBeVisible()
     const share = dialog(page, "Share Tara's link")
     await expect(share.locator('[data-link]')).toBeVisible()
-    expect(await linkText(page)).toMatch(new RegExp(`@${CLOUD}:41873\\?.*#Tara$`))
+    expect(await linkText(page)).toMatch(new RegExp(`@${ADDR}:41873\\?.*#Tara$`))
 
     const list = await (await request.get('/api/subscriptions', { headers: PAGE })).json()
     const tara = list.find((x: { name: string }) => x.name === 'Tara')
@@ -610,8 +642,8 @@ test.describe('the rest of the page', () => {
     await expect(page.getByRole('heading', { level: 1, name: 'نود محلی' })).toBeVisible()
     await expect(page.locator('main')).toContainText('پورت 41873')
     await openTab(page, 'Settings')
-    await expect(page.locator('main')).toContainText('نامی که همهٔ لینک‌های نود محلی دارند.')
-    await expect(page.locator('main')).toContainText('از IP Cloud')
+    await expect(page.locator('main')).toContainText('آدرسی که همهٔ لینک‌های نود محلی دارند.')
+    await expect(page.locator('main')).toContainText('آدرس خود روتر')
     await openTab(page, 'General')
     await expect(page.getByRole('heading', { name: 'همه‌چیز کار می‌کند' })).toBeVisible()
     // the sample leaves through the outbound Paris; leaves-through.spec.ts has the router's VPN

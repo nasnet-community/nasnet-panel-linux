@@ -85,6 +85,8 @@ type localLive struct {
 	pushed   string
 	pushSaid string
 	asksSaid string
+
+	addrSaid string // the last failure to save the router's address that was logged
 }
 
 func newLocalToken() string {
@@ -218,21 +220,75 @@ func (m *Manager) noteLocalFacts(f routerfacts.Facts) {
 		m.local.movedFrom, m.local.movingAt, m.local.wanted = 0, time.Time{}, 0
 	}
 	m.mu.Unlock()
+	m.settleLocalAddr(f)
 	m.syncAsks()
 }
 
-// syncAsks leaves the router's script whether to forward a port to the entry
-// and the name set by hand, if any. It says the same again on every look at
-// the report, which costs nothing while nothing changed and puts the files
-// back if they were lost.
+// localAddr is the address the entry's links carry when none was set by hand,
+// as the router's report has it: its own on the Domestic link when the
+// internet can reach that, which it knows without asking anyone, or else the
+// one IP Cloud saw, which is the router's in front. It is "" when the report
+// has neither, and while the link is down: that is not a change of address.
+func localAddr(f routerfacts.Facts) (addr, source string) {
+	switch {
+	case !f.DomesticAddr.IsValid():
+		return "", ""
+	case !f.BehindNAT():
+		return f.DomesticAddr.String(), model.AddrDomestic
+	case f.PublicAddr.IsValid():
+		return f.PublicAddr.String(), model.AddrPublic
+	}
+	return "", ""
+}
+
+// settleLocalAddr keeps the router's address in the state, where the links
+// take it from. So they stay as they are while the report has none, which is
+// what IP Cloud comes to when the country is cut off from the internet.
+func (m *Manager) settleLocalAddr(f routerfacts.Facts) {
+	addr, source := localAddr(f)
+	st := m.cfg.Store.Read()
+	was := st.Local
+	unused := !was.Enabled && len(st.LocalClients) == 0
+	if addr == "" || unused || (was.AutoHost == addr && was.AutoSource == source) {
+		return
+	}
+	err := m.cfg.Store.Update(func(s *model.State) error {
+		s.SetRouterAddr(addr, source)
+		return nil
+	})
+	said := ""
+	if err != nil {
+		said = err.Error()
+	}
+	m.mu.Lock()
+	news := said != m.local.addrSaid
+	m.local.addrSaid = said
+	moved := err == nil && was.Host == "" && was.AutoHost != "" && was.AutoHost != addr
+	if moved {
+		m.localEventLocked(EventHostChanged, addr)
+	}
+	m.mu.Unlock()
+	switch {
+	case err != nil && news:
+		m.log.Warn("the router's address could not be saved for the entry's links; it is tried again", "err", err)
+	case moved:
+		m.log.Info("the router's address changed, and the entry's links with it", "from", was.AutoHost, "to", addr)
+	}
+}
+
+// syncAsks leaves the router's script whether to forward a port to the entry,
+// and an address a device at home may dial that the script doesn't know by
+// itself: the one set by hand, or the one kept from IP Cloud. It says the same
+// again on every look at the report, which costs nothing while nothing changed
+// and puts the files back if they were lost.
 func (m *Manager) syncAsks() {
 	if m.cfg.Asks == nil {
 		return
 	}
 	l := m.cfg.Store.Read().Local
 	host := ""
-	if l.Enabled {
-		host = l.Host
+	if l.Enabled && (l.Host != "" || l.AutoSource == model.AddrPublic) {
+		host = l.LinkHost()
 	}
 	err := m.cfg.Asks.SetLocal(l.Enabled)
 	if err == nil {
@@ -283,9 +339,9 @@ func (m *Manager) Local() api.LocalLive {
 	m.mu.RLock()
 	f := m.local.facts
 	out := api.LocalLive{
-		CloudName:     f.CloudName,
 		PublicAddr:    addrText(f.PublicAddr),
 		DomesticAddr:  addrText(f.DomesticAddr),
+		BehindNAT:     f.BehindNAT(),
 		Port:          int(f.LocalPort),
 		CanChoosePort: f.LocalPortOwn,
 	}
@@ -328,7 +384,7 @@ func (m *Manager) localStateLocked(st model.State) (state, reason, detail string
 	case m.movingLocked():
 		// a new port was asked for and the router still has the old one
 		return api.LocalStarting, api.LocalWaitingRouter, ""
-	case l.Host == "" && f.CloudName == "":
+	case l.LinkHost() == "":
 		return api.LocalAttention, api.LocalNoAddress, ""
 	case m.bv.localGap != "":
 		// left out of the bridge, which may well be running for the nodes
@@ -514,6 +570,10 @@ func (m *Manager) SetLocalEnabled(ctx context.Context, enabled bool) (api.Local,
 		m.mu.Unlock()
 		m.log.Info("the router's own entry switched", "on", enabled)
 	}
+	m.mu.RLock()
+	f := m.local.facts
+	m.mu.RUnlock()
+	m.settleLocalAddr(f) // what the last report said, so a link needn't wait for the next
 	m.syncAsks()
 	m.kickBridge()
 	if enabled {
@@ -522,10 +582,10 @@ func (m *Manager) SetLocalEnabled(ctx context.Context, enabled bool) (api.Local,
 	return m.localView(), nil
 }
 
-// ChangeLocalSettings changes the name the entry's links carry, its Reality
-// target and its server name. A target that is given is tried from the router
-// first and refused if it doesn't work; an empty one has the router choose
-// again. Each of them is in every link, so every link changes.
+// ChangeLocalSettings changes the name or address the entry's links carry, its
+// Reality target and its server name. A target that is given is tried from the
+// router first and refused if it doesn't work; an empty one has the router
+// choose again. Each of them is in every link, so every link changes.
 func (m *Manager) ChangeLocalSettings(ctx context.Context, req api.LocalSettings) (api.Local, error) {
 	cur := m.cfg.Store.Read().Local
 	next := cur
@@ -585,6 +645,9 @@ func (m *Manager) ChangeLocalSettings(ctx context.Context, req api.LocalSettings
 	}
 
 	err := m.cfg.Store.Update(func(s *model.State) error {
+		if s.Local.Host != next.Host {
+			s.Local.OldHost = "" // the person changed every link, and was told so
+		}
 		s.Local.Host, s.Local.RealityTarget, s.Local.RealitySNI = next.Host, next.RealityTarget, next.RealitySNI
 		if moved {
 			// a target typed is a person's; none has the router choose again
@@ -605,7 +668,7 @@ func (m *Manager) ChangeLocalSettings(ctx context.Context, req api.LocalSettings
 	}
 	m.mu.Lock()
 	if next.Host != cur.Host {
-		m.localEventLocked(EventHostChanged, next.Host)
+		m.localEventLocked(EventHostChanged, next.LinkHost())
 	}
 	if moved {
 		// a target taken away is chosen again at once, whatever the last try said
@@ -619,6 +682,20 @@ func (m *Manager) ChangeLocalSettings(ctx context.Context, req api.LocalSettings
 	m.syncAsks()
 	m.kickBridge()
 	m.ensureLocalTarget(ctx)
+	return m.localView(), nil
+}
+
+// LocalLinksShared takes the person's word that the entry's links were shared
+// again since its address changed, so the page stops asking for it.
+func (m *Manager) LocalLinksShared(_ context.Context) (api.Local, error) {
+	if m.cfg.Store.Read().Local.OldHost != "" {
+		if err := m.cfg.Store.Update(func(s *model.State) error {
+			s.Local.OldHost = ""
+			return nil
+		}); err != nil {
+			return api.Local{}, err
+		}
+	}
 	return m.localView(), nil
 }
 
@@ -780,11 +857,11 @@ var (
 	errLocalSwitchedOff = &api.Error{Code: api.CodeNotFound, Msg: "This subscription is switched off on this router, so it has no link here."}
 	errLocalNoTarget    = &api.Error{Code: api.CodeLocalOff, Msg: "This router's entry has no Reality target yet, so it has no links yet."}
 	errLocalNoPort      = &api.Error{Code: api.CodeNoAddress, Msg: "The router has not opened a port for its own entry yet, so there is none to put in a link."}
-	errLocalNoName      = &api.Error{Code: api.CodeNoAddress, Msg: "There is no name to put in the link: the router has no IP Cloud name, and none is set in Settings."}
+	errLocalNoHost      = &api.Error{Code: api.CodeNoAddress, Msg: "There is no address to put in the link: the router's public address is not known, and none is set in Settings."}
 )
 
 // LocalLink is the address a subscription's client uses to reach the router's
-// own entry: the name set by hand or the router's IP Cloud name, the port the
+// own entry: the name or address set by hand or the router's own, the port the
 // router opened, the entry's REALITY values and the client id the state keeps.
 func (m *Manager) LocalLink(subID uint) (api.Link, error) {
 	st := m.cfg.Store.Read()
@@ -815,17 +892,14 @@ func (m *Manager) buildLocalLink(st model.State, sub model.Subscription, clientI
 	m.mu.RLock()
 	f := m.local.facts
 	m.mu.RUnlock()
-	host := l.Host
-	if host == "" {
-		host = f.CloudName
-	}
+	host := l.LinkHost()
 	switch {
 	case l.RealityTarget == "":
 		return api.Link{}, errLocalNoTarget
 	case f.LocalPort == 0:
 		return api.Link{}, errLocalNoPort
 	case host == "":
-		return api.Link{}, errLocalNoName
+		return api.Link{}, errLocalNoHost
 	}
 	vless, err := subscriptions.BuildLink(subscriptions.LinkParams{
 		UUID: clientID, Host: host, Port: int(f.LocalPort), ServerName: localServerName(l),

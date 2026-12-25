@@ -25,10 +25,8 @@
 //	local_port_taken=443  the last port asked for that another forward on the
 //	                      router uses, so the script kept the one it had;
 //	                      empty or 0 when none
-//	cloud_name=abc.sn.mynetname.net
-//	                      the router's IP Cloud name; empty when it has none
 //	public_addr=198.51.100.24
-//	                      the router's address as IP Cloud sees it
+//	                      the router's address as IP Cloud saw it last
 //	ros=7.24.5            the RouterOS version
 //	free_mem=412000000    bytes
 //	free_disk=9000000     bytes
