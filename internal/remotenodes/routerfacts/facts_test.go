@@ -294,17 +294,18 @@ func TestTheAddressDoesNotChangeWhatTheEntrySays(t *testing.T) {
 }
 
 // What the router says of its own entry: the port it forwards, whether the
-// forward is in place, its IP Cloud name and the address the cloud sees.
+// forward is in place, and the address IP Cloud sees. A script still reports
+// the router's IP Cloud name for older hubs, and this one passes over it.
 func TestTheEntrysFactsAreRead(t *testing.T) {
 	report := goodReport() + "local_port=41873\nlocal_rules=1\ncloud_name=A1B2C3D4E5F6.sn.MyNetName.net\npublic_addr=198.51.100.24\n"
 	f := mustParse(t, report)
-	if f.LocalPort != 41873 || !f.LocalRules || f.CloudName != "a1b2c3d4e5f6.sn.mynetname.net" ||
+	if f.LocalPort != 41873 || !f.LocalRules ||
 		f.PublicAddr != netip.MustParseAddr("198.51.100.24") || f.BadLines != 0 {
 		t.Fatalf("got %+v", f)
 	}
 	// a report from a script that knows nothing of the entry says nothing of it
 	old := mustParse(t, goodReport())
-	if old.LocalPort != 0 || old.LocalRules || old.CloudName != "" || old.PublicAddr.IsValid() || old.BadLines != 0 {
+	if old.LocalPort != 0 || old.LocalRules || old.PublicAddr.IsValid() || old.BadLines != 0 {
 		t.Fatalf("an older report: %+v", old)
 	}
 }
@@ -344,27 +345,16 @@ func TestTheScriptSaysWhetherItTakesAPortGiven(t *testing.T) {
 	}
 }
 
-func TestTheCloudNameIsAHostNameOrNone(t *testing.T) {
-	for v, want := range map[string]string{
-		"":                             "",
-		"abc.sn.mynetname.net":         "abc.sn.mynetname.net",
-		"ABC.SN.mynetname.net.":        "abc.sn.mynetname.net",
-		"my-router.example.com":        "my-router.example.com",
-		"4c5e0c123456.sn.mynetname.ir": "4c5e0c123456.sn.mynetname.ir",
+// Whether another router sits in front is told by the router's own address
+// alone, so it is right without IP Cloud too.
+func TestAPrivateAddressIsBehindAnotherRouter(t *testing.T) {
+	for addr, want := range map[string]bool{
+		"198.51.100.24": false, "2.176.10.5": false, "100.63.255.255": false, "100.128.0.1": false, "172.32.0.1": false,
+		"192.168.1.20": true, "10.20.30.40": true, "172.16.0.9": true, "100.64.0.1": true, "100.127.255.254": true,
+		"": false, // no address is no answer
 	} {
-		f := mustParse(t, "cloud_name="+v+"\n")
-		if f.CloudName != want || f.BadLines != 0 {
-			t.Errorf("cloud_name=%q: %q, %d bad lines", v, f.CloudName, f.BadLines)
-		}
-	}
-	for _, v := range []string{
-		"router", "198.51.100.24", "a b.example.com", "-a.example.com", "a-.example.com", "a..example.com",
-		"under_score.example.com", "exa\tmple.com", "http://abc.sn.mynetname.net", "abc.sn.mynetname.net:443",
-		strings.Repeat("a", 64) + ".example.com", strings.Repeat("a.", 127) + "com",
-	} {
-		f := mustParse(t, "cloud_name=abc.sn.mynetname.net\ncloud_name="+v+"\n")
-		if f.CloudName != "" || f.BadLines != 1 {
-			t.Errorf("cloud_name=%q: %q, %d bad lines", v, f.CloudName, f.BadLines)
+		if got := mustParse(t, "domestic_addr="+addr+"\n").BehindNAT(); got != want {
+			t.Errorf("domestic_addr=%q: behind another router %v, want %v", addr, got, want)
 		}
 	}
 }

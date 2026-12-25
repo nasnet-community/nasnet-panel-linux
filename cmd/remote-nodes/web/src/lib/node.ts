@@ -59,6 +59,11 @@ export const targetText = (n: Pick<Node, 'handshakeTarget' | 'sni' | 'targetSour
 
 export const validServerName = (s: string) => s.length <= 253 && HOST.test(s.trim().toLowerCase())
 
+const IPV4 = /^(?:(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)\.){3}(?:25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)$/
+
+/** What Local node's links can carry: a host name or an IPv4 address. */
+export const validLinkHost = (s: string) => validServerName(s) || (IPV4.test(s.trim()) && s.trim() !== '0.0.0.0')
+
 /**
  * A Reality target as typed, as the host:port the hub takes: a bare host gets :443, a scheme and a path
  * are dropped. Empty when it isn't a site.

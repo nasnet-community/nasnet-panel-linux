@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Badge, Button, Confirm, Dialog, ErrorBox, Field, Input, Notice, useToast } from '../components/ui'
 import { useErrorText, useLang } from '../i18n'
 import { local as localApi, type HandshakeCheck, type Local } from '../lib/api'
-import { normalizeTarget, validServerName } from '../lib/node'
+import { normalizeTarget, validLinkHost } from '../lib/node'
 import { Impact, LinksNotice } from './NodeDialogs'
 
 /** Where a changed entry goes. */
@@ -181,7 +181,7 @@ export function RouterServerNameDialog({ local, sni, onClose, onChanged }: Props
   )
 }
 
-/** The name every link carries: one of the person's own, or back to the router's IP Cloud name. */
+/** What every link carries: a name or address of the person's own, or back to the router's own address. */
 export function OwnNameDialog({ local, onClose, onChanged }: Props) {
   const { t } = useLang()
   const errorText = useErrorText()
@@ -190,7 +190,9 @@ export function OwnNameDialog({ local, onClose, onChanged }: Props) {
   const [busy, setBusy] = useState<'save' | 'clear' | null>(null)
   const [error, setError] = useState<string | null>(null)
   const wanted = name.trim().toLowerCase()
-  const problem = wanted && !validServerName(wanted) ? t('router.name.invalid') : null
+  const problem = wanted && !validLinkHost(wanted) ? t('router.name.invalid') : null
+  // behind another router, the address links need is that one's
+  const auto = local.behindNat ? local.publicAddr : local.domesticAddr
   const ready = !!wanted && !problem && wanted !== local.ownHost
 
   const save = async (host: string, how: 'save' | 'clear') => {
@@ -198,7 +200,7 @@ export function OwnNameDialog({ local, onClose, onChanged }: Props) {
     setError(null)
     try {
       const fresh = await localApi.settings({ host })
-      toast(host ? t('router.toast.name', { name: host }) : t('router.toast.cloudName'))
+      toast(host ? t('router.toast.name', { name: host }) : t('router.toast.autoAddr'))
       onChanged(fresh)
       onClose()
     } catch (e) {
@@ -211,7 +213,7 @@ export function OwnNameDialog({ local, onClose, onChanged }: Props) {
     <Dialog
       onClose={onClose}
       title={t('router.name.title')}
-      description={local.domesticAddr ? t('router.name.desc', { addr: local.domesticAddr }) : t('router.name.descNoAddr')}
+      description={local.behindNat ? t('router.name.descNat') : local.domesticAddr ? t('router.name.desc', { addr: local.domesticAddr }) : t('router.name.descNoAddr')}
       footer={
         <>
           <Button onClick={onClose}>{t('common.cancel')}</Button>
@@ -236,9 +238,9 @@ export function OwnNameDialog({ local, onClose, onChanged }: Props) {
         </Field>
         {local.ownHost && (
           <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-sm text-muted-foreground">
-            <span className="min-w-[180px] flex-1">{local.cloudName ? t('router.name.cloud', { name: local.cloudName }) : t('router.name.noCloud')}</span>
+            <span className="min-w-[180px] flex-1">{auto ? t('router.name.auto', { addr: auto }) : t('router.name.noAuto')}</span>
             <Button size="sm" busy={busy === 'clear'} disabled={!!busy} onClick={() => void save('', 'clear')}>
-              {t('router.name.useCloud')}
+              {t('router.name.useAuto')}
             </Button>
           </div>
         )}

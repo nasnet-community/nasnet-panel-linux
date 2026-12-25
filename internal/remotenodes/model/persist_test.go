@@ -196,8 +196,8 @@ func TestDecodeAnswersWhatItCannotUse(t *testing.T) {
 		{"nodes of the wrong type", `{"version": 1, "nodes": {"a": 1}}`, false},
 		{"counters missing", `{"version": 1}`, false},
 		{"valid json, broken contents", strings.Replace(string(good), `"ssh_port": 22`, `"ssh_port": 0`, 1), false},
-		{"a newer version", `{"version": 5}`, true},
-		{"a newer shape", `{"version": 5, "nodes": {"a": 1}}`, true},
+		{"a newer version", `{"version": 6}`, true},
+		{"a newer shape", `{"version": 6, "nodes": {"a": 1}}`, true},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
@@ -286,5 +286,89 @@ func TestAVersion3FileSaysHowEachTargetWasChosen(t *testing.T) {
 	}
 	if got, err = Decode(b); err != nil || got.Nodes[0].RealitySource != TargetNearby || !reflect.DeepEqual(got.Nodes[0].RealityKeptNames, []string{"www.google.com"}) {
 		t.Fatalf("%+v, %v", got.Nodes[0], err)
+	}
+}
+
+// Links of the entry used to carry the router's IP Cloud name. A file from
+// then says so, unless a name was set by hand or nobody was on the entry.
+func TestAFileFromBeforeVersion5AsksForTheLinksToBeSharedAgain(t *testing.T) {
+	load := func(version int, change func(*State)) Local {
+		t.Helper()
+		s := withLocal(t)
+		change(&s)
+		b, err := Encode(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var doc map[string]any
+		if err := json.Unmarshal(b, &doc); err != nil {
+			t.Fatal(err)
+		}
+		doc["version"] = version
+		if b, err = json.Marshal(doc); err != nil {
+			t.Fatal(err)
+		}
+		got, err := Decode(b)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.Local
+	}
+	noHost := func(s *State) { s.Local.Host = "" }
+	if l := load(4, noHost); l.OldHost != OldHostDDNS || l.LinkHost() != "" {
+		t.Errorf("links by the IP Cloud name: %+v", l)
+	}
+	if l := load(4, func(s *State) { s.Local.Host = "home.example.com" }); l.OldHost != "" || l.LinkHost() != "home.example.com" {
+		t.Errorf("a name set by hand: %+v", l)
+	}
+	if l := load(4, func(s *State) { noHost(s); s.LocalClients = nil }); l.OldHost != "" {
+		t.Errorf("nobody on it: %+v", l)
+	}
+	if l := load(SchemaVersion, noHost); l.OldHost != "" {
+		t.Errorf("a file of this version: %+v", l)
+	}
+}
+
+func TestTheRoutersAddressInTheState(t *testing.T) {
+	s := withLocal(t)
+	s.Local.Host = ""
+	s.SetRouterAddr("198.51.100.24", AddrDomestic)
+	if l := s.Local; l.LinkHost() != "198.51.100.24" || l.OldHost != "" {
+		t.Fatalf("the first address: %+v", l)
+	}
+	// the same address seen another way is the same link
+	s.SetRouterAddr("198.51.100.24", AddrPublic)
+	if l := s.Local; l.OldHost != "" || l.AutoSource != AddrPublic {
+		t.Errorf("the same address from IP Cloud: %+v", l)
+	}
+	// a backup may come back on another router: its links wait for that one's address
+	s.ForgetRouterAddr()
+	if l := s.Local; l.LinkHost() != "" || l.AutoSource != "" || l.OldHost != "198.51.100.24" {
+		t.Errorf("out of a backup: %+v", l)
+	}
+	same := s.Clone()
+	same.SetRouterAddr("198.51.100.24", AddrDomestic)
+	if same.Local.OldHost != "" {
+		t.Errorf("back on the same router: %+v", same.Local)
+	}
+	s.SetRouterAddr("203.0.113.9", AddrDomestic)
+	if l := s.Local; l.LinkHost() != "203.0.113.9" || l.OldHost != "198.51.100.24" {
+		t.Errorf("on another router: %+v", l)
+	}
+	if err := s.Local.Validate(); err != nil {
+		t.Error(err)
+	}
+	for _, bad := range []func(*Local){
+		func(l *Local) { l.AutoSource = "" },
+		func(l *Local) { l.AutoSource = "cloud" },
+		func(l *Local) { l.AutoHost = "home.example.com" },
+		func(l *Local) { l.AutoHost = "" },
+		func(l *Local) { l.OldHost = "a1b2.sn.mynetname.net" },
+	} {
+		l := s.Local
+		bad(&l)
+		if l.Validate() == nil {
+			t.Errorf("accepted %+v", l)
+		}
 	}
 }

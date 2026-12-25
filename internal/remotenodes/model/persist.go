@@ -86,6 +86,12 @@ func Decode(b []byte) (State, error) {
 		}
 		s.Local.RealitySource = sourceOf(s.Local.RealityTarget, s.Local.RealitySource)
 	}
+	// Before version 5 the entry's links carried the router's IP Cloud name
+	// unless one was set by hand. They still work while IP Cloud does, and the
+	// page asks for them to be shared again.
+	if head.Version < 5 && s.Local.Host == "" && len(s.LocalClients) > 0 {
+		s.Local.OldHost = OldHostDDNS
+	}
 	for i := range s.Nodes {
 		if len(s.Nodes[i].RealityKeptNames) == 0 {
 			s.Nodes[i].RealityKeptNames = nil

@@ -96,6 +96,7 @@ describe('request', () => {
     await local.handshakeCheck('www.example.com:443')
     await local.subscriptions()
     await local.traffic()
+    await local.linksShared()
     const calls = fetchMock.mock.calls.map(([url, init]) => `${init.method} ${url}`)
     expect(calls).toEqual([
       'GET api/local',
@@ -106,6 +107,7 @@ describe('request', () => {
       'POST api/local/handshake-check',
       'GET api/local/subscriptions',
       'GET api/local/traffic',
+      'POST api/local/links-shared',
     ])
     const body = (i: number) => JSON.parse(fetchMock.mock.calls[i][1].body)
     expect(body(1)).toEqual({ enabled: true })

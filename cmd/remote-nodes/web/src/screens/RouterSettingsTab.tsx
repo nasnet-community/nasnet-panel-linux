@@ -23,7 +23,7 @@ interface Props {
 /** What can be changed on the router's own entry. Each change is a button that opens its own dialog; none saves from the page. */
 export function RouterSettingsTab({ local, onChangeName, onNewPort, onChangeTarget, onRotate, onForgetNames, onChangeSni, onRoute }: Props) {
   const { t } = useLang()
-  const source = local.hostSource === 'own' ? t('router.source.own') : local.hostSource === 'cloud' ? t('router.source.cloud') : ''
+  const source = local.hostSource ? t(`router.source.${local.hostSource}`) : ''
 
   return (
     <div className="flex flex-col gap-4">

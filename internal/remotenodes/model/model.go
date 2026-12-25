@@ -33,7 +33,12 @@ const (
 	// working. A file of version 3 is read with each source worked out from
 	// its target: one of the foreign sites older releases chose is
 	// TargetLegacy, any other TargetTyped.
-	SchemaVersion = 4
+	//
+	// 5 added AutoHost, AutoSource and OldHost to Local: the entry's links
+	// carry the router's own address, where they used to carry its IP Cloud
+	// name. A file of version 4 with subscriptions on the entry and no name set
+	// by hand is read as one whose links have to be shared again.
+	SchemaVersion = 5
 
 	// MaxKeptNames is how many old server names a node's entry keeps
 	// accepting.
@@ -294,8 +299,19 @@ type Local struct {
 	// on again gives every subscription the link it had.
 	Enabled bool `json:"enabled"`
 	// Host is the name or address its links carry when one was set by hand,
-	// in the form CleanHost returns. Empty means the router's own name.
+	// in the form CleanHost returns. Empty means the router's own address.
 	Host string `json:"host,omitempty"`
+	// AutoHost is the router's own address, which the links carry while Host
+	// is empty, and AutoSource says where it came from: AddrDomestic or
+	// AddrPublic. It is the last one known, so the links stay as they are
+	// while nothing can say it, as when the country is cut off from the
+	// internet and IP Cloud with it.
+	AutoHost   string `json:"auto_host,omitempty"`
+	AutoSource string `json:"auto_source,omitempty"`
+	// OldHost is what the links people hold carry, when links carry something
+	// else by now and nobody has said they were shared again: OldHostDDNS, or
+	// an address the router had before. Empty when there is nothing to share.
+	OldHost string `json:"old_host,omitempty"`
 
 	// The REALITY side, as on a node. The keys are made the first time it is
 	// switched on; the target may come a little later, once one is chosen.
@@ -312,8 +328,25 @@ type Local struct {
 	OutboundID uint `json:"outbound_id,omitempty"`
 }
 
+// Where Local.AutoHost came from, and the OldHost that is not an address.
+const (
+	AddrDomestic = "domestic" // the router's own address on the Domestic link
+	AddrPublic   = "public"   // the one IP Cloud saw, for a router behind another one
+
+	OldHostDDNS = "ddns" // the router's IP Cloud name, which links carried before version 5
+)
+
 // HasKeys says whether the entry's REALITY keys have been made.
 func (l Local) HasKeys() bool { return l.RealityPrivateKey != "" }
+
+// LinkHost is the name or address the entry's links carry, "" while there is
+// none to put in them.
+func (l Local) LinkHost() string {
+	if l.Host != "" {
+		return l.Host
+	}
+	return l.AutoHost
+}
 
 // LocalClient is a subscription's client on the router's own entry, what an
 // Enablement is on a node. Switching it off keeps the record, so switching it
@@ -403,6 +436,36 @@ func (s *State) FindSubscription(id uint) *Subscription {
 		return &s.Subscriptions[i]
 	}
 	return nil
+}
+
+// SetRouterAddr takes in the router's own address for the entry's links. Links
+// that were shared carry the one it had before, which OldHost keeps until they
+// are shared again or the router has that address back.
+func (s *State) SetRouterAddr(addr, source string) {
+	l := &s.Local
+	if l.AutoHost != addr {
+		s.keepOldHost()
+	}
+	l.AutoHost, l.AutoSource = addr, source
+	if l.OldHost == addr {
+		l.OldHost = ""
+	}
+}
+
+// ForgetRouterAddr is for a state that came out of a backup: the router it is
+// on now may be another one, which says its own address soon enough.
+func (s *State) ForgetRouterAddr() {
+	s.keepOldHost()
+	s.Local.AutoHost, s.Local.AutoSource = "", ""
+}
+
+// keepOldHost notes the address the shared links carry, before it goes. An
+// older one that is still there is what most people hold, so it stays.
+func (s *State) keepOldHost() {
+	l := &s.Local
+	if l.Host == "" && l.OldHost == "" && len(s.LocalClients) > 0 {
+		l.OldHost = l.AutoHost
+	}
 }
 
 // FindLocalClient is the subscription's client on the router's own entry.

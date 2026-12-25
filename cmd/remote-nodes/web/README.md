@@ -54,7 +54,7 @@ lists what `POST /api/__node` can do to a node, such as putting it in the Xray m
 back and takes `{ fresh, nodes, maxNodes, entry, pace, unfinished }` to set up other states (the browser tests use
 it). The calls that change subscriptions (add, rename, delete, the switch per node, the links) are in
 `mock-subscriptions.ts`. The router's own entry, This router, is answered by `mock-local.ts`: it works in
-the sample data, and a reset with `{ local }` puts it in another state (off, starting, no port, no name,
+the sample data, and a reset with `{ local }` puts it in another state (off, starting, no port, no address,
 and so on; its header lists them). The browser tests reset with it off unless a test asks for it. The outbounds and
 where each node and This router leaves through are answered by `mock-outbounds.ts`: five sample outbounds that show
 every state, and hosts that make a test or a save go another way (its header lists them); a reset with `{ outbounds: false }`

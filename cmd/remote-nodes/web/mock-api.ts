@@ -54,7 +54,7 @@
 //   maxNodes  the router's cap (3)
 //   entry     "off", "domestic-offline", "vpn-offline", "stale" or "old-routeros"
 //   pace      how long install steps take, as a multiple of the usual (1)
-//   local     the state of This router: "off", "starting", "no-port", "no-address", "bridge-down", "target" or "nat"
+//   local     the state of This router: "off", "starting", "no-port", "no-address", "bridge-down", "target", "nat", "from-ddns", "moved" and so on (mock-local.ts lists them)
 //   outbounds false: no outbounds; outboundLimit, how many may be added (16). mock-outbounds.ts has the sample outbounds
 //             and the scenarios their hosts pick
 // Every call but the job event stream needs the page's X-RemoteNodes-UI header, as the hub

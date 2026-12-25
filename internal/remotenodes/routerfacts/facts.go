@@ -75,10 +75,10 @@ type Facts struct {
 	// report until the next request.
 	LocalPortOwn   bool
 	LocalPortTaken uint16
-	// CloudName is the router's IP Cloud name, in lower case, and PublicAddr
-	// its address as IP Cloud sees it. Either is empty when the router has
-	// none, and also when it gave something that isn't one.
-	CloudName  string
+	// PublicAddr is the router's address as IP Cloud saw it last. It is the
+	// zero Addr when the router has none, and also when it gave something that
+	// isn't one. IP Cloud is abroad, so this can be old, or missing, while the
+	// country is cut off from the internet.
 	PublicAddr netip.Addr
 
 	ROS      string // the RouterOS version as reported, such as 7.24.5 or 7.12rc1
@@ -90,6 +90,17 @@ type Facts struct {
 	Updated time.Time
 
 	BadLines int // lines that were skipped
+}
+
+// sharedNet is what an ISP gives the customers behind its own NAT.
+var sharedNet = netip.MustParsePrefix("100.64.0.0/10")
+
+// BehindNAT is whether another router sits in front of this one: its address
+// on the Domestic link is one the internet can't reach. That comes from the
+// router alone, so it holds without IP Cloud.
+func (f Facts) BehindNAT() bool {
+	a := f.DomesticAddr
+	return a.IsValid() && (a.IsPrivate() || sharedNet.Contains(a))
 }
 
 // Parse reads a report. A line it can't make sense of is skipped and counted
@@ -157,8 +168,6 @@ func (f *Facts) line(s string) {
 		ok = flag(&f.LocalPortOwn, val)
 	case "local_port_taken":
 		ok = port(&f.LocalPortTaken, val)
-	case "cloud_name":
-		ok = hostName(&f.CloudName, val)
 	case "public_addr":
 		ok = address(&f.PublicAddr, val)
 	case "vpn_kind":
@@ -224,36 +233,6 @@ func port(dst *uint16, v string) bool {
 		return false
 	}
 	*dst = uint16(n)
-	return true
-}
-
-// hostName takes a DNS name the way a link can carry one: labels of letters,
-// digits and hyphens, at least two of them, 253 characters at most, and not an
-// address. It comes out in lower case. An empty value is the router saying it
-// has no name, which is a good line; whatever fails leaves none.
-func hostName(dst *string, v string) bool {
-	*dst = ""
-	if v == "" {
-		return true
-	}
-	v = strings.ToLower(strings.TrimSuffix(v, "."))
-	if len(v) > 253 || !strings.Contains(v, ".") {
-		return false
-	}
-	if _, err := netip.ParseAddr(v); err == nil {
-		return false
-	}
-	for _, label := range strings.Split(v, ".") {
-		if len(label) == 0 || len(label) > 63 || label[0] == '-' || label[len(label)-1] == '-' {
-			return false
-		}
-		for i := 0; i < len(label); i++ {
-			if c := label[i]; !('a' <= c && c <= 'z' || '0' <= c && c <= '9' || c == '-') {
-				return false
-			}
-		}
-	}
-	*dst = v
 	return true
 }
 

@@ -38,7 +38,7 @@ const (
 	CodeNeedsRoot           = "needs_root"            // the login can't act as root: no sudo, or sudo refused the password
 	CodeRealityTargetFailed = "reality_target_failed" // the node can't use the Reality target it was given, or none of its candidates works
 	CodeLocalOff            = "local_off"             // the router's own entry is switched off, or not ready to hand out a link
-	CodeNoAddress           = "no_address"            // the router's own entry has no name or port to put in a link yet
+	CodeNoAddress           = "no_address"            // the router's own entry has no address or port to put in a link yet
 	CodeOutboundLimit       = "outbound_limit"        // there are as many outbounds as the bridge takes
 	CodeOutboundInUse       = "outbound_in_use"       // something leaves through the outbound, so it stays
 	CodeTestUnavailable     = "test_unavailable"      // there is no bridge program here to try an outbound with

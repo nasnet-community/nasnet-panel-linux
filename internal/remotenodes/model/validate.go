@@ -350,6 +350,12 @@ func validTargetSource(source string, kept []string) error {
 	return nil
 }
 
+// plainIPv4 is whether s is an IPv4 address written the usual way.
+func plainIPv4(s string) bool {
+	a, err := netip.ParseAddr(s)
+	return err == nil && a.Is4() && !a.IsUnspecified()
+}
+
 func (l Local) Validate() error {
 	if l.Host != "" {
 		host, err := CleanHost(l.Host)
@@ -359,6 +365,21 @@ func (l Local) Validate() error {
 		if host != l.Host {
 			return invalid("the host must be written %q", host)
 		}
+	}
+	switch l.AutoSource {
+	case "":
+		if l.AutoHost != "" {
+			return invalid("the router's address %s doesn't say where it came from", l.AutoHost)
+		}
+	case AddrDomestic, AddrPublic:
+		if !plainIPv4(l.AutoHost) {
+			return invalid("%q is not an address the router can have", l.AutoHost)
+		}
+	default:
+		return invalid("%q is not where the router's address comes from", l.AutoSource)
+	}
+	if l.OldHost != "" && l.OldHost != OldHostDDNS && !plainIPv4(l.OldHost) {
+		return invalid("%q is not an address the router had", l.OldHost)
 	}
 	if l.RealityTarget != "" {
 		if err := validTarget(l.RealityTarget); err != nil {

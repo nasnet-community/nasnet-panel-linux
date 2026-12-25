@@ -52,7 +52,8 @@ const (
 	// detail is the port) and a new one asked of the router (the port given,
 	// "" for one at random), a port the router refused because another
 	// forward uses it (the detail), a new Reality target (the detail), and a
-	// new name for its links (the detail, "" for the router's own).
+	// new name or address in its links (the detail), set by hand or because
+	// the router's own changed.
 	EventLocalOn       = "local_on"
 	EventLocalOff      = "local_off"
 	EventPortOpened    = "port_opened"

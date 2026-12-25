@@ -36,6 +36,7 @@ func (r *rig) switchOnLocal() {
 	err := r.st.Update(func(s *model.State) error {
 		s.Local = model.Local{
 			Enabled: true, RealityTarget: "www.example.org:443",
+			AutoHost: "198.51.100.24", AutoSource: model.AddrDomestic,
 			RealityPublicKey: localPublicKey, RealityShortID: localShortID, RealityPrivateKey: localPrivateKey,
 		}
 		s.LocalClients = []model.LocalClient{
@@ -52,7 +53,7 @@ func (r *rig) switchOnLocal() {
 // workingLocal is what a manager says of an entry that works.
 func workingLocal() LocalLive {
 	return LocalLive{
-		State: LocalWorking, CloudName: "a1b2c3d4e5f6.sn.mynetname.net", PublicAddr: "198.51.100.24", DomesticAddr: "198.51.100.24",
+		State: LocalWorking, PublicAddr: "198.51.100.24", DomesticAddr: "198.51.100.24",
 		Port: 41873, UptimeSec: 3600,
 		Usage: NodeUsage{Live: true, Online: 1, Connections: 2, RateUp: 3, RateDown: 4, TodayUp: 5, TodayDown: 6, MonthUp: 7, MonthDown: 8, UpdatedAt: at(-1)},
 	}
@@ -90,6 +91,10 @@ func (f *fakeLocal) ChooseLocalPort(_ context.Context, port int) (Local, error) 
 func (f *fakeLocal) RotateLocalKeys(context.Context) (Local, error) { return f.answer("rotate-keys") }
 func (f *fakeLocal) ForgetLocalOldNames(context.Context) (Local, error) {
 	return f.answer("forget-old-names")
+}
+
+func (f *fakeLocal) LocalLinksShared(context.Context) (Local, error) {
+	return f.answer("links-shared")
 }
 
 func (f *fakeLocal) CheckLocalTarget(_ context.Context, target string) (HandshakeCheck, error) {
@@ -163,7 +168,7 @@ func TestTheEntryOnShowsWhatTheStateAndTheManagerKnow(t *testing.T) {
 	port := 41873
 	want := Local{
 		Enabled: true, State: LocalWorking,
-		Host: "a1b2c3d4e5f6.sn.mynetname.net", HostSource: "cloud", CloudName: "a1b2c3d4e5f6.sn.mynetname.net",
+		Host: "198.51.100.24", HostSource: "domestic",
 		PublicAddr: "198.51.100.24", DomesticAddr: "198.51.100.24", Port: &port,
 		HandshakeTarget: "www.example.org:443", PublicKey: localPublicKey, ShortID: localShortID,
 		SubscriptionCount: 1, Usage: workingLocal().Usage, XrayVersion: "26.10.21", UptimeSec: 3600,
@@ -204,9 +209,8 @@ func TestTheEntryOnShowsWhatTheStateAndTheManagerKnow(t *testing.T) {
 	}
 }
 
-// What the links carry: the name set by hand before the router's own, and
-// neither when there is neither. A public address that is not the link's own
-// means another router in front.
+// What the links carry: the name set by hand before the router's own address,
+// and neither when there is neither.
 func TestTheEntrysAddressAndWhereItComesFrom(t *testing.T) {
 	live := newFakeLive()
 	live.local = workingLocal()
@@ -214,29 +218,34 @@ func TestTheEntrysAddressAndWhereItComesFrom(t *testing.T) {
 	r.populate()
 	r.switchOnLocal()
 
-	live.local.PublicAddr, live.local.DomesticAddr = "198.51.100.24", "192.168.1.20"
-	if got := decode[Local](t, r.get("/api/local")); !got.BehindNAT {
-		t.Error("a public address that isn't the link's own should read as behind another router")
+	live.local.DomesticAddr, live.local.BehindNAT = "192.168.1.20", true
+	set := func(f func(l *model.Local)) {
+		t.Helper()
+		if err := r.st.Update(func(s *model.State) error { f(&s.Local); return nil }); err != nil {
+			t.Fatal(err)
+		}
 	}
-	live.local.PublicAddr = ""
-	if got := decode[Local](t, r.get("/api/local")); got.BehindNAT {
-		t.Error("with no public address known there is nothing to compare")
+	set(func(l *model.Local) { l.AutoHost, l.AutoSource = "203.0.113.7", model.AddrPublic })
+	if got := decode[Local](t, r.get("/api/local")); !got.BehindNAT || got.Host != "203.0.113.7" || got.HostSource != "public" || got.OldHost != "" {
+		t.Errorf("behind another router: %+v", got)
 	}
 
-	if err := r.st.Update(func(s *model.State) error { s.Local.Host = "home.example.com"; return nil }); err != nil {
-		t.Fatal(err)
+	// the links shared before carry something else, until the person says they were shared again
+	set(func(l *model.Local) { l.OldHost = model.OldHostDDNS })
+	if got := decode[Local](t, r.get("/api/local")); got.OldHost != "ddns" {
+		t.Errorf("the links that were shared carry %q", got.OldHost)
 	}
-	if got := decode[Local](t, r.get("/api/local")); got.Host != "home.example.com" || got.HostSource != "own" || got.OwnHost != "home.example.com" {
+
+	set(func(l *model.Local) { l.Host = "home.example.com" })
+	if got := decode[Local](t, r.get("/api/local")); got.Host != "home.example.com" || got.HostSource != "own" || got.OwnHost != "home.example.com" || got.OldHost != "" {
 		t.Errorf("a name set by hand: %q from %q", got.Host, got.HostSource)
 	}
 
-	live.local.CloudName, live.local.Port = "", 0
-	if err := r.st.Update(func(s *model.State) error { s.Local.Host = ""; return nil }); err != nil {
-		t.Fatal(err)
-	}
+	live.local.Port = 0
+	set(func(l *model.Local) { l.Host, l.AutoHost, l.AutoSource, l.OldHost = "", "", "", "" })
 	got := decode[Local](t, r.get("/api/local"))
 	if got.Host != "" || got.HostSource != "" || got.Port != nil {
-		t.Errorf("with no name and no port: host %q from %q, port %v", got.Host, got.HostSource, got.Port)
+		t.Errorf("with no address and no port: host %q from %q, port %v", got.Host, got.HostSource, got.Port)
 	}
 	if !strings.Contains(string(r.get("/api/local")), `"port": null`) && !strings.Contains(string(r.get("/api/local")), `"port":null`) {
 		t.Error("no port should be null, not 0")
@@ -244,12 +253,13 @@ func TestTheEntrysAddressAndWhereItComesFrom(t *testing.T) {
 }
 
 // With no manager the entry can still be read: on is on its way, and no more.
+// The address its links carry is the state's, so that is there.
 func TestTheEntryWithNothingRunning(t *testing.T) {
 	r := newRig(t, "")
 	r.populate()
 	r.switchOnLocal()
 	got := decode[Local](t, r.get("/api/local"))
-	if !got.Enabled || got.State != LocalStarting || got.Port != nil || got.Host != "" || got.Events == nil || len(*got.Events) != 0 {
+	if !got.Enabled || got.State != LocalStarting || got.Port != nil || got.Host != "198.51.100.24" || got.Events == nil || len(*got.Events) != 0 {
 		t.Fatalf("got %+v", got)
 	}
 	if tr := string(r.get("/api/local/traffic")); !strings.Contains(tr, `"samples":[]`) && !strings.Contains(tr, `"samples": []`) {
@@ -272,6 +282,7 @@ func localRoutes() []subsReq {
 		{"PUT", "/api/local/port", `{"port":443}`},
 		{"POST", "/api/local/rotate-keys", ""},
 		{"POST", "/api/local/forget-old-names", ""},
+		{"POST", "/api/local/links-shared", ""},
 		{"POST", "/api/local/handshake-check", `{"target":"www.example.com"}`},
 		{"PUT", "/api/subscriptions/3/local", `{"enabled":true}`},
 		{"GET", "/api/subscriptions/3/local/link", ""},
@@ -297,7 +308,7 @@ func TestTheEntrysCallsReachWhatCarriesThemOut(t *testing.T) {
 			t.Fatalf("off = %d %s", code, body)
 		}
 		want := []string{
-			"enable true", `settings host="home.example.com" target=- sni=-`, "new-port", "port 443", "rotate-keys", "forget-old-names", `check "www.example.com"`,
+			"enable true", `settings host="home.example.com" target=- sni=-`, "new-port", "port 443", "rotate-keys", "forget-old-names", "links-shared", `check "www.example.com"`,
 			"switch 3 true", "link 3", "replace 3", `settings host="" target="" sni="example.com"`, "enable false",
 		}
 		if got := fake.called(); !reflect.DeepEqual(got, want) {

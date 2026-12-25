@@ -147,17 +147,16 @@ func newEntryRig(t *testing.T, mods ...func(*Config)) *entryRig {
 }
 
 const (
-	cloudName = "a1b2c3d4e5f6.sn.mynetname.net"
-	firstPort = 41873
+	routerAddr = "198.51.100.24"
+	firstPort  = 41873
 )
 
 // opened is the router's report once its script has opened port for the entry.
 func opened(port uint16) func(*routerfacts.Facts) {
 	return func(f *routerfacts.Facts) {
 		f.LocalPort, f.LocalRules = port, true
-		f.CloudName = cloudName
-		f.PublicAddr = netip.MustParseAddr("198.51.100.24")
-		f.DomesticAddr = netip.MustParseAddr("198.51.100.24")
+		f.PublicAddr = netip.MustParseAddr(routerAddr)
+		f.DomesticAddr = netip.MustParseAddr(routerAddr)
 	}
 }
 
@@ -260,11 +259,11 @@ func TestSwitchingTheEntryOn(t *testing.T) {
 		}
 		r.flip(opened(firstPort))
 		got := r.m.Local()
-		if got.State != api.LocalWorking || got.Port != firstPort || got.CloudName != cloudName || got.PublicAddr != "198.51.100.24" || got.UptimeSec <= 0 {
+		if got.State != api.LocalWorking || got.Port != firstPort || got.PublicAddr != routerAddr || got.BehindNAT || got.UptimeSec <= 0 {
 			t.Fatalf("once the port is open: %+v", got)
 		}
 		view := api.ViewLocal(r.cfg.Store.Read(), r.m)
-		if view.Host != cloudName || view.HostSource != "cloud" || view.Port == nil || *view.Port != firstPort || view.BehindNAT {
+		if view.Host != routerAddr || view.HostSource != "domestic" || view.OldHost != "" || view.Port == nil || *view.Port != firstPort || view.BehindNAT {
 			t.Errorf("the view: %+v", view)
 		}
 		if got := kinds(r.m.LocalEvents()); !slices.Equal(got, []string{EventLocalOn, EventTargetChanged, EventPortOpened}) {
@@ -272,6 +271,7 @@ func TestSwitchingTheEntryOn(t *testing.T) {
 		}
 
 		// switching it on again changes nothing: the same keys, no second choice
+		l = r.local() // with the router's address, which came with the port
 		before := len(r.sites.checked())
 		_, err = r.m.SetLocalEnabled(context.Background(), true)
 		must(t, err)
@@ -407,7 +407,7 @@ func TestASubscriptionOnTheEntry(t *testing.T) {
 		must(t, err)
 		l, c := r.local(), r.clientHere(id)
 		q := u.Query()
-		if u.Scheme != "vless" || u.User.Username() != c.ClientUUID || u.Host != cloudName+":41873" || u.Fragment != "سارا" ||
+		if u.Scheme != "vless" || u.User.Username() != c.ClientUUID || u.Host != routerAddr+":41873" || u.Fragment != "سارا" ||
 			q.Get("security") != "reality" || q.Get("pbk") != l.RealityPublicKey || q.Get("sid") != l.RealityShortID ||
 			q.Get("sni") != hostOf(l.RealityTarget) || q.Get("flow") != "xtls-rprx-vision" || q.Get("type") != "tcp" {
 			t.Errorf("the link: %s", strings.Replace(link.Vless, c.ClientUUID, "<id>", 1))
@@ -602,7 +602,7 @@ func TestTheEntryBesideANode(t *testing.T) {
 	})
 }
 
-func TestTheEntrysLinkNeedsANameAndAPort(t *testing.T) {
+func TestTheEntrysLinkNeedsAnAddressAndAPort(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		r := newEntryRig(t)
 		r.start()
@@ -617,13 +617,17 @@ func TestTheEntrysLinkNeedsANameAndAPort(t *testing.T) {
 		if _, err := r.m.LocalLink(id); apiCode(err) != api.CodeNoAddress {
 			t.Fatalf("a link before the port is open: %v", err)
 		}
-		// a port, and no name: the router has no IP Cloud name and none is set
-		r.flip(func(f *routerfacts.Facts) { opened(firstPort)(f); f.CloudName = "" })
-		if got := r.m.Local(); got.State != api.LocalAttention || got.Reason != api.LocalNoAddress {
-			t.Errorf("with no name: %+v", got)
+		// a port, and no address: another router is in front, IP Cloud never answered, and none is set
+		behind := func(f *routerfacts.Facts) {
+			opened(firstPort)(f)
+			f.DomesticAddr, f.PublicAddr = netip.MustParseAddr("192.168.1.20"), netip.Addr{}
+		}
+		r.flip(behind)
+		if got := r.m.Local(); got.State != api.LocalAttention || got.Reason != api.LocalNoAddress || !got.BehindNAT {
+			t.Errorf("with no address: %+v", got)
 		}
 		if _, err := r.m.LocalLink(id); apiCode(err) != api.CodeNoAddress {
-			t.Fatalf("a link with no name: %v", err)
+			t.Fatalf("a link with no address: %v", err)
 		}
 
 		// a name set by hand is what the link carries, and the router's script is told it
@@ -642,12 +646,12 @@ func TestTheEntrysLinkNeedsANameAndAPort(t *testing.T) {
 			t.Errorf("the link goes to %s", u.Host)
 		}
 
-		// the router's own name comes back when the one set by hand is taken away
+		// the router's own address comes back when the name set by hand is taken away
 		r.flip(opened(firstPort))
 		empty := ""
 		v, err = r.m.ChangeLocalSettings(context.Background(), api.LocalSettings{Host: &empty})
 		must(t, err)
-		if v.Host != cloudName || v.HostSource != "cloud" {
+		if v.Host != routerAddr || v.HostSource != "domestic" || v.OldHost != "" {
 			t.Errorf("with the name cleared: %q from %q", v.Host, v.HostSource)
 		}
 		if _, left, _ := r.asks.left(); left != "" {
@@ -655,6 +659,127 @@ func TestTheEntrysLinkNeedsANameAndAPort(t *testing.T) {
 		}
 		if got := kinds(r.m.LocalEvents()); !slices.Contains(got, EventHostChanged) {
 			t.Errorf("events %v", got)
+		}
+	})
+}
+
+// linkHostOf is what the subscription's link on the entry carries, port and all.
+func (r *entryRig) linkHostOf(t *testing.T, sub uint) string {
+	t.Helper()
+	link, err := r.m.LocalLink(sub)
+	must(t, err)
+	u, err := url.Parse(link.Vless)
+	must(t, err)
+	return u.Host
+}
+
+func (r *entryRig) view() api.Local { return api.ViewLocal(r.cfg.Store.Read(), r.m) }
+
+// addrs has the router report these two of itself, "" for none.
+func addrs(domestic, public string) func(*routerfacts.Facts) {
+	return func(f *routerfacts.Facts) {
+		opened(firstPort)(f)
+		f.DomesticAddr, _ = netip.ParseAddr(domestic)
+		f.PublicAddr, _ = netip.ParseAddr(public)
+	}
+}
+
+// When the country is cut off, IP Cloud answers nobody. A router with its own
+// public address needs nothing from it; one behind another router keeps the
+// address IP Cloud saw last, over a restart of the hub too.
+func TestTheEntrysLinksOutliveIPCloud(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newEntryRig(t)
+		r.start()
+		defer r.stop()
+		r.on(t)
+		id := r.sub(t, "Sara")
+		r.here(t, id, true)
+
+		r.flip(addrs(routerAddr, ""))
+		if got := r.linkHostOf(t, id); got != routerAddr+":41873" {
+			t.Errorf("with its own address and no IP Cloud: %s", got)
+		}
+		// an address of its own that is new counts, whatever IP Cloud still says
+		r.flip(addrs("203.0.113.50", routerAddr))
+		if v := r.view(); v.Host != "203.0.113.50" || v.HostSource != "domestic" || v.BehindNAT {
+			t.Errorf("with an old answer from IP Cloud: %+v", v)
+		}
+
+		r.flip(addrs("192.168.1.20", "203.0.113.7"))
+		if v := r.view(); v.Host != "203.0.113.7" || v.HostSource != "public" || !v.BehindNAT {
+			t.Fatalf("behind another router: %+v", v)
+		}
+		r.flip(addrs("192.168.1.20", ""))
+		if v := r.view(); v.Host != "203.0.113.7" || v.State != api.LocalWorking {
+			t.Errorf("behind another router, with IP Cloud gone: %+v", v)
+		}
+		if got := r.linkHostOf(t, id); got != "203.0.113.7:41873" {
+			t.Errorf("the link goes to %s", got)
+		}
+		// devices at home dial that address, so the router's script is told it
+		if _, left, _ := r.asks.left(); left != "203.0.113.7" {
+			t.Errorf("the router's script was left %q", left)
+		}
+		// a link that is down has no address, which is not a new one
+		r.flip(addrs("", ""))
+		if got := r.local(); got.AutoHost != "203.0.113.7" {
+			t.Errorf("with the link down the address became %q", got.AutoHost)
+		}
+	})
+}
+
+// A new address is in every link, so the page asks for them to be shared
+// again, until that is done or the router has the old address back.
+func TestANewAddressAsksForTheLinksToBeSharedAgain(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		r := newEntryRig(t)
+		r.start()
+		defer r.stop()
+		r.on(t)
+
+		// with nobody on it there is nothing to share
+		r.flip(addrs("203.0.113.50", ""))
+		if v := r.view(); v.Host != "203.0.113.50" || v.OldHost != "" {
+			t.Fatalf("a new address with nobody on it: %+v", v)
+		}
+		id := r.sub(t, "Sara")
+		r.here(t, id, true)
+
+		r.flip(addrs("203.0.113.51", ""))
+		if v := r.view(); v.Host != "203.0.113.51" || v.OldHost != "203.0.113.50" {
+			t.Fatalf("a new address: %+v", v)
+		}
+		if ev := r.m.LocalEvents(); ev[0].Kind != EventHostChanged || ev[0].Detail != "203.0.113.51" {
+			t.Errorf("the last event: %+v", ev[0])
+		}
+		// another one: what people hold is still the first
+		r.flip(addrs("203.0.113.52", ""))
+		if v := r.view(); v.OldHost != "203.0.113.50" {
+			t.Errorf("after a second one the links that were shared carry %q", v.OldHost)
+		}
+		// the old one back makes them good again
+		r.flip(addrs("203.0.113.50", ""))
+		if v := r.view(); v.OldHost != "" {
+			t.Errorf("with the old address back they still carry %q", v.OldHost)
+		}
+
+		r.flip(addrs("203.0.113.53", ""))
+		v, err := r.m.LocalLinksShared(context.Background())
+		must(t, err)
+		if v.OldHost != "" || v.Host != "203.0.113.53" {
+			t.Errorf("once they were shared: %+v", v)
+		}
+		_, err = r.m.LocalLinksShared(context.Background()) // from a second tab
+		must(t, err)
+
+		// a name of the person's own doesn't move with the router
+		host := "home.example.com"
+		_, err = r.m.ChangeLocalSettings(context.Background(), api.LocalSettings{Host: &host})
+		must(t, err)
+		r.flip(addrs("203.0.113.54", ""))
+		if v := r.view(); v.Host != host || v.OldHost != "" || r.local().AutoHost != "203.0.113.54" {
+			t.Errorf("a new address under a name set by hand: %+v", v)
 		}
 	})
 }
