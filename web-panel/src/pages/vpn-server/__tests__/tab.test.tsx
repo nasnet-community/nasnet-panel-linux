@@ -6,7 +6,7 @@ import { toast } from "@/lib/toast"
 import type { HomeVPNView } from "@/lib/types/home-vpn"
 import { openRouterPage } from "@/test/router-page"
 import {
-    checkNotReached, checkReached, viewAddressChanged, viewByHand, viewLineDown, viewNoModem, viewOn, viewOwnDomain, viewPortClosed,
+    checkNotReached, checkReached, sitesFound, viewAddressChanged, viewByHand, viewLineDown, viewNoModem, viewOn, viewOwnDomain, viewPortClosed,
     viewStarting, viewSwitchedOff, viewVPNDown, viewVPS, viewVPSDown,
 } from "@/test/fixtures/home-vpn"
 import { routerEasy } from "@/test/fixtures/setup"
@@ -27,46 +27,82 @@ afterEach(async () => {
 const open = (view: unknown, answers: Record<string, unknown> = {}) => openRouterPage("/vpn-server", routerEasy, { "GET /home-vpn": view, ...answers })
 const title = (name: string) => screen.findByRole("heading", { level: 2, name })
 const card = (name: string | RegExp) => within(screen.getByRole("region", { name }))
+const way = (name: string) => screen.getByRole("radio", { name })
+/** What is behind the three dots. */
+async function more(user: Awaited<ReturnType<typeof open>>["user"]) {
+    await user.click(screen.getByRole("button", { name: "More" }))
+    return (await screen.findAllByRole("menuitem")).map((item) => item.textContent)
+}
 const row = (name: string) => within(screen.getByText(name, { selector: "bdi" }).closest("li")!)
 
 describe("a VPN server that works", () => {
-    it("tells the way in, the people and what they can open", async () => {
+    it("tells what people connect through, who they are and what they can open", async () => {
         await open(viewOn)
         await title("VPN server is working")
-        expect(screen.getByText("Phones can get in. Checked 10 minutes ago.")).toBeVisible()
+        expect(screen.getByText("People can connect. Checked 10 minutes ago.")).toBeVisible()
         const hero = card("VPN server is working")
-        for (const text of ["Public IP", "203.0.113.57", "Port 443, open on your modem", "www.example.org"]) expect(hero.getByText(text)).toBeVisible()
+        for (const text of ["People connect through", "203.0.113.57", "Port 443, open on your modem"]) expect(hero.getByText(text)).toBeVisible()
+        expect(way("Public IP")).toBeChecked()
+        expect(way("VPS in Iran")).not.toBeChecked()
+        // Nothing is wrong with it, so it stays out of the way.
+        expect(hero.queryByText("www.example.org")).not.toBeInTheDocument()
         expect(screen.getByRole("switch", { name: "VPN server" })).toBeChecked()
 
         const people = card("2 of 3 people connected")
         expect(people.getByRole("button", { name: "Add a person" })).toBeEnabled()
         expect(row("Sara").getByText("Connected").parentElement).toHaveTextContent("Connected, 5.6 Mb/s")
         expect(row("Mina").getByText(/^Last seen today, /)).toBeVisible()
-
-        const opens = card("What people can open")
-        expect(await opens.findByText("Through NasNet VPN. Blocked while it’s down.")).toBeVisible()
-        expect(opens.getByText("Straight out over Home internet.")).toBeVisible()
     })
 
     it("leaves the address of a VPS alone", async () => {
-        await open(viewVPS)
+        const { user } = await open(viewVPS)
         await title("VPN server is working")
         expect(screen.getByText("Port 443, open on the VPS")).toBeVisible()
-        expect(screen.queryByRole("button", { name: "Change: Address" })).not.toBeInTheDocument()
-        expect(screen.getByRole("button", { name: "Change: Way in" })).toBeVisible()
-        expect(screen.getByText("Straight from the VPS, not through your home.")).toBeVisible()
+        expect(way("VPS in Iran")).toBeChecked()
+        expect(await more(user)).toEqual(["Reality targetwww.example.org", "Remove VPN server"])
     })
 
-    it("says so when the paired site went bad", async () => {
-        await open({ ...viewOn, site: { ...viewOn.site!, ok: false } })
-        expect(await screen.findByText("It doesn’t pass the check any more. Choose another one.")).toBeVisible()
+    it("doesn't hide a Reality target that went bad", async () => {
+        const { user } = await open({ ...viewOn, site: { ...viewOn.site!, ok: false } }, { "GET /home-vpn/sites": sitesFound })
+        const says = within(await screen.findByRole("alert"))
+        expect(says.getByText("Reality target")).toBeVisible()
+        expect(says.getByText("www.example.org doesn’t pass the check any more.")).toBeVisible()
+        await user.click(says.getByRole("button", { name: "Choose another one" }))
+        expect(await screen.findByRole("dialog", { name: "Choose a Reality target" })).toBeVisible()
+    })
+
+    it.each<[string, HomeVPNView]>([["the address changed", viewAddressChanged], ["the VPS is silent", viewVPSDown]])("not even while %s", async (_, view) => {
+        await open({ ...view, site: { ...viewOn.site!, ok: false } })
+        expect(within(await screen.findByRole("alert")).getByRole("button", { name: "Choose another one" })).toBeVisible()
+    })
+
+    it.each<[string, HomeVPNView, string]>([
+        ["on the VPS", viewVPS, "Port 443, open on the VPS"],
+        ["closed", viewPortClosed, "Port 443, closed from outside"],
+        ["on a line that is down", viewLineDown, "Port 443 on Home internet"],
+        ["moved", { ...viewOn, port: 8443 }, "Port 8443, open on your modem"],
+    ])("tells about a port that is %s", async (_, view, says) => {
+        await open(view)
+        expect(await screen.findByText(says)).toBeVisible()
+    })
+
+    it("copies the address", async () => {
+        vi.stubGlobal("isSecureContext", true)
+        const { user } = await open(viewOn)
+        await title("VPN server is working")
+        const copied = vi.spyOn(navigator.clipboard, "writeText").mockResolvedValue()
+        await user.click(screen.getByRole("button", { name: "Copy 203.0.113.57" }))
+        expect(copied).toHaveBeenCalledWith("203.0.113.57")
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Copied"))
     })
 
     it("knows a router without a modem, and one that hasn't got anybody", async () => {
-        await open({ ...viewNoModem, people: [], connected: 0 })
+        const { user } = await open({ ...viewNoModem, people: [], connected: 0 })
         await title("VPN server is working")
         expect(screen.getByText("Port 443 on Home internet")).toBeVisible()
         expect(screen.getByRole("heading", { name: "Nobody added yet" })).toBeVisible()
+        // Moving the port takes a setup, which needs somebody's name.
+        expect(await more(user)).toEqual(["Reality targetwww.example.org", "Use my own domain", "Remove VPN server"])
     })
 })
 
@@ -80,8 +116,12 @@ describe("switching", () => {
         expect(toast.success).toHaveBeenCalledWith("VPN server is off")
         expect(screen.getByText("Port 443, closed while this is off")).toBeVisible()
         expect(screen.getByRole("heading", { name: "3 people, nobody connected" })).toBeVisible()
+        expect(await more(user)).toEqual(["Reality targetwww.example.org", "Use my own domain", "Remove VPN server"])
+        await user.keyboard("{Escape}")
 
-        await user.click(screen.getByRole("button", { name: "Turn on" }))
+        // The switch is enough, so there is no second way beside it.
+        expect(screen.queryByRole("button", { name: "Turn on" })).toBeNull()
+        await user.click(screen.getByRole("switch", { name: "VPN server" }))
         await title("VPN server is starting")
         expect(toast.success).toHaveBeenCalledWith("VPN server is on")
         expect(sent("PUT /home-vpn/on")).toEqual([{ on: false }, { on: true }])
@@ -106,11 +146,11 @@ describe("switching", () => {
         expect(screen.getByRole("switch", { name: "VPN server" })).toBeEnabled()
     })
 
-    it.each([["en", "Turn on", "That didn’t work", "The router took too long to answer. Look again in a minute."], ["fa", "روشن کردن", "انجام نشد", "جواب روتر خیلی طول کشید. یک دقیقه دیگر دوباره نگاه کنید."]])(
-        "has its own words for a router that takes too long: %s", async (lng, turnOn, failed, late) => {
+    it.each([["en", "That didn’t work", "The router took too long to answer. Look again in a minute."], ["fa", "انجام نشد", "جواب روتر خیلی طول کشید. یک دقیقه دیگر دوباره نگاه کنید."]])(
+        "has its own words for a router that takes too long: %s", async (lng, failed, late) => {
             await i18n.changeLanguage(lng)
             const { user } = await open(viewSwitchedOff, { "PUT /home-vpn/on": () => { throw new ApiError("Request timed out", "TIMEOUT") } })
-            await user.click(await screen.findByRole("button", { name: turnOn }))
+            await user.click((await screen.findAllByRole("switch"))[0])
             await waitFor(() => expect(toast.error).toHaveBeenCalledWith(failed, { description: late }))
         })
 
@@ -123,7 +163,6 @@ describe("switching", () => {
     it("can't be turned on without a home internet line, and says why", async () => {
         await open({ ...viewSwitchedOff, line: null, can_set_up: false, why_not: "no_domestic_line" })
         await title("VPN server is off")
-        expect(screen.getByRole("button", { name: "Turn on" })).toBeDisabled()
         expect(screen.getByRole("switch", { name: "VPN server" })).toBeDisabled()
         expect(screen.getByText("It needs a home internet line first.")).toBeVisible()
     })
@@ -152,17 +191,17 @@ describe("when something is wrong", () => {
 
     it("shows the port forward to look for on a modem somebody set up by hand", async () => {
         await open({ ...viewPortClosed, modem: { ...viewByHand.modem!, outside: "not_reached" } })
-        await title("Phones can’t get in")
+        await title("People can’t connect")
         const value = (label: string) => screen.getByText(label, { selector: "dt" }).nextElementSibling
         await waitFor(() => expect(value("To address")).toHaveTextContent("192.168.1.34"))
         expect(value("Outside port")).toHaveTextContent("443")
         expect(screen.getByRole("link", { name: "Open the modem’s page" })).toHaveAttribute("href", "http://192.168.1.1")
     })
 
-    it.each([[checkReached, "success", "Phones can get in again"], [checkNotReached, "warning", "Port 443 is still closed"]] as const)(
+    it.each([[checkReached, "success", "People can connect again"], [checkNotReached, "warning", "Port 443 is still closed"]] as const)(
         "calls from outside again and tells the answer", async (check, kind, says) => {
             const { user, sent } = await open(viewPortClosed, { "GET /home-vpn/check": check })
-            await title("Phones can’t get in")
+            await title("People can’t connect")
             const before = sent("GET /home-vpn").length
             await user.click(screen.getByRole("button", { name: "Check again" }))
             await waitFor(() => expect(toast[kind]).toHaveBeenCalledWith(says))
@@ -175,7 +214,7 @@ describe("when something is wrong", () => {
 
     it("doesn't stay busy when the check can't start", async () => {
         const { user } = await open(viewPortClosed, { "POST /home-vpn/check": new ApiError("boom", undefined, 500) })
-        await title("Phones can’t get in")
+        await title("People can’t connect")
         await user.click(screen.getByRole("button", { name: "Check again" }))
         await waitFor(() => expect(toast.error).toHaveBeenCalledWith("That didn’t work", { description: "boom" }))
         expect(screen.getByRole("button", { name: "Check again" })).toBeEnabled()
@@ -189,7 +228,6 @@ describe("when something is wrong", () => {
         expect(await screen.findByRole("link", { name: /Domestic sites at home.*Working/ })).toBeVisible()
         expect(screen.getByRole("link", { name: "Set up again" })).toHaveAttribute("href", "/setup?step=vpnServer&way=vps")
         expect(screen.getByText("Is it still at 192.0.2.45?")).toBeVisible()
-        expect(screen.getByRole("button", { name: "Remove VPN server" })).toBeVisible()
         await user.click(screen.getByRole("button", { name: "Try again" }))
         await waitFor(() => expect(toast.info).toHaveBeenCalledWith("The VPS still doesn’t answer", expect.anything()))
     })
@@ -237,17 +275,13 @@ describe("on a phone", () => {
         vi.spyOn(window, "matchMedia").mockImplementation((media) => ({ matches: true, media, addEventListener() {}, removeEventListener() {} }) as never)
     })
 
-    it("gives the way in a card of its own, and leaves the switches to the person's dialog", async () => {
-        const { user } = await open(viewOn)
+    it("has the same card", async () => {
+        await open(viewOn)
         await title("VPN server is working")
-        const way = card("How phones reach this router")
-        expect(way.getByText("203.0.113.57")).toBeVisible()
-        expect(way.getByRole("button", { name: "Remove VPN server" })).toBeVisible()
-        expect(screen.getAllByRole("button", { name: "Remove VPN server" })).toHaveLength(1)
+        const hero = card("VPN server is working")
+        expect(hero.getByText("203.0.113.57")).toBeVisible()
+        expect(hero.getByRole("button", { name: "More" })).toBeVisible()
         expect(row("Sara").getByText("0.4 GB today")).toBeVisible()
-        expect(screen.queryByRole("switch", { name: "Sara can connect" })).not.toBeInTheDocument()
-        await user.click(row("Sara").getByRole("button"))
-        expect(await screen.findByRole("switch", { name: "Sara can connect" })).toBeChecked()
     })
 })
 

@@ -2,7 +2,7 @@ import { defaultWAN } from "@/lib/wan-config"
 import type { NetworkInterfaceView, RadioView } from "@/lib/types/network"
 import type { DetectPort, DetectView, SetupKind, SetupLine, SetupRequest } from "@/lib/types/setup"
 import type { HomeVPNWay, VPNServerRequest } from "@/lib/types/home-vpn"
-import type { Answers, LineId, Secrets } from "./answers"
+import { sameVPS, type Answers, type LineId, type Secrets, type VPNServerAnswer } from "./answers"
 import {
     byHandConfig, byHandProblems, goodPassword, homeProblem, leases, maskBits, nameTooLong, netOf, overlap, readHome,
     refusedWord, type ByHandField, type Net,
@@ -124,18 +124,19 @@ function wifiProblemOf(a: Answers, psk: string, have: string[]): WifiProblem | n
 /** The usual port of a site, so nothing on the way finds it odd. */
 export const VPN_PORT = 443
 
+const vpsPort = (v: VPNServerAnswer) => sameVPS(v)?.port || v.vps.port
+
 function vpnServerOf(a: Answers, lines: Line[]): VPNServerModel | null {
     const v = a.vpnServer
     const line = lines.find((l) => l.id === "domestic")
     if (!v.on || !line) return null
     const onVPS = v.way === "vps"
-    const same = v.saved?.way === "vps" && v.saved.address === v.vps.address
-    const vps = !v.vps.address ? "vps" : v.loginId || same ? null : "login"
+    const vps = !v.vps.address ? "vps" : v.loginId || sameVPS(v) ? null : "login"
     return {
         way: v.way,
         via: onVPS ? "vps" : !v.way || (v.found !== "" && v.found === line.address) ? "direct" : "modem",
         address: v.host || (onVPS ? v.vps.address : v.found),
-        port: (onVPS ? v.vps.port : v.port) || VPN_PORT,
+        port: (onVPS ? vpsPort(v) : v.port) || VPN_PORT,
         problem: !v.way ? "way" : (onVPS ? vps : null) ?? (v.person.trim() ? null : "person"),
     }
 }
@@ -271,7 +272,7 @@ export function vpnServerRequest(a: Answers, m: Model): VPNServerRequest | null 
     // Left out it stays as it is. Without a home internet line the router turns it off and says so.
     if (!v.way || !m.line("domestic") || (!v.on && !v.saved)) return null
     return {
-        on: v.on, way: v.way, person: v.person.trim(), host: v.host, port: onVPS ? v.vps.port : v.port || VPN_PORT, site: v.site,
+        on: v.on, way: v.way, person: v.person.trim(), host: v.host, port: onVPS ? vpsPort(v) : v.port || VPN_PORT, site: v.site,
         vps: onVPS ? { address: v.vps.address, ssh_port: v.vps.sshPort, user: v.vps.user, login_id: v.loginId } : null,
     }
 }

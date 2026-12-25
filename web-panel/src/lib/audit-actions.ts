@@ -26,7 +26,7 @@ export const AUDIT_ACTIONS = [
     "home_vpn.set_up", "home_vpn.retry", "home_vpn.turn", "home_vpn.host",
     "home_vpn.site", "home_vpn.remove", "home_vpn.left_on_vps", "home_vpn.address_changed",
     "home_vpn.leave_run", "home_vpn.vps_update",
-    "home_vpn.person_add", "home_vpn.person_link", "home_vpn.person_turn", "home_vpn.person_remove",
+    "home_vpn.person_add", "home_vpn.person_edit", "home_vpn.person_new_link", "home_vpn.person_link", "home_vpn.person_turn", "home_vpn.person_remove",
     "cert_rotate", "cert_rotate_expiring", "cert_revoke_orphans", "cert_purge",
     "cert_strict_mode", "cert_revoke", "cert_delete", "cert_key_reveal",
     "starlink_reboot", "starlink_stow", "starlink_unstow", "starlink_clear_map",

@@ -16,7 +16,7 @@ import { generateUUID } from "@/lib/utils"
 import { setupGotThrough, useFinish } from "../finish"
 import type { AfterProps } from "./after-props"
 import { NO_ANSWERS, fromRequest, onWay, originOf, readAnswers, storeAnswers, useAnswers, type Answers } from "./answers"
-import { newName } from "./rules"
+import { newName, newNickname } from "./rules"
 import { ArrivalContext } from "./arrival"
 import type { Handover } from "./handover"
 import { FORM_STEPS, asStep, buildModel, stepFor, toRequest, type FormStep, type Step } from "./model"
@@ -100,8 +100,16 @@ function wanted(a: Answers, step: string | null, way: string | null): Answers {
     return { ...a, vpnServer: way === "vps" || way === "public_ip" ? onWay(on, way) : on }
 }
 
-/** The home Wi-Fi has a name from the start, so nobody has to think of one. */
-const named = (a: Answers): Answers => (a.wifi.ssid ? a : { ...a, wifi: { ...a.wifi, ssid: newName() } })
+/** The home Wi-Fi and the first person have a name from the start, so nobody has to think of one. */
+function named(a: Answers): Answers {
+    const { wifi, vpnServer: v } = a
+    return {
+        ...a,
+        wifi: wifi.ssid ? wifi : { ...wifi, ssid: newName() },
+        // A router that has a VPN server already doesn't get a made-up person unasked.
+        vpnServer: v.saved || v.person ? v : { ...v, person: newNickname() },
+    }
+}
 
 function Flow({ view, first }: { view: SetupView; first: () => Answers }) {
     const { t, names } = useWords()
@@ -152,10 +160,9 @@ function Flow({ view, first }: { view: SetupView; first: () => Answers }) {
     const url = after === "done" ? "done" : after ? "apply" : settled ? formStep : step
     // It moves from the link to the answers: a reload keeps it, and doesn't undo what is picked next.
     const hasWay = params.has("way")
-    useEffect(() => {
-        if (hasWay) storeAnswers(answers)
-        if (asked !== url || hasWay) go(url, false, true)
-    }, [asked, url, hasWay, answers, go])
+    useEffect(() => { if (hasWay) storeAnswers(answers) }, [hasWay, answers])
+    // Not on every answer: one given while the address still changes would undo the step it led to.
+    useEffect(() => { if (asked !== url || hasWay) go(url, false, true) }, [asked, url, hasWay, go])
 
     const { mutate: report } = useSetWizard()
     const reported = useRef("")

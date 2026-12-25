@@ -4,11 +4,13 @@ type AwayState = "idle" | "wait" | "live" | "down"
 
 export type Stage = "choose" | "looking" | "wan" | "wifi" | "vpnServer" | "review" | "apply" | "reconnect" | "back" | "done"
 
-/** How a phone away from home gets in, and how far that is. The drawing has usual words for what is left out. */
+/** How people away from home get in, and how far that is. The drawing has usual words for what is left out. */
 export interface Away {
     via: "modem" | "direct" | "vps"
     state: AwayState
     name?: string
+    /** Surely a phone, not just any device. */
+    phone?: boolean
     sub?: string
     count?: number
     /** The modem or the VPS, with the way from there to this router. */

@@ -14,6 +14,7 @@
   "done": "Done",
   "change": "Change",
   "tryAgain": "Try again",
+  "more": "More",
   "inUse": "In use now",
   "homeInternet": "Home internet",
   "yourVpn": "your VPN",
@@ -27,9 +28,14 @@
     "personOff": "{{name}} can’t connect now",
     "personAdded": "{{name}} was added",
     "personRemoved": "{{name}} was removed",
+    "personSaved": "{{name}} was saved",
+    "usageReset": "{{name}}’s usage was reset",
+    "newLink": "{{name}} has a new link",
     "linkCopied": "Link copied",
+    "imageSaved": "QR image saved",
+    "imageFailed": "The image couldn’t be made",
     "addressSaved": "Address saved",
-    "sitePaired": "Paired with {{site}}",
+    "sitePaired": "Reality target is now {{site}}",
     "removed": "VPN server removed",
     "leftHidden": "Notice hidden",
     "changeLeft": "The change was dropped"
@@ -39,16 +45,16 @@
     "vps": "VPS in Iran"
   },
   "fact": {
-    "title": "How phones reach this router",
-    "way": "Way in",
+    "way": "People connect through",
     "address": "Address",
-    "site": "Paired site",
-    "siteSub": "Its name is part of every QR code",
-    "siteBad": "It doesn’t pass the check any more. Choose another one.",
+    "ownDomain": "Use my own domain",
+    "site": "Reality target",
+    "siteBad": "{{site}} doesn’t pass the check any more.",
+    "siteOther": "Choose another one",
     "port": {
-      "onModem": "Port {{port}}, open on your modem",
       "onVps": "Port {{port}}, open on the VPS",
       "off": "Port {{port}}, closed while this is off",
+      "onModem": "Port {{port}}, open on your modem",
       "closed": "Port {{port}}, closed from outside",
       "plain": "Port {{port}} on {{line}}"
     },
@@ -57,9 +63,9 @@
   },
   "working": {
     "title": "VPN server is working",
-    "lead": "Phones can get in. Checked {{time}} ago.",
-    "open": "Phones can get in.",
-    "untested": "It couldn’t be checked from outside. The first phone will show if it works."
+    "lead": "People can connect. Checked {{time}} ago.",
+    "open": "People can connect.",
+    "untested": "It couldn’t be checked from outside. The first connection will show if it works."
   },
   "starting": {
     "title": "VPN server is starting",
@@ -76,14 +82,14 @@
     "open": "Open WAN"
   },
   "portClosed": {
-    "title": "Phones can’t get in",
+    "title": "People can’t connect",
     "panel": "Port {{port}} is closed from outside. The router keeps asking your modem to open it.",
     "by_hand": "Port {{port}} is closed from outside. Look for this port forward on your modem.",
     "none": "Port {{port}} is closed from outside. Your provider may keep it closed.",
     "check": "Check again",
     "openModem": "Open the modem’s page",
-    "otherWay": "Change the way in",
-    "opened": "Phones can get in again",
+    "otherWay": "Use a VPS instead",
+    "opened": "People can connect again",
     "still": "Port {{port}} is still closed",
     "cantCall": "It can’t be checked from outside right now",
     "noAnswer": "The check didn’t finish."
@@ -107,7 +113,7 @@
   "newCodes": {
     "title_one": "{{count}} person needs a new code",
     "title_other": "{{count}} people need a new code",
-    "lead": "Phones reach this router another way now. QR codes made before that stopped working."
+    "lead": "People connect to this router another way now. QR codes made before that stopped working."
   },
   "vpsDown": {
     "title": "The VPS doesn’t answer",
@@ -130,7 +136,6 @@
   "off": {
     "title": "VPN server is off",
     "lead": "Nobody can connect from outside. People and their QR codes are kept.",
-    "turnOn": "Turn on",
     "noLine": "It needs a home internet line first."
   },
   "held": {
@@ -148,7 +153,7 @@
     "left_one": "{{count}} step left",
     "left_other": "{{count}} steps left",
     "stopped": "Stopped",
-    "siteTakes": "This can take a few minutes.",
+    "siteTakes": "A site in Iran that this server looks like. This can take a few minutes.",
     "sent": "{{percent}}% sent over {{line}}",
     "say": {
       "next": "to do",
@@ -160,7 +165,7 @@
     "do": {
       "sign_in": "Signing in to the VPS",
       "install": "Installing the program on the VPS",
-      "site": "Finding a site to pair with",
+      "site": "Finding a Reality target",
       "start_public_ip": "Starting the connection",
       "start_vps": "Opening port {{port}} on the VPS",
       "modem": "Opening port {{port}} on your modem",
@@ -172,7 +177,7 @@
     "ok": {
       "sign_in": "Signed in to the VPS",
       "install": "The program is on the VPS",
-      "site": "Paired with a site",
+      "site": "Reality target found",
       "start_public_ip": "The connection is ready",
       "start_vps": "Port {{port}} is open on the VPS",
       "modem": "Port {{port}} is open on your modem",
@@ -183,20 +188,20 @@
     },
     "warn": {
       "modem": "The modem didn’t open it. You add the port forward there yourself.",
-      "test": "It couldn’t be checked. The first phone will show if it works."
+      "test": "It couldn’t be checked. The first connection will show if it works."
     }
   },
   "failed": {
     "lead": "Your home network keeps working. Only the VPN server isn’t finished.",
     "gone": "Is the VPS gone?",
-    "otherWay": "Choose another way in",
-    "pickSite": "Choose a site",
+    "otherWay": "Choose another way",
+    "pickSite": "Choose a Reality target",
     "usePort": "Use port {{port}}"
   },
   "problem": {
     "unknown": "The VPN server isn’t finished",
     "no_site": {
-      "title": "No site that fits was found",
+      "title": "No Reality target was found",
       "next": "Choose one yourself, or try again later."
     },
     "port_taken": {
@@ -288,8 +293,11 @@
     "add": "Add a person",
     "afterSetup": "After setup",
     "name": "Name",
-    "now": "Now",
     "today": "Used today",
+    "traffic": "Traffic",
+    "days": "Days left",
+    "usedOf": "{{used}} of {{limit}}",
+    "edit": "Edit",
     "usedToday": "{{size}} today",
     "code": "QR code",
     "newCode": "New code",
@@ -301,24 +309,31 @@
     "lastSeen": "Last seen {{when}}",
     "never": "Not connected yet",
     "switchedOff": "Switched off",
+    "limitReached": "Limit reached",
+    "ended": "End date passed",
     "oldCode": "Still has the old one",
     "withNew": "Connected with it",
     "hasNew": "Has the new one",
     "nobodyNew": "Nobody has the new code yet"
   },
   "person": {
+    "title": "Share {{name}}’s link",
     "only": "This code is only for {{name}}. Somebody else gets their own.",
     "qr": "QR code for {{name}}",
     "unread": "The code can’t be read.",
-    "app": "Get an app",
-    "apps": "v2rayNG on Android, Streisand or V2Box on iPhone.",
-    "scan": "Scan the code in the app",
-    "scanSub": "Tap + and scan. At home, turn Wi-Fi off on the phone first.",
-    "far": "Not with you?",
-    "farSub": "Send the link. They paste it in the app.",
+    "show": "Show",
+    "hide": "Hide",
     "copy": "Copy link",
+    "saveImage": "Save QR image",
+    "note": "Works in v2rayNG on Android, Streisand or V2Box on iPhone, and v2rayN on a computer. Test it away from your home Wi-Fi.",
+    "replace": "Replace this link…",
+    "replaceNote": "The old link stops working once it is replaced.",
+    "replaceOff": "The link can only be replaced while {{name}} can connect.",
+    "replaceTitle": "Replace {{name}}’s link?",
+    "replaceSub": "The old link and QR code stop working. Send the new one afterwards.",
+    "replaceShared": "Their other links under Subscriptions are replaced too.",
+    "replaceDo": "Replace link",
     "can": "{{name}} can connect",
-    "canSub": "Off keeps the code, so it works again when you turn this on.",
     "remove": "Remove {{name}}",
     "removeTitle": "Remove {{name}}?",
     "removeSub": "The QR code stops working for good. To pause it, turn it off instead."
@@ -329,8 +344,61 @@
     "save": "Add and show the code",
     "noName": "Type a name."
   },
+  "limit": {
+    "traffic": "Traffic limit",
+    "trafficHelp": "Uploads and downloads together. Leave it empty for no limit.",
+    "none": "No limit",
+    "wrong": "Type a number of gigabytes above zero, or leave it empty.",
+    "end": "End date",
+    "endHelp": "The link stops working at the end of that day, your time.",
+    "noEnd": "No end date",
+    "passed": "Pick a day that has not passed yet.",
+    "ended": "Ended",
+    "endsToday": "Ends today",
+    "days_one": "{{count}} day",
+    "days_other": "{{count}} days",
+    "daysLeft_one": "{{count}} day left",
+    "daysLeft_other": "{{count}} days left"
+  },
+  "day": {
+    "choose": "Choose a day",
+    "prev": "Previous month",
+    "next": "Next month",
+    "pick": "Pick the last day it works",
+    "today": "Today",
+    "in_one": "{{count}} day from today",
+    "in_other": "{{count}} days from today",
+    "ago_one": "{{count}} day ago",
+    "ago_other": "{{count}} days ago",
+    "saved": "{{day}}, the end date saved now",
+    "extend": "Extend the end date",
+    "plusDays_one": "{{n}} day",
+    "plusDays_other": "{{n}} days",
+    "plusYear": "{{n}} year",
+    "to": "To {{date}}"
+  },
+  "edit": {
+    "title": "Edit {{name}}",
+    "shared": "Also listed under Subscriptions. Changes apply there too.",
+    "stoppedLimit": "Stopped: used all of the {{limit}}",
+    "stoppedEnd": "Stopped: ended on {{date}}",
+    "traffic": "Traffic",
+    "limit": "Limit",
+    "endsOn": "Ends on",
+    "used": "Used {{used}}",
+    "usedOf": "Used {{used}} of {{limit}}",
+    "reset": "Reset usage",
+    "was": "was {{value}}",
+    "undo": "Undo, back to {{value}}",
+    "addTo": "Add to the limit",
+    "plusTo": "To {{total}}",
+    "stillFull": "Raise the limit or reset the usage to let them in again.",
+    "works": "{{name}} can connect again once you save.",
+    "stops": "Already used {{used}}, so this stops them once you save.",
+    "save": "Save"
+  },
   "address": {
-    "title": "Which address do phones use?",
+    "title": "Which address do people connect to?",
     "sub": "It is part of every QR code. If it changes, people need a new code.",
     "ipSub": "{{ip}}, works right away. Your provider may change it one day.",
     "ipSubAny": "Works right away. Your provider may change it one day.",
@@ -347,10 +415,19 @@
     "useIP": "Use the public IP",
     "oldCodes": "Codes people have now work as long as {{host}} leads to this router."
   },
+  "portPick": {
+    "title": "Which port do people connect to?",
+    "sub": "It is part of every QR code. 443 works on most networks.",
+    "label": "Port",
+    "error": "Type a number from 1 to 65535.",
+    "save": "Use this port",
+    "newCodes": "Everyone needs a new QR code after this."
+  },
   "changeWay": {
-    "title": "How do phones reach this router?",
+    "title": "How do people connect from outside?",
+    "lead": "Directly if you have a public IP, or through a VPS in Iran if you don’t.",
     "sub": {
-      "public_ip": "Phones come straight in over {{line}}.",
+      "public_ip": "People connect straight to this router over {{line}}.",
       "vps": "A small server passes people on to this router."
     },
     "codes": "Everyone needs a new QR code",
@@ -366,8 +443,8 @@
     }
   },
   "site": {
-    "title": "Which site should it pair with?",
-    "sub": "The VPN server pairs with a site in Iran.",
+    "title": "Choose a Reality target",
+    "sub": "A site in Iran that this server looks like. It is part of every link.",
     "passed": "These passed the check.",
     "nearby": "Close to your line",
     "hosting": "At a hosting company in Iran",
@@ -384,7 +461,7 @@
     "looking": "Looking for sites. This can take a few minutes.",
     "none": "No site that fits was found.",
     "unread": "The sites can’t be read.",
-    "save": "Pair with this site",
+    "save": "Use this site",
     "newCodes": "Everyone needs a new QR code after this."
   },
   "remove": {
@@ -413,20 +490,11 @@
     "left": "The VPS didn’t answer",
     "leftSub": "The VPN server is removed here. What setup put on the VPS is still there and keeps running. Run this on the VPS to clean it."
   },
-  "open": {
-    "title": "What people can open",
-    "foreign": "Foreign sites",
-    "foreignSub": "Through {{vpn}}. Blocked while it’s down.",
-    "domestic": "Domestic sites",
-    "domesticSub": "Straight out over {{line}}.",
-    "domesticVPS": "Straight from the VPS, not through your home.",
-    "home": "Nothing at home",
-    "homeSub": "Your devices and this panel stay closed to them."
-  },
   "wait": {
     "title": "While you wait",
-    "app": "Get an app on {{name}}’s phone",
-    "anApp": "Get an app on the phone",
+    "app": "Get an app on {{name}}’s phone or computer",
+    "anApp": "Get an app on the phone or computer",
+    "apps": "v2rayNG on Android, Streisand or V2Box on iPhone, v2rayN on a computer.",
     "wifi": "Turn Wi-Fi off before you scan",
     "wifiSub": "Then the phone comes in from outside, as it should."
   },

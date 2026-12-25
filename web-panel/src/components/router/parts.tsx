@@ -1,5 +1,6 @@
 import { useId, type ReactNode } from "react"
 import { useTranslation } from "react-i18next"
+import type { LucideIcon } from "lucide-react"
 import { ToggleGroup, ToggleGroupItem } from "@nasnet-community/ui"
 import { Swap } from "@/components/motion"
 import { RttSparkline } from "@/components/router/rtt-sparkline"
@@ -44,6 +45,7 @@ export const TEXT_ACTION =
 export interface Option<T extends string> {
     value: T
     label: string
+    icon?: LucideIcon
 }
 
 interface SegmentProps<T extends string> {
@@ -80,7 +82,7 @@ export function Segment<T extends string>({ label, value, options, onChange, dis
                         size === "lg" ? "h-9" : "h-[26px]",
                     )}
                 >
-                    {o.label}
+                    {o.icon && <o.icon aria-hidden />}{o.label}
                 </ToggleGroupItem>
             ))}
         </ToggleGroup>

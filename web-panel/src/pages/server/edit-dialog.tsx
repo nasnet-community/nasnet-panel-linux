@@ -5,6 +5,7 @@ import { Alert, Button } from "@nasnet-community/ui"
 import { Reveal } from "@/components/motion"
 import { Switch } from "@/components/ui/switch"
 import type { Account } from "@/lib/api/accounts"
+import { latin } from "@/lib/net-format"
 import type { Inbound } from "@/lib/types"
 import type { CoreInbound } from "@/lib/types/cores"
 import { cleanDomain, isIPv4, isPublicIPv4 } from "@/pages/setup/server/address"
@@ -158,9 +159,6 @@ export function EditDialog({ nodeId, inbound, inbounds, tunnels, accounts, onlin
         </ChangeDialog>
     )
 }
-
-/** A Persian keyboard types other digits. */
-const latin = (text: string) => text.replace(/[۰-۹٠-٩]/g, (digit) => String(digit.charCodeAt(0) & 15))
 
 /** The server's address, or one that only this connection has. */
 function useOwnAddress(own: string) {

@@ -2,9 +2,10 @@ import i18n from "@/i18n"
 import { isFarsi } from "@/i18n/format"
 import { mainVPN } from "@/components/dashboard/drawing"
 import { when } from "@/components/dashboard/router-story"
-import { ltr, named } from "@/components/dashboard/format"
+import { limit, ltr, named } from "@/components/dashboard/format"
+import { dayText } from "@/lib/calendar"
 import { dayAtTime, howLong } from "@/lib/when"
-import type { HomeVPNHealth, HomeVPNRun, HomeVPNView, HomeVPNWay } from "@/lib/types/home-vpn"
+import type { HomeVPNHealth, HomeVPNPerson, HomeVPNRun, HomeVPNView, HomeVPNWay } from "@/lib/types/home-vpn"
 import type { NetworkOverview } from "@/lib/types/setup"
 import { problemWords } from "./say"
 import type { TabData } from "./types"
@@ -44,7 +45,8 @@ export function peopleNames(view: HomeVPNView): string {
 export const lineName = (view: HomeVPNView) => (view.line ? named(view.line.label || view.line.if_name) : t("homeInternet"))
 /** While the way changes, the job has the new one and the view still the old one. */
 export const wayOf = (view: HomeVPNView, run: HomeVPNRun | undefined): HomeVPNWay => (inSetup(view) && run?.way) || view.way || "public_ip"
-export const portOf = (view: HomeVPNView) => view.vps?.port || view.port || 443
+/** While a setup is at work, the port is the one it sets up: the view still has the old one. */
+export const portOf = (view: HomeVPNView, run?: HomeVPNRun) => (inSetup(view) && run?.port) || view.vps?.port || view.port || 443
 
 /** What foreign sites go through. */
 export function vpnName(overview: NetworkOverview | undefined): string {
@@ -52,10 +54,14 @@ export function vpnName(overview: NetworkOverview | undefined): string {
     return vpn ? named(vpn.name) : t("yourVpn")
 }
 
-/** Somebody or something came in from outside, so phones can. */
+/** Somebody or something came in from outside, so people can. */
 export const provenOpen = (view: HomeVPNView) => view.way === "vps" || view.modem?.outside === "reached" || view.connected > 0
 
 type Told = Pick<TabData, "kind" | "view" | "run" | "overview" | "now" | "readAt">
+
+/** Why somebody can't connect although their switch is on. */
+export const stoppedWords = (p: HomeVPNPerson) =>
+    p.stopped === "limit" ? t("edit.stoppedLimit", { limit: limit(p.limit_bytes) }) : t("edit.stoppedEnd", { date: p.ends_at ? dayText(p.ends_at) : "" })
 
 /** The title and the sentence at the top. */
 export function headline({ kind, view, run, overview, now, readAt }: Told): { title: string; lead: string } {
@@ -94,4 +100,11 @@ export function headline({ kind, view, run, overview, now, readAt }: Told): { ti
             : { title: t("signIn.title"), lead: t("signIn.lead") }
         case "failed": return { title: run?.error ? problemWords(run.error).title : t("problem.unknown"), lead: t("failed.lead") }
     }
+}
+
+/** What needs help beside the people. Most of the time nothing does. */
+export function helpFor({ kind, view }: TabData): "wait" | "handOut" | "check" | null {
+    if (kind === "held" || kind === "setting_up") return "wait"
+    if (kind === "new_codes" || (kind === "address_changed" && !view.own_domain)) return "handOut"
+    return kind === "vps_down" ? "check" : null
 }

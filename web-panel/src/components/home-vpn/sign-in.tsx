@@ -34,7 +34,7 @@ export function SignIn({ data: { view, askLogin }, run }: { data: TabData; run: 
                 <Link to={`${SET_UP_VPN_SERVER}&way=vps`} className={TEXT_ACTION}>{t("change")}</Link>
             </div>
             <LoginForm user={user} line={lineName(view)} onSignedIn={() => askLogin(false)}>
-                <Stages waits run={run} port={portOf(view)} line={lineName(view)} title={t("title")} />
+                <Stages waits run={run} port={portOf(view, run)} line={lineName(view)} title={t("title")} />
             </LoginForm>
         </>
     )

@@ -4,7 +4,8 @@ import { useHomeVPNCheck, useStartHomeVPNCheck, useStopHomeVPNCheck } from "@/li
 import { toast } from "@/lib/toast"
 import type { VPSResult } from "@/lib/types/home-vpn"
 import { NO_ANSWERS } from "./answers"
-import { said } from "./vpn-run"
+import { useVPSPort } from "./use-vps-port"
+import { said, vpsSays } from "./vpn-run"
 import { NO_LOGIN, loginOf, readVPSAddress, typedLogin, vpsAddressText, type LoginDraft } from "./vps-draft"
 import { useWizard } from "./wizard-context"
 import { useT } from "./words"
@@ -35,6 +36,7 @@ export function useVPS() {
     const [typing, setTyping] = useState<Problem | null>(null)
 
     const form = missing || (on && changing)
+    const { looking, pick } = useVPSPort(on)
     const edited = address.trim() !== vpsAddressText(v.vps) || user.trim() !== v.vps.user || typedLogin(login)
     const check = useHomeVPNCheck({ poll: form, enabled: form })
     const { mutateAsync: start, reset, isPending: starting } = useStartHomeVPNCheck()
@@ -50,8 +52,7 @@ export function useVPS() {
     const says = (): Problem | null => {
         if (typing || !done || ready) return typing
         if (!answer) return { at: "vps", text: panelSays(done.error?.message ?? "") || t("vpnServer.vpsCheck.failed") }
-        const words = { user: user.trim(), system: answer.system || t("vpnServer.vpsCheck.unknownSystem"), port: String(v.vps.sshPort) }
-        return { at: FIELD[answer.result] ?? "vps", text: t(`vpnServer.vpsCheck.${answer.result === "login_failed" && login.by === "key" ? "key_failed" : answer.result}`, words) }
+        return { at: FIELD[answer.result] ?? "vps", text: vpsSays(answer, { user: user.trim(), sshPort: v.vps.sshPort }, t, login.by === "key") }
     }
     const wrong = says()
 
@@ -61,8 +62,8 @@ export function useVPS() {
             toast.error(t("vpnServer.vpsCheck.notReady"))
             return
         }
-        const { login_id, port, system, port_443_by } = ready
-        update((a) => ({ vpnServer: { ...a.vpnServer, loginId: login_id, vps: { ...a.vpnServer.vps, port, system, port443By: port_443_by } } }))
+        const { login_id, port, system, port_taken_by } = ready
+        update((a) => ({ vpnServer: { ...a.vpnServer, loginId: login_id, vps: { ...a.vpnServer.vps, port, system, takenBy: port_taken_by } } }))
         // eslint-disable-next-line react-hooks/set-state-in-effect -- the login has done its work
         setLogin(NO_LOGIN)
         setChanging(false)
@@ -86,9 +87,14 @@ export function useVPS() {
             : null
         setTyping(stop)
         if (stop || !at) return
-        update((a) => ({ vpnServer: { ...a.vpnServer, loginId: "", vps: { ...NO_ANSWERS.vpnServer.vps, ...at, user: name } } }))
+        // A port that was picked outlives the login.
+        const { wanted } = v.vps
+        update((a) => ({ vpnServer: { ...a.vpnServer, loginId: "", vps: { ...NO_ANSWERS.vpnServer.vps, ...at, user: name, wanted } } }))
         try {
-            await start({ kind: "vps", interface_id: m.line("domestic")?.portId ?? undefined, address: at.address, ssh_port: at.sshPort, ...loginOf(name, login) })
+            await start({
+                kind: "vps", interface_id: m.line("domestic")?.portId ?? undefined, address: at.address, ssh_port: at.sshPort, ...loginOf(name, login),
+                ...(wanted ? { port: wanted } : {}),
+            })
             setAsked(true)
         } catch (e) {
             setAsked(false)
@@ -100,13 +106,15 @@ export function useVPS() {
     }
 
     return {
-        form, checking, wrong, address, user, login, send,
+        form, checking: checking || looking, wrong, address, user, login, send,
+        pickPort: (port: number) => void pick(port),
         setAddress: typed(setAddress), setUser: typed(setUser), setLogin: typed<LoginDraft>(setLogin),
         result: answer?.result,
         foreign: answer?.result === "foreign",
         // The one in use stays good while its form is only open.
-        why: !form || (!missing && !edited && !checking) ? undefined
-            : checking ? t("vpnServer.why.vpsChecking") : answer?.result === "foreign" ? t("vpnServer.why.iran") : t("vpnServer.why.vps"),
+        why: checking || looking ? t("vpnServer.why.vpsChecking")
+            : !form || (!missing && !edited) ? undefined
+            : answer?.result === "foreign" ? t("vpnServer.why.iran") : t("vpnServer.why.vps"),
         change: () => {
             setAsked(false)
             setChanging(true)

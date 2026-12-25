@@ -34,9 +34,11 @@ export interface VPNServerAnswer {
         sshPort: number
         user: string
         system: string
-        /** Where phones come in, and what holds 443 there when it is another one. */
+        /** Where phones come in. */
         port: number
-        port443By: string
+        /** The port that was picked, 0 for the usual one, and what has it when `port` is another. */
+        wanted: number
+        takenBy: string
     }
     /** Names the login the panel holds, so it may survive a reload. */
     loginId: string
@@ -49,8 +51,14 @@ export interface VPNServerAnswer {
     /** Goes on without a public address, for two modems in a row. */
     anyway: boolean
     /** The one this router has already. Its VPS needs no login again. */
-    saved: { on: boolean; way: HomeVPNWay; host: string; address: string } | null
+    saved: { on: boolean; way: HomeVPNWay; host: string; address: string; port: number } | null
 }
+
+/** The VPS this router uses already. Only the install opens a port there, so its port stays. */
+export const sameVPS = ({ saved, vps }: VPNServerAnswer) => (saved?.way === "vps" && saved.address === vps.address ? saved : null)
+
+/** Somebody has a code already. */
+export const hasPeople = (v: VPNServerAnswer) => !!v.saved && v.person.trim() !== ""
 
 /** A domain that leads home is no use for a VPS, and the other way round. */
 export const onWay = (v: VPNServerAnswer, way: HomeVPNWay): VPNServerAnswer =>
@@ -92,7 +100,7 @@ export const NO_ANSWERS: Answers = {
     wifi: { ssid: "", both: true, country: "", off: false, known: false },
     vpn: { source: "nasnet", name: "", server: "", known: false },
     vpnServer: {
-        on: false, way: null, person: "", host: "", port: 0, site: "", vps: { address: "", sshPort: 22, user: "root", system: "", port: 0, port443By: "" }, loginId: "",
+        on: false, way: null, person: "", host: "", port: 0, site: "", vps: { address: "", sshPort: 22, user: "root", system: "", port: 0, wanted: 0, takenBy: "" }, loginId: "",
         found: "", checked: "", again: false, anyway: false, saved: null,
     },
     typed: { psk: false, vpn: false, domestic: false, starlink: false },
@@ -165,7 +173,7 @@ function vpnServerOf(req: VPNServerRequest | null | undefined, known: boolean): 
     return {
         ...none, on, way, person, host, site, port: vps ? 0 : port,
         vps: vps ? { ...none.vps, address: vps.address, sshPort: vps.ssh_port || 22, user: vps.user || "root", port } : none.vps,
-        saved: known ? { on, way, host, address: vps?.address ?? "" } : null,
+        saved: known ? { on, way, host, address: vps?.address ?? "", port } : null,
     }
 }
 

@@ -32,8 +32,8 @@
     "unknown": "هنوز بررسی نشده"
   },
   "away": {
-    "phones": "گوشی های بیرون از خانه",
-    "phonesShort": "گوشی ها",
+    "phones": "افراد بیرون از خانه",
+    "phonesShort": "افراد",
     "modem": "مودم شما",
     "vps": "VPS ایران",
     "connected_one": "{{n}} نفر وصل است",

@@ -124,10 +124,10 @@ function Failed({ job, loginId, onLoginGone, ...props }: FailedProps) {
     const { title, next } = whyStopped(job, port, t)
     const cut = code === "vps_unreachable" || code === "tunnel_down"
 
-    // Another port only goes with the whole request.
+    // Another port only goes with the whole request. Its install stopped, so no port there is settled yet.
     const v = answers.vpnServer
     const other = code === "port_taken" && free
-        ? vpnServerRequest({ ...answers, vpnServer: { ...v, on: true, port: free, vps: { ...v.vps, port: free }, loginId: loginId || v.loginId } }, model)
+        ? vpnServerRequest({ ...answers, vpnServer: { ...v, on: true, saved: null, port: free, vps: { ...v.vps, port: free }, loginId: loginId || v.loginId } }, model)
         : null
     const canMove = other?.way === job.way
 

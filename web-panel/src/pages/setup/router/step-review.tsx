@@ -200,7 +200,7 @@ export function StepReview() {
                     </Alert>
                 </Reveal>
                 <Reveal open={plan.failed} role="status" className="text-sm text-text-secondary">{t("review.noCheck")} <TextButton onClick={plan.again}>{t("tryAgain")}</TextButton></Reveal>
-                <Note icon={Clock}>{t(server ? "vpnServer.review.promise" : "review.promise")}</Note>
+                <Note icon={Clock}>{t("review.promise")}</Note>
             </Screen>
             {dialog === "vpn" && (
                 <VpnDialog

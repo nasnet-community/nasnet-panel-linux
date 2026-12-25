@@ -1,4 +1,4 @@
-import { Router, Smartphone } from "lucide-react"
+import { MonitorSmartphone, Router, Smartphone } from "lucide-react"
 import { clamp, SERVERS, type Picture } from "./geometry"
 import { placeRack } from "./rack"
 import { toneOf, type Art, type Mark } from "./scene"
@@ -187,7 +187,7 @@ export function drawWayIn(s: Sheet, a: AwayInput, p: Place) {
     const twoLines = small && !!a.short && free - near >= 76
     const sub = twoLines && a.state === "idle" && !a.tone && long("", a.sub) > free - near ? undefined : a.sub
     const wrap = twoLines && !sub
-    s.marks.push({ id: "node:away", after: "away:phone", kind: "node", x, y: at.phone, r: nr, icon: Smartphone, state: state.phone })
+    s.marks.push({ id: "node:away", after: "away:phone", kind: "node", x, y: at.phone, r: nr, icon: a.phone ? Smartphone : MonitorSmartphone, state: state.phone })
     label("label:away", state.phone, at.phone - (wrap ? 18 : sub ? 17 : 9), near, free - near, {
         name: small && !wrap ? a.short ?? a.name : a.name, detail: sub, tone: a.tone ?? tone(state.phone), wrap: wrap || (small && sub ? "detail" : undefined),
     }, "away:phone")
@@ -229,7 +229,7 @@ function drawLost(s: Sheet, lost: { name: string; address: string; note: string 
     const nr = radius(at.size)
     s.art.push({ id: "lost", kind: "wire", d: `M${x} ${at.phone + nr}V${at.via - 20}`, state: "down" })
     s.marks.push(
-        { id: "node:lost", kind: "node", x, y: at.phone, r: nr, icon: Smartphone, state: "down" },
+        { id: "node:lost", kind: "node", x, y: at.phone, r: nr, icon: MonitorSmartphone, state: "down" },
         { id: "label:lost", kind: "label", side: "center", x, y: at.phone - nr - 22, max: 2 * x, name: lost.name },
         { id: "pill:lost", kind: "pill", x, y: at.via - 20, h: 40, max: 2 * x, text: lost.address, state: "idle", code: true },
         { id: "note:lost", kind: "label", side: "center", x, y: at.via + 24, max: 2 * x, detail: lost.note, tone: "bad" },

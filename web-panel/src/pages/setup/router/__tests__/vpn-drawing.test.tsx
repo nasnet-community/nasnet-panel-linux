@@ -51,7 +51,7 @@ describe("the way in, before anything is applied", () => {
 
     it("isn't chosen yet", async () => {
         step({})
-        await shows({ via: "direct", state: "idle", sub: "way in not chosen yet" })
+        await shows({ via: "direct", state: "idle", sub: "way not chosen yet" })
     })
 
     it.each<[string, HomeVPNCheck, Away]>([
@@ -111,7 +111,7 @@ describe("the way in, after the setup", () => {
             },
         })
     }
-    const SARA = { name: "Sara’s phone" }
+    const SARA = { name: "Sara" }
 
     it.each<[string, HomeVPNRun, Record<string, unknown>, Away]>([
         ["the modem opened the port", homeRunWorking, {}, { ...MODEM, state: "wait", sub: "not yet", viaState: "live", note: "port 443 is open" }],
@@ -136,7 +136,7 @@ describe("the way in, after the setup", () => {
 
     it("puts the code where the phone will be", async () => {
         after(homeRunDone)
-        await shows({ ...MODEM, ...SARA, state: "wait", sub: "waiting for the scan", viaState: "live" })
+        await shows({ ...MODEM, name: "Sara’s phone", state: "wait", sub: "waiting for the scan", viaState: "live" })
         const { code } = away()
         expect(code?.width).toBeLessThan(330)
         render(code!.node)
@@ -146,7 +146,7 @@ describe("the way in, after the setup", () => {
     it("has no code to scan on the phone itself", async () => {
         vi.spyOn(apps, "detectPlatform").mockReturnValue("android")
         after(homeRunDone)
-        await shows({ ...MODEM, name: "This phone", state: "wait", sub: "not connected", viaState: "live" })
+        await shows({ ...MODEM, name: "This phone", phone: true, state: "wait", sub: "not connected", viaState: "live" })
         expect(away().code).toBeUndefined()
     })
 

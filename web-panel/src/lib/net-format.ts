@@ -6,6 +6,9 @@ export const ltr = (text: string) => (i18n.dir() === "rtl" ? `\u2066${text}\u206
 /** A Persian sentence that starts with "eth0" or "VPN" would run left to right where the browser picks by itself. */
 export const rtl = (text: string) => (i18n.dir() === "rtl" && /^[^\u0600-\u06ff]*[A-Za-z]/.test(text) ? `\u200f${text}` : text)
 
+/** A Persian keyboard types other digits. */
+export const latin = (text: string) => text.replace(/[۰-۹٠-٩]/g, (digit) => String(digit.charCodeAt(0) & 15))
+
 const SIZES: [string, number][] = [["TB", 1024 ** 4], ["GB", 1024 ** 3], ["MB", 1024 ** 2], ["KB", 1024]]
 
 /** An amount of traffic, "21.3 GB". */

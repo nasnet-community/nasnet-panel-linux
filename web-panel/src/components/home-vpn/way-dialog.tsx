@@ -11,7 +11,7 @@ import { lineName, peopleNames } from "./story"
 
 const WAYS: HomeVPNWay[] = ["public_ip", "vps"]
 
-/** The other way in. It says what that costs before the wizard's step opens. */
+/** The other thing to connect through. It says what that costs before the wizard's step opens. */
 export function WayDialog({ view, onClose }: { view: HomeVPNView; onClose: () => void }) {
     const { t } = useTranslation("homeVpn")
     const id = useId()
@@ -22,6 +22,7 @@ export function WayDialog({ view, onClose }: { view: HomeVPNView; onClose: () =>
     return (
         <ChangeDialog
             title={t("changeWay.title")}
+            desc={t("changeWay.lead")}
             save={t(`changeWay.setUp.${way}`)}
             disabled={same}
             onSave={() => void navigate(`${SET_UP_VPN_SERVER}&way=${way}`)}

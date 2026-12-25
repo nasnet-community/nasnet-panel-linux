@@ -1,5 +1,6 @@
 import i18n from "@/i18n"
 import { ApiError } from "@/lib/api"
+import { verdictsFromError } from "@/lib/api/network"
 import { ltr, rtl } from "@/lib/net-format"
 import { panelSays } from "@/lib/panel-says"
 import { toast } from "@/lib/toast"
@@ -11,7 +12,8 @@ type Problem = Pick<HomeVPNError, "code" | "params" | "message">
 
 /** What the panel refused, when it named a reason. */
 export function problemOf(error: unknown): Problem {
-    const message = error instanceof Error ? error.message : ""
+    // The checks say what is wrong. The error itself only says that something is.
+    const message = verdictsFromError(error)[0]?.message ?? (error instanceof Error ? error.message : "")
     const body = (error instanceof ApiError ? error.body : undefined) as { code?: string; params?: HomeVPNError["params"] } | undefined
     return { code: body?.code ?? "", params: body?.params ?? null, message }
 }

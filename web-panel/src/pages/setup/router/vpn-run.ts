@@ -2,7 +2,7 @@ import { problemWords } from "@/components/home-vpn/say"
 import { ApiError } from "@/lib/api"
 import { verdictsFromError } from "@/lib/api/network"
 import { panelSays } from "@/lib/panel-says"
-import type { HomeVPNRun, HomeVPNStep } from "@/lib/types/home-vpn"
+import type { HomeVPNRun, HomeVPNStep, VPSCheck } from "@/lib/types/home-vpn"
 import { verdictText } from "./use-plan"
 import type { Words } from "./words"
 
@@ -23,6 +23,10 @@ export const asksLogin = (run: HomeVPNRun) => run.phase === "needs_login" || (ru
 /** The router forgot the VPS login. A retry says so with a code, a set-up about its field. */
 export const loginGone = (e: unknown) => ["vps_login", "vps_login_gone"].includes((e instanceof ApiError && e.code) || "")
     || verdictsFromError(e).some((v) => v.level === "reject" && v.field === "vpn_server.vps.login_id")
+
+/** What the check has against a VPS. */
+export const vpsSays = ({ result, system }: VPSCheck, { user, sshPort }: { user: string; sshPort: number }, t: Words["t"], byKey = false) =>
+    t(`vpnServer.vpsCheck.${byKey && result === "login_failed" ? "key_failed" : result}`, { user, system: system || t("vpnServer.vpsCheck.unknownSystem"), port: String(sshPort) })
 
 /** Why a call failed, in words. Without an answer the browser has only its own English. */
 export function said(e: unknown, fallback: string): string {

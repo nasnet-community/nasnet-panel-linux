@@ -19,7 +19,7 @@ vi.setConfig({ testTimeout: 20_000 })
 const CHOOSE = "Which internet lines do you have?"
 const WAN = "Is each line on the right port?"
 const WIFI = "Name the home Wi-Fi"
-const WAY_IN = "How do phones reach this router?"
+const WAY_IN = "How do people connect from outside?"
 const REVIEW = "Check it, then apply"
 const page = (name: string) => screen.findByRole("heading", { level: 1, name })
 /** The next page is there, and its heading has the focus. */
@@ -374,9 +374,9 @@ describe("the review", () => {
     })
 
     it("needs a yes for a question", async () => {
-        const ask = { ...planGood, verdicts: [{ rule: "V18", level: "confirm", message: "Nothing at home will be able to connect. Type CONFIRM to continue.", field: "" }] }
+        const ask = { ...planGood, verdicts: [{ rule: "setup_home", level: "confirm", message: "This router gets no home network, so the panel only opens over an internet line. Type CONFIRM to continue.", field: "home.interface_ids" }] }
         const w = await openReview({ "POST /network/setup/plan": ask })
-        expect(await screen.findByText("Nothing at home will be able to connect.")).toBeInTheDocument()
+        expect(await screen.findByText("This router gets no home network, so the panel only opens over an internet line.")).toBeInTheDocument()
         expect(button("Apply setup")).toBeDisabled()
         await w.user.click(screen.getByRole("checkbox", { name: "Yes, go on anyway" }))
         await w.user.click(button("Apply setup"))

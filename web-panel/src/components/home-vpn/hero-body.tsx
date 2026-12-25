@@ -15,32 +15,26 @@ import { Stages } from "./stages"
 import { lineName, portOf } from "./story"
 import { MAIN } from "./styles"
 import type { TabData } from "./types"
-import { useLookAgain, type useTurn } from "./use-actions"
+import { useLookAgain } from "./use-actions"
 
 interface BodyProps {
     data: TabData
-    power: ReturnType<typeof useTurn>
     /** It can't be turned on without one. */
     noLine: boolean
 }
 
 /** What a state shows and offers between its first sentence and the way in. */
-export function HeroBody({ data, power, noLine }: BodyProps) {
+export function HeroBody({ data, noLine }: BodyProps) {
     const { t } = useTranslation("homeVpn")
     switch (data.kind) {
-        case "switched_off": return (
-            <div className="flex flex-wrap items-center gap-3">
-                <Button className={MAIN} loading={power.busy} disabled={noLine} onClick={() => power.turn(true)}>{t("off.turnOn")}</Button>
-                {noLine && <span className="text-sm text-text-secondary">{t("off.noLine")}</span>}
-            </div>
-        )
+        case "switched_off": return noLine ? <p className="text-sm text-text-secondary">{t("off.noLine")}</p> : null
         case "vpn_down": return <div><Button asChild className={MAIN}><Link to="/vpn">{t("vpnDown.open")}</Link></Button></div>
         case "line_down": return <div><Button asChild className={MAIN}><Link to="/wan">{t("lineDown.open")}</Link></Button></div>
         case "port_closed": return <PortClosed data={data} />
         case "address_changed": return <NewAddress data={data} />
         case "vps_down": return <SilentVPS data={data} />
         case "held":
-        case "setting_up": return <WithRun data={data}>{(run) => <Stages run={run} port={portOf(data.view)} line={lineName(data.view)} title={t("settingUp.setup")} />}</WithRun>
+        case "setting_up": return <WithRun data={data}>{(run) => <Stages run={run} port={portOf(data.view, run)} line={lineName(data.view)} title={t("settingUp.setup")} />}</WithRun>
         case "failed": return <WithRun data={data}>{(run) => <Failed data={data} run={run} />}</WithRun>
         case "needs_login": return <WithRun data={data}>{(run) => <SignIn data={data} run={run} />}</WithRun>
         default: return null

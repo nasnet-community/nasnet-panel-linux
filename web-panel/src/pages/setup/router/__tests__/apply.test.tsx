@@ -408,7 +408,7 @@ describe("when it went back", () => {
     })
 
     it("goes to the box to tick when the router asks first", async () => {
-        const verdicts = [{ rule: "V18", level: "confirm", message: "Nothing at home will be able to connect. Type CONFIRM to continue.", field: "" }]
+        const verdicts = [{ rule: "setup_home", level: "confirm", message: "This router gets no home network, so the panel only opens over an internet line. Type CONFIRM to continue.", field: "home.interface_ids" }]
         const w = openBack(runRolledBack, {
             "POST /network/setup/apply": new ApiError("validation failed", undefined, 400, { verdicts }),
             "POST /network/setup/plan": { ...planGood, verdicts },

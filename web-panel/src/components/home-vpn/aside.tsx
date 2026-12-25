@@ -1,37 +1,29 @@
 import { useTranslation } from "react-i18next"
-import { Calendar, Download, Globe, House, MapPin, Send, Server, Smartphone, Trash2, Wifi, type LucideIcon } from "lucide-react"
+import { Calendar, Download, MapPin, Send, Server, Smartphone, Trash2, Wifi, type LucideIcon } from "lucide-react"
 import { Section } from "@/components/router/parts"
 import { ltr } from "@/lib/net-format"
-import { lineName, vpnName, wayOf } from "./story"
+import type { helpFor } from "./story"
 import type { TabData } from "./types"
 
 type Tip = [LucideIcon, title: string, text: string]
 
-/** Beside the people: what they can open, or what helps right now. */
-export function Aside({ data: { kind, view, run, overview } }: { data: TabData }) {
+/** Beside the people: what helps right now. */
+export function Aside({ help, view }: { help: NonNullable<ReturnType<typeof helpFor>>; view: TabData["view"] }) {
     const { t } = useTranslation("homeVpn")
-    let title = t("open.title")
-    let tips: Tip[] = [
-        [Globe, t("open.foreign"), t("open.foreignSub", { vpn: vpnName(overview) })],
-        [MapPin, t("open.domestic"), wayOf(view, run) === "vps" ? t("open.domesticVPS") : t("open.domesticSub", { line: lineName(view) })],
-        [House, t("open.home"), t("open.homeSub")],
-    ]
-    if (kind === "held" || kind === "setting_up") {
+    let tips: Tip[]
+    if (help === "wait") {
         const name = view.people.length === 1 ? view.people[0].name : ""
-        title = t("wait.title")
         tips = [
-            [Download, name ? t("wait.app", { name }) : t("wait.anApp"), t("person.apps")],
+            [Download, name ? t("wait.app", { name }) : t("wait.anApp"), t("wait.apps")],
             [Wifi, t("wait.wifi"), t("wait.wifiSub")],
         ]
-    } else if (kind === "new_codes" || (kind === "address_changed" && !view.own_domain)) {
-        title = t("handOut.title")
+    } else if (help === "handOut") {
         tips = [
             [Smartphone, t("handOut.here"), t("handOut.hereSub")],
             [Send, t("handOut.far"), t("handOut.farSub")],
             [Trash2, t("handOut.old"), t("handOut.oldSub")],
         ]
-    } else if (kind === "vps_down") {
-        title = t("check.title")
+    } else {
         tips = [
             [Server, t("check.runs"), t("check.runsSub")],
             [Calendar, t("check.paid"), t("check.paidSub")],
@@ -39,7 +31,7 @@ export function Aside({ data: { kind, view, run, overview } }: { data: TabData }
         ]
     }
     return (
-        <Section title={title}>
+        <Section title={t(`${help}.title`)}>
             <ul>
                 {tips.map(([Icon, name, text]) => (
                     <li key={name} className="grid grid-cols-[18px_minmax(0,1fr)] gap-x-3.5 border-border-subtle py-3.5 not-first:border-t">

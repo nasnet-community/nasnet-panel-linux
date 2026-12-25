@@ -61,6 +61,7 @@ describe("the way in while it is set up", () => {
     it.each<[string, Kind, HomeVPNView, typeof homeRunHeld, object]>([
         ["the home network comes first", "held", viewSettingUp, homeRunHeld, { via: "modem", state: "wait", sub: "not yet" }],
         ["the modem opened the port", "setting_up", viewSettingUp, homeRunWorking, { state: "wait", sub: "not yet", viaState: "live", note: "port 443 is open" }],
+        ["another port than the one still in use", "setting_up", { ...viewOn, state: "setting_up" }, { ...homeRunWorking, port: 8443 }, { viaState: "live", note: "port 8443 is open" }],
         ["the modem said no", "setting_up", viewSettingUp, homeRunDoneByHand, { state: "wait", viaState: "wait", note: "needs a port forward" }],
         ["the VPS let the panel in", "setting_up", viewSettingUp, homeRunWorkingVPS, { via: "vps", state: "wait", viaState: "wait", answers: true }],
         ["the VPS went silent", "failed", viewFailed, homeRunFailed.vps_unreachable, { via: "vps", state: "idle", sub: "not yet", viaState: "down", note: "doesn’t answer" }],

@@ -266,6 +266,8 @@ export {
     useSearchHomeVPNSites,
     useSetHomeVPNSite,
     useAddHomeVPNPerson,
+    useChangeHomeVPNPerson,
+    useReplaceHomeVPNLink,
     useHomeVPNLink,
     useTurnHomeVPNPerson,
     useRemoveHomeVPNPerson,
