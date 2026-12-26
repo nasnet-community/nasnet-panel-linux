@@ -165,4 +165,4 @@ Your data is saved first, to a folder such as `/var/backups/nasnet-panel/2026013
 
 > ⚠️ `docker compose down -v` deletes the data volumes **without a copy**.
 
-Uninstalling does not undo a router's network changes, and it leaves Xray and the installed packages in place.
+On a router, a network change nobody kept yet is undone first. The home then runs on with the lines, VPNs and Wi-Fi it has, but nothing switches to a backup any more. After the next restart the router passes no traffic until a panel is installed again: without the panel's rules it would leave the home open. The Wi-Fi's settings stay in `/etc/hostapd`, and Xray and the installed packages stay too.
