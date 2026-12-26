@@ -1074,8 +1074,8 @@
     "delete": {
       "action": "Delete",
       "title": "Delete {{name}}?",
-      "what": "Its config and keys are gone for good.",
-      "free": "You can get it again later.",
+      "what": "Its config and keys are erased, except in earlier backups.",
+      "free": "Its keys are erased, except in earlier backups. You can get it again later.",
       "others": "Foreign sites go through {{others}} then.",
       "last": "No other VPN is on, so foreign sites are blocked until you turn one on.",
       "back": "Otherwise it comes back by itself.",

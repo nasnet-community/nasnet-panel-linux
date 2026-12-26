@@ -378,6 +378,7 @@ func (u *networkUsecase) UpdateVPNProfile(ctx context.Context, id uint, req Crea
 	if err := u.VPNRepo.Update(ctx, stored); err != nil {
 		return nil, nil, nil, err
 	}
+	u.eraseDue.Store(true) // the old keys are still in the -wal file
 	v, err := profileView(stored)
 	return v, nil, nil, err
 }
@@ -449,6 +450,8 @@ func (u *networkUsecase) DeleteVPNProfile(ctx context.Context, id uint) (*ApplyV
 		if err := u.dropVPN(ctx, p); err != nil {
 			return nil, err
 		}
+		u.eraseDue.Store(true)
+		u.eraseDeletedVPNs(ctx)
 		return nil, nil
 	}
 	plan := system.Plan{Ops: append([]system.Op{{

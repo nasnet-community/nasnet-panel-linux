@@ -171,6 +171,8 @@ func (f *fakeVPNRepo) SetTransport(_ context.Context, id uint, uplinkKey string)
 	return domain.ErrProfileNotFound
 }
 
+func (f *fakeVPNRepo) EraseDeleted(context.Context) error { return nil }
+
 func (f *fakeVPNRepo) SetPool(_ context.Context, want []domain.VPNProfile) error {
 	for i := range f.rows {
 		f.rows[i].Enabled, f.rows[i].WGSlot = false, nil

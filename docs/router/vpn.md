@@ -73,6 +73,7 @@ Both are in the menu at the end of the VPN's row, and both work while the VPN is
 
 - A new name is saved at once. A new config makes the VPN connect again, so [keep it within 90 seconds](./overview.md#keep-or-revert) or the old config comes back.
 - Deleting a VPN that is on hands its traffic to the next one. You can put it back for 90 seconds. Deleting the last one blocks foreign sites until you turn on another.
+- After that, its config and keys are erased from the router. A VPN that was off is erased at once. Backups made earlier still have them, including the copy made before an update.
 - The keys and servers of NasNet VPN are renewed by the router, so only its name can be changed. If you delete it, you can get it again later.
 
 Foreign sites never go around the VPN during any of these changes.

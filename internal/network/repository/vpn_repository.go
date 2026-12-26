@@ -5,6 +5,7 @@ import (
 	"errors"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/database"
 	"gorm.io/gorm"
 )
 
@@ -19,8 +20,11 @@ type VPNRepository interface {
 	Update(ctx context.Context, p *domain.VPNProfile) error
 	// Rename leaves the config alone, which may be moving to another server.
 	Rename(ctx context.Context, id uint, name string) error
-	// Delete hides the profile, so an undo can bring it back.
+	// Delete hides the profile, so an undo can bring it back. Its keys stay
+	// until EraseDeleted.
 	Delete(ctx context.Context, id uint) error
+	// EraseDeleted takes the configs, keys included, out of every deleted profile.
+	EraseDeleted(ctx context.Context) error
 	// Enabled returns the pool, priority then id order.
 	Enabled(ctx context.Context) ([]domain.VPNProfile, error)
 	// SetEnabled allocates or frees the interface slot with the flag.
@@ -109,6 +113,16 @@ func (r *vpnRepository) Delete(ctx context.Context, id uint) error {
 		return domain.ErrProfileActive
 	}
 	return r.db.WithContext(ctx).Delete(&domain.VPNProfile{}, id).Error
+}
+
+// The empty row stays: its id must not go to a new VPN, which would get the old
+// one's traffic.
+func (r *vpnRepository) EraseDeleted(ctx context.Context) error {
+	if err := r.db.WithContext(ctx).Unscoped().Model(&domain.VPNProfile{}).
+		Where("deleted_at IS NOT NULL AND config <> ''").UpdateColumn("config", "").Error; err != nil {
+		return err
+	}
+	return database.EmptyWAL(ctx, r.db)
 }
 
 func (r *vpnRepository) Enabled(ctx context.Context) ([]domain.VPNProfile, error) {

@@ -414,6 +414,37 @@ func (a *Applier) Confirm(ctx context.Context, planID uint) error {
 	return DeleteMarker(a.Paths)
 }
 
+// ErrStillArmed passes once the waiting change is kept or undone.
+var ErrStillArmed = errors.New("a change can still be undone")
+
+// Settled runs do when nothing can be undone any more, and removes the snapshots
+// first. They hold the keys of every VPN and Wi-Fi there was.
+func (a *Applier) Settled(ctx context.Context, do func(context.Context) error) error {
+	unlock, err := TryNetworkLock(a.Paths)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	m, err := ReadMarker(a.Paths)
+	if err != nil {
+		return err
+	}
+	if m != nil {
+		return ErrStillArmed
+	}
+	old, err := filepath.Glob(filepath.Join(a.Paths.StateDir, "snap-*.json*"))
+	if err != nil {
+		return err
+	}
+	for _, path := range old {
+		if err := os.Remove(path); err != nil && !os.IsNotExist(err) {
+			return fmt.Errorf("remove an old snapshot: %w", err)
+		}
+	}
+	syncDir(a.Paths.StateDir)
+	return do(ctx)
+}
+
 // Rollback restores the armed snapshot. ifExpired no-ops before the deadline.
 func (a *Applier) Rollback(ctx context.Context, ifExpired bool) (bool, error) {
 	return a.RollbackPlan(ctx, ifExpired, 0)

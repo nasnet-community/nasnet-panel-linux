@@ -44,8 +44,9 @@ func Connect(cfg *config.DatabaseConfig) (*gorm.DB, error) {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return nil, fmt.Errorf("failed to create SQLite directory %s: %w", dir, err)
 		}
-		// Enable WAL mode, foreign keys, and busy timeout via pragmas in the DSN
-		dsn := fmt.Sprintf("%s?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)", cfg.Path)
+		// Enable WAL mode, foreign keys, and busy timeout via pragmas in the DSN.
+		// secure_delete: a deleted key must not stay readable in the free space.
+		dsn := fmt.Sprintf("%s?_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=busy_timeout(5000)&_pragma=secure_delete(1)", cfg.Path)
 		dialector = sqlite.Open(dsn)
 		log.WithField("path", cfg.Path).Info("Using SQLite database")
 

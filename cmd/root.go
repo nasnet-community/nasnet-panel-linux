@@ -285,6 +285,11 @@ func runServe(cmd *cobra.Command, args []string) {
 		log.WithField("count", n).Warn("Removed the MTProto nodes: the panel no longer supports them, and their servers keep running the agent until it is uninstalled there")
 	}
 
+	// A change that can still be undone needs them; the health loop does it then.
+	if err := eraseOldVPNKeys(context.Background(), db, statePaths()); err != nil && !errors.Is(err, networkSystem.ErrStillArmed) {
+		log.WithError(err).Warn("Couldn't erase the keys of deleted VPNs yet")
+	}
+
 	// Singleton roles need a DB constraint
 	if err := db.Exec(`
 		CREATE UNIQUE INDEX IF NOT EXISTS ux_netif_singleton_role
