@@ -157,7 +157,8 @@ func newSandbox(t *testing.T) *sandbox {
 	sb.put("/etc/os-release", "PRETTY_NAME=\"Debian GNU/Linux 12 (bookworm)\"\n", 0o644)
 	// the kernel's own default, as a server that nobody has tuned has it
 	sb.put("/proc/sys/net/ipv4/tcp_retries2", "15\n", 0o644)
-	var pairs []string
+	// a command looks in these too, and this machine may have a firewall of its own there
+	pairs := []string{":/usr/sbin:/sbin", ""}
 	for _, p := range systemPrefixes {
 		pairs = append(pairs, p, root+p)
 	}
