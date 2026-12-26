@@ -27,7 +27,7 @@ func TestUseVPNProfile_SwapsTwoWithTheSameAddress(t *testing.T) {
 	b.chooseVPN(b.ownVPN("Old", "192.0.2.7:51820"))
 	next := b.ownVPN("New", "own.example.net:51820")
 
-	vs, view, err := b.uc.EnableVPNProfile(ctx, next)
+	vs, view, err := b.uc.EnableVPNProfile(ctx, next, "")
 	if err != nil || view != nil || !hasVerdict(vs, "V36") {
 		t.Fatalf("both on at once: %+v %v", vs, err)
 	}

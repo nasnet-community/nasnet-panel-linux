@@ -408,7 +408,7 @@ func (u *networkUsecase) renameNasNetProfile(ctx context.Context, id uint, req C
 		return nil, err
 	}
 	p.Name = name
-	if err := u.VPNRepo.Update(ctx, p); err != nil {
+	if err := u.VPNRepo.Rename(ctx, id, name); err != nil {
 		return nil, err
 	}
 	return profileView(p)

@@ -33,11 +33,10 @@ describe("what stays on when switching to Easy", () => {
         ])
     })
 
-    it("lists a spare VPN and one kept to a line", () => {
+    it("lists a VPN kept to a line, but no backup: Easy shows its role", () => {
         const vpns = [vpn({ id: 2, name: "Frankfurt", priority: 1, transport_uplink: "k2" }), vpn({})]
         expect(titles({ vpns })).toEqual([
-            ["Frankfurt stands by", "Used when NasNet VPN drops", "VPN"],
-            ["Frankfurt keeps to one line", "Always over Starlink", "VPN"],
+            ["Frankfurt keeps to one line", "Always over Starlink", "WAN"],
         ])
     })
 

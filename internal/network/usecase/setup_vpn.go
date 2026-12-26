@@ -259,7 +259,7 @@ func (u *networkUsecase) swapVPN(ctx context.Context, p *domain.VPNProfile, cfg 
 	if err := u.VPNRepo.SetEnabled(ctx, p.ID, true); err != nil {
 		return err
 	}
-	if err := u.appendToChain(ctx, p.ID); err != nil {
+	if err := u.joinChain(ctx, p.ID, ""); err != nil {
 		return err
 	}
 	if err := u.renderAll(ctx); err != nil {

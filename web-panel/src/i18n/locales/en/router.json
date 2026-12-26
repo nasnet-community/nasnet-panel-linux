@@ -894,7 +894,7 @@
     "connectingLead": "Foreign sites wait until it is connected.",
     "downLead": "Foreign sites are blocked until it is back.",
     "lineDown": "The line under it is down. Foreign sites are blocked until that is back.",
-    "noLine": "It has no line to run over yet.",
+    "noLine": "It has no line to run over yet. Add a foreign line above.",
     "noneLead": "Foreign sites are blocked until you turn one on.",
     "turnOnName": "Turn on {{name}}",
     "serverNow": "Server now",
@@ -909,14 +909,9 @@
     "reconnect": "Reconnect",
     "reconnecting": "Connecting again",
     "and": "{{rest}} and {{last}}",
-    "own": "Use my own VPN",
-    "ownHint": "Turn one on to use it instead of NasNet VPN.",
-    "ownOnly": "Turn one on and foreign sites go through it.",
     "worksWith": "Works with any WireGuard config or wireguard:// link.",
-    "comesBack": "{{name}} takes over again when you turn yours off.",
     "add": "Add a VPN",
-    "list": "VPNs",
-    "empty": "No VPN yet. Add one and foreign sites have a way out.",
+    "empty": "No VPN clients yet.",
     "unreadable": "Its config can't be read. Delete it and add it again.",
     "is": {
       "in_use": "In use",
@@ -933,7 +928,6 @@
     "noLineYet": "No line yet",
     "pinned": "{{name}} stays on {{line}}",
     "unpinned": "The router picks the line for {{name}}",
-    "moved": "{{name}} is number {{n}} now",
     "strategy": {
       "label": "How traffic uses these VPNs",
       "spread": "Share evenly",
@@ -988,7 +982,6 @@
     "onWhat": "Foreign sites go through it.",
     "joins": {
       "spread": "It takes its share of the traffic right away.",
-      "order": "It goes to the end of the list and waits as a spare.",
       "fastest": "It is used as soon as it answers fastest."
     },
     "onBack": "Otherwise it turns off again by itself.",
@@ -1007,11 +1000,10 @@
     "dialog": {
       "addLead": "Paste what your provider gave you.",
       "changeLead": "It is off, so nothing stops while you change it.",
-      "onLead": "Turn it off first to change it.",
+      "onLead": "It is on. A new config makes it connect again.",
       "freeLead": "The router renews its keys and servers by itself.",
       "name": "Name",
       "nameExample": "Frankfurt",
-      "nameOff": "You can rename it while it is off.",
       "how": "How to fill it in",
       "text": "Config or link",
       "hand": "By hand",
@@ -1038,10 +1030,56 @@
       "addGo": "Add",
       "added": "{{name}} is added. Turn it on to use it.",
       "saved": "{{name}} is saved",
-      "delete": "Delete",
-      "deleteTitle": "Delete {{name}}?",
-      "deleteWhat": "Its config and keys are gone for good.",
-      "deleted": "{{name}} is deleted"
+      "changeTitle": "Change {{name}}?",
+      "changeWhat": "It connects again with the new config. Foreign sites can stop for a few seconds.",
+      "changeBack": "Otherwise the old config comes back by itself."
+    },
+    "section": "Starlink Masking VPN Client",
+    "lead": "VPN clients that conceal the Starlink IP.",
+    "ping": "Ping",
+    "traffic": "Traffic",
+    "todayIs": "{{size}} today",
+    "menu": "More for {{name}}",
+    "edit": "Edit",
+    "role": {
+      "label": "Failover role",
+      "of": "Failover role of {{name}}",
+      "primary": "Primary",
+      "backup1": "Backup 1",
+      "backup2": "Backup 2",
+      "standby": "Standby",
+      "hint": {
+        "primary": "Carries all traffic while it is connected. Use your fastest and most reliable VPN.",
+        "backup1": "Takes over automatically when the primary is down.",
+        "backup2": "Last resort. Takes over when both the primary and Backup 1 are down.",
+        "standby": "Takes over only when the other three are all down."
+      },
+      "swaps": "{{name}} has it now. They trade places.",
+      "done": "{{name}} is now {{role}}",
+      "joins": {
+        "primary": "Foreign sites go through it. The others move one place down.",
+        "backup1": "It waits, and takes over when the primary is down.",
+        "backup2": "It waits, and takes over when both VPNs before it are down.",
+        "standby": "It waits behind the primary and both backups."
+      }
+    },
+    "reset": {
+      "action": "Reset traffic counter",
+      "title": "Reset traffic counter",
+      "what": "Reset the download and upload counters of \"{{name}}\" to zero? The previous totals are not kept.",
+      "counted": "{{down}} down, {{up}} up since {{when}}.",
+      "go": "Reset",
+      "done": "Traffic of \"{{name}}\" reset"
+    },
+    "delete": {
+      "action": "Delete",
+      "title": "Delete {{name}}?",
+      "what": "Its config and keys are gone for good.",
+      "free": "You can get it again later.",
+      "others": "Foreign sites go through {{others}} then.",
+      "last": "No other VPN is on, so foreign sites are blocked until you turn one on.",
+      "back": "Otherwise it comes back by itself.",
+      "done": "{{name}} is deleted"
     }
   },
   "armed": {

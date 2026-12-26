@@ -180,7 +180,7 @@ describe("switching", () => {
 
 describe("when something is wrong", () => {
     it.each<[string, HomeVPNView, RegExp, string, string]>([
-        ["Foreign sites don’t open", viewVPNDown, /NasNet VPN is down\. People still connect/, "Open VPN", "/vpn"],
+        ["Foreign sites don’t open", viewVPNDown, /NasNet VPN is down\. People still connect/, "Open VPN", "/wan#vpn"],
         ["Home internet is down", viewLineDown, /Nobody away from home can connect until it’s back/, "Open WAN", "/wan"],
     ])("says %s and leads to the page that helps", async (name, view, lead, link, to) => {
         await open(view)

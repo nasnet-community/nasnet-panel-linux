@@ -31,8 +31,9 @@ import {
     scanWifi,
     setDeviceLabel,
     setInterfaceLabel,
-    setVPNPoolOrder,
+    setVPNRole,
     setVPNPoolStrategy,
+    resetVPNTraffic,
     setVPNProfileTransport,
     stopNasNetVPN,
     updateVPNProfile,
@@ -44,6 +45,7 @@ import type {
     AssignRoleRequest,
     PoolStrategy,
     VPNProfileInput,
+    VPNRole,
 } from "@/lib/types/network"
 
 /** Router mode off 404s every route; not worth retrying, so the page can hide. */
@@ -383,19 +385,34 @@ export function useSetPoolStrategy() {
     })
 }
 
-/** The whole order, first to last. */
-export function useSetPoolOrder() {
+/** Trades places with whoever has the role. */
+export function useSetVPNRole() {
     const qc = useQueryClient()
     return useMutation({
-        mutationFn: async (ids: number[]) => {
-            const res = await setVPNPoolOrder(ids)
-            if (!res.success) throw new Error(res.error || "Failed to save the order")
+        mutationFn: async ({ id, role }: { id: number; role: VPNRole }) => {
+            const res = await setVPNRole(id, role)
+            if (!res.success) throw new Error(res.error || "Failed to change the role")
             return res.data
         },
         onSuccess: () => {
             void qc.invalidateQueries({ queryKey: queryKeys.networkVPNProfiles() })
             void qc.invalidateQueries({ queryKey: queryKeys.networkVPNStatus() })
             void qc.invalidateQueries({ queryKey: queryKeys.networkHealth() })
+        },
+    })
+}
+
+/** Only the total on the page starts again. */
+export function useResetVPNTraffic() {
+    const qc = useQueryClient()
+    return useMutation({
+        mutationFn: async (id: number) => {
+            const res = await resetVPNTraffic(id)
+            if (!res.success) throw new Error(res.error || "Failed to reset the traffic")
+            return res.data
+        },
+        onSuccess: () => {
+            void qc.invalidateQueries({ queryKey: queryKeys.networkOverview() })
         },
     })
 }

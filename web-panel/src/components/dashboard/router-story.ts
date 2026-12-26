@@ -94,7 +94,7 @@ export function routerStory(o: NetworkOverview, now: number, vpnServer?: HomeVPN
 
 /** The words of one row of the list. */
 export function pathWords(p: OverviewPath, o: NetworkOverview): { sub: string; end: string; more?: string; tone: "good" | "warn" | "bad" | "quiet"; to: string } {
-    const to = p.id === "domestic" || p.state === "down" ? "/wan" : "/vpn"
+    const to = p.id === "domestic" || p.state === "down" ? "/wan" : "/wan#vpn"
     const line = named(p.line)
     const vpn = p.vpn ? named(p.vpn) : ""
     const route = p.vpn && p.line ? t("path.vpnOver", { vpn, line }) : p.vpn ? vpn : p.line ? t("path.direct", { line }) : t("path.noLine")

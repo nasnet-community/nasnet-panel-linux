@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, screen, waitFor, within } from "@testing-library/react"
 import { ApiError } from "@/lib/api"
 import { toast } from "@/lib/toast"
-import type { VPNProfile } from "@/lib/types/network"
+import type { VPNProfile, VPNRole } from "@/lib/types/network"
 import type { NetworkOverview, OverviewVPN } from "@/lib/types/setup"
 import { applied, frankfurt, nasnetReady, nasnetVPN, networkState, tunnel, vpnStatus } from "@/test/fixtures/network"
 import { overviewWorking, routerAdvanced, routerEasy } from "@/test/fixtures/setup"
@@ -19,13 +19,20 @@ const closed = () => waitFor(() => expect(!!screen.queryByRole("dialog")).toBe(f
 const seen = (id: number, name: string, state: OverviewVPN["state"], over: Partial<OverviewVPN> = {}): OverviewVPN => ({ ...overviewWorking.vpns[0], id, name, state, ...over })
 const overview = (vpns: OverviewVPN[], over: Partial<NetworkOverview> = {}): NetworkOverview => ({ ...overviewWorking, vpns, ...over })
 const off = (p: VPNProfile): VPNProfile => ({ ...p, enabled: false })
-const on = (p: VPNProfile): VPNProfile => ({ ...p, enabled: true })
+const on = (p: VPNProfile, role?: VPNRole): VPNProfile => ({ ...p, enabled: true, role })
+type User = Awaited<ReturnType<typeof openRouterPage>>["user"]
+/** Picks something from the menu of one VPN. */
+const pick = async (user: User, vpn: string, item: string) => {
+    await user.click(await screen.findByRole("button", { name: `More for ${vpn}` }))
+    await user.click(await screen.findByRole("menuitem", { name: item }))
+}
 const working = { [OVERVIEW]: overview([seen(1, "NasNet VPN", "in_use")]) }
 const both = {
-    [PROFILES]: [nasnetVPN, on(frankfurt)],
+    [PROFILES]: [on(nasnetVPN, "primary"), on(frankfurt, "backup1")],
     [STATUS]: vpnStatus([tunnel(), tunnel({ profile_id: 2, name: "Frankfurt", if_name: "nasnet-wg1", position: 1, in_pool: false })]),
     [OVERVIEW]: overview([seen(1, "NasNet VPN", "in_use"), seen(2, "Frankfurt", "spare")]),
 }
+const sharing = { [STATUS]: vpnStatus([tunnel()], { strategy: "spread" }) }
 let plan = 10
 const flips = Object.fromEntries([1, 2].flatMap((id) => ["enable", "disable", "use"].map((what) => [`POST /network/vpn/profiles/${id}/${what}`, () => applied(plan++)])))
 const flipped = (calls: { key: string }[]) => calls.map((c) => c.key).filter((k) => /\/((en|dis)able|use)$/.test(k)).map((k) => k.replace("POST /network/vpn/profiles/", ""))
@@ -88,8 +95,29 @@ describe("what the page says first", () => {
 })
 
 describe("an own VPN in Easy", () => {
-    it("goes on in place of NasNet VPN, in one change", async () => {
-        const { user, calls } = await openRouterPage("/vpn", routerEasy, { ...working, ...flips })
+    it("joins NasNet VPN as a backup, or in the role somebody picks", async () => {
+        const { user, calls } = await openRouterPage("/vpn", routerEasy, { ...working, ...flips, [PROFILES]: [on(nasnetVPN, "primary"), { ...frankfurt, next_role: "backup1" }] })
+        await user.click(await screen.findByRole("switch", { name: "Frankfurt" }))
+        expect(within(dialog()).getByRole("radio", { name: "Backup 1" })).toBeChecked()
+        expect(within(dialog()).queryByRole("radio", { name: "Backup 2" })).not.toBeInTheDocument()
+        expect(within(dialog()).getByText("It waits, and takes over when the primary is down.")).toBeVisible()
+        await user.click(within(dialog()).getByRole("radio", { name: "Primary" }))
+        expect(within(dialog()).getByText("Foreign sites go through it. The others move one place down.")).toBeVisible()
+        await user.click(within(dialog()).getByRole("button", { name: "Turn on" }))
+        await user.click(await within(dialog()).findByRole("button", { name: "Keep it" }))
+        await closed()
+        expect(calls.filter((c) => c.key.endsWith("/enable"))).toEqual([expect.objectContaining({ key: "POST /network/vpn/profiles/2/enable", body: { role: "primary" } })])
+        expect(toast.success).toHaveBeenCalledWith("Frankfurt is on")
+    })
+
+    it("shows roles once there are two, and none for a single one", async () => {
+        await openRouterPage("/vpn", routerEasy, both)
+        expect(await screen.findByRole("button", { name: "Failover role of Frankfurt: Backup 1" })).toBeVisible()
+        expect(screen.queryByRole("radio", { name: "Share evenly" })).not.toBeInTheDocument()
+    })
+
+    it("goes on in place of NasNet VPN in a home whose VPNs share the traffic", async () => {
+        const { user, calls } = await openRouterPage("/vpn", routerEasy, { ...working, ...sharing, ...flips })
         await user.click(await screen.findByRole("switch", { name: "Frankfurt" }))
         expect(within(dialog()).getByText(/Foreign sites go through it instead of NasNet VPN/)).toBeVisible()
         expect(flipped(calls)).toEqual([])
@@ -102,7 +130,7 @@ describe("an own VPN in Easy", () => {
     })
 
     it("goes on before the other goes off on a panel without that one change", async () => {
-        const { user, calls } = await openRouterPage("/vpn", routerEasy, { ...working, ...flips, "POST /network/vpn/profiles/2/use": new ApiError("not found", undefined, 404) })
+        const { user, calls } = await openRouterPage("/vpn", routerEasy, { ...working, ...sharing, ...flips, "POST /network/vpn/profiles/2/use": new ApiError("not found", undefined, 404) })
         await user.click(await screen.findByRole("switch", { name: "Frankfurt" }))
         await user.click(within(dialog()).getByRole("button", { name: "Use it" }))
         await user.click(await within(dialog()).findByRole("button", { name: "Keep it" }))
@@ -145,22 +173,19 @@ describe("NasNet VPN", () => {
         await waitFor(() => expect(sent("DELETE /network/vpn/nasnet")).toHaveLength(1))
     })
 
-    it("can be turned off, and has no delete button in either state", async () => {
+    it("can be turned off while another one is on", async () => {
         const { user, calls } = await openRouterPage("/vpn", routerAdvanced, { ...both, ...flips })
-        await user.click(await screen.findByRole("button", { name: "Change NasNet VPN" }))
-        expect(within(dialog()).getByText("The router renews its keys and servers by itself.")).toBeVisible()
-        expect(within(dialog()).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument()
-        await user.click(within(dialog()).getByRole("button", { name: "Turn off" }))
+        await user.click(await screen.findByRole("switch", { name: "NasNet VPN" }))
         expect(await screen.findByText("Foreign sites go through Frankfurt then.")).toBeVisible()
         await user.click(within(dialog()).getByRole("button", { name: "Turn off" }))
         await within(dialog()).findByRole("timer")
         expect(flipped(calls)).toEqual(["1/disable"])
     })
 
-    it("keeps its config when somebody renames it while it is off", async () => {
-        const { user, sent } = await openRouterPage("/vpn", routerAdvanced, { [PROFILES]: [off(nasnetVPN), on(frankfurt)], [OVERVIEW]: overview([]), "PUT /network/vpn/profiles/1": nasnetVPN })
-        await user.click(await screen.findByRole("button", { name: "Change NasNet VPN" }))
-        expect(within(dialog()).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument()
+    it.each([["on", on], ["off", off]])("keeps its config when somebody renames it while it is %s", async (_, is) => {
+        const { user, sent } = await openRouterPage("/vpn", routerAdvanced, { [PROFILES]: [is(nasnetVPN), on(frankfurt)], [OVERVIEW]: overview([]), "PUT /network/vpn/profiles/1": nasnetVPN })
+        await pick(user, "NasNet VPN", "Edit")
+        expect(within(dialog()).getByText("The router renews its keys and servers by itself.")).toBeVisible()
         expect(within(dialog()).queryByLabelText("WireGuard config or link")).not.toBeInTheDocument()
         await user.type(within(dialog()).getByLabelText("Name"), " 2")
         await user.click(within(dialog()).getByRole("button", { name: "Save" }))
@@ -227,40 +252,136 @@ describe("adding an own VPN", () => {
 })
 
 describe("changing an own VPN", () => {
-    it("asks to turn it off first when it is on", async () => {
-        const { user } = await openRouterPage("/vpn", routerAdvanced, both)
-        await user.click(await screen.findByRole("button", { name: "Change Frankfurt" }))
-        expect(within(dialog()).getByText("Turn it off first to change it.")).toBeVisible()
-        expect(within(dialog()).getByLabelText("Name")).toBeDisabled()
-        expect(within(dialog()).queryByRole("button", { name: "Delete" })).not.toBeInTheDocument()
+    it("sends a new config of one that is on as a change to keep", async () => {
+        const mine = on({ ...frankfurt, config: { ...frankfurt.config, private_key: "p", address: "10.66.0.2/32", peer: { ...frankfurt.config.peer, public_key: "abc" } } }, "backup1")
+        const { user, sent } = await openRouterPage("/vpn", routerAdvanced, { ...both, [PROFILES]: [on(nasnetVPN, "primary"), mine], "PUT /network/vpn/profiles/2": () => Response.json({ success: true, data: frankfurt, apply: applied(31) }) })
+        await pick(user, "Frankfurt", "Edit")
+        expect(within(dialog()).getByText("It is on. A new config makes it connect again.")).toBeVisible()
+        await user.click(within(dialog()).getByRole("radio", { name: "By hand" }))
+        await user.clear(within(dialog()).getByLabelText("Server"))
+        await user.type(within(dialog()).getByLabelText("Server"), "198.51.100.99:51820")
+        await user.click(within(dialog()).getByRole("button", { name: "Save" }))
+        expect(await within(dialog()).findByText(/It connects again with the new config/)).toBeVisible()
+        expect(sent("PUT /network/vpn/profiles/2")).toHaveLength(0)
+        // back to the form with everything still in it
+        await user.click(within(dialog()).getByRole("button", { name: "Back" }))
+        expect(within(dialog()).getByLabelText("Server")).toHaveValue("198.51.100.99:51820")
+        await user.click(within(dialog()).getByRole("button", { name: "Save" }))
+        await user.click(within(dialog()).getByRole("button", { name: "Save" }))
+        await user.click(await within(dialog()).findByRole("button", { name: "Keep it" }))
+        await closed()
+        expect(sent("PUT /network/vpn/profiles/2")).toEqual([expect.objectContaining({ name: "Frankfurt", config: expect.objectContaining({ peer: expect.objectContaining({ endpoint: "198.51.100.99:51820" }) }) })])
+        expect(sent("POST /network/confirm")).toEqual([{ plan_id: 31 }])
+        expect(toast.success).toHaveBeenCalledWith("Frankfurt is saved")
     })
 
-    it("is deleted only while it is off, and only after asking", async () => {
+    it("only renames one that is on without stopping it", async () => {
+        const { user, sent } = await openRouterPage("/vpn", routerEasy, { ...both, "PUT /network/vpn/profiles/2": { ...frankfurt, name: "Berlin" } })
+        await pick(user, "Frankfurt", "Edit")
+        await user.clear(within(dialog()).getByLabelText("Name"))
+        await user.type(within(dialog()).getByLabelText("Name"), "Berlin")
+        await user.click(within(dialog()).getByRole("button", { name: "Save" }))
+        await closed()
+        expect(sent("PUT /network/vpn/profiles/2")).toHaveLength(1)
+        expect(sent("POST /network/confirm")).toHaveLength(0)
+    })
+
+    it("is deleted only after asking", async () => {
         const { user, sent } = await openRouterPage("/vpn", routerEasy, { ...working, "DELETE /network/vpn/profiles/2": null })
-        await user.click(await screen.findByRole("button", { name: "Change Frankfurt" }))
-        await user.click(within(dialog()).getByRole("button", { name: "Delete" }))
+        await pick(user, "Frankfurt", "Delete")
         const question = await screen.findByRole("dialog", { name: "Delete Frankfurt?" })
         expect(sent("DELETE /network/vpn/profiles/2")).toHaveLength(0)
         await user.click(within(question).getByRole("button", { name: "Delete" }))
         await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Frankfurt is deleted"))
     })
 
+    it("is deleted while it is on in a change that can be undone", async () => {
+        const { user, sent } = await openRouterPage("/vpn", routerAdvanced, { ...both, "DELETE /network/vpn/profiles/1": applied(41) })
+        await pick(user, "NasNet VPN", "Delete")
+        expect(within(dialog()).getByText(/Foreign sites go through Frankfurt then.*You can get it again later/)).toBeVisible()
+        await user.click(within(dialog()).getByRole("button", { name: "Delete" }))
+        await user.click(await within(dialog()).findByRole("button", { name: "Put it back now" }))
+        await closed()
+        expect(sent("DELETE /network/vpn/profiles/1")).toHaveLength(1)
+        expect(sent("POST /network/rollback")).toHaveLength(1)
+    })
+
+    it("warns that nothing is left when the last one goes", async () => {
+        const { user } = await openRouterPage("/vpn", routerEasy, working)
+        await pick(user, "NasNet VPN", "Delete")
+        expect(within(dialog()).getByText(/foreign sites are blocked until you turn one on/)).toBeVisible()
+    })
+
     it("leaves one it can't read nothing but delete", async () => {
         const { user } = await openRouterPage("/vpn", routerAdvanced, { ...working, [PROFILES]: [nasnetVPN, { ...frankfurt, unreadable: "the key is damaged" }] })
         expect(await screen.findByRole("switch", { name: "Frankfurt" })).toBeDisabled()
-        await user.click(screen.getByRole("button", { name: "Change Frankfurt" }))
-        expect(within(dialog()).getByRole("button", { name: "Delete" })).toBeVisible()
-        expect(within(dialog()).queryByRole("button", { name: "Save" })).not.toBeInTheDocument()
+        await user.click(screen.getByRole("button", { name: "More for Frankfurt" }))
+        expect(await screen.findByRole("menuitem", { name: "Delete" })).toBeVisible()
+        expect(screen.queryByRole("menuitem", { name: "Edit" })).not.toBeInTheDocument()
+    })
+})
+
+describe("the traffic of a VPN", () => {
+    const counted = { ...both, [OVERVIEW]: overview([seen(1, "NasNet VPN", "in_use", { total_rx: 10 * 1024 ** 3, total_tx: 2 * 1024 ** 3, total_since: "2026-12-03T18:20:00Z", today_rx: 1024 ** 3, today_tx: 0 }), seen(2, "Frankfurt", "spare", { total_rx: 0, total_tx: 0 })]) }
+
+    it("is the total, with today next to it in Advanced", async () => {
+        await openRouterPage("/vpn", routerAdvanced, counted)
+        expect(await screen.findByText("12.0 GB")).toBeVisible()
+        expect(screen.getByText("1.0 GB today")).toBeVisible()
+    })
+
+    it.each([["Easy", routerEasy], ["Advanced", routerAdvanced]])("goes back to zero only after asking, in %s", async (_, view) => {
+        const { user, sent } = await openRouterPage("/vpn", view, { ...counted, "POST /network/vpn/profiles/1/traffic/reset": null })
+        await pick(user, "NasNet VPN", "Reset traffic counter")
+        const question = await screen.findByRole("dialog", { name: "Reset traffic counter" })
+        expect(within(question).getByText(/10\.0 GB down, 2\.0 GB up since/)).toBeVisible()
+        expect(sent("POST /network/vpn/profiles/1/traffic/reset")).toHaveLength(0)
+        await user.click(within(question).getByRole("button", { name: "Reset" }))
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith('Traffic of "NasNet VPN" reset'))
+    })
+
+    it("says so when the reset didn't work", async () => {
+        const { user } = await openRouterPage("/vpn", routerEasy, { ...counted, "POST /network/vpn/profiles/1/traffic/reset": new ApiError("disk full", undefined, 500) })
+        await pick(user, "NasNet VPN", "Reset traffic counter")
+        await user.click(await screen.findByRole("button", { name: "Reset" }))
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith("That didn't save", { description: "disk full" }))
+    })
+})
+
+describe("roles", () => {
+    const three = { ...both, [PROFILES]: [on(nasnetVPN, "primary"), on(frankfurt, "backup1"), { ...on(frankfurt, "backup2"), id: 3, name: "Oslo" }] }
+
+    it.each([["Easy", routerEasy], ["Advanced", routerAdvanced]])("trade places in %s, and both new ones are named", async (_, view) => {
+        const { user, sent } = await openRouterPage("/vpn", view, { ...three, "PATCH /network/vpn/profiles/3/role": null })
+        await user.click(await screen.findByRole("button", { name: "Failover role of Oslo: Backup 2" }))
+        expect(screen.getAllByRole("menuitemradio")).toHaveLength(3)
+        expect(screen.getByRole("menuitemradio", { name: /Backup 2/, checked: true })).toBeVisible()
+        await user.click(screen.getByRole("menuitemradio", { name: /^Primary.*NasNet VPN has it now/ }))
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Oslo is now Primary", { description: "NasNet VPN is now Backup 2" }))
+        expect(sent("PATCH /network/vpn/profiles/3/role")).toEqual([{ role: "primary" }])
+    })
+
+    it("say why a change was refused", async () => {
+        const { user } = await openRouterPage("/vpn", routerEasy, { ...three, "PATCH /network/vpn/profiles/2/role": new ApiError("turn this VPN on first", undefined, 400) })
+        await user.click(await screen.findByRole("button", { name: "Failover role of Frankfurt: Backup 1" }))
+        await user.click(screen.getByRole("menuitemradio", { name: /^Primary/ }))
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith("That didn't save", { description: "turn this VPN on first" }))
+    })
+
+    it("aren't there when the VPNs share or race", async () => {
+        await openRouterPage("/vpn", routerAdvanced, { ...both, ...sharing, [PROFILES]: [nasnetVPN, on(frankfurt)] })
+        await screen.findByRole("radio", { name: "Share evenly" })
+        expect(screen.queryByRole("button", { name: /Failover role/ })).not.toBeInTheDocument()
     })
 })
 
 describe("the pool in Advanced", () => {
-    const list = () => screen.findByRole("region", { name: "VPNs" })
+    const list = () => screen.findByRole("region", { name: "Starlink Masking VPN Client" })
 
     it("adds a second one next to the first, without a swap", async () => {
         const { user, calls } = await openRouterPage("/vpn", routerAdvanced, { ...working, ...flips })
         await user.click(within(await list()).getByRole("switch", { name: "Frankfurt" }))
-        expect(within(dialog()).getByText("It goes to the end of the list and waits as a spare.")).toBeVisible()
+        expect(within(dialog()).getByText("It waits, and takes over when the primary is down.")).toBeVisible()
         await user.click(within(dialog()).getByRole("button", { name: "Turn on" }))
         await within(dialog()).findByRole("timer")
         expect(flipped(calls)).toEqual(["2/enable"])
@@ -278,22 +399,7 @@ describe("the pool in Advanced", () => {
         await openRouterPage("/vpn", routerAdvanced, working)
         await list()
         expect(screen.queryByRole("radio", { name: "Share evenly" })).not.toBeInTheDocument()
-        expect(screen.queryByRole("button", { name: /earlier/ })).not.toBeInTheDocument()
-    })
-
-    it("sends the whole new order, and stops at the ends", async () => {
-        const { user, sent } = await openRouterPage("/vpn", routerAdvanced, { ...both, "PATCH /network/vpn/pool/order": null })
-        await list()
-        for (const b of screen.getAllByRole("button", { name: "Use NasNet VPN earlier" })) expect(b).toBeDisabled()
-        await user.click(screen.getAllByRole("button", { name: "Use Frankfurt earlier" })[0])
-        await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Frankfurt is number 1 now"))
-        expect(sent("PATCH /network/vpn/pool/order")).toEqual([{ ids: [2, 1] }])
-    })
-
-    it("has no order when they share or race", async () => {
-        await openRouterPage("/vpn", routerAdvanced, { ...both, [STATUS]: vpnStatus([tunnel()], { strategy: "spread" }) })
-        await list()
-        expect(screen.queryByRole("button", { name: /earlier/ })).not.toBeInTheDocument()
+        expect(screen.queryByRole("button", { name: /Failover role/ })).not.toBeInTheDocument()
     })
 
     it("pins a VPN to a line, and says when that is refused", async () => {
@@ -321,7 +427,7 @@ describe("the pool in Advanced", () => {
     it("holds still while a change waits to be kept", async () => {
         await openRouterPage("/vpn", routerAdvanced, { ...both, "GET /network/state": { ...networkState, pending_plan_id: 4, confirm_deadline_unix: 86_400, confirm_seconds_left: 60 } })
         await list()
-        for (const b of screen.getAllByRole("button", { name: "Use Frankfurt earlier" })) expect(b).toBeDisabled()
+        expect(screen.getByRole("button", { name: "Failover role of Frankfurt: Backup 1" })).toBeDisabled()
         expect(screen.getByRole("combobox", { name: "Line for NasNet VPN" })).toBeDisabled()
     })
 

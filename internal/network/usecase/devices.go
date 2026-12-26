@@ -70,7 +70,10 @@ type LANDeviceList struct {
 func (u *networkUsecase) ListDevices(ctx context.Context) (*LANDeviceList, error) {
 	out, err := u.listDevices(ctx)
 	if err == nil && out.Enabled {
-		u.addLinks(ctx, u.lanConfig(ctx), out.Devices)
+		// read again, and a request that ran out of time gets nothing
+		if lan := u.lanConfig(ctx); lan != nil {
+			u.addLinks(ctx, lan, out.Devices)
+		}
 	}
 	return out, err
 }

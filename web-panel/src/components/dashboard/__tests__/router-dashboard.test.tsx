@@ -120,7 +120,7 @@ describe("a router that works", () => {
         show(<DashboardPage />)
         expect(await screen.findByRole("heading", { level: 1, name: "Everything is working" })).toBeInTheDocument()
         expect(screen.getByRole("link", { name: /Domestic sites.*Home fiber.*Working.*14 ms/ })).toHaveAttribute("href", "/wan")
-        expect(screen.getByRole("link", { name: /Foreign sites.*NasNet VPN over Starlink.*Working/ })).toHaveAttribute("href", "/vpn")
+        expect(screen.getByRole("link", { name: /Foreign sites.*NasNet VPN over Starlink.*Working/ })).toHaveAttribute("href", "/wan#vpn")
         expect(screen.getByText("Kids tablet")).toBeInTheDocument()
         expect(screen.queryByText("Printer")).not.toBeInTheDocument()
         expect(await screen.findByRole("group", { name: /^Traffic by the hour today/ })).toBeInTheDocument()
@@ -269,7 +269,7 @@ describe("the VPN doesn't answer", () => {
     it("leads to the page where a VPN is added", async () => {
         answerApi(routerEasy, down)
         show(<DashboardPage />)
-        expect(await screen.findByRole("link", { name: "Use my own VPN" })).toHaveAttribute("href", "/vpn?add=1")
+        expect(await screen.findByRole("link", { name: "Use my own VPN" })).toHaveAttribute("href", "/wan?add=vpn#vpn")
         expect(await screen.findByRole("img", { name: /^Foreign sites: .*Blocked since/ })).toBeInTheDocument()
     })
 })

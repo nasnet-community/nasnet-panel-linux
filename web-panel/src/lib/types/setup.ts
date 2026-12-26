@@ -1,5 +1,5 @@
 import type { SetupRunVPNServer, VPNServerRequest } from "./home-vpn"
-import type { UplinkSlot, Verdict, WANConfig, WifiLive } from "./network"
+import type { UplinkSlot, Verdict, VPNRole, WANConfig, WifiLive } from "./network"
 
 // ── Panel state ──────────────────────────────────────────────────────────
 
@@ -243,6 +243,11 @@ export interface OverviewVPN extends OverviewTraffic {
     ms_low: number | null
     ms_high: number | null
     share_pct: number
+    role?: VPNRole | ""
+    /** Since it was added, or since somebody reset it. */
+    total_rx?: number
+    total_tx?: number
+    total_since?: string | null
 }
 
 export interface Amount {

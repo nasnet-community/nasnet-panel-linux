@@ -91,6 +91,12 @@ The strip shows what a line is riding meanwhile, and traffic moves back by itsel
 
 **When a Secondary line fails**, its VPN tunnels move to another working Secondary line, unless you pinned a tunnel to that line ([VPN](./vpn.md#pin-a-vpn-to-a-line)).
 
+**When a VPN fails**, the next one takes over by its role. See [failover between VPNs](./vpn.md#failover).
+
+## Starlink Masking VPN Client
+
+The VPNs live on this page too, under the lines: [Starlink Masking VPN Client](./vpn.md).
+
 ## Starlink
 
 - Put the dish in bypass mode. The panel warns when a line gets an address in `100.64.0.0/10`.

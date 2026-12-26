@@ -41,7 +41,7 @@ describe("the lists of the router's pages", () => {
         stack()
         const on = (p: typeof nasnetVPN, priority: number) => ({ ...p, enabled: true, priority })
         const tell = await openOn("/vpn", "GET /network/vpn/profiles", [on(nasnetVPN, 0), on(frankfurt, 1)])
-        const row = (name: string) => within(screen.getByRole("region", { name: "VPNs" })).getByRole("switch", { name }).closest("li")!
+        const row = (name: string) => within(screen.getByRole("region", { name: "Starlink Masking VPN Client" })).getByRole("switch", { name }).closest("li")!
         await screen.findByRole("switch", { name: "Frankfurt" })
         const [first, second] = [row("NasNet VPN"), row("Frankfurt")]
         within(second).getByRole("switch").focus()

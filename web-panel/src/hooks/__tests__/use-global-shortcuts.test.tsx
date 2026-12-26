@@ -7,7 +7,8 @@ import { useGlobalShortcuts } from "../use-global-shortcuts"
 
 function Page({ role }: { role: PanelRole }) {
     useGlobalShortcuts(role)
-    return <output>{useLocation().pathname}</output>
+    const { pathname, hash } = useLocation()
+    return <output>{pathname + hash}</output>
 }
 
 async function press(role: PanelRole, keys: string) {
@@ -17,7 +18,7 @@ async function press(role: PanelRole, keys: string) {
 }
 
 describe("g and a letter", () => {
-    it.each([["gd", "/dashboard"], ["gw", "/wan"], ["gl", "/lan"], ["gi", "/wifi"], ["gv", "/vpn"], ["gs", "/subscriptions"], ["gn", "/nodes"], ["gu", "/users"]])(
+    it.each([["gd", "/dashboard"], ["gw", "/wan"], ["gl", "/lan"], ["gi", "/wifi"], ["gv", "/wan#vpn"], ["gs", "/subscriptions"], ["gn", "/nodes"], ["gu", "/users"]])(
         "%s opens %s on a router", async (keys, page) => expect(await press("router", keys)).toBe(page))
 
     it("opens no router page on a VPN server", async () => {

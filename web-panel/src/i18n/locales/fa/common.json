@@ -151,6 +151,7 @@
       "serverAccessLogs": "این روتر: گزارش های دسترسی",
       "serverLogs": "این روتر: گزارش ها",
       "serverTerminal": "این روتر: ترمینال",
+      "wanVpn": "WAN: کلاینت وی پی ان پنهان سازی استارلینک",
       "lanForwards": "LAN: پورت فورواردها",
       "serverOverview_server": "این سرور: نمای کلی",
       "serverNetwork_server": "این سرور: شبکه",
@@ -166,9 +167,9 @@
     "words": {
       "wan": "router ports lines uplinks internet isp gateway checks upnp روتر پورت خط اینترنت",
       "lan": "router home network devices dhcp dns روتر شبکه خانه دستگاه ها",
+      "wanVpn": "router wireguard nasnet pool tunnels failover primary backup vpn client روتر وی پی ان پشتیبان",
       "lanForwards": "router open port nat روتر پورت",
       "wifi": "wi-fi wireless router ssid password وای فای روتر رمز",
-      "vpn": "router wireguard nasnet pool tunnels روتر وی پی ان",
       "vpnServer": "router people phone qr code public ip vps روتر افراد گوشی بیرون از خانه وی پی ان",
       "flow": "flow trace developers network جریان شبکه",
       "server": "this server vps این سرور",

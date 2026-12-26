@@ -122,7 +122,7 @@ describe("Settings, Router", () => {
         await open("/settings/router", routerAdvanced)
         const link = (name: string) => screen.getByRole("link", { name })
         expect(link("Open WAN")).toHaveAttribute("href", "/wan")
-        expect(link("Open VPN")).toHaveAttribute("href", "/vpn")
+        expect(link("Open VPN")).toHaveAttribute("href", "/wan#vpn")
         expect(link("Open LAN")).toHaveAttribute("href", "/lan#forwards")
         expect(link("Traffic flow")).toHaveAttribute("href", "/router/flow")
         expect(link("Run setup again")).toHaveAttribute("href", "/setup")

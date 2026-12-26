@@ -229,6 +229,50 @@ func TestSetVPNProfileRole_BadRangeIs400(t *testing.T) {
 	}
 }
 
+func TestSetVPNRole_ByName(t *testing.T) {
+	uc := &stubUsecase{}
+	if w := do(t, newRouter(t, uc, true), "PATCH", "/api/v1/network/vpn/profiles/5/role", `{"role":"backup1"}`); w.Code != http.StatusOK {
+		t.Fatalf("status = %d: %s", w.Code, w.Body.String())
+	}
+	if uc.vpnRoleID != 5 || uc.vpnRole != domain.VPNBackup1 {
+		t.Errorf("%d is %q", uc.vpnRoleID, uc.vpnRole)
+	}
+}
+
+func TestEnableVPNProfile_TakesARole(t *testing.T) {
+	for body, want := range map[string]domain.VPNRole{"": "", "{}": "", `{"role":"primary"}`: domain.VPNPrimary} {
+		uc := &stubUsecase{}
+		if w := do(t, newRouter(t, uc, true), "POST", "/api/v1/network/vpn/profiles/5/enable", body); w.Code != http.StatusOK || uc.vpnRole != want {
+			t.Errorf("%q: status %d, role %q", body, w.Code, uc.vpnRole)
+		}
+	}
+}
+
+func TestResetVPNTraffic(t *testing.T) {
+	for want, err := range map[int]error{http.StatusOK: nil, http.StatusNotFound: domain.ErrProfileNotFound, http.StatusInternalServerError: errors.New("disk full")} {
+		uc := &stubUsecase{vpnResetErr: err}
+		if w := do(t, newRouter(t, uc, true), "POST", "/api/v1/network/vpn/profiles/5/traffic/reset", ""); w.Code != want || uc.vpnResetID != 5 {
+			t.Errorf("status = %d, want %d: %s", w.Code, want, w.Body.String())
+		}
+	}
+}
+
+// One that is on answers with the change that waits to be kept.
+func TestVPNEditAndDelete_CarryTheChange(t *testing.T) {
+	uc := &stubUsecase{vpnApplyView: &usecase.ApplyView{PlanID: 7}}
+	r := newRouter(t, uc, true)
+	if w := do(t, r, "PUT", "/api/v1/network/vpn/profiles/5", `{"name":"x","raw":"y"}`); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"apply":{"plan_id":7`) {
+		t.Errorf("edit: %d %s", w.Code, w.Body.String())
+	}
+	if w := do(t, r, "DELETE", "/api/v1/network/vpn/profiles/5", ""); w.Code != http.StatusOK || !strings.Contains(w.Body.String(), `"data":{"plan_id":7`) {
+		t.Errorf("delete: %d %s", w.Code, w.Body.String())
+	}
+	uc.vpnVerdicts = []domain.Verdict{{Rule: "V36", Level: domain.LevelReject, Message: "taken"}}
+	if w := do(t, r, "PUT", "/api/v1/network/vpn/profiles/5", `{"name":"x","raw":"y"}`); w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), "V36") {
+		t.Errorf("refused edit: %d %s", w.Code, w.Body.String())
+	}
+}
+
 func TestVPNStatus_ReturnsTheEnvelope(t *testing.T) {
 	uc := &stubUsecase{vpnStatus: &usecase.VPNPoolStatusView{
 		Tunnels:    []usecase.TunnelStatusView{{ProfileID: 1, Name: "berlin", Connected: true, MTU: 1420, InPool: true}},
@@ -262,6 +306,7 @@ func TestVPNRoutes_RequireRouterMode(t *testing.T) {
 		{"POST", "/api/v1/network/vpn/profiles/1/enable", ""},
 		{"POST", "/api/v1/network/vpn/profiles/1/disable", ""},
 		{"PATCH", "/api/v1/network/vpn/profiles/1/role", `{"priority":0,"weight":1}`},
+		{"POST", "/api/v1/network/vpn/profiles/1/traffic/reset", ""},
 		{"GET", "/api/v1/network/vpn/status", ""},
 		{"GET", "/api/v1/network/vpn/nasnet", ""},
 		{"POST", "/api/v1/network/vpn/nasnet/claim", ""},

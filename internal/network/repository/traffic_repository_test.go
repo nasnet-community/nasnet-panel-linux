@@ -22,7 +22,7 @@ func TestTrafficRepository(t *testing.T) {
 			_ = s.Close()
 		}
 	})
-	if err := db.AutoMigrate(&domain.TrafficHour{}, &domain.PathSpan{}, &domain.TrafficCounter{}); err != nil {
+	if err := db.AutoMigrate(&domain.TrafficHour{}, &domain.PathSpan{}, &domain.TrafficCounter{}, &domain.VPNTraffic{}); err != nil {
 		t.Fatal(err)
 	}
 	r := NewTrafficRepository(db)
@@ -32,7 +32,7 @@ func TestTrafficRepository(t *testing.T) {
 	span := &domain.PathSpan{Subject: "foreign", State: "working", FromUnix: 3600, ToUnix: 7000, Open: true}
 	flush := func(h []domain.TrafficHour, rx int64) {
 		t.Helper()
-		err := r.Flush(ctx, h, []*domain.PathSpan{span}, []domain.TrafficCounter{{IfName: "eth0", BootID: "a", RxBytes: rx, AtUnix: 7000}})
+		err := r.Flush(ctx, h, []*domain.PathSpan{span}, []domain.TrafficCounter{{IfName: "eth0", BootID: "a", RxBytes: rx, AtUnix: 7000}}, []domain.VPNTraffic{{ProfileID: 7, RxBytes: rx, SinceUnix: 1}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -51,6 +51,9 @@ func TestTrafficRepository(t *testing.T) {
 	}
 	if c, _ := r.Counters(ctx); len(c) != 1 || c[0].RxBytes != 30 {
 		t.Errorf("counters = %+v", c)
+	}
+	if v, _ := r.VPNTotals(ctx); len(v) != 1 || v[0] != (domain.VPNTraffic{ProfileID: 7, RxBytes: 30, SinceUnix: 1}) {
+		t.Errorf("totals = %+v, want the last ones written, not a sum", v)
 	}
 	if s, _ := r.OpenSpans(ctx); len(s) != 1 || s[0].ToUnix != 7200 {
 		t.Errorf("open = %+v", s)

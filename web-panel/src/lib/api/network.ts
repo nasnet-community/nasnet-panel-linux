@@ -19,6 +19,7 @@ import type {
     VPNPoolStatus,
     VPNProfile,
     VPNProfileInput,
+    VPNRole,
     WifiAPRequest,
     WifiBand,
     WifiChannel,
@@ -238,12 +239,22 @@ export async function createVPNProfile(input: VPNProfileInput): Promise<ApiRespo
 export async function updateVPNProfile(
     id: number,
     input: VPNProfileInput,
-): Promise<ApiResponse<VPNProfile>> {
+): Promise<ApiResponse<VPNProfile> & { apply?: NetworkApply | null }> {
     return api.put<VPNProfile>(`/api/v1/network/vpn/profiles/${id}`, input)
 }
 
-export async function deleteVPNProfile(id: number): Promise<ApiResponse<null>> {
-    return api.delete<null>(`/api/v1/network/vpn/profiles/${id}`)
+/** Null when it was off. One that is on goes in a change that waits to be kept. */
+export async function deleteVPNProfile(id: number): Promise<ApiResponse<NetworkApply | null>> {
+    return api.delete<NetworkApply | null>(`/api/v1/network/vpn/profiles/${id}`)
+}
+
+/** Whoever has the role gets this one's. */
+export async function setVPNRole(id: number, role: VPNRole): Promise<ApiResponse<null>> {
+    return api.patch<null>(`/api/v1/network/vpn/profiles/${id}/role`, { role })
+}
+
+export async function resetVPNTraffic(id: number): Promise<ApiResponse<null>> {
+    return api.post<null>(`/api/v1/network/vpn/profiles/${id}/traffic/reset`)
 }
 
 /** A dry run: shows what the paste means without storing anything. */
@@ -272,8 +283,8 @@ export async function stopNasNetVPN(): Promise<ApiResponse<null>> {
 }
 
 /** Rewrites routes and the firewall, so it arms the dead-man. */
-export async function enableVPNProfile(id: number): Promise<ApiResponse<NetworkApply>> {
-    return api.post<NetworkApply>(`/api/v1/network/vpn/profiles/${id}/enable`)
+export async function enableVPNProfile(id: number, role?: VPNRole): Promise<ApiResponse<NetworkApply>> {
+    return api.post<NetworkApply>(`/api/v1/network/vpn/profiles/${id}/enable`, role && { role })
 }
 
 /** Turns this VPN on and all the others off, in one change. */
@@ -298,11 +309,6 @@ export async function setVPNProfileTransport(
 /** spread, order or fastest. */
 export async function setVPNPoolStrategy(strategy: PoolStrategy): Promise<ApiResponse<null>> {
     return api.patch<null>("/api/v1/network/vpn/pool/strategy", { strategy })
-}
-
-/** The whole order, first to last. A partial one is refused. */
-export async function setVPNPoolOrder(ids: number[]): Promise<ApiResponse<null>> {
-    return api.patch<null>("/api/v1/network/vpn/pool/order", { ids })
 }
 
 export async function getVPNStatus(): Promise<ApiResponse<VPNPoolStatus>> {

@@ -284,7 +284,7 @@ func TestSetPoolOrder_RefusesAPartialOrHalfKnownOrder(t *testing.T) {
 	}
 }
 
-func TestAppendToChain_PutsANewTunnelLast(t *testing.T) {
+func TestJoinChain_PutsANewVPNLast(t *testing.T) {
 	ctx := context.Background()
 	f := newVPNFixture(t)
 	f.repo.rows = []domain.VPNProfile{
@@ -292,7 +292,7 @@ func TestAppendToChain_PutsANewTunnelLast(t *testing.T) {
 		{ID: 2, Enabled: true, Priority: 1, Weight: 1, WGSlot: slotOf(1)},
 		{ID: 3, Enabled: true, Priority: 0, Weight: 1, WGSlot: slotOf(2)},
 	}
-	if err := f.uc.appendToChain(ctx, 3); err != nil {
+	if err := f.uc.joinChain(ctx, 3, ""); err != nil {
 		t.Fatal(err)
 	}
 	if f.repo.rows[2].Priority != 2 {

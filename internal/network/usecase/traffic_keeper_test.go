@@ -34,7 +34,7 @@ func newKeeperFixture(t *testing.T) *keeperFixture {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := db.AutoMigrate(&domain.TrafficHour{}, &domain.PathSpan{}, &domain.TrafficCounter{}); err != nil {
+	if err := db.AutoMigrate(&domain.TrafficHour{}, &domain.PathSpan{}, &domain.TrafficCounter{}, &domain.VPNTraffic{}); err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() {
@@ -491,4 +491,112 @@ func TestVPNDrop_TurningOneOffIsNotADrop(t *testing.T) {
 	if d := f.now(f.at).drop; d != nil {
 		t.Fatalf("drop = %+v", d)
 	}
+}
+
+func wg(rx, tx uint64, index int) map[string]system.LinkStat {
+	return map[string]system.LinkStat{"nasnet-wg0": {RxBytes: rx, TxBytes: tx, Index: index}}
+}
+
+func (f *keeperFixture) reset(links map[string]system.LinkStat) {
+	f.t.Helper()
+	if err := f.resetTotal(context.Background(), "3", "nasnet-wg0", f.at, func() map[string]system.LinkStat { return links }); err != nil {
+		f.t.Fatal(err)
+	}
+}
+
+func (f *keeperFixture) total(what string, rx, tx int64) {
+	f.t.Helper()
+	if got := f.now(f.at).total["3"].byteCount; got != (byteCount{rx, tx}) {
+		f.t.Errorf("%s: total %+v, want %d and %d", what, got, rx, tx)
+	}
+}
+
+func TestVPNTotal_SurvivesANewInterfaceAndAReboot(t *testing.T) {
+	f := newKeeperFixture(t)
+	mine := []tunnelTick{{ifName: "nasnet-wg0", owner: "3"}}
+	f.step(0, wg(0, 0, 4), mine, nil)
+	f.step(5*time.Second, wg(1000, 100, 4), mine, nil)
+	f.step(5*time.Second, wg(300, 30, 9), mine, nil) // made again
+	f.total("a new interface", 1300, 130)
+	f.step(5*time.Second, nil, nil, nil) // off for a while
+	f.step(5*time.Second, wg(50, 5, 11), mine, nil)
+	f.total("off and on", 1350, 135)
+	f.Flush(context.Background())
+
+	f.start("boot-2")
+	f.step(time.Minute, wg(700, 70, 4), mine, nil)
+	f.total("a reboot", 2050, 205)
+}
+
+func TestVPNTotal_AResetIsOnlyAboutTheTotal(t *testing.T) {
+	f := newKeeperFixture(t)
+	mine := []tunnelTick{{ifName: "nasnet-wg0", owner: "3"}}
+	f.step(0, wg(0, 0, 4), mine, nil)
+	f.step(5*time.Second, wg(1000, 100, 4), mine, nil)
+	f.at = f.at.Add(3 * time.Second)
+	f.reset(wg(1600, 160, 4))
+	f.total("right after", 0, 0)
+	if since := f.now(f.at).total["3"].since; since != f.at.Unix() {
+		t.Errorf("counted since %d, want now", since)
+	}
+	f.step(2*time.Second, wg(2000, 200, 4), mine, nil)
+	f.total("the next tick, without what came before the reset", 400, 40)
+	if got := f.todayOf(domain.TrafficVPN, "3"); got != (byteCount{2000, 200}) {
+		t.Errorf("today = %+v, a reset has no say in it", got)
+	}
+	f.Flush(context.Background())
+	if got := f.hours(domain.TrafficVPN, "3")[at(21, 0)]; got != (byteCount{2000, 200}) {
+		t.Errorf("the hour = %+v", got)
+	}
+}
+
+// The power goes right after the reset: the old total must not come back.
+func TestVPNTotal_AResetIsWrittenAtOnce(t *testing.T) {
+	f := newKeeperFixture(t)
+	mine := []tunnelTick{{ifName: "nasnet-wg0", owner: "3"}}
+	f.step(0, wg(0, 0, 4), mine, nil)
+	f.step(5*time.Second, wg(5000, 500, 4), mine, nil)
+	f.Flush(context.Background())
+	f.reset(wg(5000, 500, 4))
+
+	f.start("boot-2")
+	f.step(time.Minute, wg(20, 2, 4), mine, nil)
+	f.total("after the power cut", 20, 2)
+}
+
+func TestVPNTotal_AResetThatCantBeStoredChangesNothing(t *testing.T) {
+	f := newKeeperFixture(t)
+	mine := []tunnelTick{{ifName: "nasnet-wg0", owner: "3"}}
+	f.step(0, wg(0, 0, 4), mine, nil)
+	f.step(5*time.Second, wg(1000, 100, 4), mine, nil)
+	if err := f.db.Migrator().DropTable(&domain.VPNTraffic{}); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.resetTotal(context.Background(), "3", "nasnet-wg0", f.at, func() map[string]system.LinkStat { return wg(1500, 150, 4) }); err == nil {
+		t.Fatal("a reset that wasn't stored passed")
+	}
+	f.step(5*time.Second, wg(1500, 150, 4), mine, nil)
+	f.total("still counted", 1500, 150)
+}
+
+// An update brings the totals. They start from the hours that are there.
+func TestVPNTotal_StartsFromTheKeptHours(t *testing.T) {
+	f := newKeeperFixture(t)
+	err := f.repo.Flush(context.Background(), []domain.TrafficHour{
+		{HourUnix: at(3, 0), Kind: domain.TrafficVPN, Subject: "3", RxBytes: 70, TxBytes: 7},
+		{HourUnix: at(9, 0), Kind: domain.TrafficVPN, Subject: "3", RxBytes: 30, TxBytes: 3},
+		{HourUnix: at(9, 0), Kind: domain.TrafficPath, Subject: domain.PathForeign, RxBytes: 30, TxBytes: 3},
+	}, nil, nil, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.step(0, nil, nil, nil)
+	f.total("after an update", 100, 10)
+	if since := f.now(f.at).total["3"].since; since != at(3, 0) {
+		t.Errorf("since %d", since)
+	}
+	f.reset(nil)
+	f.start("boot-1")
+	f.step(time.Second, nil, nil, nil)
+	f.total("a reset one stays at zero", 0, 0)
 }

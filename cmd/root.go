@@ -157,8 +157,22 @@ func (a *nodeSyncerAdapter) SyncInbounds(ctx context.Context, nodeID uint) error
 	return err
 }
 
-// migrateModels brings the database's tables up to this version.
+// migrateModels brings a database up to this version, also a backup's before it is
+// restored.
 func migrateModels(db *gorm.DB) error {
+	// This table came with the VPN roles, so without it they are new here.
+	rolesAreNew := !db.Migrator().HasTable(&networkDomain.VPNTraffic{})
+	if err := autoMigrate(db); err != nil || !rolesAreNew {
+		return err
+	}
+	if err := moveToVPNFailover(db); err != nil {
+		// Not worth a home without its panel: the VPNs work as they are
+		logger.GetLogger().WithError(err).Error("Failed to move the VPNs to failover")
+	}
+	return nil
+}
+
+func autoMigrate(db *gorm.DB) error {
 	return database.AutoMigrate(db,
 		&userDomain.User{},
 		&subDomain.Subscription{},
@@ -218,6 +232,7 @@ func migrateModels(db *gorm.DB) error {
 		&networkDomain.TrafficHour{},
 		&networkDomain.PathSpan{},
 		&networkDomain.TrafficCounter{},
+		&networkDomain.VPNTraffic{},
 		&networkDomain.ApplyRecord{},
 		&coreDomain.CoreInbound{},
 		&coreDomain.CoreUser{},

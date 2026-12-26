@@ -1,8 +1,8 @@
-# 🔒 VPN
+# 🔒 Starlink Masking VPN Client
 
-The router sends everything that is not domestic through a VPN. The **VPN** tab holds your VPNs and decides how traffic uses them.
+The router sends everything that is not domestic through a VPN. **Starlink Masking VPN Client** on the **WAN** tab holds your VPNs, with their role, ping and traffic.
 
-It is on **Router** → **VPN**.
+Old links to the VPN page open this section.
 
 > ⚠️ **Until a VPN is on and answering, foreign sites do not open** from your local network. That is by design: the Secondary line never carries traffic in the open.
 
@@ -21,49 +21,72 @@ A VPN must carry everything (`0.0.0.0/0` in its allowed IPs) to be turned on. IP
 
 Click **Add a VPN** and give it a name.
 
-- **Paste or upload**: paste a `wireguard://` or `wg://` link or the contents of a WireGuard `.conf` file, or upload the file. The dialog shows what it read and where it connects to.
-- **Enter by hand**: click **Generate** for a private key, and give the public key it shows to your VPN server. Then fill in your address in the tunnel, the server's address and port, and the server's public key.
+- **Config or link**: paste a `wireguard://` or `wg://` link or the contents of a WireGuard `.conf` file, or choose the file.
+- **By hand** (Advanced): click **Make a new key**, and give the public key it shows to your VPN server. Then fill in the server's address and port, your address in the VPN, and the server's public key.
 
 A new VPN is off. Flip its switch to turn it on. That is a network change, so [keep it within 90 seconds](./overview.md#keep-or-revert).
 
-Up to 8 VPNs can be on at once. To edit or delete a VPN, turn it off first.
+Up to 8 VPNs can be on at once.
 
-## Several VPNs
+## Failover
 
-With more than one VPN on, **How traffic uses these VPNs** appears:
+With two or more VPNs on, one works and the others wait. Each has a role:
+
+| Role | What it does |
+|------|--------------|
+| Primary | Carries all traffic while it is connected. Use your fastest and most reliable VPN. |
+| Backup 1 | Takes over when the primary is down. |
+| Backup 2 | Takes over when both the primary and Backup 1 are down. |
+| Standby | Every VPN after those three. |
+
+Turning on another VPN asks for its role. To change a role later, pick another one in the VPN's row: the two VPNs trade places at once. A VPN that you turn off and on again gets its old place back.
+
+**When a VPN counts as down.** The router checks every VPN every 5 seconds, through the VPN itself. After 5 checks in a row without an answer the next role takes over. That takes 30 to 40 seconds.
+
+**When it comes back.** A better role gets the traffic back once it has answered 12 checks and at least 2 minutes have passed since it went down. Moving breaks open connections, so the router doesn't hurry. If nothing else works, the first VPN that answers twice is used right away.
+
+**NasNet VPN has servers of its own.** It looks for one that answers by itself, also while a backup works. That is not a failover: only the checks through the VPN count.
+
+### Share the traffic instead
+
+In Advanced, **How traffic uses these VPNs** has two other ways:
 
 | Choice | Behaviour |
 |--------|-----------|
-| Share evenly (default) | Every VPN carries a share. One connection stays on the VPN it started on. |
-| In order | The first VPN carries everything. If it stops answering, the next takes over and hands back when the first returns. Drag to set the order. |
+| In order (default) | The roles above. |
+| Share evenly | Every VPN carries a share. One connection stays on the VPN it started on. |
 | Fastest first | The quickest VPN carries everything. Traffic moves only when another is clearly faster. |
 
-Changing this applies at once.
+Changing this applies at once. The roles are hidden while the VPNs share or race.
 
-Each row shows a state:
+A router that had two or more VPNs sharing the traffic before this version keeps sharing.
 
-| State | Meaning |
-|-------|---------|
-| 🟢 carrying | Traffic is going through it |
-| 🔵 next up / standby | Ready, waiting its turn |
-| 🔴 not answering | On, but the server is silent |
-| 🟡 checking | Just turned on |
-| ⚪ off | Not in use |
+## Traffic and ping
 
-Open a row for its last handshake, traffic, endpoint and any problem.
+**Ping** is the time of the last checks through the VPN. **Traffic** counts download and upload since you added the VPN, or since you reset it. It survives a restart of the router. A power cut loses at most the last minute.
+
+**Reset traffic counter** in the VPN's menu sets that number back to zero. Today's traffic and the charts on the dashboard stay as they are.
+
+## Edit or delete
+
+Both are in the menu at the end of the VPN's row, and both work while the VPN is on.
+
+- A new name is saved at once. A new config makes the VPN connect again, so [keep it within 90 seconds](./overview.md#keep-or-revert) or the old config comes back.
+- Deleting a VPN that is on hands its traffic to the next one. You can put it back for 90 seconds. Deleting the last one blocks foreign sites until you turn on another.
+- The keys and servers of NasNet VPN are renewed by the router, so only its name can be changed. If you delete it, you can get it again later.
+
+Foreign sites never go around the VPN during any of these changes.
 
 ## Pin a VPN to a line
 
-With several Secondary lines, each tunnel is placed on a working line for you, and moved when that line fails. To keep a VPN on one line, set its uplink from **Automatic** to that line. A pinned VPN stays on its line even while the line is down.
+With several Secondary lines, each tunnel is placed on a working line for you, and moved when that line fails. To keep a VPN on one line, set its line from **Automatic** to that line in Advanced. A pinned VPN stays on its line even while the line is down.
 
 ## When nothing is connected
 
-The tab says why:
+The top of the section says why:
 
-- **Nothing goes out over the secondary uplink until a VPN is turned on.**
-- **Every secondary uplink is down**: the VPNs have nothing to run over. Check the lines on the **Ports** tab.
-- **None of the pool's VPNs are answering**: the lines work but the VPN servers don't reply. Check the config or the provider.
+- **No VPN is on**: turn one on.
+- **The line under it is down**: the VPNs have nothing to run over. Check the lines above.
+- **It isn't working**: the line works but the VPN server doesn't reply. Check the config or the provider.
 
-In each case foreign traffic is dropped until a VPN is back, and resumes by itself.
-
-Turning off the last VPN warns you about the same thing.
+In each case foreign traffic is dropped until a VPN is back, and resumes by itself. The router sets a silent VPN up again every 2 minutes, and **Reconnect** does it now.

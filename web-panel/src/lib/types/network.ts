@@ -254,7 +254,14 @@ export interface VPNProfile {
     updated_at: string
     /** Why the stored config would not decode. Such a row can only be deleted. */
     unreadable?: string
+    /** Its place in the failover. None while it is off, or when the VPNs share the traffic. */
+    role?: VPNRole
+    /** The one it gets when it is turned on. */
+    next_role?: VPNRole
 }
+
+/** Standby is every one after the three. */
+export type VPNRole = "primary" | "backup1" | "backup2" | "standby"
 
 export interface TunnelStatus {
     profile_id: number

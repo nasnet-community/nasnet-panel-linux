@@ -77,7 +77,7 @@ function RouterHero({ o, vpnServer, interfaces, offset }: { o: NetworkOverview; 
                 <>
                     <Swap as="div" fit on={story.title}><Lead title={story.title}>{story.lead}</Lead></Swap>
                     {story.kind === "setup" && <Button asChild className={MAIN}><Link to="/setup">{t("setup.finish")}</Link></Button>}
-                    {story.kind === "add_vpn" && <Button asChild className={MAIN}><Link to="/vpn?add=1">{t("addVpn")}</Link></Button>}
+                    {story.kind === "add_vpn" && <Button asChild className={MAIN}><Link to="/wan?add=vpn#vpn">{t("addVpn")}</Link></Button>}
                     {story.kind === "people" && <Button asChild className={MAIN}><Link to="/vpn-server">{t("vpnServer.open")}</Link></Button>}
                     {story.kind === "new_codes" && <Button asChild className={MAIN}><Link to="/vpn-server">{t("vpnServer.newCodes")}</Link></Button>}
                     <Reveal open={story.kind === "vpn"}><VPNActions o={o} offset={offset} /></Reveal>
@@ -162,7 +162,7 @@ function VPNActions({ o, offset }: { o: NetworkOverview; offset: number }) {
                     <p className="text-sm font-semibold">{t("own.title")}</p>
                     <p className="text-sm text-text-secondary">{t("own.sub")}</p>
                 </div>
-                <Button asChild className={MAIN}><Link to="/vpn?add=1">{t("own.button")}</Link></Button>
+                <Button asChild className={MAIN}><Link to="/wan?add=vpn#vpn">{t("own.button")}</Link></Button>
             </div>
         </div>
     )

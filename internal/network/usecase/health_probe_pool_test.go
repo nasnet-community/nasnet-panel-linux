@@ -81,11 +81,19 @@ func newPoolProbeFixture(t *testing.T, members int) *poolProbeFixture {
 		EventBus: f.bus,
 		Prober:   f.prober,
 	}}
+	f.uc.healthCfg = sharing()
 	return f
 }
 
+// sharing is what a home with several VPNs keeps from before failover.
+func sharing() HealthConfig {
+	cfg := DefaultHealthConfig()
+	cfg.PoolStrategy = StrategySpread
+	return cfg
+}
+
 func (f *poolProbeFixture) tickPool(ctx context.Context) {
-	f.uc.probePool(ctx, DefaultHealthConfig())
+	f.uc.probePool(ctx, sharing())
 }
 
 func TestPoolDegradedLossUsesForeignGroupOverride(t *testing.T) {

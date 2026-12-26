@@ -174,7 +174,7 @@ func newSetupBox(t *testing.T) *setupBox {
 		t.Fatal(err)
 	}
 
-	db, err := gorm.Open(sqlite.Open(filepath.Join(b.dir, "box.db")+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)"),
+	db, err := gorm.Open(sqlite.Open(filepath.Join(b.dir, "box.db")+"?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=secure_delete(1)"),
 		&gorm.Config{Logger: gormlogger.Default.LogMode(gormlogger.Silent)})
 	if err != nil {
 		t.Fatal(err)

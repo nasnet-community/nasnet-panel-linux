@@ -3,16 +3,17 @@ import { useTranslation } from "react-i18next"
 import { KeyRound, Upload } from "lucide-react"
 import { Reveal, Swap } from "@/components/motion"
 import { Button } from "@/components/ui/button"
-import { useConfirm } from "@/components/ui/confirm-dialog"
 import { CopyableText } from "@/components/ui/copyable-text"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
 import { Textarea } from "@/components/ui/textarea"
 import { useVpnText } from "@/components/network/use-vpn-text"
-import { Notes } from "@/components/router/change-flow"
+import { editVPN } from "@/components/network/vpn-changes"
+import { ChangeFlow, Notes } from "@/components/router/change-flow"
 import { Field, Segment } from "@/components/router/parts"
 import { SecretInput } from "@/components/router/secret-input"
-import { useDeleteVPNProfile, useGenerateVPNKeypair, useSaveVPNProfile } from "@/lib/queries/use-network"
+import type { Change } from "@/components/router/use-armed-change"
+import { useGenerateVPNKeypair, useSaveVPNProfile } from "@/lib/queries/use-network"
 import { toast } from "@/lib/toast"
 import { dayAtTime } from "@/lib/when"
 import { isNasNet } from "@/lib/vpn-rows"
@@ -26,8 +27,6 @@ interface Props {
     profile?: VPNProfile | null
     mode?: PanelMode
     nasnet?: NasNetVPN
-    /** One that is on can't be changed, so the dialog offers to turn it off. */
-    onTurnOff?: () => void
 }
 
 const EMPTY: WireGuardConfig = {
@@ -52,18 +51,16 @@ export function VpnAddDialog({ open, onOpenChange, ...rest }: Props) {
 
 type FormProps = Omit<Props, "open" | "onOpenChange"> & { onClose: () => void }
 
-function Form({ profile, mode = "advanced", nasnet, onTurnOff, onClose }: FormProps) {
+function Form({ profile, mode = "advanced", nasnet, onClose }: FormProps) {
     const { t } = useTranslation("router")
     const save = useSaveVPNProfile()
-    const remove = useDeleteVPNProfile()
-    const confirm = useConfirm()
     const free = !!profile && isNasNet(profile)
-    const broken = !!profile?.unreadable
     const on = !!profile?.enabled
     const [name, setName] = useState(profile?.name ?? "")
-    const [config, setConfig] = useState<WireGuardConfig>(profile && !broken ? profile.config : EMPTY)
+    const [config, setConfig] = useState<WireGuardConfig>(profile?.config ?? EMPTY)
     const [by, setBy] = useState<"text" | "hand">("text")
     const [failed, setFailed] = useState("")
+    const [change, setChange] = useState<Change | null>(null)
     const text = useVpnText({ onRead: (read) => read.suggested_name && setName((n) => n || read.suggested_name!) })
     const pasted = by === "text" && text.raw.trim() !== ""
 
@@ -78,6 +75,8 @@ function Form({ profile, mode = "advanced", nasnet, onTurnOff, onClose }: FormPr
         const input: VPNProfileInput = { name: called }
         if (pasted) input.raw = text.raw
         else if (!free) input.config = config
+        // a new name alone stops nothing
+        if (on && (pasted || (!free && JSON.stringify(config) !== JSON.stringify(profile.config)))) return setChange(editVPN(profile, input))
         try {
             await save.mutateAsync({ id: profile?.id, ...input })
             toast.success(t(profile ? "vpn.dialog.saved" : "vpn.dialog.added", { name: called }))
@@ -87,49 +86,28 @@ function Form({ profile, mode = "advanced", nasnet, onTurnOff, onClose }: FormPr
         }
     }
 
-    const del = async () => {
-        if (!profile) return
-        const sure = await confirm({
-            title: t("vpn.dialog.deleteTitle", { name: profile.name }),
-            description: t("vpn.dialog.deleteWhat"),
-            confirmLabel: t("vpn.dialog.delete"),
-            variant: "destructive",
-        })
-        if (!sure) return
-        try {
-            await remove.mutateAsync(profile.id)
-            toast.success(t("vpn.dialog.deleted", { name: profile.name }))
-            onClose()
-        } catch (error) {
-            toast.error(t("line.failed"), { description: error instanceof Error ? error.message : undefined })
-        }
-    }
-
     const servers = free ? nasnet?.servers ?? profile.servers ?? [] : []
     const server = nasnet?.server ?? profile?.server
+    if (change) return <ChangeFlow change={change} onBack={() => setChange(null)} onClose={onClose} />
     return (
         <form noValidate className="grid gap-5" onSubmit={(e) => { e.preventDefault(); void submit() }}>
             <DialogHeader className="border-0 pb-0 pe-8 text-start">
                 <DialogTitle className="leading-6">{profile ? t("lines.changeName", { name: profile.name }) : t("vpn.add")}</DialogTitle>
                 <DialogDescription className="text-text-secondary">
-                    {t(broken ? "vpn.unreadable" : free ? "vpn.dialog.freeLead" : on ? "vpn.dialog.onLead" : profile ? "vpn.dialog.changeLead" : "vpn.dialog.addLead")}
+                    {t(free ? "vpn.dialog.freeLead" : on ? "vpn.dialog.onLead" : profile ? "vpn.dialog.changeLead" : "vpn.dialog.addLead")}
                 </DialogDescription>
             </DialogHeader>
 
-            {!broken && (
-                <fieldset disabled={on} className="grid gap-5 disabled:opacity-60">
-                    <Field label={t("vpn.dialog.name")} hint={free && on ? t("vpn.dialog.nameOff") : undefined}>
-                        {(c) => <Input {...c} className="h-11" autoComplete="off" maxLength={64} placeholder={profile ? undefined : t("vpn.dialog.nameExample")} value={name} onChange={(e) => setName(e.target.value)} />}
-                    </Field>
-                    {!free && mode === "advanced" && (
-                        <Segment size="lg" label={t("vpn.dialog.how")} value={by} disabled={on} options={[{ value: "text", label: t("vpn.dialog.text") }, { value: "hand", label: t("vpn.dialog.hand") }]} onChange={setBy} />
-                    )}
-                    {!free && (
-                        <Swap as="div" fit on={by}>
-                            {by === "text" ? <Paste text={text} replaces={!!profile} /> : <ByHand config={config} onChange={setConfig} />}
-                        </Swap>
-                    )}
-                </fieldset>
+            <Field label={t("vpn.dialog.name")}>
+                {(c) => <Input {...c} className="h-11" autoComplete="off" maxLength={64} placeholder={profile ? undefined : t("vpn.dialog.nameExample")} value={name} onChange={(e) => setName(e.target.value)} />}
+            </Field>
+            {!free && mode === "advanced" && (
+                <Segment size="lg" label={t("vpn.dialog.how")} value={by} options={[{ value: "text", label: t("vpn.dialog.text") }, { value: "hand", label: t("vpn.dialog.hand") }]} onChange={setBy} />
+            )}
+            {!free && (
+                <Swap as="div" fit on={by}>
+                    {by === "text" ? <Paste text={text} replaces={!!profile} /> : <ByHand config={config} onChange={setConfig} />}
+                </Swap>
             )}
 
             {servers.length > 0 && (
@@ -149,11 +127,8 @@ function Form({ profile, mode = "advanced", nasnet, onTurnOff, onClose }: FormPr
 
             <Reveal open={!!failed}><Notes verdicts={[{ rule: "", level: "reject", message: failed }]} /></Reveal>
             <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border-subtle pt-4 [&>button]:max-md:h-11">
-                {profile && !free && !on && <Button type="button" variant="ghost" className="-ms-3 me-auto text-destructive-text hover:text-destructive-text" loading={remove.isPending} onClick={() => void del()}>{t("vpn.dialog.delete")}</Button>}
-                <Button type="button" variant="outline" onClick={onClose}>{t(on || broken ? "change.close" : "change.cancel")}</Button>
-                {on
-                    ? onTurnOff && <Button type="button" onClick={onTurnOff}>{t("lan.turnOff")}</Button>
-                    : !broken && <Button type="submit" loading={save.isPending}>{t(profile ? "line.save" : "vpn.dialog.addGo")}</Button>}
+                <Button type="button" variant="outline" onClick={onClose}>{t("change.cancel")}</Button>
+                <Button type="submit" loading={save.isPending}>{t(profile ? "line.save" : "vpn.dialog.addGo")}</Button>
             </div>
         </form>
     )

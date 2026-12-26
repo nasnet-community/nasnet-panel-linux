@@ -66,8 +66,8 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 		n.DELETE("/wifi/:key", h.DisableWifi)
 		n.POST("/wifi/scan/:key", h.ScanWifi)
 		n.POST("/wifi/connect/:key", h.ConnectWifi)
-		// Only enable, use and disable touch packets; role changes redistribute
-		// flows, and the rest is plain storage.
+		// Enable, use and disable touch packets, and so do an edit or a delete of
+		// one that is on. Role changes redistribute flows, the rest is storage.
 		n.GET("/vpn/profiles", h.ListVPNProfiles)
 		n.POST("/vpn/profiles", h.CreateVPNProfile)
 		n.PUT("/vpn/profiles/:id", h.UpdateVPNProfile)
@@ -78,6 +78,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 		n.POST("/vpn/profiles/:id/use", h.UseVPNProfile)
 		n.POST("/vpn/profiles/:id/disable", h.DisableVPNProfile)
 		n.PATCH("/vpn/profiles/:id/role", h.SetVPNProfileRole)
+		n.POST("/vpn/profiles/:id/traffic/reset", h.ResetVPNTraffic)
 		n.PATCH("/vpn/profiles/:id/transport", h.SetVPNProfileTransport)
 		n.PATCH("/vpn/pool/strategy", h.SetPoolStrategy)
 		n.PATCH("/vpn/pool/order", h.SetPoolOrder)

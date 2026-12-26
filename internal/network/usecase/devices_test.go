@@ -262,3 +262,24 @@ func TestSetDeviceLabel_NormalizesBeforeStoring(t *testing.T) {
 		t.Errorf("stored %+v", labels.set)
 	}
 }
+
+// onceLANRepo answers one read; the request has run out of time by the next.
+type onceLANRepo struct {
+	stubLANRepo
+	reads int
+}
+
+func (o *onceLANRepo) Get(ctx context.Context) (*domain.LANConfig, error) {
+	if o.reads++; o.reads > 1 {
+		return nil, context.DeadlineExceeded
+	}
+	return o.stubLANRepo.Get(ctx)
+}
+
+func TestListDevices_SurvivesALostSecondRead(t *testing.T) {
+	u := deviceUsecase(&system.FakeDeviceSource{}, &stubLabels{})
+	u.LANRepo = &onceLANRepo{stubLANRepo: *u.LANRepo.(*stubLANRepo)}
+	if list, err := u.ListDevices(context.Background()); err != nil || !list.Enabled {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+}

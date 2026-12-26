@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -49,6 +50,10 @@ type VPNProfileView struct {
 	Priority int    `json:"priority"`
 	Weight   int    `json:"weight"`
 	WGSlot   *int   `json:"wg_slot"`
+	// Role is empty while it is off, and when the VPNs share the traffic.
+	Role domain.VPNRole `json:"role,omitempty"`
+	// NextRole is the one it gets when it is turned on.
+	NextRole domain.VPNRole `json:"next_role,omitempty"`
 	// Source is "nasnet" for the free VPN and "own" for everything else.
 	Source string `json:"source"`
 	// Server is the one in use out of Servers. Only a NasNet VPN has several.
@@ -222,6 +227,7 @@ func (u *networkUsecase) ListVPNProfiles(ctx context.Context) ([]VPNProfileView,
 		return nil, err
 	}
 	out := make([]VPNProfileView, 0, len(rows))
+	roles := u.vpnRolesOf(rows)
 	for i := range rows {
 		v, err := profileView(&rows[i])
 		if err != nil {
@@ -233,9 +239,14 @@ func (u *networkUsecase) ListVPNProfiles(ctx context.Context) ([]VPNProfileView,
 				CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt,
 				Unreadable: err.Error(),
 			})
-			continue
+		} else {
+			out = append(out, *v)
 		}
-		out = append(out, *v)
+		if v := &out[i]; v.Enabled {
+			v.Role = roles[v.ID]
+		} else {
+			v.NextRole = roles[v.ID]
+		}
 	}
 	return out, nil
 }
@@ -316,60 +327,180 @@ func (u *networkUsecase) CreateVPNProfile(ctx context.Context, req CreateVPNProf
 	return profileView(p)
 }
 
-func (u *networkUsecase) UpdateVPNProfile(ctx context.Context, id uint, req CreateVPNProfileRequest) (*VPNProfileView, error) {
+// UpdateVPNProfile stores a new name or config. A new config for one that is on
+// moves traffic, so that rides the apply pipeline and can be undone.
+func (u *networkUsecase) UpdateVPNProfile(ctx context.Context, id uint, req CreateVPNProfileRequest) (
+	*VPNProfileView, []domain.Verdict, *ApplyView, error) {
+
 	if u.VPNRepo == nil {
-		return nil, errors.New("no VPN storage configured")
+		return nil, nil, nil, errors.New("no VPN storage configured")
 	}
 	stored, err := u.VPNRepo.Get(ctx, id)
 	if err != nil {
-		return nil, err
-	}
-	// Editing a pool member is a routing change, so it goes through the same
-	// enable pipeline rather than mutating under a live device.
-	if stored.Enabled {
-		return nil, fmt.Errorf("%w: turn this VPN off before editing it", ErrValidationFailed)
+		return nil, nil, nil, err
 	}
 	if stored.Source == domain.VPNSourceNasNet {
-		return u.renameNasNetProfile(ctx, id, req)
+		v, err := u.renameNasNetProfile(ctx, id, req)
+		return v, nil, nil, err
 	}
 
-	cfg, err := configFromRequest(req)
-	if err != nil {
-		return nil, err
+	name := strings.TrimSpace(req.Name)
+	onlyName := name != "" && strings.TrimSpace(req.Raw) == "" && req.Config == nil
+	if name != "" {
+		stored.Name = name
 	}
-	cfg.SuggestedName = ""
+	var cfg *domain.WireGuardConfig
+	if !onlyName {
+		if cfg, err = configFromRequest(req); err != nil {
+			return nil, nil, nil, err
+		}
+		// A form sends the old address back, and the server may be another one now.
+		cfg.SuggestedName, cfg.PinnedEndpointIP = "", ""
+		old, err := decodeWGConfig(stored)
+		onlyName = err == nil && sameVPNConfig(old, cfg)
+	}
+	if onlyName {
+		if err := u.VPNRepo.Rename(ctx, id, stored.Name); err != nil {
+			return nil, nil, nil, err
+		}
+		v, err := profileView(stored)
+		return v, nil, nil, err
+	}
+
+	if stored.Enabled {
+		return u.changeVPNInUse(ctx, stored, cfg)
+	}
 	blob, err := json.Marshal(cfg)
 	if err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
 	stored.Config = string(blob)
-	if n := strings.TrimSpace(req.Name); n != "" {
-		stored.Name = n
-	}
 	if err := u.VPNRepo.Update(ctx, stored); err != nil {
-		return nil, err
+		return nil, nil, nil, err
 	}
-	return profileView(stored)
+	v, err := profileView(stored)
+	return v, nil, nil, err
 }
 
-func (u *networkUsecase) DeleteVPNProfile(ctx context.Context, id uint) error {
-	if u.VPNRepo == nil {
-		return errors.New("no VPN storage configured")
+// sameVPNConfig ignores what the panel adds by itself.
+func sameVPNConfig(a, b *domain.WireGuardConfig) bool {
+	bare := func(c domain.WireGuardConfig) string {
+		c.PinnedEndpointIP, c.Notices, c.SuggestedName = "", nil, ""
+		blob, _ := json.Marshal(c)
+		return string(blob)
 	}
+	return bare(*a) == bare(*b)
+}
+
+func (u *networkUsecase) changeVPNInUse(ctx context.Context, p *domain.VPNProfile, cfg *domain.WireGuardConfig) (
+	*VPNProfileView, []domain.Verdict, *ApplyView, error) {
+
+	enabled, err := u.VPNRepo.Enabled(ctx)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	others := slices.DeleteFunc(enabled, func(o domain.VPNProfile) bool { return o.ID == p.ID })
+	verdicts := poolVerdicts(cfg, others)
+	if !domain.Rejected(verdicts) {
+		if err := u.pinServer(ctx, cfg); err != nil {
+			verdicts = append(verdicts, unresolvedVerdict(cfg, err))
+		}
+	}
+	if domain.Rejected(verdicts) {
+		return nil, verdicts, nil, nil
+	}
+	blob, err := json.Marshal(cfg)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	p.Config = string(blob)
+	plan := system.Plan{Ops: append([]system.Op{{
+		Desc: fmt.Sprintf("store the new config of %q", p.Name),
+		Do:   func(ctx context.Context) error { return u.VPNRepo.Update(ctx, p) },
+	}}, u.refreshPoolOps()...)}
+	view, err := u.runVPNPlan(ctx, plan)
+	if err != nil {
+		return nil, verdicts, nil, err
+	}
+	v, err := profileView(p)
+	return v, verdicts, view, err
+}
+
+// refreshPoolOps bring the tunnels, the files and the routes in line with what is
+// stored now.
+func (u *networkUsecase) refreshPoolOps() []system.Op {
+	return []system.Op{
+		{Desc: "make the tunnel interfaces match", Do: u.applyVPNDevices},
+		{Desc: "render the uplink units and the routing table names", Do: u.renderAll},
+		{Desc: "route the foreign group into what is on, or blackhole it", Do: u.Reconcile},
+	}
+}
+
+// DeleteVPNProfile answers with a change to keep when the VPN was on.
+func (u *networkUsecase) DeleteVPNProfile(ctx context.Context, id uint) (*ApplyView, error) {
+	if u.VPNRepo == nil {
+		return nil, errors.New("no VPN storage configured")
+	}
+	p, err := u.VPNRepo.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	if !p.Enabled {
+		if err := u.dropVPN(ctx, p); err != nil {
+			return nil, err
+		}
+		return nil, nil
+	}
+	plan := system.Plan{Ops: append([]system.Op{{
+		Desc: fmt.Sprintf("turn %q off and delete it", p.Name),
+		Do: func(ctx context.Context) error {
+			if err := u.VPNRepo.SetEnabled(ctx, p.ID, false); err != nil {
+				return err
+			}
+			return u.dropVPN(ctx, p)
+		},
+	}}, u.refreshPoolOps()...)}
+	if p.Source == domain.VPNSourceNasNet && u.NasNetRepo != nil {
+		plan.Snapshot = func(ctx context.Context, snap *system.Snapshot) (err error) {
+			snap.NasNet, err = u.NasNetRepo.Get(ctx)
+			snap.NasNetCaptured = err == nil
+			return err
+		}
+	}
+	return u.runVPNPlan(ctx, plan)
+}
+
+func (u *networkUsecase) dropVPN(ctx context.Context, p *domain.VPNProfile) error {
 	// Held across both, or a claim in flight stores the profile again.
 	u.nasnetMu.Lock()
 	defer u.nasnetMu.Unlock()
-	p, err := u.VPNRepo.Get(ctx, id)
-	if err != nil {
-		return err
-	}
-	if err := u.VPNRepo.Delete(ctx, id); err != nil {
+	if err := u.VPNRepo.Delete(ctx, p.ID); err != nil {
 		return err
 	}
 	if p.Source == domain.VPNSourceNasNet {
 		return u.forgetNasNet(ctx)
 	}
 	return nil
+}
+
+// ResetVPNTraffic starts the total of one VPN again. Only the number people see:
+// the hours behind the dashboard stay.
+func (u *networkUsecase) ResetVPNTraffic(ctx context.Context, id uint) error {
+	if u.VPNRepo == nil || u.traffic == nil {
+		return errors.New("no VPN storage configured")
+	}
+	p, err := u.VPNRepo.Get(ctx, id)
+	if err != nil {
+		return err
+	}
+	ifName := ""
+	if p.WGSlot != nil {
+		ifName = system.WGLinkNameFor(*p.WGSlot)
+	}
+	return u.traffic.resetTotal(ctx, vpnOwner(tunnel{Profile: p}), ifName, time.Now(), func() map[string]system.LinkStat {
+		links, _ := u.flowSource().LinkStats(ctx)
+		return links
+	})
 }
 
 func configFromRequest(req CreateVPNProfileRequest) (*domain.WireGuardConfig, error) {
@@ -436,17 +567,58 @@ func sharedTunnelIP(a, b *domain.WireGuardConfig) string {
 	return ""
 }
 
-func (u *networkUsecase) EnableVPNProfile(ctx context.Context, id uint) ([]domain.Verdict, *ApplyView, error) {
-	return u.putVPNOn(ctx, id, false)
+// EnableVPNProfile adds a VPN to the ones that are on. An empty role gives it the
+// place it had before, or the last one.
+func (u *networkUsecase) EnableVPNProfile(ctx context.Context, id uint, role domain.VPNRole) ([]domain.Verdict, *ApplyView, error) {
+	if _, ok := role.Place(); !ok && role != "" {
+		return nil, nil, fmt.Errorf("%w: %q is not a role", ErrValidationFailed, role)
+	}
+	return u.putVPNOn(ctx, id, false, role)
 }
 
 // UseVPNProfile makes this the only VPN that is on, in one change: configs of
 // one provider often share an address, so they can never be on together.
 func (u *networkUsecase) UseVPNProfile(ctx context.Context, id uint) ([]domain.Verdict, *ApplyView, error) {
-	return u.putVPNOn(ctx, id, true)
+	return u.putVPNOn(ctx, id, true, "")
 }
 
-func (u *networkUsecase) putVPNOn(ctx context.Context, id uint, alone bool) ([]domain.Verdict, *ApplyView, error) {
+// poolVerdicts says what keeps cfg from being on together with others.
+func poolVerdicts(cfg *domain.WireGuardConfig, others []domain.VPNProfile) []domain.Verdict {
+	verdicts := []domain.Verdict{}
+	// Members carry the default route; anything narrower silently blackholes
+	// most of the LAN's foreign traffic.
+	if !domain.CoversDefaultRoute(cfg.Peer.AllowedIPs) {
+		verdicts = append(verdicts, domain.Verdict{Rule: "V32", Level: domain.LevelReject,
+			Message: fmt.Sprintf("This VPN only carries %s. A pool member has to carry "+
+				"everything (0.0.0.0/0).", strings.Join(cfg.Peer.AllowedIPs, ", "))})
+	}
+	if len(others) >= domain.MaxEnabledProfiles {
+		verdicts = append(verdicts, domain.Verdict{Rule: "V37", Level: domain.LevelReject,
+			Message: "All 8 tunnel slots are in use. Turn one off first."})
+	}
+	for i := range others {
+		other, err := decodeWGConfig(&others[i])
+		if err != nil {
+			continue
+		}
+		if cfg.ListenPort != 0 && cfg.ListenPort == other.ListenPort {
+			verdicts = append(verdicts, domain.Verdict{Rule: "V35", Level: domain.LevelReject,
+				Message: fmt.Sprintf("%q already listens on port %d.", others[i].Name, cfg.ListenPort)})
+		}
+		if addr := sharedTunnelIP(cfg, other); addr != "" {
+			verdicts = append(verdicts, domain.Verdict{Rule: "V36", Level: domain.LevelReject,
+				Message: fmt.Sprintf("%q already uses the tunnel address %s.", others[i].Name, addr)})
+		}
+	}
+	return verdicts
+}
+
+func unresolvedVerdict(cfg *domain.WireGuardConfig, err error) domain.Verdict {
+	return domain.Verdict{Rule: "V34", Level: domain.LevelReject,
+		Message: fmt.Sprintf("The endpoint %q could not be resolved: %v", hostOfEndpoint(cfg.Peer.Endpoint), err)}
+}
+
+func (u *networkUsecase) putVPNOn(ctx context.Context, id uint, alone bool, role domain.VPNRole) ([]domain.Verdict, *ApplyView, error) {
 	if u.VPNRepo == nil {
 		return nil, nil, errors.New("no VPN storage configured")
 	}
@@ -472,32 +644,7 @@ func (u *networkUsecase) putVPNOn(ctx context.Context, id uint, alone bool) ([]d
 		return nil, nil, fmt.Errorf("%w: %v", ErrValidationFailed, err)
 	}
 
-	verdicts := []domain.Verdict{}
-	// Members carry the default route; anything narrower silently blackholes
-	// most of the LAN's foreign traffic.
-	if !domain.CoversDefaultRoute(cfg.Peer.AllowedIPs) {
-		verdicts = append(verdicts, domain.Verdict{Rule: "V32", Level: domain.LevelReject,
-			Message: fmt.Sprintf("This VPN only carries %s. A pool member has to carry "+
-				"everything (0.0.0.0/0).", strings.Join(cfg.Peer.AllowedIPs, ", "))})
-	}
-	if len(enabled) >= domain.MaxEnabledProfiles {
-		verdicts = append(verdicts, domain.Verdict{Rule: "V37", Level: domain.LevelReject,
-			Message: "All 8 tunnel slots are in use. Turn one off first."})
-	}
-	for i := range enabled {
-		other, err := decodeWGConfig(&enabled[i])
-		if err != nil {
-			continue
-		}
-		if cfg.ListenPort != 0 && cfg.ListenPort == other.ListenPort {
-			verdicts = append(verdicts, domain.Verdict{Rule: "V35", Level: domain.LevelReject,
-				Message: fmt.Sprintf("%q already listens on port %d.", enabled[i].Name, cfg.ListenPort)})
-		}
-		if addr := sharedTunnelIP(cfg, other); addr != "" {
-			verdicts = append(verdicts, domain.Verdict{Rule: "V36", Level: domain.LevelReject,
-				Message: fmt.Sprintf("%q already uses the tunnel address %s.", enabled[i].Name, addr)})
-		}
-	}
+	verdicts := poolVerdicts(cfg, enabled)
 	if domain.Rejected(verdicts) {
 		return verdicts, nil, nil
 	}
@@ -516,16 +663,10 @@ func (u *networkUsecase) putVPNOn(ctx context.Context, id uint, alone bool) ([]d
 
 	// Resolve now, so the tunnel can come up later without a resolver — the
 	// foreign one lives inside the pool.
-	host, err := domain.ParseWGEndpoint(cfg.Peer.Endpoint)
-	if err != nil {
-		return nil, nil, fmt.Errorf("%w: %v", ErrValidationFailed, err)
-	}
 	// One that is on has its server already, and a lookup could only fail.
 	if !profile.Enabled {
 		if err := u.pinServer(ctx, cfg); err != nil {
-			verdicts = append(verdicts, domain.Verdict{Rule: "V34", Level: domain.LevelReject,
-				Message: fmt.Sprintf("The endpoint %q could not be resolved: %v", host, err)})
-			return verdicts, nil, nil
+			return append(verdicts, unresolvedVerdict(cfg, err)), nil, nil
 		}
 	}
 
@@ -558,7 +699,7 @@ func (u *networkUsecase) putVPNOn(ctx context.Context, id uint, alone bool) ([]d
 					return err
 				}
 				// At position 0 it would take the traffic off the first one.
-				return u.appendToChain(ctx, profile.ID)
+				return u.joinChain(ctx, profile.ID, role)
 			},
 		},
 		system.Op{
@@ -1111,10 +1252,11 @@ func (u *networkUsecase) VPNStatus(ctx context.Context) (*VPNPoolStatusView, err
 	for _, n := range u.currentPoolNexthops() {
 		inPool[n.OifName] = true
 	}
+	places := placesOf(pool)
 	for _, t := range pool.Tunnels {
 		tv := TunnelStatusView{
 			ProfileID: t.Profile.ID, Name: t.Profile.Name, IfName: t.IfName,
-			Position: t.Profile.Priority,
+			Position: places[t.Profile.ID],
 			MTU:      t.Config.MTU, KeepaliveSecs: t.Config.Peer.PersistentKeepalive,
 			InPool: inPool[t.IfName],
 		}

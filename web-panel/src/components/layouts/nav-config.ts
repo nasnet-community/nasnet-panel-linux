@@ -24,7 +24,6 @@ export const DASHBOARD: NavItem = { label: "Dashboard", key: "dashboard", href: 
 const WAN: NavItem = { label: "WAN", key: "wan", href: "/wan", icon: Cable }
 const LAN: NavItem = { label: "LAN", key: "lan", href: "/lan", icon: Network }
 const WIFI: NavItem = { label: "WIFI", key: "wifi", href: "/wifi", icon: Wifi }
-const VPN: NavItem = { label: "VPN", key: "vpn", href: "/vpn", icon: Shield }
 // For people away from home. Not SERVER, which is this machine when it isn't a router.
 const VPN_SERVER: NavItem = { label: "VPN server", key: "vpnServer", href: "/vpn-server", icon: Smartphone }
 const SUBSCRIPTIONS: NavItem = { label: "Subscriptions", key: "subscriptions", href: "/subscriptions", icon: KeyRound }
@@ -38,8 +37,8 @@ const FLOW: NavItem = { label: "Traffic flow", key: "flow", href: "/router/flow"
 
 const TABS: Record<PanelRole, Record<PanelMode, NavItem[]>> = {
     router: {
-        easy: [DASHBOARD, WAN, LAN, WIFI, VPN, VPN_SERVER],
-        advanced: [DASHBOARD, WAN, LAN, WIFI, VPN, VPN_SERVER, SUBSCRIPTIONS, NODES, HOSTS, CERTIFICATES, LOGS],
+        easy: [DASHBOARD, WAN, LAN, WIFI, VPN_SERVER],
+        advanced: [DASHBOARD, WAN, LAN, WIFI, VPN_SERVER, SUBSCRIPTIONS, NODES, HOSTS, CERTIFICATES, LOGS],
     },
     server: {
         easy: [DASHBOARD, SUBSCRIPTIONS, SERVER],
@@ -102,13 +101,14 @@ const MACHINE_PAGES: NavItem[] = [
     { label: "This router: Terminal", paletteKey: "serverTerminal", href: "/server?tab=terminal", icon: Server },
 ]
 
+const WAN_VPN: NavItem = { label: "WAN: Starlink Masking VPN Client", paletteKey: "wanVpn", href: "/wan#vpn", icon: Shield }
 const PORT_FORWARDS: NavItem = { label: "LAN: Port forwards", paletteKey: "lanForwards", href: "/lan#forwards", icon: Network }
 
 const REST: NavItem[] = [...LOG_PAGES, USERS_ITEM, ...USER_GROUPS, ALERTS_ITEM, SETTINGS_ITEM, BACKUP_ITEM]
 
 const PALETTE_PAGES: Record<PanelRole, NavItem[]> = {
     router: [
-        DASHBOARD, WAN, LAN, PORT_FORWARDS, WIFI, VPN, VPN_SERVER, SUBSCRIPTIONS, NODES, HOSTS, CERTIFICATES,
+        DASHBOARD, WAN, WAN_VPN, LAN, PORT_FORWARDS, WIFI, VPN_SERVER, SUBSCRIPTIONS, NODES, HOSTS, CERTIFICATES,
         ...REST, FLOW, ...MACHINE_PAGES,
     ],
     server: [DASHBOARD, SUBSCRIPTIONS, NODES, HOSTS, CERTIFICATES, ...REST, ...MACHINE_PAGES],
@@ -137,7 +137,7 @@ export function navItemWords(item: NavItem, role: PanelRole): string {
 }
 
 const GO_KEYS: Record<PanelRole, Record<string, string>> = {
-    router: { d: "/dashboard", w: "/wan", l: "/lan", i: "/wifi", v: "/vpn", s: "/subscriptions", n: "/nodes", u: "/users" },
+    router: { d: "/dashboard", w: "/wan", l: "/lan", i: "/wifi", v: "/wan#vpn", s: "/subscriptions", n: "/nodes", u: "/users" },
     server: { d: "/dashboard", s: "/subscriptions", n: "/nodes", u: "/users" },
 }
 

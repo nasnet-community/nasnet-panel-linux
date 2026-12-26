@@ -90,6 +90,9 @@ type stubUsecase struct {
 	vpnRolePrio   int
 	vpnRoleWeight int
 	vpnRoleErr    error
+	vpnRole       domain.VPNRole
+	vpnResetID    uint
+	vpnResetErr   error
 
 	vpnTransportID  uint
 	vpnTransportKey string
@@ -195,17 +198,28 @@ func (s *stubUsecase) CreateVPNProfile(_ context.Context, req usecase.CreateVPNP
 	return &usecase.VPNProfileView{ID: 1, Name: req.Name}, nil
 }
 
-func (s *stubUsecase) UpdateVPNProfile(_ context.Context, id uint, req usecase.CreateVPNProfileRequest) (*usecase.VPNProfileView, error) {
+func (s *stubUsecase) UpdateVPNProfile(_ context.Context, id uint, req usecase.CreateVPNProfileRequest) (
+	*usecase.VPNProfileView, []domain.Verdict, *usecase.ApplyView, error) {
 	s.vpnCreated = &req
 	if s.vpnCreateErr != nil {
-		return nil, s.vpnCreateErr
+		return nil, nil, nil, s.vpnCreateErr
 	}
-	return &usecase.VPNProfileView{ID: id, Name: req.Name}, nil
+	return &usecase.VPNProfileView{ID: id, Name: req.Name}, s.vpnVerdicts, s.vpnApplyView, nil
 }
 
-func (s *stubUsecase) DeleteVPNProfile(_ context.Context, id uint) error {
+func (s *stubUsecase) DeleteVPNProfile(_ context.Context, id uint) (*usecase.ApplyView, error) {
 	s.vpnDeletedID = id
-	return s.vpnDeleteErr
+	return s.vpnApplyView, s.vpnDeleteErr
+}
+
+func (s *stubUsecase) ResetVPNTraffic(_ context.Context, id uint) error {
+	s.vpnResetID = id
+	return s.vpnResetErr
+}
+
+func (s *stubUsecase) SetVPNRole(_ context.Context, id uint, role domain.VPNRole) error {
+	s.vpnRoleID, s.vpnRole = id, role
+	return s.vpnRoleErr
 }
 
 func (s *stubUsecase) ParseVPNInput(_ context.Context, raw string) (*domain.WireGuardConfig, []domain.Verdict, error) {
@@ -220,8 +234,8 @@ func (s *stubUsecase) GenerateVPNKeypair() (string, string, error) {
 	return "private", "public", nil
 }
 
-func (s *stubUsecase) EnableVPNProfile(_ context.Context, id uint) ([]domain.Verdict, *usecase.ApplyView, error) {
-	s.vpnEnabledID = id
+func (s *stubUsecase) EnableVPNProfile(_ context.Context, id uint, role domain.VPNRole) ([]domain.Verdict, *usecase.ApplyView, error) {
+	s.vpnEnabledID, s.vpnRole = id, role
 	return s.vpnVerdicts, s.vpnApplyView, s.vpnApplyErr
 }
 

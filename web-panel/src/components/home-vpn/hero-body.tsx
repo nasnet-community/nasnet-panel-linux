@@ -28,7 +28,7 @@ export function HeroBody({ data, noLine }: BodyProps) {
     const { t } = useTranslation("homeVpn")
     switch (data.kind) {
         case "switched_off": return noLine ? <p className="text-sm text-text-secondary">{t("off.noLine")}</p> : null
-        case "vpn_down": return <div><Button asChild className={MAIN}><Link to="/vpn">{t("vpnDown.open")}</Link></Button></div>
+        case "vpn_down": return <div><Button asChild className={MAIN}><Link to="/wan#vpn">{t("vpnDown.open")}</Link></Button></div>
         case "line_down": return <div><Button asChild className={MAIN}><Link to="/wan">{t("lineDown.open")}</Link></Button></div>
         case "port_closed": return <PortClosed data={data} />
         case "address_changed": return <NewAddress data={data} />

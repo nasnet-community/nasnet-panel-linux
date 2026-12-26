@@ -13,7 +13,7 @@ NasNet Panel runs a Linux machine as a **router** or as a **VPN server**. Pick t
 - 🌐 [WAN ports and health](./router/wan.md): internet lines, health checks, failover
 - 🏠 [Local network](./router/lan.md): LAN ports, DHCP, DNS, connected devices
 - 📶 [Wi-Fi](./router/wifi.md): access point, or Wi-Fi as an uplink
-- 🔒 [VPN](./router/vpn.md): WireGuard VPNs and how traffic uses them
+- 🔒 [Starlink Masking VPN Client](./router/vpn.md): WireGuard VPNs, their roles and failover
 - 🔀 [Port forwards](./router/port-forwards.md): reach a device from outside
 
 ## ☁️ VPN server

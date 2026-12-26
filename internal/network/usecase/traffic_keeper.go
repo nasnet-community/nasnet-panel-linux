@@ -2,7 +2,10 @@ package usecase
 
 import (
 	"context"
+	"errors"
+	"maps"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -84,6 +87,12 @@ type VPNDrop struct {
 	TakenOverBy string `json:"taken_over_by"`
 }
 
+// vpnTotal is what one VPN carried, and since when that is counted.
+type vpnTotal struct {
+	byteCount
+	since int64
+}
+
 // trafficKeeper turns what the health loop reads into hours and spans.
 type trafficKeeper struct {
 	mu     sync.Mutex
@@ -102,6 +111,8 @@ type trafficKeeper struct {
 	pending map[hourKey]byteCount
 	today   map[trafficKey]byteCount
 	day     int64
+	totals  map[string]vpnTotal  // by profile ID, until someone resets it
+	skip    map[string]byteCount // moved before a reset, not read by a tick yet
 
 	open     map[string]*domain.PathSpan
 	closed   []*domain.PathSpan // not written yet
@@ -118,6 +129,7 @@ func newTrafficKeeper(repo repository.TrafficRepository) *trafficKeeper {
 		repo: repo, owed: map[string]byteCount{}, rates: map[trafficKey]byteCount{},
 		pending: map[hourKey]byteCount{}, today: map[trafficKey]byteCount{},
 		open: map[string]*domain.PathSpan{}, unknown: map[string]time.Time{}, before: map[string]bool{},
+		totals: map[string]vpnTotal{}, skip: map[string]byteCount{},
 	}
 	k.bootID, k.bootAt = system.Boot()
 	return k
@@ -154,7 +166,7 @@ func (k *trafficKeeper) tick(ctx context.Context, t trafficTick) {
 	}
 
 	if moved || newHour || t.at.Sub(k.lastFlush) >= trafficFlushEvery {
-		k.flush(ctx, t.at)
+		_ = k.flush(ctx, t.at)
 	}
 	if moved {
 		k.findDrop(ctx, t.at)
@@ -191,6 +203,9 @@ func (k *trafficKeeper) load(ctx context.Context, now time.Time) bool {
 	if err != nil {
 		return false
 	}
+	if k.totals, err = k.storedTotals(ctx); err != nil {
+		return false
+	}
 	for _, c := range counters {
 		k.stored[c.IfName] = c
 		k.rebooted = k.rebooted || c.BootID != k.bootID
@@ -208,6 +223,86 @@ func (k *trafficKeeper) load(ctx context.Context, now time.Time) bool {
 	k.loaded = true
 	k.findDrop(ctx, now)
 	return true
+}
+
+// storedTotals starts from the kept hours on the first run that has totals, so an
+// update doesn't show zero for a VPN that carried traffic for weeks.
+func (k *trafficKeeper) storedTotals(ctx context.Context) (map[string]vpnTotal, error) {
+	out := map[string]vpnTotal{}
+	rows, err := k.repo.VPNTotals(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for _, r := range rows {
+		out[strconv.FormatUint(uint64(r.ProfileID), 10)] = vpnTotal{byteCount{r.RxBytes, r.TxBytes}, r.SinceUnix}
+	}
+	if len(rows) > 0 {
+		return out, nil
+	}
+	hours, err := k.repo.HoursSince(ctx, 0, domain.TrafficVPN)
+	for _, h := range hours { // oldest first
+		t, ok := out[h.Subject]
+		if !ok {
+			t.since = h.HourUnix
+		}
+		t.byteCount = t.plus(byteCount{h.RxBytes, h.TxBytes})
+		out[h.Subject] = t
+	}
+	return out, err
+}
+
+func (k *trafficKeeper) addTotal(owner string, n byteCount, from time.Time) {
+	s := k.skip[owner]
+	left := byteCount{max(s.rx-n.rx, 0), max(s.tx-n.tx, 0)}
+	n = byteCount{max(n.rx-s.rx, 0), max(n.tx-s.tx, 0)}
+	if k.skip[owner] = left; left == (byteCount{}) {
+		delete(k.skip, owner)
+	}
+	t, ok := k.totals[owner]
+	if !ok {
+		t.since = from.Unix()
+	}
+	t.byteCount = t.plus(n)
+	k.totals[owner] = t
+}
+
+// resetTotal starts one VPN's total again and writes it at once, or a power cut
+// would bring the old one back. read gives its interface as it is now.
+func (k *trafficKeeper) resetTotal(ctx context.Context, owner, ifName string, now time.Time,
+	read func() map[string]system.LinkStat) error {
+	k.mu.Lock()
+	defer k.mu.Unlock()
+	if !k.load(ctx, now) {
+		return errors.New("the traffic counted so far can't be read")
+	}
+	old, had := k.totals[owner]
+	oldSkip, skipped := k.skip[owner]
+	delete(k.skip, owner)
+	// Under the lock, so no tick counts in between.
+	if seen, ok := k.seen[ifName]; ok && seen.owner == owner {
+		if cur, ok := read()[ifName]; ok && cur.Index == seen.stat.Index {
+			k.skip[owner] = innerBytes(counterDelta(seen.stat, cur))
+		}
+	}
+	k.totals[owner] = vpnTotal{since: now.Unix()}
+	if err := k.flush(ctx, now); err != nil {
+		if delete(k.totals, owner); had {
+			k.totals[owner] = old
+		}
+		if delete(k.skip, owner); skipped {
+			k.skip[owner] = oldSkip
+		}
+		return err
+	}
+	return nil
+}
+
+// innerBytes is what went through a tunnel without WireGuard's own part.
+func innerBytes(d system.LinkStat) byteCount {
+	return byteCount{
+		max(int64(d.RxBytes)-wgCounted*int64(d.RxPackets), 0),
+		max(int64(d.TxBytes)-wgCounted*int64(d.TxPackets), 0),
+	}
 }
 
 func (k *trafficKeeper) count(t trafficTick) {
@@ -250,11 +345,9 @@ func (k *trafficKeeper) count(t trafficTick) {
 		if !ok {
 			continue
 		}
-		inner := byteCount{
-			max(int64(d.RxBytes)-wgCounted*int64(d.RxPackets), 0),
-			max(int64(d.TxBytes)-wgCounted*int64(d.TxPackets), 0),
-		}
+		inner := innerBytes(d)
 		add(domain.TrafficVPN, tn.owner, inner, from)
+		k.addTotal(tn.owner, inner, from)
 		add(domain.TrafficPath, domain.PathForeign, inner, from)
 		carried[tn.rides] = carried[tn.rides].plus(byteCount{
 			int64(d.RxBytes) + wgOnLine*int64(d.RxPackets),
@@ -438,9 +531,9 @@ func (k *trafficKeeper) close(subject string) {
 	delete(k.before, subject)
 }
 
-func (k *trafficKeeper) flush(ctx context.Context, now time.Time) {
+func (k *trafficKeeper) flush(ctx context.Context, now time.Time) error {
 	if k.repo == nil || !k.loaded {
-		return
+		return nil
 	}
 	hours := make([]domain.TrafficHour, 0, len(k.pending))
 	for h, n := range k.pending {
@@ -457,23 +550,30 @@ func (k *trafficKeeper) flush(ctx context.Context, now time.Time) {
 			fresh = append(fresh, s)
 		}
 	}
+	totals := make([]domain.VPNTraffic, 0, len(k.totals))
+	for owner, t := range k.totals {
+		if id, err := strconv.ParseUint(owner, 10, 64); err == nil {
+			totals = append(totals, domain.VPNTraffic{ProfileID: uint(id), RxBytes: t.rx, TxBytes: t.tx, SinceUnix: t.since})
+		}
+	}
 	k.lastFlush = now
-	if err := k.repo.Flush(ctx, hours, spans, k.counters); err != nil {
+	if err := k.repo.Flush(ctx, hours, spans, k.counters, totals); err != nil {
 		// An ID from a write that was undone may go to another row.
 		for _, s := range fresh {
 			s.ID = 0
 		}
 		logger.GetLogger().WithError(err).Warn("[Network] could not store traffic, trying again later")
-		return
+		return err
 	}
 	k.pending, k.closed = map[hourKey]byteCount{}, nil
+	return nil
 }
 
 // Flush writes what is still in memory, for a shutdown.
 func (k *trafficKeeper) Flush(ctx context.Context) {
 	k.mu.Lock()
 	defer k.mu.Unlock()
-	k.flush(ctx, time.Now())
+	_ = k.flush(ctx, time.Now())
 }
 
 // spansSince joins what is stored with what isn't yet. The caller holds mu.
@@ -566,6 +666,7 @@ type trafficNow struct {
 	at    time.Time
 	rates map[trafficKey]byteCount
 	today map[trafficKey]byteCount
+	total map[string]vpnTotal
 	open  map[string]domain.PathSpan
 	drop  *VPNDrop
 }
@@ -574,7 +675,7 @@ func (k *trafficKeeper) now(at time.Time) trafficNow {
 	k.mu.Lock()
 	defer k.mu.Unlock()
 	out := trafficNow{at: k.lastAt, rates: map[trafficKey]byteCount{},
-		today: map[trafficKey]byteCount{}, open: map[string]domain.PathSpan{}, drop: k.drop}
+		today: map[trafficKey]byteCount{}, total: maps.Clone(k.totals), open: map[string]domain.PathSpan{}, drop: k.drop}
 	if at.Sub(k.lastAt) < rateFreshFor {
 		for key, r := range k.rates {
 			out.rates[key] = r

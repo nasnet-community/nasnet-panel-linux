@@ -1293,7 +1293,7 @@
       "order": "{{count}} VPN، به ترتیب",
       "spread": "{{count}} VPN، با هم",
       "fastest": "{{count}} VPN، اول سریع ترین",
-      "detail": "ترتیب، خط ها و بررسی ها در صفحه VPN هستند.",
+      "detail": "نقش ها، خط ها و بررسی ها در صفحه WAN هستند.",
       "open": "باز کردن VPN"
     },
     "forwards": {

@@ -135,8 +135,8 @@ describe("signing in", () => {
 describe("old addresses", () => {
     it.each([
         ["/router", "/wan"], ["/router?tab=ports", "/wan"], ["/router?tab=lan", "/lan"], ["/router?tab=wifi", "/wifi"],
-        ["/router?tab=vpn", "/vpn"], ["/router?tab=forwards", "/lan#forwards"], ["/router?tab=lan&q=tv", "/lan?q=tv"],
-        ["/router?tab=gone", "/wan"], ["/network", "/wan"], ["/network?tab=vpn", "/vpn"], ["/network/flow?dst=1.1.1.1", "/router/flow?dst=1.1.1.1"],
+        ["/router?tab=vpn", "/wan#vpn"], ["/vpn", "/wan#vpn"], ["/vpn?add=1", "/wan?add=vpn#vpn"], ["/router?tab=forwards", "/lan#forwards"], ["/router?tab=lan&q=tv", "/lan?q=tv"],
+        ["/router?tab=gone", "/wan"], ["/network", "/wan"], ["/network?tab=vpn", "/wan#vpn"], ["/network/flow?dst=1.1.1.1", "/router/flow?dst=1.1.1.1"],
     ])("%s goes to %s", async (from, to) => {
         await open(from)
         await waitFor(() => expect(at()).toBe(to))
