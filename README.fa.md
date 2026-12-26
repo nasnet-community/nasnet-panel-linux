@@ -1,12 +1,38 @@
-<div dir="rtl" align="right">
+<div align="center" dir="rtl">
+
+<img src="docs/assets/readme/logo.png" alt="NasNet Panel" width="160" />
 
 # NasNet Panel
 
-**فارسی** · [English](./README.md)
+**یک پنل وب که دستگاه لینوکسی را به روتر یا سرور VPN تبدیل می کند.**<br />
+همه چیز در یک برنامه است (API با Go و پنل وب با React) و با یک دستور روی دستگاهی در خانه یا روی یک VPS نصب می شود.
 
-نرم افزار NasNet Panel یک دستگاه لینوکسی را به روتر یا سرور VPN تبدیل می کند و برای اداره آن، یک پنل وب در اختیارتان می گذارد.
+[![CI](https://github.com/nasnet-community/nasnet-panel-linux/actions/workflows/ci.yml/badge.svg)](https://github.com/nasnet-community/nasnet-panel-linux/actions/workflows/ci.yml)
+[![Release](https://github.com/nasnet-community/nasnet-panel-linux/actions/workflows/release.yml/badge.svg)](https://github.com/nasnet-community/nasnet-panel-linux/actions/workflows/release.yml)
+[![Latest Release](https://img.shields.io/github/v/release/nasnet-community/nasnet-panel-linux?display_name=tag&sort=semver)](https://github.com/nasnet-community/nasnet-panel-linux/releases)
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
+[![Node](https://img.shields.io/badge/Node-24-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Go](https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white)](https://go.dev/)
+[![Router: Ubuntu 24.04](https://img.shields.io/badge/Router-Ubuntu%2024.04-E95420?logo=ubuntu&logoColor=white)](docs/installation.md)
+[![VPN server: Debian or Ubuntu](https://img.shields.io/badge/VPN%20server-Debian%20%7C%20Ubuntu-A81D33?logo=debian&logoColor=white)](docs/installation.md)
+[![Architectures](https://img.shields.io/badge/arch-amd64%20%7C%20arm64-2496ED)](https://github.com/nasnet-community/nasnet-panel-linux/releases)
 
-![داشبورد NasNet Panel](docs/assets/panel-dashboard.png)
+[English](README.md) - فارسی
+
+[وب سایت](https://www.joinnasnet.com/fa/) - [امکانات](#features) - [تصویرها](#screenshots) - [نصب](#install) - [مستندات](#documentation) - [توسعه](#development) - [مجوز](#license)
+
+</div>
+
+---
+
+<div dir="rtl" align="right">
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/dashboard-fa-dark.webp" />
+  <img src="docs/assets/readme/dashboard-fa-light.webp" alt="داشبورد NasNet Panel روی یک روتر" width="100%" />
+</picture>
+
+<a id="install"></a>
 
 ## 🚀 نصب
 
@@ -38,7 +64,46 @@ bash <(curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-pane
 
 قدم های بعدی در [شروع به کار](docs/getting-started.fa.md) آمده است. برای نصب با دامنه، با Docker یا به شکل آفلاین، [راهنمای نصب](docs/installation.md) را ببینید.
 
+<a id="features"></a>
+
 ## ✨ امکانات
+
+<a id="screenshots"></a>
+
+<table dir="rtl">
+<tr>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/setup-fa-dark.webp" />
+  <img src="docs/assets/readme/setup-fa-light.webp" alt="صفحه اول راه اندازی NasNet Panel" width="100%" />
+</picture>
+<p align="center"><b>راه اندازی</b><br />یک راهنما دستگاه را قدم به قدم آماده می کند.</p>
+</td>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/devices-fa-dark.webp" />
+  <img src="docs/assets/readme/devices-fa-light.webp" alt="صفحه شبکه محلی با فهرست دستگاه ها" width="100%" />
+</picture>
+<p align="center"><b>دستگاه ها</b><br />چه دستگاه هایی به شبکه محلی وصل هستند.</p>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/wifi-fa-dark.webp" />
+  <img src="docs/assets/readme/wifi-fa-light.webp" alt="صفحه وای فای" width="100%" />
+</picture>
+<p align="center"><b>وای فای</b><br />پخش وای فای، یا استفاده از آن به عنوان خط اینترنت.</p>
+</td>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/server-fa-dark.webp" />
+  <img src="docs/assets/readme/server-fa-light.webp" alt="داشبورد یک سرور VPN با کاربرهای آن" width="100%" />
+</picture>
+<p align="center"><b>سرور VPN</b><br />کاربرها و مصرفشان روی یک سرور اجاره ای.</p>
+</td>
+</tr>
+</table>
 
 ### 📡 در نقش روتر
 
@@ -71,6 +136,8 @@ bash <(curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-pane
 
 > 💡 بعد از نصب، دستور `nasnet` را روی همان دستگاه اجرا کنید. به روزرسانی، پشتیبان گیری، دیدن لاگ ها و تغییر رمز عبور از منوی آن انجام می شود.
 
+<a id="documentation"></a>
+
 ## 📚 مستندات
 
 جز «شروع به کار»، بقیه صفحه ها فعلاً فقط به انگلیسی هستند.
@@ -84,9 +151,13 @@ bash <(curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-pane
 
 فهرست کامل صفحه ها در [docs/](docs/README.md) است.
 
+<a id="development"></a>
+
 ## 🧑‍💻 توسعه
 
 بخش اصلی برنامه با Go و پنل وب با React نوشته شده و نصب کننده آن یک اسکریپت bash است. برای ساختن و اجرای پروژه از روی سورس، [راهنمای توسعه](docs/development.md) و برای آشنایی با ساختار کد، [معماری](docs/reference/architecture.md) را ببینید.
+
+<a id="license"></a>
 
 ## 📄 مجوز
 
