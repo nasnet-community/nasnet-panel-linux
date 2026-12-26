@@ -1134,6 +1134,9 @@ restore_round_trip() {
     else
         sed 's/subscriptions/other/' "$good" > "$bad"; refused "$bad" 'another database' || return 1
         sed '0,/^SET /s//\\! touch pwned\nSET /' "$good" > "$bad"; refused "$bad" 'a psql command' || return 1
+        sed '0,/^SET /s//SELECT 1; \\! touch pwned\nSET /' "$good" > "$bad"; refused "$bad" 'a psql command in a line' || return 1
+        sed "0,/^SET /s//SELECT '\nCOPY t FROM stdin;\n'; \\\\! touch pwned\nSET /" "$good" > "$bad"; refused "$bad" 'a psql command behind a quote' || return 1
+        sed '0,/^SET /s//SELECT 1; COMMIT;\nSET /' "$good" > "$bad"; refused "$bad" 'a COMMIT in a line' || return 1
         sed 's/^CREATE TABLE public.users/CREATE TABLE public.oops (id nonsense);\n&/' "$good" > "$bad"; refused "$bad" 'an SQL error' || return 1
         contains 'The old data is back' "$PROJECT_DIR/out" || return 1
     fi
@@ -1260,6 +1263,133 @@ test_delete_service_leaves_no_open_router() {
         done
     done
 }
+# An install with saved data that stopped halfway goes on with that data.
+test_saved_copy_survives_a_broken_install() {
+    skip_data_test sqlite && return 0
+    data_fixture sqlite
+    action_uninstall --yes > /dev/null || return 1
+    local copy tries=0; copy=$(latest_saved_copy)
+    wizard_validate_access() { :; }; wizard_confirm_install() { :; }; wizard_saved_settings() { :; }; wizard_prepare_prereqs() { :; }
+    arrow_menu() { case "$1" in 'An earlier'*) printf -v "$2" 0 ;; *) printf -v "$2" 2 ;; esac; }
+    wizard_default_settings() { fail 'starts empty'; exit 1; }
+    wizard_apply_install() {
+        tries=$((tries + 1)); echo "copy ${WIZ_SAVED_COPY:-none}" >> "$EVENT_LOG"
+        WIZ_ADMIN_HASH=x; WIZ_JWT_SECRET=x; WIZ_ACME_CACHE_DIR=x; WIZ_PROM_TARGET=x; WIZ_INSTALL_STATUS=pending; wizard_write_env systemd test || return 1
+        [[ $tries -gt 1 ]] || return 1
+        restore_database() { echo "restored $1" >> "$EVENT_LOG"; }
+        wizard_restore_saved_database && return 1
+    }
+    INSTALL_USE_COPY=true
+    if wizard_install > "$PROJECT_DIR/out" 2>&1; then return 1; fi
+    contains "copy $copy" "$EVENT_LOG" || { cat "$PROJECT_DIR/out"; return 1; }
+    # "nasnet install", as the message says
+    INSTALL_USE_COPY=false; : > "$EVENT_LOG"
+    if wizard_install > "$PROJECT_DIR/out" 2>&1; then return 1; fi
+    contains "copy $copy" "$EVENT_LOG" && contains "restored $copy/database.db" "$EVENT_LOG" && contains 'Going on with the data' "$PROJECT_DIR/out" || { cat "$PROJECT_DIR/out"; return 1; }
+    # it is in now, so a third try leaves it alone
+    : > "$EVENT_LOG"
+    if wizard_install > "$PROJECT_DIR/out" 2>&1; then return 1; fi
+    contains 'copy none' "$EVENT_LOG" || return 1
+    # a whole panel is never written over, and that is said
+    sed -i.bak 's/^INSTALL_STATUS=.*/INSTALL_STATUS=complete/' "$ENV_FILE"; INSTALL_USE_COPY=true; : > "$EVENT_LOG"
+    if wizard_install > "$PROJECT_DIR/out" 2>&1; then return 1; fi
+    contains 'would replace its data' "$PROJECT_DIR/out" && absent copy "$EVENT_LOG"
+}
+# An offline machine has no sqlite3 tool. The panel's own program reads the journal.
+test_restore_without_sqlite3() {
+    skip_data_test sqlite && return 0
+    local PANEL_SQL="${PANEL_SQL/TABLE settings/TABLE \`settings\`}" # as the panel makes it
+    data_fixture sqlite
+    local good="$PROJECT_DIR/good.db" real; real=$(command -v sqlite3)
+    sqlite3 "$DB_PATH" "INSERT INTO settings VALUES ('v2', 'x')"; cp "$DB_PATH" "$good"
+    set_value current
+    # a panel that was killed: its last change is only in the journal
+    "$real" "$DB_PATH" "PRAGMA journal_mode=WAL; PRAGMA wal_autocheckpoint=0; UPDATE settings SET value='newest' WHERE key='v';" ".shell cp '$DB_PATH-wal' '$PROJECT_DIR/wal'" > /dev/null
+    "$real" "$DB_PATH" "PRAGMA journal_mode=DELETE; UPDATE settings SET value='current' WHERE key='v'; PRAGMA journal_mode=WAL;" > /dev/null; cp "$PROJECT_DIR/wal" "$DB_PATH-wal"
+    command() { if [[ "$*" == '-v sqlite3' ]]; then return 1; fi; builtin command "$@"; }
+    sqlite3() { echo 'no such tool' >&2; return 127; }
+    _stored_setting() { :; }; _health_ok() { true; }; docker() { return 1; }
+    systemctl() { echo "systemctl $*" >> "$EVENT_LOG"; }
+    restore_database "$good" same-machine > "$PROJECT_DIR/out" 2>&1 || { cat "$PROJECT_DIR/out"; return 1; }
+    [[ "$("$real" "$DB_PATH" "SELECT value FROM settings WHERE key='v'")" == old && ! -e "$DB_PATH-wal" ]] || { fail 'not restored'; return 1; }
+    local safety; safety=$(ls "$BACKUP_DIR"/pre_restore_*.db)
+    [[ -s "$safety-wal" ]] || { fail 'the safety copy lost what was in the journal'; return 1; }
+    # the panel stops for the copy
+    [[ "$(grep -n 'stop nasnet' "$EVENT_LOG" | head -1 | cut -d: -f1)" -lt "$(grep -n 'start nasnet' "$EVENT_LOG" | head -1 | cut -d: -f1)" ]] || return 1
+    # and back again, journal and all
+    : > "$EVENT_LOG"
+    restore_database "$safety" same-machine > "$PROJECT_DIR/out" 2>&1 || { cat "$PROJECT_DIR/out"; return 1; }
+    cmp -s "$safety-wal" "$DB_PATH-wal" || { fail 'the journal stayed behind'; return 1; }
+}
+# The forwarder runs the panel's program while it is replaced.
+test_running_program_is_replaced() {
+    local dir="$PROJECT_DIR/bin" pid
+    mkdir -p "$dir"; cp "$(command -v sleep)" "$dir/panel"; echo new > "$PROJECT_DIR/new"
+    "$dir/panel" 30 & pid=$!
+    sudo() { "$@"; }
+    put_program "$PROJECT_DIR/new" "$dir/panel" || { kill $pid; return 1; }
+    [[ "$(cat "$dir/panel")" == new && -x "$dir/panel" && ! -e "$dir/panel.new" ]] || { kill $pid; return 1; }
+    eval "$(sed -n '/^put_program() {/,/^}/p' "$ROOT/scripts/offline-install.sh")"
+    rm "$dir/panel"; cp "$(command -v sleep)" "$dir/panel"; "$dir/panel" 30 & kill $pid; pid=$!
+    put_program "$PROJECT_DIR/new" "$dir/panel"; local status=$?
+    kill $pid; [[ $status -eq 0 && "$(cat "$dir/panel")" == new ]] || return 1
+    # no other way to write a program anywhere
+    if grep -nE '(^| )cp .*(bin/nasnet-panel|bin/nasnet-tool|nasnet-agent-|"\$dest)"?$' "$ROOT/scripts/offline-install.sh" "$ROOT/nasnet-tool.sh" | grep -v ROLLBACK_DIR; then fail 'copied over'; return 1; fi
+}
+test_offline_rollback_says_when_it_fails() {
+    local script="$ROOT/scripts/offline-install.sh" broken
+    PGSQL_INSTALL_DIR="$PROJECT_DIR/pgsql"; ROLLBACK_DIR="$INSTALL_DIR/rollback"; BACKEND_SERVICE=nasnet-panel; PGSQL_SERVICE=nasnet-postgresql
+    eval "$(sed -n '/^put_program() {/,/^}/p;/^restore_dir() {/,/^}/p;/^do_rollback() {/,/^}/p' "$script")"
+    header() { echo "$*"; }; ok() { echo "ok $*"; }; info() { :; }; warn() { :; }; fail() { echo "fail $*"; }; sleep() { :; }; curl() { :; }
+    systemctl() { echo "systemctl $*" >> "$EVENT_LOG"; [[ "$broken" != start || "$1 $2" != "start nasnet-panel" ]]; }
+    for broken in none program xray start; do
+        rm -rf "$INSTALL_DIR"; mkdir -p "$ROLLBACK_DIR/bin/xray" "$INSTALL_DIR/bin/xray"; : > "$EVENT_LOG"
+        echo old > "$ROLLBACK_DIR/bin/nasnet-panel"; echo v1 > "$ROLLBACK_DIR/.version"; echo old > "$ROLLBACK_DIR/bin/xray/x"
+        echo new > "$INSTALL_DIR/bin/nasnet-panel"; echo v2 > "$INSTALL_DIR/.version"; echo new > "$INSTALL_DIR/bin/xray/x"
+        [[ $broken != program ]] || mkdir "$INSTALL_DIR/bin/nasnet-panel.new"
+        [[ $broken != xray ]] || rm -r "$ROLLBACK_DIR/bin/xray"
+        local status=0
+        ( do_rollback ) > "$PROJECT_DIR/out" 2>&1 || status=$?
+        if [[ $broken == none ]]; then
+            [[ $status -eq 0 && "$(cat "$INSTALL_DIR/bin/nasnet-panel" "$INSTALL_DIR/.version" "$INSTALL_DIR/bin/xray/x" | tr '\n' ' ')" == 'old v1 old ' ]] || { cat "$PROJECT_DIR/out"; return 1; }
+            continue
+        fi
+        if [[ $status -eq 0 ]] || grep -q 'Rollback Complete' "$PROJECT_DIR/out" || ! grep -q '^fail' "$PROJECT_DIR/out"; then echo "$broken: nobody hears of it"; return 1; fi
+        [[ -f "$INSTALL_DIR/bin/xray/x" ]] || return 1
+        [[ $broken != program || "$(cat "$INSTALL_DIR/.version")" == v2 ]] || return 1
+        grep -q 'start nasnet-panel' "$EVENT_LOG" || return 1
+    done
+}
+# The database an earlier panel left in PostgreSQL has a password nobody knows here.
+test_pg_new_panel_beside_an_old_one() {
+    [[ -n "${TEST_POSTGRES:-}" ]] || { echo 'SKIP: TEST_POSTGRES not set'; return 0; }
+    local host="${TEST_POSTGRES%%:*}" port="${TEST_POSTGRES##*:}"
+    admin() { PGPASSWORD=postgres command psql -h "$host" -p "$port" -U postgres -d postgres -v ON_ERROR_STOP=1 -tAc "$1"; }
+    admin 'DROP DATABASE IF EXISTS old_panel' > /dev/null; admin 'DROP DATABASE IF EXISTS old_panel_2' > /dev/null
+    admin 'DROP ROLE IF EXISTS old_panel' > /dev/null; admin 'DROP ROLE IF EXISTS old_panel_2' > /dev/null
+    admin "CREATE USER old_panel WITH PASSWORD 'lost'" > /dev/null && admin 'CREATE DATABASE old_panel OWNER old_panel' > /dev/null || return 1
+    sudo() { shift 3; PGPASSWORD=postgres command psql -h "$host" -U postgres "$@"; }
+    psql() { local a=() ; while [[ $# -gt 0 ]]; do if [[ "$1" == -h ]]; then a+=(-h "$host"); shift 2; else a+=("$1"); shift; fi; done; command psql "${a[@]}"; }
+    WIZ_DB_PORT="$port"; WIZ_DB_USER=old_panel; WIZ_DB_NAME=old_panel
+    # an install that brings its password is never given another database
+    WIZ_NEW_DB=false
+    if wizard_setup_postgres old_panel wrong old_panel > "$PROJECT_DIR/out"; then return 1; fi
+    contains 'its password was not changed' "$PROJECT_DIR/out" || return 1
+    WIZ_NEW_DB=true
+    wizard_setup_postgres old_panel fresh old_panel > "$PROJECT_DIR/out" || { cat "$PROJECT_DIR/out"; return 1; }
+    [[ "$WIZ_DB_USER $WIZ_DB_NAME $WIZ_NEW_DB" == 'old_panel_2 old_panel_2 false' ]] || return 1
+    # a second try goes on with its own
+    wizard_setup_postgres "$WIZ_DB_USER" fresh "$WIZ_DB_NAME" > /dev/null || return 1
+    [[ "$(admin "SELECT count(*) FROM pg_database WHERE datname LIKE 'old_panel%'")" == 2 ]] || return 1
+    PGPASSWORD=lost command psql -h "$host" -p "$port" -U old_panel -d old_panel -tAc 'SELECT 1' > /dev/null
+}
+test_restore_waits_for_the_network() {
+    skip_data_test sqlite && return 0
+    router_fixture
+    pg_dump_to_file "$PROJECT_DIR/good" && set_value current
+    echo '{}' > "$ROUTER_STATE_DIR/net-pending.json"
+    refused "$PROJECT_DIR/good" 'while a change waited' && contains 'network change is waiting' "$PROJECT_DIR/out" && absent 'systemctl stop' "$EVENT_LOG"
+}
 test_guarded_removals() {
     SAVED_COPIES_DIR="$PROJECT_DIR/saved"; mkdir -p "$SAVED_COPIES_DIR/20260101_000000" "$PROJECT_DIR/20260101_000000"
     local bad
@@ -1272,6 +1402,6 @@ test_guarded_removals() {
     done
     [[ ! -s "$EVENT_LOG" ]] && remove_saved_copy "$SAVED_COPIES_DIR/20260101_000000" && [[ -d "$PROJECT_DIR/20260101_000000" ]]
 }
-for case_name in router_needs_ubuntu_2404 router_needs_the_rest router_check_offers_a_vpn_server restore_sqlite restore_postgres uninstall_keeps_the_data_sqlite uninstall_keeps_the_data_postgres uninstall_deletes_only_after_a_second_yes guarded_removals first_run_default_yes router_address_detection router_defaults_and_credentials password_masking navigation_access_preserves_urls navigation_install_after_review install_flags cloud_guard install_vpn_domain install_docker_postgres saved_engine_change_blocked install_yes_skips_review navigation_text_commands navigation_access_back navigation_access_tls navigation_access_cancel navigation_saved_back navigation_menu_keys root_sudo tls_probe panel_marker readiness_failure path_validation config_roundtrip config_failure cancel_before_changes template_rejected prereq_stops_install write_stops_install start_failure deploy_failure no_access_bypass xray_dirs offline_xray pg_preserves_role existing_pg_dependency unit_runs_as_root router_unit_caps old_unit_switched_to_root root_unit_left_alone docker_unit_ignored docker_downloads_the_panel docker_sees_a_new_image docker_keeps_the_picked_version update_system_writes_units auto_update_delegates menu_reads_the_panel_check release_manifest_fields unverifiable_signature_is_said release_signature_checked cli_fetch_takes_the_release_copy file_run_copies_itself pipe_run_fetches_its_copy runs_from_a_pipe sources_without_home reset_password_takes_effect reset_password_failure_changes_nothing reset_password_before_first_start reset_password_sql_fallback_sqlite reset_password_postgres_systemd reset_password_docker security_menu_has_no_create_admin wizard_new_password_systemd_sqlite wizard_new_password_systemd_postgres wizard_new_password_docker wizard_generated_password_router wizard_password_fresh_install wizard_saved_settings_keep_panel_password wizard_password_store_retry router_unit_waits_for_no_line guard_unit missing_guard_is_stale offline_update_writes_units uninstall_leaves_no_open_router delete_service_leaves_no_open_router uninstall_keeps_the_home_names; do
+for case_name in router_needs_ubuntu_2404 router_needs_the_rest router_check_offers_a_vpn_server restore_sqlite restore_postgres uninstall_keeps_the_data_sqlite uninstall_keeps_the_data_postgres uninstall_deletes_only_after_a_second_yes guarded_removals first_run_default_yes router_address_detection router_defaults_and_credentials password_masking navigation_access_preserves_urls navigation_install_after_review install_flags cloud_guard install_vpn_domain install_docker_postgres saved_engine_change_blocked install_yes_skips_review navigation_text_commands navigation_access_back navigation_access_tls navigation_access_cancel navigation_saved_back navigation_menu_keys root_sudo tls_probe panel_marker readiness_failure path_validation config_roundtrip config_failure cancel_before_changes template_rejected prereq_stops_install write_stops_install start_failure deploy_failure no_access_bypass xray_dirs offline_xray pg_preserves_role existing_pg_dependency unit_runs_as_root router_unit_caps old_unit_switched_to_root root_unit_left_alone docker_unit_ignored docker_downloads_the_panel docker_sees_a_new_image docker_keeps_the_picked_version update_system_writes_units auto_update_delegates menu_reads_the_panel_check release_manifest_fields unverifiable_signature_is_said release_signature_checked cli_fetch_takes_the_release_copy file_run_copies_itself pipe_run_fetches_its_copy runs_from_a_pipe sources_without_home reset_password_takes_effect reset_password_failure_changes_nothing reset_password_before_first_start reset_password_sql_fallback_sqlite reset_password_postgres_systemd reset_password_docker security_menu_has_no_create_admin wizard_new_password_systemd_sqlite wizard_new_password_systemd_postgres wizard_new_password_docker wizard_generated_password_router wizard_password_fresh_install wizard_saved_settings_keep_panel_password wizard_password_store_retry router_unit_waits_for_no_line guard_unit missing_guard_is_stale offline_update_writes_units uninstall_leaves_no_open_router delete_service_leaves_no_open_router uninstall_keeps_the_home_names saved_copy_survives_a_broken_install restore_without_sqlite3 running_program_is_replaced offline_rollback_says_when_it_fails pg_new_panel_beside_an_old_one restore_waits_for_the_network; do
     if (setup; "test_$case_name"); then echo "PASS $case_name"; else echo "FAIL $case_name" >&2; exit 1; fi
 done

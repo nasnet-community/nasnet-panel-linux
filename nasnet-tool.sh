@@ -777,6 +777,20 @@ pg_dump_exec() {
     fi
 }
 
+# Without the sqlite3 tool a copy is only whole while nobody writes, so the panel
+# stops for it. What is still in its journal comes along as FILE-wal.
+_copy_stopped_db() {
+    local db was_on=false ok=false
+    db=$(get_db_path)
+    ! systemctl is-active --quiet "$BACKEND_SERVICE" || was_on=true
+    if ! $was_on || _panel_service stop; then
+        if sudo cp -- "$db" "$1" && { sudo test ! -s "$db-wal" || sudo cp -- "$db-wal" "$1-wal"; }; then ok=true; fi
+        ! $was_on || _panel_service start || ok=false
+    fi
+    $ok || sudo rm -f -- "$1" "$1-wal"
+    $ok
+}
+
 # Dump database to a file (for use with spinner)
 pg_dump_to_file() {
     local filepath="$1"
@@ -784,7 +798,11 @@ pg_dump_to_file() {
         # SQLite's online backup, not a raw copy — the backend keeps the
         # file open and a mid-write cp hands back a torn database.
         if [[ "$(_deploy_mode)" == "systemd" ]]; then
-            sqlite3 "$(get_db_path)" ".backup '${filepath}'"
+            if command -v sqlite3 &>/dev/null; then
+                sqlite3 "$(get_db_path)" ".backup '${filepath}'"
+            else
+                _copy_stopped_db "$filepath"
+            fi
         else
             docker exec "$CONTAINER_BACKEND" sqlite3 "$(get_db_path)" ".backup '/tmp/nasnet-sqlite-backup.db'" || return 1
             docker cp "$CONTAINER_BACKEND:/tmp/nasnet-sqlite-backup.db" "$filepath" || return 1
@@ -816,19 +834,20 @@ backup_problem() {
         h=($(od -An -v -tu1 -j16 -N16 "$file"))
         [[ ${#h[@]} -eq 16 ]] || { echo "the file is cut short"; return 0; }
         page=$(( h[0] * 256 + h[1] )); [[ $page -ne 1 ]] || page=65536
-        if (( page < 512 || $(wc -c < "$file") < page * ((h[12] << 24) + (h[13] << 16) + (h[14] << 8) + h[15]) )); then
+        # with a journal beside it, the newest pages may only be in there
+        if [[ ! -s "$file-wal" ]] && (( page < 512 || $(wc -c < "$file") < page * ((h[12] << 24) + (h[13] << 16) + (h[14] << 8) + h[15]) )); then
             echo "the file is cut short"; return 0
         fi
         # checked on a copy: opening a database can write to it
         dir=$(mktemp -d "$(dirname "$file")/.check.XXXXXX" 2>/dev/null || mktemp -d) || { echo "there's no room to check it"; return 0; }
-        if cp -- "$file" "$dir/check.db"; then
+        if cp -- "$file" "$dir/check.db" && { [[ ! -s "$file-wal" ]] || cp -- "$file-wal" "$dir/check.db-wal"; }; then
             out=$(_sqlite_file "$dir/check.db" "PRAGMA quick_check; SELECT count(*) FROM sqlite_master WHERE type='table' AND name IN ('settings','users','nodes','subscriptions');" 2>&1) || status=$?
         else
             status=1; out="there's no room to check it"
         fi
         rm -rf -- "$dir"
         if [[ $status -eq 127 ]]; then
-            grep -aq "CREATE TABLE .settings" "$file" || echo "it isn't from this panel"
+            grep -aqs "CREATE TABLE .settings" "$file" "$file-wal" || echo "it isn't from this panel"
         elif [[ $status -ne 0 || "$out" != ok* ]]; then
             echo "the database in it is damaged ($(head -1 <<< "$out"))"
         elif [[ "$(tail -1 <<< "$out")" != 4 ]]; then
@@ -837,12 +856,59 @@ backup_problem() {
         return 0
     fi
     [[ "$(head -c 5 "$file" | tr -d '\0')" != PGDMP ]] || { echo "it's in pg_dump's binary format; this needs a plain SQL dump"; return 0; }
-    # psql commands and COMMIT would get around the one transaction
+    # psql commands and COMMIT would get around the one transaction, wherever in a line
+    # they are. This reads quotes and comments like psql does; backup_check.go has the same.
     LC_ALL=C awk '
+        function scan(line,    i, c, n, rest) {
+            for (i = 1; i <= length(line); i++) {
+                c = substr(line, i, 1); n = substr(line, i + 1, 1)
+                if (inside == "/") {
+                    if (c n == "*/") { i++; if (--nested == 0) inside = "" } else if (c n == "/*") { i++; nested++ }
+                } else if (inside == "$") {
+                    if (substr(line, i, length(tag)) == tag) { i += length(tag) - 1; inside = "" }
+                } else if (inside == "E") {
+                    if (c == "\\") i++; else if (c == quote) inside = ""
+                } else if (inside != "") {
+                    # with the old way of quoting, a backslash keeps the string open
+                    if (inside == quote && c == "\\" && n == quote) return 1
+                    if (c == inside) inside = ""
+                } else if (c n == "--") {
+                    return 0
+                } else if (c n == "/*") {
+                    i++; nested = 1; inside = "/"
+                } else {
+                    if (c == "\\") return 1
+                    if (c ~ /[ \t\r]/) { word = ""; continue }
+                    if (c ~ /[A-Za-z0-9_\200-\377]/) {
+                        word = word c
+                        if (n ~ /[A-Za-z0-9_$\200-\377]/) continue
+                        if (!open && toupper(word) ~ /^(BEGIN|START|COMMIT|END|ROLLBACK|ABORT|PREPARE)$/) return 1
+                        if (toupper(word) == "ATOMIC") return 1
+                        if (n == quote && toupper(word) == "E") { inside = "E"; i++ }
+                        word = ""; open = 1; continue
+                    }
+                    if (c == "$") {
+                        rest = substr(line, i)
+                        if (word == "" && match(rest, /^\$([A-Za-z_\200-\377][A-Za-z0-9_\200-\377]*)?\$/)) { tag = substr(rest, 1, RLENGTH); inside = "$"; i += RLENGTH - 1 }
+                        else word = word c
+                        open = 1; continue
+                    }
+                    word = ""
+                    if (c == quote || c == "\"") inside = c
+                    if (c == "(") depth++
+                    if (c == ")") depth--
+                    if (c == ";" && depth <= 0) { open = 0; depth = 0 } else open = 1
+                }
+            }
+            word = ""
+            return 0
+        }
+        BEGIN { quote = sprintf("%c", 39) }
         copying { if ($0 == "\\.") copying = 0; next }
-        /^COPY .* FROM stdin;$/ { copying = 1; next }
-        /^\\/ && !/^\\(un)?restrict / { odd = 1; exit }
-        /^(COMMIT|ROLLBACK|END);/ { odd = 1; exit }
+        BEGIN { id = "([A-Za-z0-9_]+|\"[^\"]*\")"; copy = "^COPY " id "(\\." id ")?( \\(" id "(, " id ")*\\))? FROM stdin;$" }
+        inside == "" && !open && $0 ~ copy { copying = 1; next }
+        inside == "" && !open && /^\\(un)?restrict [A-Za-z0-9]+$/ { next }
+        { if (scan($0)) { odd = 1; exit } }
         /^-- PostgreSQL database dump$/ { head = 1 }
         /^-- PostgreSQL database dump complete/ { whole = 1 }
         /^CREATE TABLE (public\.)?(settings|users|nodes|subscriptions) \(/ { tables++ }
@@ -929,7 +995,9 @@ for s in -wal -shm; do [ ! -e "$old$s" ] || mv "$old$s" "$db$s"; done'
 # Replaces the stopped panel's data with FILE's.
 _restore_into() {
     if is_sqlite; then
-        _panel_files_sh "$SQLITE_SWAP_SH" "$(get_db_path)" "$(( $(wc -c < "$1") ))" < "$1"
+        _panel_files_sh "$SQLITE_SWAP_SH" "$(get_db_path)" "$(( $(wc -c < "$1") ))" < "$1" || return 1
+        # a raw copy comes with its journal, and SQLite reads that at the next start
+        [[ ! -s "$1-wal" ]] || _panel_files_sh 'cat > "$1-wal"' "$(get_db_path)" < "$1-wal"
     else
         psql_exec -q -v ON_ERROR_STOP=1 --single-transaction \
             -c "DROP SCHEMA public CASCADE; CREATE SCHEMA public;" -f - < "$1" > /dev/null
@@ -941,7 +1009,7 @@ _restore_into() {
 restore_database() {
     local file="$1" origin="${2:-}" problem safety ext=sql merged="" swapped=false ok=false
     ! is_sqlite || ext=db
-    if is_sqlite && [[ -s "$file-wal" ]]; then
+    if is_sqlite && [[ -s "$file-wal" ]] && command -v sqlite3 &>/dev/null; then
         # a raw copy: fold its journal in first
         merged=$(mktemp -d) || return 1
         if ! cp -- "$file" "$merged/raw.db" || ! cp -- "$file-wal" "$merged/raw.db-wal" \
@@ -959,14 +1027,20 @@ restore_database() {
         step_info "Nothing was changed"
         return 1
     fi
+    if _network_change_waits; then
+        # its undo would write the old network into the restored data
+        [[ -z "$merged" ]] || rm -rf -- "$merged"
+        step_fail "A network change is waiting to be kept or undone. Decide in the panel first; nothing was changed"
+        return 1
+    fi
     mkdir -p "$BACKUP_DIR" 2>/dev/null || sudo mkdir -p "$BACKUP_DIR"
     safety="${BACKUP_DIR}/pre_restore_$(date +%Y%m%d_%H%M%S).${ext}"
     if ! spinner "Safety copy of the current data" pg_dump_to_file "$safety" || [[ ! -s "$safety" ]]; then
-        rm -f "$safety"; [[ -z "$merged" ]] || rm -rf -- "$merged"
+        rm -f "$safety" "$safety-wal"; [[ -z "$merged" ]] || rm -rf -- "$merged"
         step_fail "Couldn't make a safety copy, so nothing was changed"
         return 1
     fi
-    chmod 600 "$safety" 2>/dev/null || true
+    chmod 600 "$safety"* 2>/dev/null || true
     if ! spinner "Stopping the panel" _panel_service stop; then
         _panel_service start &>/dev/null || true
         [[ -z "$merged" ]] || rm -rf -- "$merged"
@@ -1798,6 +1872,22 @@ DNSMASQ_RESTART
     return 0
 }
 
+# A name that is neither a role nor a database yet: what an earlier panel left is kept.
+PG_FREE_NAME=""
+_pg_free_name() {
+    local psql="$1" port="$2" name="$3" i taken
+    for i in "" _2 _3 _4 _5 _6 _7 _8 _9; do
+        PG_FREE_NAME="$name$i"
+        taken=$(sudo -u postgres "$psql" -p "$port" -v ON_ERROR_STOP=1 -tAc "SELECT 1 FROM pg_roles WHERE rolname='${PG_FREE_NAME}' UNION SELECT 1 FROM pg_database WHERE datname='${PG_FREE_NAME}'") || {
+            step_fail "Could not connect to PostgreSQL as its local administrator"
+            return 1
+        }
+        [[ -n "$taken" ]] || return 0
+    done
+    step_fail "PostgreSQL has too many databases of earlier panels (${name}, ${name}_2, ...)"
+    return 1
+}
+
 # Set up PostgreSQL database and user for systemd mode
 wizard_setup_postgres() {
     local db_user="$1" db_pass="$2" db_name="$3" pg_psql="${4:-psql}"
@@ -1805,6 +1895,13 @@ wizard_setup_postgres() {
     if [[ ! "$db_user" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ || ! "$db_name" =~ ^[a-zA-Z_][a-zA-Z0-9_]*$ ]]; then
         step_fail "Database role and name must contain only letters, numbers and underscores"
         return 1
+    fi
+    if [[ "${WIZ_NEW_DB:-false}" == true ]]; then
+        _pg_free_name "$pg_psql" "$db_port" "$db_name" || return 1
+        [[ "$PG_FREE_NAME" == "$db_name" ]] || {
+            step_info "An earlier panel's database is still in PostgreSQL and stays as it is. This panel uses ${PG_FREE_NAME}"
+            db_user="$PG_FREE_NAME" db_name="$PG_FREE_NAME" WIZ_DB_USER="$PG_FREE_NAME" WIZ_DB_NAME="$PG_FREE_NAME"
+        }
     fi
     escaped_pass=$(printf '%s' "$db_pass" | sed "s/'/''/g")
     step_info "Preparing PostgreSQL database ${db_name} for role ${db_user}"
@@ -1824,6 +1921,7 @@ wizard_setup_postgres() {
         step_fail "Failed to create the dedicated database role"
         return 1
     fi
+    WIZ_NEW_DB=false # from here on it is this install's own
     if ! db_exists=$(sudo -u postgres "$pg_psql" -p "$db_port" -v ON_ERROR_STOP=1 -tAc "SELECT 1 FROM pg_database WHERE datname='${db_name}'"); then
         return 1
     fi
@@ -2010,6 +2108,14 @@ detect_arch() {
 
 # install_xray_core puts the core where the panel expects it. Prefers the copy
 # vendored in the repo, falls back to the upstream release.
+# nasnet-dns runs the panel's program too, and a running program can't be written over
+# ("Text file busy"). So the new one goes beside it and takes its name.
+put_program() {
+    sudo install -m 755 "$1" "$2.new" && sudo mv -f "$2.new" "$2" && return 0
+    sudo rm -f "$2.new"
+    return 1
+}
+
 install_xray_core() {
     local arch
     if ! arch=$(detect_arch); then
@@ -2266,7 +2372,7 @@ wizard_deploy_release() {
     step_info "Deploying ${RELEASE_VERSION} to ${INSTALL_DIR}..."
     sudo mkdir -p "$INSTALL_DIR"/{bin/xray,data/{backups,acme}} || return 1
 
-    sudo install -m 755 "${RELEASE_TMP_DIR}/nasnet-panel-linux-${arch}" "$INSTALL_DIR/bin/nasnet-panel" || return 1
+    put_program "${RELEASE_TMP_DIR}/nasnet-panel-linux-${arch}" "$INSTALL_DIR/bin/nasnet-panel" || return 1
     deploy_agent_binaries "$RELEASE_TMP_DIR" "$RELEASE_VERSION" || return 1
 
     # Has to be here before the service starts, or every config push fails.
@@ -2316,8 +2422,7 @@ wizard_deploy_artifacts() {
     sudo mkdir -p "$INSTALL_DIR"/{bin/xray,data/{backups,acme}} || return 1
 
     # Copy backend binary
-    sudo cp "$PROJECT_DIR/nasnet-panel" "$INSTALL_DIR/bin/nasnet-panel" || return 1
-    sudo chmod +x "$INSTALL_DIR/bin/nasnet-panel" || return 1
+    put_program "$PROJECT_DIR/nasnet-panel" "$INSTALL_DIR/bin/nasnet-panel" || return 1
     if [[ -f "$PROJECT_DIR/bin/agent/VERSION" ]]; then
         deploy_agent_binaries "$PROJECT_DIR/bin/agent" "$(cat "$PROJECT_DIR/bin/agent/VERSION")" || return 1
     fi
@@ -2697,6 +2802,8 @@ DEPLOY_MODE=${deploy_mode}
 INSTALL_METHOD=${WIZ_INSTALL_METHOD:-${INSTALL_METHOD:-release}}
 INSTALL_SOURCE_DIR=$(wizard_env_quote "$PROJECT_DIR")
 INSTALL_STATUS=${WIZ_INSTALL_STATUS:-${INSTALL_STATUS:-complete}}
+INSTALL_SAVED_COPY=$(wizard_env_quote "${WIZ_SAVED_COPY:-}")
+INSTALL_NEW_DB=${WIZ_NEW_DB:-false}
 ROUTER_MODE=${WIZ_ROUTER_MODE:-${ROUTER_MODE:-false}}
 PGSQL_SERVICE_NAME=${WIZ_PGSQL_SERVICE_NAME:-${PGSQL_SERVICE_NAME:-postgresql}}
 
@@ -3266,6 +3373,8 @@ wizard_apply_install() {
                 return 1
             fi
         else
+            # A password nobody had before: the panel gets a role and a database of its own
+            [[ -f "$ENV_FILE" ]] || WIZ_NEW_DB=true
             WIZ_DB_PASSWORD=$(wizard_gen_password) || return 1
         fi
     fi
@@ -3737,6 +3846,31 @@ wizard_offer_saved_copy() {
     step_info "Using the data saved on ${when}"
 }
 
+# .env is there: an install that was begun, or a whole one. Saved data that was to go
+# into it is never passed over in silence.
+wizard_resume_saved_copy() {
+    load_env
+    if [[ "${INSTALL_STATUS:-complete}" != pending ]]; then
+        [[ "$INSTALL_USE_COPY" != true ]] || {
+            step_fail "A panel is installed here already, so --use-copy would replace its data. Restore a backup from the Database menu instead"
+            return 1
+        }
+        return 0
+    fi
+    if [[ -n "${INSTALL_SAVED_COPY:-}" ]]; then
+        run_as_root install ${INSTALL_ARGS[@]+"${INSTALL_ARGS[@]}"} || return 1
+        if [[ -f "$INSTALL_SAVED_COPY/copy.info" ]]; then
+            WIZ_SAVED_COPY="$INSTALL_SAVED_COPY"
+            step_info "Going on with the data from ${WIZ_SAVED_COPY}"
+            return 0
+        fi
+        step_warn "This install was to use the data in ${INSTALL_SAVED_COPY}, but it isn't there any more"
+    elif [[ "$INSTALL_USE_COPY" != true ]]; then
+        return 0
+    fi
+    wizard_offer_saved_copy
+}
+
 # Certificates and backups go in before the panel first starts, so it doesn't make new ones.
 wizard_place_saved_files() {
     [[ -n "${WIZ_SAVED_COPY:-}" ]] || return 0
@@ -3761,6 +3895,8 @@ wizard_restore_saved_database() {
         step_info "Putting the saved database back..."
         restore_database "$file" same-machine || return 1
     fi
+    # An install picked up again must not put it over what is newer
+    [[ ! -f "$ENV_FILE" ]] || sudo sed -i 's/^INSTALL_SAVED_COPY=.*/INSTALL_SAVED_COPY=/' "$ENV_FILE" || return 1
     WIZ_SAVED_COPY=""
 }
 
@@ -3809,9 +3945,10 @@ wizard_install() {
     local choice=-1 WIZ_PROVISIONED=false WIZ_NAVIGATION=true
     local WIZ_ROUTER_IP="" WIZ_ADMIN_GENERATED=false WIZ_ADMIN_PENDING=false WIZ_ADMIN_STORE_ERROR=""
     local WIZ_API_DOMAIN="" WIZ_PANEL_DOMAIN="" WIZ_IP="" WIZ_PATH_GENERATED=false
-    local WIZ_DERIVED_API="" WIZ_DERIVED_PANEL="" WIZ_ACCESS_PROTO=https WIZ_SAVED_COPY=""
+    local WIZ_DERIVED_API="" WIZ_DERIVED_PANEL="" WIZ_ACCESS_PROTO=https WIZ_SAVED_COPY="" WIZ_NEW_DB=false
 
-    if [[ ! -f "$ENV_FILE" ]]; then wizard_offer_saved_copy || return 1; fi
+    if [[ -f "$ENV_FILE" ]]; then wizard_resume_saved_copy || return 1; else wizard_offer_saved_copy || return 1; fi
+    WIZ_NEW_DB="${INSTALL_NEW_DB:-false}"
     if [[ -f "$ENV_FILE" || -n "$WIZ_SAVED_COPY" ]]; then
         [[ -n "$WIZ_SAVED_COPY" ]] || load_env
         wizard_restore_saved_config
@@ -4464,8 +4601,12 @@ _auto_update_binaries() {
     sudo mkdir -p "$INSTALL_DIR"/{bin/xray,data/{backups,acme}}
 
     # Hub binary
-    sudo cp "${tmp_dir}/nasnet-panel-linux-${arch}" "$INSTALL_DIR/bin/nasnet-panel"
-    sudo chmod +x "$INSTALL_DIR/bin/nasnet-panel"
+    if ! put_program "${tmp_dir}/nasnet-panel-linux-${arch}" "$INSTALL_DIR/bin/nasnet-panel"; then
+        step_fail "The new version couldn't be put in place. The old one stays"
+        sudo systemctl start "$BACKEND_SERVICE" 2>/dev/null || true
+        press_any_key
+        return 1
+    fi
     step_ok "nasnet-panel-linux binary deployed"
     deploy_agent_binaries "$tmp_dir" "$latest_version" || step_warn "Node agent binaries were not updated"
 

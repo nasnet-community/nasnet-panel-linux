@@ -683,7 +683,7 @@ func runServe(cmd *cobra.Command, args []string) {
 	// The transport wrapper is what the monitor notifier and shutdown need.
 	var transportBotRef atomic.Pointer[telegramTransport.Bot]
 	backupSvc := adminUC.NewBackupService(db, cfg.Database, cfg.App.BackupDir)
-	backupSvc.Migrate = migrateModels
+	backupSvc.Migrate, backupSvc.NetPending = migrateModels, netApplyPending
 	// Scheduled backups run with the bot off too (dump + rotation); the bot
 	// becomes the sender once it exists.
 	backupRunner := adminUC.NewScheduledBackupRunner(backupSvc, repos.Setting, nil, cfg.Admin.InitialAdminIDs)
