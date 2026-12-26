@@ -1,6 +1,6 @@
 import type { HealthSample, RouterHealth, TunnelHealth, UplinkHealth } from "@/lib/types/health"
 import type {
-    LANDevice, LANDeviceList, LANView, NasNetVPN, NetworkApply, NetworkInterfaceView, NetworkState, PortForward,
+    DomesticList, LANDevice, LANDeviceList, LANView, NasNetVPN, NetworkApply, NetworkInterfaceView, NetworkState, PortForward,
     RadioView, TunnelStatus, VPNPoolStatus, VPNProfile, WifiLive,
 } from "@/lib/types/network"
 
@@ -60,8 +60,9 @@ export const nasnetReady: NasNetVPN = { status: "ready", supported: true, profil
 
 export const lan = {
     bridge_name: "br-lan", cidr: "10.77.0.1/24", dhcp_range_low: "10.77.0.100", dhcp_range_high: "10.77.0.200", lease_hours: 12, enabled: true, input_firewall: true,
-    geoip_prefixes: 1700, domain_layer: true, resolver_ready: true, resolver_running: true,
+    resolver_ready: true, resolver_running: true,
 } as LANView
+export const domesticList: DomesticList = { failing: false, own: [{ id: 1, address: "203.0.113.0/24", note: "The bank" }] }
 export const device = (over: Partial<LANDevice> = {}): LANDevice => ({
     mac: "02:11:22:33:44:01", ips: ["10.77.0.104"], hostname: "tv", vendor: "", label: "Living room TV", randomized: false, port: "enp3s0", online: true, by: "cable",
     rx_bps: 18_200_000, tx_bps: 200_000, last_seen_seconds: 3, ...over,
@@ -104,6 +105,7 @@ export const networkAnswers = {
     "GET /network/vpn/nasnet": nasnetReady,
     "GET /network/lan": lan,
     "GET /network/lan/devices": devices,
+    "GET /network/domestic-list": domesticList,
     "GET /network/port-forwards": [forward()],
     "GET /network/portmap/status": { enabled: false, wans: [] },
     "GET /network/wifi/radios": [radio()],

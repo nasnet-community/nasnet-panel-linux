@@ -645,7 +645,7 @@ func (u *networkUsecase) dnsNode(ctx context.Context, st flowState) FlowNode {
 	if len(st.dns.Domestic) > 0 {
 		domestics = nil
 	}
-	auto, _ := domesticAuto(LANDNSConfig(domain.LANConfig{}, domestics, DefaultDomesticDNS, nil, DomesticSuffix, false))
+	auto, _ := domesticAuto(LANDNSConfig(domain.LANConfig{}, domestics, DefaultDomesticDNS, nil, DomesticSuffix))
 	for _, d := range auto {
 		lines = append(lines, fmt.Sprintf("domestic: %s via %s (%s)", d.Server, d.IfName, DomesticSuffix))
 	}

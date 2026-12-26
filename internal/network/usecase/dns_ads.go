@@ -190,7 +190,7 @@ func parseAdList(r io.Reader) (int, []byte, error) {
 // StartAdListLoop keeps the list fresh while it is used.
 func (u *networkUsecase) StartAdListLoop(ctx context.Context) {
 	go func() {
-		for wait := rangesFirstAttemptDelay; ; wait = adListCheck {
+		for wait := listFirstTry; ; wait = adListCheck {
 			select {
 			case <-ctx.Done():
 				return

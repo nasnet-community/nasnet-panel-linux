@@ -128,13 +128,24 @@ export interface LANConfig {
     panel_home_only?: boolean
 }
 
-/** The stored LAN plus which classification layers this build can actually run. */
+/** An address or a range somebody added to the domestic list. */
+export interface DomesticAddress {
+    id: number
+    address: string
+    note: string
+}
+
+/** What somebody added to the list that sorts the home's traffic. */
+export interface DomesticList {
+    /** The weekly download keeps failing. The old list stays in use. */
+    failing: boolean
+    own: DomesticAddress[]
+}
+
+/** The stored LAN plus what is really there. */
 export interface LANView extends LANConfig {
-    geoip_prefixes: number
-    domain_layer: boolean
     resolver_ready: boolean
     resolver_running: boolean
-    ranges_fetched_at?: string
 }
 
 export interface AssignRoleRequest {

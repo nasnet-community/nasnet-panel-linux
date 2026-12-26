@@ -115,47 +115,6 @@ func TestRenderDNSMasq_NeverFallsBackToResolvConf(t *testing.T) {
 	}
 }
 
-// Emitted only when the caller feature-detected support, so the config still
-// degrades cleanly on a build without it.
-func TestRenderDNSMasq_NftsetOnlyWhenEnabled(t *testing.T) {
-	off := RenderDNSMasq(lanDNSConfig())
-	if strings.Contains(off, "nftset") {
-		t.Errorf("emitted nftset without support being detected:\n%s", off)
-	}
-
-	c := lanDNSConfig()
-	c.NftSetSupported = true
-	c.DomainSets = []DomainSet{
-		{Suffix: "ir", V4Set: "ir_dom_v4", V6Set: "ir_dom_v6"},
-	}
-	on := RenderDNSMasq(c)
-	for _, want := range []string{
-		"nftset=/ir/inet#nasnet#ir_dom_v4",
-		"nftset=/ir/6#inet#nasnet#ir_dom_v6",
-	} {
-		if !strings.Contains(on, want) {
-			t.Errorf("missing %q in:\n%s", want, on)
-		}
-	}
-}
-
-// Dropped silently, not an error: the geoip sets still cover the traffic.
-func TestRenderDNSMasq_DomainSetsIgnoredWithoutSupport(t *testing.T) {
-	c := lanDNSConfig()
-	c.NftSetSupported = false
-	c.DomainSets = []DomainSet{{Suffix: "ir", V4Set: "ir_dom_v4"}}
-	if strings.Contains(RenderDNSMasq(c), "nftset") {
-		t.Error("domain sets leaked into a config for a build with no nftset support")
-	}
-}
-
-// Feature-detect, never version-sniff.
-func TestNftSetSupported_FeatureDetects(t *testing.T) {
-	if NftSetSupported(context.Background(), "/nonexistent/dnsmasq") {
-		t.Error("NftSetSupported returned true for a missing binary")
-	}
-}
-
 func TestRenderDNSMasq_MissingUplinkOmitsItsServer(t *testing.T) {
 	c := lanDNSConfig()
 	c.Domestic = nil

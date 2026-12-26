@@ -17,7 +17,7 @@ func clientFor(t *testing.T, h http.HandlerFunc) *Client {
 	ts := httptest.NewTLSServer(h)
 	t.Cleanup(ts.Close)
 	c := New(ts.Client().Transport)
-	c.baseURL = ts.URL
+	c.baseURL, c.pagePause = ts.URL, 0
 	return c
 }
 

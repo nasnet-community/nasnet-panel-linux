@@ -357,7 +357,7 @@ func TestTick_DomesticNamesFollowTheFailover(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := u.dnsmasq.Write(LANDNSConfig(*lan, uplinks, DefaultDomesticDNS, poolForeignDNS(u.vpnPoolNow(ctx)), DomesticSuffix, false)); err != nil {
+	if err := u.dnsmasq.Write(LANDNSConfig(*lan, uplinks, DefaultDomesticDNS, poolForeignDNS(u.vpnPoolNow(ctx)), DomesticSuffix)); err != nil {
 		t.Fatal(err)
 	}
 	conf := func() string {

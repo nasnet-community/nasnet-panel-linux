@@ -36,9 +36,14 @@ type LANClassify struct {
 	BridgeName    string
 	DomesticV4Set string
 	DomesticV6Set string
-	DomainV4Set   string
-	DomainV6Set   string
+	// DishSubnet and VPNNets are the private ranges that aren't behind a home line.
+	DishSubnet string
+	VPNNets    []string
 }
+
+// Private addresses beyond the home's own networks belong to the provider or to
+// the national network. Not 100.64.0.0/10: Starlink uses that one.
+const homeLineRanges = "10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16"
 
 // HomeDNS answers every question from the home right here, whatever server a
 // device was told to use: one in the country would get foreign names over the
@@ -379,13 +384,11 @@ func (r Ruleset) renderLANClassify() string {
 
 	var b strings.Builder
 	b.WriteString("\n\t\t# LAN classification — kernel-only, so it survives an xray\n")
-	b.WriteString("\t\t# restart. Two layers: geoip prefixes as the floor, then\n")
-	b.WriteString("\t\t# dnsmasq-populated domain sets, then a foreign catch-all.\n")
+	b.WriteString("\t\t# restart. Only the address decides, never the name: a .ir site on a\n")
+	b.WriteString("\t\t# foreign network would take everything else there along.\n")
 	for _, m := range []struct{ set, match string }{
 		{c.DomesticV4Set, "ip daddr"},
-		{c.DomainV4Set, "ip daddr"},
 		{c.DomesticV6Set, "ip6 daddr"},
-		{c.DomainV6Set, "ip6 daddr"},
 	} {
 		if m.set == "" {
 			continue
@@ -393,6 +396,15 @@ func (r Ruleset) renderLANClassify() string {
 		fmt.Fprintf(&b, "\t\tiifname %s %s @%s meta mark set mark and %s or %s\n",
 			r.homeIfs(c.BridgeName), m.match, m.set, keep, domestic)
 	}
+	dish := ""
+	if c.DishSubnet != "" {
+		dish = " ip daddr != " + c.DishSubnet
+	}
+	if len(c.VPNNets) > 0 {
+		dish += " ip daddr != { " + strings.Join(c.VPNNets, ", ") + " }"
+	}
+	fmt.Fprintf(&b, "\t\tiifname %s ip daddr { %s }%s meta mark set mark and %s or %s\n",
+		r.homeIfs(c.BridgeName), homeLineRanges, dish, keep, domestic)
 	// Foreign-by-default is the fail-safe direction: an unmatched destination
 	// must not leave via the domestic ISP.
 	fmt.Fprintf(&b, "\t\tiifname %s meta mark and %s == 0x0 meta mark set mark and %s or %s\n",

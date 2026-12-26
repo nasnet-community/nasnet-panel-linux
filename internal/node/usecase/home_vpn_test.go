@@ -14,9 +14,9 @@ import (
 	accountRepo "github.com/nasnet-community/nasnet-panel-linux/internal/account/repository"
 	homevpn "github.com/nasnet-community/nasnet-panel-linux/internal/homevpn/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/node/domain"
-	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/nodecfg"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent/pb"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/geoip"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/netmark"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/xray"
 	"google.golang.org/grpc/codes"
@@ -313,7 +313,11 @@ func TestTheVPNServersTagsAreTaken(t *testing.T) {
 func TestOnlyTheRouterFollowsItsOwnList(t *testing.T) {
 	u, repo := homeAndVPS("192.0.2.45")
 	ctx := context.Background()
-	builtIn := nodecfg.DomesticCIDRs()
+	announced, err := geoip.IranAnnounced()
+	if err != nil {
+		t.Fatal(err)
+	}
+	builtIn := slices.Concat(announced.V4, announced.V6)
 	if got := u.domesticCIDRsFor(ctx, repo.nodes[1]); !slices.Equal(got, builtIn) {
 		t.Errorf("without a list the router has %d ranges, want the built-in %d", len(got), len(builtIn))
 	}

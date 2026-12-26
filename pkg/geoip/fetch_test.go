@@ -2,6 +2,7 @@ package geoip
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/http/httptest"
@@ -15,7 +16,7 @@ func listServer(t *testing.T, count int) *httptest.Server {
 	return httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		var b strings.Builder
 		for i := 0; i < count; i++ {
-			fmt.Fprintf(&b, "10.%d.%d.0/24\n", i/256, i%256)
+			fmt.Fprintf(&b, "198.%d.%d.%d/27\n", 18+i/2048, i/8%256, i%8*32)
 		}
 		_, _ = w.Write([]byte(b.String()))
 	}))
@@ -97,7 +98,7 @@ func TestFetchCIDRs_HTTPErrorIsReported(t *testing.T) {
 
 // The runaway guard: a wrong URL streaming forever must not eat the box's memory.
 func TestFetchCIDRs_StopsAtTheByteCap(t *testing.T) {
-	line := "10.0.0.0/24\n"
+	line := "198.18.0.0/32\n"
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		for written := 0; written < maxRangesBytes+len(line); written += len(line) {
 			if _, err := w.Write([]byte(line)); err != nil {
@@ -161,5 +162,30 @@ func TestAcceptRefresh(t *testing.T) {
 				t.Error("accepted a refresh that should have been kept back")
 			}
 		})
+	}
+}
+
+// Private ranges have a rule of their own, and a bad list may not open the rest
+// of the internet to the home line.
+func TestFetchCIDRs_TakesOnlyWhatCanBeIranian(t *testing.T) {
+	serve := func(body string) ([]string, error) {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+			_, _ = w.Write([]byte(body))
+		}))
+		defer srv.Close()
+		return FetchCIDRs(context.Background(), srv.Client(), srv.URL)
+	}
+	got, err := serve("5.22.0.9/17\n10.202.10.10/31\n172.29.0.100\n192.168.204.48/28\n127.0.0.0/8\n224.0.0.0/8\n")
+	if err != nil || strings.Join(got, ",") != "5.22.0.0/17" {
+		t.Errorf("got %v, %v", got, err)
+	}
+	for name, body := range map[string]string{
+		"everything":     "5.22.0.0/17\n0.0.0.0/0\n",
+		"half of it":     "128.0.0.0/1\n",
+		"many countries": "2.0.0.0/8\n5.0.0.0/8\n31.0.0.0/8\n",
+	} {
+		if got, err := serve(body); !errors.Is(err, ErrBadList) {
+			t.Errorf("%s: %v, %v", name, got, err)
+		}
 	}
 }

@@ -26,11 +26,8 @@ func cacheRanges(t *testing.T, u *networkUsecase, v4 ...string) {
 func TestIsDomesticAddr_UsesTheLiveList(t *testing.T) {
 	u := newRangesUsecase(t, nil)
 	cacheRanges(t, u, "198.51.100.0/24", "203.0.113.0/26")
-	_, _, err := u.domesticSets(context.Background())
-	skipWithoutGeoIP(t, err)
-	if err != nil {
-		t.Fatal(err)
-	}
+	_, err := u.domesticSets(context.Background())
+	setsBuilt(t, err)
 
 	for _, c := range []struct {
 		ip   string
@@ -51,8 +48,8 @@ func TestIsDomesticAddr_UsesTheLiveList(t *testing.T) {
 func TestDomesticPrefixesIsTheLiveList(t *testing.T) {
 	u := newRangesUsecase(t, nil)
 	cacheRanges(t, u, "198.51.100.0/24")
-	_, _, err := u.domesticSets(context.Background())
-	skipWithoutGeoIP(t, err)
+	_, err := u.domesticSets(context.Background())
+	setsBuilt(t, err)
 	if got := u.DomesticPrefixes(context.Background()); !slices.Contains(got, netip.MustParsePrefix("198.51.100.0/24")) {
 		t.Errorf("the list has %d ranges, not the cached one", len(got))
 	}
@@ -63,7 +60,7 @@ func TestIsDomesticAddr_FollowsARefresh(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		var b strings.Builder
 		for i := 0; i < 2105; i++ {
-			fmt.Fprintf(&b, "10.%d.%d.0/24\n", i/256, i%256)
+			fmt.Fprintf(&b, "198.%d.%d.%d/27\n", 18+i/2048, i/8%256, i%8*32)
 		}
 		_, _ = w.Write([]byte(b.String()))
 	}))
@@ -71,8 +68,8 @@ func TestIsDomesticAddr_FollowsARefresh(t *testing.T) {
 
 	u := newRangesUsecase(t, srv)
 	cacheRanges(t, u, "198.51.100.0/24")
-	_, _, err := u.domesticSets(context.Background())
-	skipWithoutGeoIP(t, err)
+	_, err := u.domesticSets(context.Background())
+	setsBuilt(t, err)
 	if !u.IsDomesticAddr(context.Background(), netip.MustParseAddr("198.51.100.7")) {
 		t.Fatal("the cached list was not used")
 	}
@@ -83,7 +80,7 @@ func TestIsDomesticAddr_FollowsARefresh(t *testing.T) {
 	if u.IsDomesticAddr(context.Background(), netip.MustParseAddr("198.51.100.7")) {
 		t.Error("an address only the old list had is still domestic")
 	}
-	if !u.IsDomesticAddr(context.Background(), netip.MustParseAddr("10.0.5.9")) {
+	if !u.IsDomesticAddr(context.Background(), netip.MustParseAddr("198.18.5.9")) {
 		t.Error("an address in the refreshed list is not domestic")
 	}
 }

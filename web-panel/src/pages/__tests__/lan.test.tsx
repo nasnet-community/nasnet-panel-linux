@@ -233,6 +233,83 @@ describe("port forwards", () => {
     })
 })
 
+describe("domestic addresses", () => {
+    const OWN = "POST /network/domestic-list/own"
+
+    it("belongs to Advanced", async () => {
+        const { calls } = await openRouterPage("/lan", routerEasy)
+        await card("Port forwards")
+        expect(screen.queryByRole("region", { name: "Domestic addresses" })).not.toBeInTheDocument()
+        expect(calls.some((c) => c.key.includes("domestic-list"))).toBe(false)
+    })
+
+    const why = "The domestic list couldn't be downloaded. Check the VPN and try again."
+
+    it("updates the list now, and says when that didn't work", async () => {
+        let answer: unknown = null
+        const { user, sent } = await openRouterPage("/lan", routerAdvanced, { "POST /network/domestic-list/update": () => answer })
+        const list = await card("Domestic addresses")
+        await within(list).findByText("203.0.113.0/24")
+        await user.click(within(list).getByRole("button", { name: "Update now" }))
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith("The domestic list is up to date"))
+        answer = new ApiError(why, undefined, 500)
+        await user.click(within(list).getByRole("button", { name: "Update now" }))
+        await waitFor(() => expect(toast.error).toHaveBeenCalledWith("The list wasn't updated", { description: why }))
+        expect(sent("POST /network/domestic-list/update")).toHaveLength(2)
+        // the toast said it, the card is for the weekly download
+        expect(within(list).queryByText(/keeps failing|couldn't be downloaded/)).not.toBeInTheDocument()
+    })
+
+    it("has a line when the weekly download keeps failing", async () => {
+        await openRouterPage("/lan", routerAdvanced, { "GET /network/domestic-list": { own: [], failing: true } })
+        expect(await within(await card("Domestic addresses")).findByText("The weekly update keeps failing. Try Update now.")).toBeVisible()
+    })
+
+    it("says nothing about the list's size, age and source", async () => {
+        await openRouterPage("/lan", routerAdvanced)
+        await within(await card("Domestic addresses")).findByText("203.0.113.0/24")
+        const page = document.body.textContent
+        expect(page).toContain("Sites in Iran, and addresses you added.")
+        expect(page).not.toMatch(/address ranges?\.|Updated |came with this version|GitHub/i)
+    })
+
+    it("adds an address, and keeps the dialog open when the router refuses it", async () => {
+        let answer: unknown = new ApiError("8.8.8.0/24 has 8.8.8.8 in it, which has to be reached through the VPN.", undefined, 400)
+        const { user, sent } = await openRouterPage("/lan", routerAdvanced, { [OWN]: () => answer })
+        const list = await card("Domestic addresses")
+        await within(list).findByText("203.0.113.0/24")
+        await user.click(within(list).getByRole("button", { name: "Add" }))
+        await user.type(within(dialog()).getByLabelText("Address or range"), "8.8.8.0/24")
+        await user.click(within(dialog()).getByRole("button", { name: "Save" }))
+        expect(await within(dialog()).findByText(/has to be reached through the VPN/)).toBeVisible()
+        answer = null
+        await user.clear(within(dialog()).getByLabelText("Address or range"))
+        await user.type(within(dialog()).getByLabelText("Address or range"), " 198.51.100.9 ")
+        await user.type(within(dialog()).getByLabelText("Note"), "School")
+        await user.click(within(dialog()).getByRole("button", { name: "Save" }))
+        await closed()
+        expect(sent(OWN)[1]).toEqual({ address: "198.51.100.9", note: "School" })
+        expect(toast.success).toHaveBeenCalledWith("198.51.100.9 is added")
+    })
+
+    it("changes one, and removes one only after asking", async () => {
+        const { user, sent } = await openRouterPage("/lan", routerAdvanced, { "PUT /network/domestic-list/own/1": null, "DELETE /network/domestic-list/own/1": null })
+        const change = { name: "Change 203.0.113.0/24" }
+        await user.click(await screen.findByRole("button", change))
+        const note = within(dialog()).getByLabelText("Note")
+        await user.clear(note)
+        await user.click(within(dialog()).getByRole("button", { name: "Save" }))
+        await closed()
+        expect(sent("PUT /network/domestic-list/own/1")).toEqual([{ address: "203.0.113.0/24", note: "" }])
+        await user.click(screen.getByRole("button", change))
+        await user.click(within(dialog()).getByRole("button", { name: "Remove" }))
+        const question = await screen.findByRole("dialog", { name: "Remove 203.0.113.0/24?" })
+        expect(sent("DELETE /network/domestic-list/own/1")).toHaveLength(0)
+        await user.click(within(question).getByRole("button", { name: "Remove" }))
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith("203.0.113.0/24 is removed"))
+    })
+})
+
 describe("what only Advanced has", () => {
     it("shows how sites are sorted and the ports on the box in front", async () => {
         const { user, calls } = await openRouterPage("/lan", routerAdvanced, { "PUT /settings/bulk": null })

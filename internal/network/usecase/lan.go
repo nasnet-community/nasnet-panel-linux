@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net"
 	"sort"
-	"time"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/system"
@@ -15,22 +14,12 @@ import (
 
 // The nft sets forwarded LAN traffic is classified against.
 const (
-	// Destination-address sets, the floor: they catch traffic dnsmasq never
-	// resolved — hardcoded IPs, DoH clients, cached answers. Refreshed from
-	// upstream, falling back to the embedded database.
+	// Destination addresses: the downloaded list, or the build's own before the
+	// first one, with the ones added by hand on top.
 	DomesticSetV4 = "ir_v4"
 	DomesticSetV6 = "ir_v6"
-	// Domain-resolved sets, populated at runtime by dnsmasq's --nftset. The
-	// enrichment: what makes domain rules reach LAN clients at all.
-	DomainSetV4 = "ir_dom_v4"
-	DomainSetV6 = "ir_dom_v6"
-	// DomainSetTimeout bounds the domain sets so a long-running box does not
-	// accumulate every address it has ever resolved.
-	DomainSetTimeout = "24h"
 
-	DomesticCountry = "IR"
-	// DomesticSuffix is the DNS suffix routed to the domestic resolver and fed
-	// into the domain sets.
+	// DomesticSuffix is the DNS suffix asked at the domestic resolver.
 	DomesticSuffix = "ir"
 )
 
@@ -44,16 +33,10 @@ const (
 	DefaultForeignDNS  = system.DefaultForeignDNS
 )
 
-// BuildDomesticSets compiles the embedded geoip.dat and declares the
-// dnsmasq-populated sets. Without --nftset the geoip layer runs alone.
-func BuildDomesticSets(nftSetSupported bool) ([]nft.Set, error) {
-	return BuildDomesticSetsFrom(nftSetSupported, nil)
-}
-
-// BuildDomesticSetsFrom takes a refreshed v4 list. Empty falls back to the
-// embedded database, so a box that never reaches upstream still classifies.
-func BuildDomesticSetsFrom(nftSetSupported bool, fetchedV4 []string) ([]nft.Set, error) {
-	cs, err := geoip.EmbeddedCIDRSet(DomesticCountry)
+// BuildDomesticSets makes the set from a refreshed v4 list. Empty falls back to
+// the build's own, so a box that never reaches upstream still classifies.
+func BuildDomesticSets(fetchedV4 []string) ([]nft.Set, error) {
+	cs, err := geoip.IranAnnounced()
 	if err != nil {
 		return nil, fmt.Errorf("compile domestic ranges: %w", err)
 	}
@@ -69,16 +52,6 @@ func BuildDomesticSetsFrom(nftSetSupported bool, fetchedV4 []string) ([]nft.Set,
 		sets = append(sets, nft.Set{
 			Name: DomesticSetV6, Family: "ipv6_addr", Interval: true, Elements: cs.V6,
 		})
-	}
-
-	if nftSetSupported {
-		// Plain with a timeout: intervals cannot carry per-element timeouts.
-		sets = append(sets,
-			nft.Set{Name: DomainSetV4, Family: "ipv4_addr", Timeout: DomainSetTimeout})
-		if IPv6Enabled {
-			sets = append(sets,
-				nft.Set{Name: DomainSetV6, Family: "ipv6_addr", Timeout: DomainSetTimeout})
-		}
 	}
 	return sets, nil
 }
@@ -123,7 +96,7 @@ func ApplyLANNftState(ctx context.Context, m *nft.Manager, lan *domain.LANConfig
 		rs.Sets = sets
 		// Reference only the sets actually declared: a rule naming a missing set
 		// aborts the whole nft transaction, taking the working rules with it.
-		rs.LANClassify = &nft.LANClassify{BridgeName: bridge}
+		rs.LANClassify = &nft.LANClassify{BridgeName: bridge, DishSubnet: StarlinkDishSubnet, VPNNets: vpn.Nets}
 		rs.HomeDNS = &nft.HomeDNS{BridgeName: bridge}
 		for _, s := range sets {
 			switch s.Name {
@@ -131,10 +104,6 @@ func ApplyLANNftState(ctx context.Context, m *nft.Manager, lan *domain.LANConfig
 				rs.LANClassify.DomesticV4Set = DomesticSetV4
 			case DomesticSetV6:
 				rs.LANClassify.DomesticV6Set = DomesticSetV6
-			case DomainSetV4:
-				rs.LANClassify.DomainV4Set = DomainSetV4
-			case DomainSetV6:
-				rs.LANClassify.DomainV6Set = DomainSetV6
 			}
 		}
 		// Uplink egress only: a forwarded host must see the real client address.
@@ -159,11 +128,9 @@ func poolForeignDNS(pool vpnPool) []system.ForeignServer {
 	return out
 }
 
-// LANDNSConfig maps the uplinks onto dnsmasq's split-DNS servers. nftSetSupported
-// must match what BuildDomesticSets got, or dnsmasq fills an undeclared set.
+// LANDNSConfig maps the uplinks onto dnsmasq's split-DNS servers.
 func LANDNSConfig(lan domain.LANConfig, uplinks []Uplink,
-	domesticServer string, foreign []system.ForeignServer, domesticSuffix string,
-	nftSetSupported bool) system.DNSMasqConfig {
+	domesticServer string, foreign []system.ForeignServer, domesticSuffix string) system.DNSMasqConfig {
 
 	bridge := lan.BridgeName
 	if bridge == "" {
@@ -177,17 +144,9 @@ func LANDNSConfig(lan domain.LANConfig, uplinks []Uplink,
 	c := system.DNSMasqConfig{
 		BridgeName: bridge, ListenAddr: listen,
 		RangeLow: lan.DHCPRangeLow, RangeHigh: lan.DHCPRangeHigh,
-		LeaseHours:      lan.LeaseHours,
-		DomesticSuffix:  domesticSuffix,
-		Foreign:         foreign,
-		NftSetSupported: nftSetSupported,
-	}
-	if nftSetSupported {
-		ds := system.DomainSet{Suffix: domesticSuffix, V4Set: DomainSetV4}
-		if IPv6Enabled {
-			ds.V6Set = DomainSetV6
-		}
-		c.DomainSets = []system.DomainSet{ds}
+		LeaseHours:     lan.LeaseHours,
+		DomesticSuffix: domesticSuffix,
+		Foreign:        foreign,
 	}
 	// One line per domestic uplink, slot order: each ISP answers over its own link.
 	var doms []Uplink
@@ -214,21 +173,14 @@ func LANDNSConfig(lan domain.LANConfig, uplinks []Uplink,
 	return c
 }
 
-// LANView is the stored config plus which classification layers are actually
-// live, so the UI states the capability instead of claiming it.
+// LANView is the stored config plus what is really there.
 type LANView struct {
 	domain.LANConfig
-	// GeoIPPrefixes is the floor layer's size; DomainLayer reports whether this
-	// dnsmasq has --nftset, which is what makes domain rules reach LAN clients.
-	GeoIPPrefixes int  `json:"geoip_prefixes"`
-	DomainLayer   bool `json:"domain_layer"`
 	// ResolverReady is false with no dnsmasq service, so the operator sees it
 	// before the apply rather than as a failed one. ResolverRunning separates
 	// "install the package" from "it crashed".
 	ResolverReady   bool `json:"resolver_ready"`
 	ResolverRunning bool `json:"resolver_running"`
-	// RangesFetchedAt is nil while the list is still the build's own.
-	RangesFetchedAt *time.Time `json:"ranges_fetched_at,omitempty"`
 }
 
 func (u *networkUsecase) GetLAN(ctx context.Context) (*LANView, error) {
@@ -240,20 +192,8 @@ func (u *networkUsecase) GetLAN(ctx context.Context) (*LANView, error) {
 		return nil, err
 	}
 	st := u.dnsmasq.Status(ctx)
-	v := &LANView{LANConfig: *cfg,
-		ResolverReady: st.Installed, ResolverRunning: st.Running}
-	if c, err := geoip.LoadCachedRanges(u.rangesCachePath()); err == nil && c != nil {
-		v.RangesFetchedAt = &c.FetchedAt
-	}
-	if sets, nftSetOK, err := u.domesticSets(ctx); err == nil {
-		v.DomainLayer = nftSetOK
-		for _, s := range sets {
-			if s.Name == DomesticSetV4 || s.Name == DomesticSetV6 {
-				v.GeoIPPrefixes += len(s.Elements)
-			}
-		}
-	}
-	return v, nil
+	return &LANView{LANConfig: *cfg,
+		ResolverReady: st.Installed, ResolverRunning: st.Running}, nil
 }
 
 // UpdateLAN goes through the two-phase apply: it writes .network files and

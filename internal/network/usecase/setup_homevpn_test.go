@@ -106,7 +106,7 @@ func newHomeVPNBox(t *testing.T) (*setupBox, *fakeHomeVPN) {
 // sampleIran makes the documentation's own range the one in Iran.
 func (b *setupBox) sampleIran() {
 	b.t.Helper()
-	if _, _, err := b.uc.domesticSets(context.Background()); err != nil {
+	if _, err := b.uc.domesticSets(context.Background()); err != nil {
 		b.t.Fatal(err)
 	}
 	b.uc.domesticPrefixes = []netip.Prefix{netip.MustParsePrefix("192.0.2.0/24")}

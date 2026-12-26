@@ -18,7 +18,7 @@ The router works with two kinds of internet line:
 - A **Domestic** line carries traffic to domestic destinations, directly.
 - A **Secondary** line carries only VPN tunnels. Everything that is not domestic goes through those tunnels.
 
-"Domestic" means Iran: Iranian address ranges, and names ending in `.ir`. The address list is built in and refreshes itself weekly.
+"Domestic" means Iran: a list of Iranian address ranges. It updates itself every week. Names ending in `.ir` are looked up over the Domestic line, but the address decides where a site goes.
 
 The Secondary line never carries your traffic in the open. With no VPN connected, traffic for foreign destinations is dropped, not sent unprotected. This cannot be switched off.
 

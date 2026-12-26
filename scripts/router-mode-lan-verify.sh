@@ -29,17 +29,9 @@ dig +short +time=3 example.com @"$(lan_addr)" | head -2
 echo "Both listeners must be present. DNSStubListener is never set: bind-interfaces"
 echo "already keeps dnsmasq off 127.0.0.53."
 
-hdr "L4 both classification layers"
-echo "geoip prefixes (compiled at boot):"
+hdr "L4 the domestic list, and the rules that read it"
 nft -j list set inet nasnet ir_v4 | jq '.nftables[1].set.elem | length'
-echo "domain-resolved addresses (populated by dnsmasq, empty until a client resolves):"
-nft list set inet nasnet ir_dom_v4 2>&1 | head -8
-dnsmasq --test --nftset=/example.com/inet#nasnet#probe >/dev/null 2>&1 \
-    && echo "--nftset supported: domain layer active" \
-    || echo "--nftset NOT supported: geoip layer only (expected on some builds)"
-echo "Resolving a .ir name must add addresses to ir_dom_v4:"
-dig +short +time=3 irna.ir @"$(lan_addr)" >/dev/null
-nft list set inet nasnet ir_dom_v4 | grep -c elements
+nft list chain inet nasnet mangle_pre | grep -E '@ir_v4|192.168.0.0/16'
 
 # `iif` needs carrier, so with nothing plugged in the kernel answers EINVAL.
 # Fall back to the mark-only lookup, which is the half the rules actually decide.

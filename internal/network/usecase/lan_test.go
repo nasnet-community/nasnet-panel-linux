@@ -2,7 +2,6 @@ package usecase
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"net"
 	"net/http"
@@ -18,10 +17,10 @@ import (
 )
 
 // CI stubs the geoip database out. A real parse failure still fails.
-func skipWithoutGeoIP(t *testing.T, err error) {
+func setsBuilt(t *testing.T, err error) {
 	t.Helper()
-	if errors.Is(err, geoip.ErrNoEmbeddedGeoIP) {
-		t.Skip("built without the embedded geoip database")
+	if err != nil {
+		t.Fatal(err)
 	}
 }
 
@@ -34,9 +33,8 @@ func testLAN() domain.LANConfig {
 }
 
 func TestBuildDomesticSets_TypedIntervalSetsFromTheEmbeddedGeoIP(t *testing.T) {
-	// true: probe P3 found --nftset available, so the domain sets are declared too.
-	sets, err := BuildDomesticSets(true)
-	skipWithoutGeoIP(t, err)
+	sets, err := BuildDomesticSets(nil)
+	setsBuilt(t, err)
 	if err != nil {
 		t.Fatalf("BuildDomesticSets: %v", err)
 	}
@@ -52,31 +50,16 @@ func TestBuildDomesticSets_TypedIntervalSetsFromTheEmbeddedGeoIP(t *testing.T) {
 		t.Errorf("%s = family %q interval %v; a CIDR set must be an interval set",
 			DomesticSetV4, v4.Family, v4.Interval)
 	}
-	// The dnsmasq-populated layer is plain with a timeout, not interval.
-	dom, ok := byName[DomainSetV4]
-	if !ok {
-		t.Fatalf("no %s set with --nftset support enabled", DomainSetV4)
-	}
-	if dom.Interval || dom.Timeout != DomainSetTimeout || len(dom.Elements) != 0 {
-		t.Errorf("%s = %+v; want plain, timeout %s, populated at runtime by dnsmasq",
-			DomainSetV4, dom, DomainSetTimeout)
-	}
-	// With no support detected, only the geoip layer is declared.
-	noNft, err := BuildDomesticSets(false)
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, sset := range noNft {
-		if sset.Name == DomainSetV4 || sset.Name == DomainSetV6 {
-			t.Errorf("declared %s without --nftset support", sset.Name)
-		}
+	if len(sets) != 1 {
+		t.Errorf("%d sets, want the address list alone", len(sets))
 	}
 	if len(v4.Elements) < 100 {
 		t.Errorf("%s has only %d elements", DomesticSetV4, len(v4.Elements))
 	}
-	for _, e := range v4.Elements[:20] {
-		if _, _, err := net.ParseCIDR(e); err != nil {
-			t.Errorf("element %q is not a CIDR: %v", e, err)
+	for _, e := range v4.Elements {
+		// geoip.dat has a few private ones, and the router has a rule for those
+		if ip, _, err := net.ParseCIDR(e); err != nil || ip.IsPrivate() {
+			t.Errorf("element %q: %v", e, err)
 		}
 	}
 }
@@ -86,11 +69,8 @@ func TestApplyLANNftState_EnablesClassificationMasqueradeAndForwardDrop(t *testi
 	m := nft.NewManager(fa)
 	lan := testLAN()
 
-	sets, err := BuildDomesticSets(true)
-	skipWithoutGeoIP(t, err)
-	if err != nil {
-		t.Fatal(err)
-	}
+	sets, err := BuildDomesticSets(nil)
+	setsBuilt(t, err)
 	if err := ApplyLANNftState(context.Background(), m, &lan, twoUplinks(), sets, VPNRouteState{}); err != nil {
 		t.Fatal(err)
 	}
@@ -99,8 +79,8 @@ func TestApplyLANNftState_EnablesClassificationMasqueradeAndForwardDrop(t *testi
 	if rs.LANClassify == nil || rs.LANClassify.BridgeName != "lan0" {
 		t.Fatalf("LANClassify = %+v", rs.LANClassify)
 	}
-	if rs.LANClassify.DomesticV4Set != DomesticSetV4 {
-		t.Errorf("v4 set = %q", rs.LANClassify.DomesticV4Set)
+	if rs.LANClassify.DomesticV4Set != DomesticSetV4 || rs.LANClassify.DishSubnet != StarlinkDishSubnet {
+		t.Errorf("LANClassify = %+v", rs.LANClassify)
 	}
 	// The secondary is deliberately absent — LAN exits by the tunnel or nowhere.
 	if len(rs.Masquerade) != 1 || rs.Masquerade[0] != "enp1s0" {
@@ -121,31 +101,11 @@ func TestApplyLANNftState_EnablesClassificationMasqueradeAndForwardDrop(t *testi
 	}
 }
 
-// A rule naming a set that was never declared aborts the whole nft transaction,
-// taking the working rules with it.
-func TestApplyLANNftState_ReferencesOnlyDeclaredSets(t *testing.T) {
-	m := nft.NewManager(&nft.FakeApplier{})
-	lan := testLAN()
-
-	sets, err := BuildDomesticSets(false)
-	skipWithoutGeoIP(t, err)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if err := ApplyLANNftState(context.Background(), m, &lan, twoUplinks(), sets, VPNRouteState{}); err != nil {
-		t.Fatal(err)
-	}
-	c := m.Snapshot().LANClassify
-	if c.DomainV4Set != "" || c.DomainV6Set != "" {
-		t.Errorf("referenced the dnsmasq sets with no --nftset support: %+v", c)
-	}
-}
-
 func TestApplyLANNftState_DisableRemovesLANRulesOnly(t *testing.T) {
 	ctx := context.Background()
 	m := nft.NewManager(&nft.FakeApplier{})
 	lan := testLAN()
-	sets, _ := BuildDomesticSets(true)
+	sets, _ := BuildDomesticSets(nil)
 
 	if err := ApplyNftState(ctx, m, twoUplinks()); err != nil {
 		t.Fatal(err)
@@ -171,7 +131,7 @@ func TestApplyLANNftState_DisableRemovesLANRulesOnly(t *testing.T) {
 
 // Domestic suffix on the domestic uplink, the default on the tunnel.
 func TestLANDNSConfig_MapsServersToTheRightUplinks(t *testing.T) {
-	c := LANDNSConfig(testLAN(), twoUplinks(), "217.218.127.127", []system.ForeignServer{{Server: "1.1.1.1", IfName: system.WGLinkName}}, "ir", true)
+	c := LANDNSConfig(testLAN(), twoUplinks(), "217.218.127.127", []system.ForeignServer{{Server: "1.1.1.1", IfName: system.WGLinkName}}, "ir")
 	if len(c.Domestic) != 1 || c.Domestic[0].IfName != "enp1s0" || c.Domestic[0].Server != "217.218.127.127" {
 		t.Errorf("Domestic = %+v, want one line on the domestic uplink", c.Domestic)
 	}
@@ -186,7 +146,7 @@ func TestLANDNSConfig_MapsServersToTheRightUplinks(t *testing.T) {
 // Querying a domestic suffix out the secondary uplink returns the wrong CDN
 // edge, so with no domestic uplink the suffix server is dropped entirely.
 func TestLANDNSConfig_NoDomesticUplinkDropsTheSuffixServer(t *testing.T) {
-	c := LANDNSConfig(testLAN(), twoUplinks()[1:], "217.218.127.127", []system.ForeignServer{{Server: "1.1.1.1", IfName: system.WGLinkName}}, "ir", true)
+	c := LANDNSConfig(testLAN(), twoUplinks()[1:], "217.218.127.127", []system.ForeignServer{{Server: "1.1.1.1", IfName: system.WGLinkName}}, "ir")
 	if len(c.Domestic) != 0 || c.DomesticSuffix != "" {
 		t.Errorf("kept the domestic server with no domestic uplink: %+v", c)
 	}
@@ -202,7 +162,7 @@ func TestLANDNSConfig_OneDomesticLinePerDomesticUplink(t *testing.T) {
 		{IfName: "enp1s0", Table: 201, UplinkIndex: 1, Slot: domain.SlotDomestic, GroupIndex: 1},
 		{IfName: "enp2s0", Table: 202, UplinkIndex: 2, Slot: domain.SlotSecondary, GroupIndex: 2, DNSServer: "9.9.9.9"},
 	}
-	c := LANDNSConfig(testLAN(), ups, "217.218.127.127", nil, "ir", true)
+	c := LANDNSConfig(testLAN(), ups, "217.218.127.127", nil, "ir")
 	want := []system.DomesticServer{
 		{Server: "217.218.127.127", IfName: "enp1s0"},
 		{Server: "10.202.10.10", IfName: "enp4s0"},
@@ -283,7 +243,7 @@ func TestRefreshDomesticRanges_ReplacesTheV4Set(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		var b strings.Builder
 		for i := 0; i < 2105; i++ {
-			fmt.Fprintf(&b, "10.%d.%d.0/24\n", i/256, i%256)
+			fmt.Fprintf(&b, "198.%d.%d.%d/27\n", 18+i/2048, i/8%256, i%8*32)
 		}
 		_, _ = w.Write([]byte(b.String()))
 	}))
@@ -291,12 +251,12 @@ func TestRefreshDomesticRanges_ReplacesTheV4Set(t *testing.T) {
 
 	u := newRangesUsecase(t, srv)
 	err := u.RefreshDomesticRanges(context.Background())
-	skipWithoutGeoIP(t, err)
+	setsBuilt(t, err)
 	if err != nil {
 		t.Fatalf("refresh: %v", err)
 	}
 
-	sets, _, err := u.domesticSets(context.Background())
+	sets, err := u.domesticSets(context.Background())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -314,13 +274,13 @@ func TestRefreshDomesticRanges_ReplacesTheV4Set(t *testing.T) {
 // traffic off a half-list is worse than routing it off a stale one.
 func TestRefreshDomesticRanges_KeepsTheOldListOnATruncatedFetch(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
-		_, _ = w.Write([]byte("10.0.0.0/24\n10.0.1.0/24\n"))
+		_, _ = w.Write([]byte("198.18.0.0/24\n198.18.1.0/24\n"))
 	}))
 	defer srv.Close()
 
 	u := newRangesUsecase(t, srv)
-	before, _, berr := u.domesticSets(context.Background())
-	skipWithoutGeoIP(t, berr)
+	before, berr := u.domesticSets(context.Background())
+	setsBuilt(t, berr)
 	beforeCount := len(setNamed(before, DomesticSetV4).Elements)
 
 	err := u.RefreshDomesticRanges(context.Background())
@@ -328,7 +288,7 @@ func TestRefreshDomesticRanges_KeepsTheOldListOnATruncatedFetch(t *testing.T) {
 		t.Fatal("a two-prefix list was accepted")
 	}
 
-	after, _, _ := u.domesticSets(context.Background())
+	after, _ := u.domesticSets(context.Background())
 	if got := len(setNamed(after, DomesticSetV4).Elements); got != beforeCount {
 		t.Errorf("v4 set = %d elements, want the previous %d kept", got, beforeCount)
 	}
@@ -338,11 +298,8 @@ func TestRefreshDomesticRanges_KeepsTheOldListOnATruncatedFetch(t *testing.T) {
 // degrade to the embedded list rather than fail the box.
 func TestDomesticSets_FallsBackToTheEmbeddedListWithNoCache(t *testing.T) {
 	u := newRangesUsecase(t, nil)
-	sets, _, err := u.domesticSets(context.Background())
-	skipWithoutGeoIP(t, err)
-	if err != nil {
-		t.Fatal(err)
-	}
+	sets, err := u.domesticSets(context.Background())
+	setsBuilt(t, err)
 	if v4 := setNamed(sets, DomesticSetV4); v4 == nil || len(v4.Elements) < 100 {
 		t.Error("no usable domestic prefixes without a successful fetch")
 	}
@@ -358,11 +315,8 @@ func TestDomesticSets_PrefersTheCacheOverTheEmbeddedList(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	sets, _, err := u.domesticSets(context.Background())
-	skipWithoutGeoIP(t, err)
-	if err != nil {
-		t.Fatal(err)
-	}
+	sets, err := u.domesticSets(context.Background())
+	setsBuilt(t, err)
 	if got := len(setNamed(sets, DomesticSetV4).Elements); got != 2 {
 		t.Errorf("v4 set = %d elements, want the 2 cached", got)
 	}
@@ -413,27 +367,14 @@ func TestApplySysctls_DisablesIPv6AtRuntime(t *testing.T) {
 // With IPv6 off the v6 sets can never match, and a rule referencing them is
 // dead weight in every ruleset the box applies.
 func TestBuildDomesticSets_NoIPv6SetsWhileIPv6IsDisabled(t *testing.T) {
-	sets, err := BuildDomesticSets(true)
-	skipWithoutGeoIP(t, err)
-	if err != nil {
-		t.Fatal(err)
-	}
+	sets, err := BuildDomesticSets(nil)
+	setsBuilt(t, err)
 	for _, s := range sets {
-		if s.Name == DomesticSetV6 || s.Name == DomainSetV6 {
+		if s.Name == DomesticSetV6 {
 			t.Errorf("declared %s on an IPv4-only box", s.Name)
 		}
 		if s.Family == "ipv6_addr" {
 			t.Errorf("set %s is an IPv6 set", s.Name)
-		}
-	}
-}
-
-// dnsmasq must not be told to populate a set the ruleset never declares.
-func TestLANDNSConfig_NoIPv6DomainSet(t *testing.T) {
-	c := LANDNSConfig(testLAN(), twoUplinks(), "217.218.127.127", []system.ForeignServer{{Server: "1.1.1.1", IfName: system.WGLinkName}}, "ir", true)
-	for _, ds := range c.DomainSets {
-		if ds.V6Set != "" {
-			t.Errorf("domain set %+v names an IPv6 set on an IPv4-only box", ds)
 		}
 	}
 }

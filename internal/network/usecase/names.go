@@ -82,7 +82,7 @@ func namesFrom(views []nameView, lan domain.LANConfig, cfg system.DNSMasqConfig)
 	for _, v := range views {
 		c := cfg
 		if v.group != 0 {
-			c.DomesticOverVPN, c.DomesticSuffix, c.DomainSets = false, "", nil
+			c.DomesticOverVPN, c.DomesticSuffix = false, ""
 			// Without a domestic line there is nobody to ask
 			if v.group == netmark.GroupHomeLine {
 				c.Foreign = nil

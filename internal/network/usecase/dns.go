@@ -128,7 +128,7 @@ func plainServers(list []autoServer) []dnsforward.Server {
 // homeDNS puts dnsmasq in front, and behind it either the Automatic servers or
 // the forwarder with the chosen ones.
 func (u *networkUsecase) homeDNS(ctx context.Context, lan domain.LANConfig, uplinks []Uplink,
-	pool vpnPool, nftSetOK bool) (homeNames, error) {
+	pool vpnPool) (homeNames, error) {
 
 	guest, err := u.guestNet(ctx, &lan)
 	if err != nil {
@@ -138,7 +138,7 @@ func (u *networkUsecase) homeDNS(ctx context.Context, lan domain.LANConfig, upli
 	if err != nil {
 		return homeNames{}, err
 	}
-	cfg := LANDNSConfig(lan, uplinks, DefaultDomesticDNS, poolForeignDNS(pool), domesticZones, nftSetOK)
+	cfg := LANDNSConfig(lan, uplinks, DefaultDomesticDNS, poolForeignDNS(pool), domesticZones)
 	cfg.AskAll, cfg.Guest = true, guestDHCP(guest)
 	s := u.dnsSettings(ctx)
 	foreign := forwardServers(s.ForeignInUse(), domain.DNSForeign, pool)
@@ -307,11 +307,7 @@ func (u *networkUsecase) applyHomeDNS(ctx context.Context) error {
 	if err != nil {
 		return err
 	}
-	_, nftSetOK, err := u.domesticSets(ctx)
-	if err != nil {
-		return err
-	}
-	names, err := u.homeDNS(ctx, *lan, uplinks, pool, nftSetOK)
+	names, err := u.homeDNS(ctx, *lan, uplinks, pool)
 	if err != nil {
 		return err
 	}
@@ -385,7 +381,7 @@ func (u *networkUsecase) autoDNS(ctx context.Context) (map[domain.DNSGroup][]DNS
 	for _, t := range pool.Tunnels {
 		names[t.IfName] = t.Profile.Name
 	}
-	cfg := LANDNSConfig(domain.LANConfig{}, uplinks, DefaultDomesticDNS, poolForeignDNS(pool), domesticZones, false)
+	cfg := LANDNSConfig(domain.LANConfig{}, uplinks, DefaultDomesticDNS, poolForeignDNS(pool), domesticZones)
 	ordered := map[domain.DNSGroup]bool{}
 	add := func(g domain.DNSGroup, servers []autoServer, inOrder bool) {
 		ordered[g] = inOrder

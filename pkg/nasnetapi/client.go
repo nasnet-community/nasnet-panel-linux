@@ -1,4 +1,5 @@
-// Package nasnetapi reads a router's own VPN account from api.joinnasnet.com.
+// Package nasnetapi reads a router's own VPN account and the list of Iranian
+// addresses from api.joinnasnet.com.
 package nasnetapi
 
 import (
@@ -73,15 +74,19 @@ func (e *APIError) Error() string {
 	return fmt.Sprintf("nasnet api: status %d: %s", e.Status, e.Message)
 }
 
+var errNoID = errors.New("nasnet api: no device ID")
+
 // Client calls the API over one transport, so the caller picks the line.
 type Client struct {
-	baseURL string
-	http    *http.Client
+	baseURL   string
+	http      *http.Client
+	pagePause time.Duration
 }
 
 func New(rt http.RoundTripper) *Client {
 	return &Client{
-		baseURL: "https://" + Host,
+		baseURL:   "https://" + Host,
+		pagePause: pagePause,
 		http: &http.Client{
 			Transport: rt,
 			Timeout:   replyWait,
@@ -93,11 +98,24 @@ func New(rt http.RoundTripper) *Client {
 
 // VPN returns the account of one device.
 func (c *Client) VPN(ctx context.Context, deviceID string) (*Account, error) {
-	if deviceID == "" {
-		return nil, errors.New("nasnet api: no device ID")
+	body, err := c.get(ctx, "/v1/vpn", url.Values{"device_id": {deviceID}}, deviceID, maxReply)
+	if err != nil {
+		return nil, err
 	}
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet,
-		c.baseURL+"/v1/vpn?"+url.Values{"device_id": {deviceID}}.Encode(), nil)
+	acc, err := readAccount(body)
+	if err != nil {
+		// The decoder's own error can quote the reply, which holds keys.
+		return nil, errors.New("nasnet api: unreadable reply")
+	}
+	return acc, nil
+}
+
+// get keeps the device ID, which is in the query, out of every error.
+func (c *Client) get(ctx context.Context, path string, query url.Values, deviceID string, limit int64) ([]byte, error) {
+	if deviceID == "" {
+		return nil, errNoID
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.baseURL+path+"?"+query.Encode(), nil)
 	if err != nil {
 		return nil, errors.New("nasnet api: could not build the request")
 	}
@@ -113,19 +131,14 @@ func (c *Client) VPN(ctx context.Context, deviceID string) (*Account, error) {
 		return nil, fmt.Errorf("nasnet api: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, maxReply))
+	body, err := io.ReadAll(io.LimitReader(resp.Body, limit))
 	if err != nil {
 		return nil, fmt.Errorf("nasnet api: read the reply: %w", err)
 	}
 	if resp.StatusCode != http.StatusOK {
 		return nil, &APIError{Status: resp.StatusCode, Message: errorMessage(resp.StatusCode, body, deviceID)}
 	}
-	acc, err := readAccount(body)
-	if err != nil {
-		// The decoder's own error can quote the reply, which holds keys.
-		return nil, errors.New("nasnet api: unreadable reply")
-	}
-	return acc, nil
+	return body, nil
 }
 
 // readAccount takes both forms of the reply: a list with a login per server,

@@ -66,7 +66,6 @@ func RenderNames(v NamesView) string {
 	}
 	b.WriteString("\n")
 	c.writeUpstream(&b)
-	c.writeSets(&b)
 	return b.String()
 }
 

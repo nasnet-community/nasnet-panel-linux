@@ -70,7 +70,7 @@ func newTraceFixture(t *testing.T, o traceOpts) *networkUsecase {
 		members["ir_v4"] = []string{"5.144.128.1"}
 	}
 	u.Nftr = &system.FakeNft{Members: members, Objects: system.NftObjects{
-		Chains: []string{"mangle_pre"}, Sets: []string{"ir_v4", "ir_dom_v4"},
+		Chains: []string{"mangle_pre"}, Sets: []string{"ir_v4"},
 	}}
 	u.DoH = mapDoH{m: o.resolve}
 	return u
