@@ -349,10 +349,12 @@ type networkUsecase struct {
 
 	// lastRolledBack is the revert this process has already reacted to.
 	lastRolledBack uint
-	start          startState
-	ownWifiNext    time.Time // when to look again at which Wi-Fi the lines are on
-	lostAPNext     time.Time // when to bring the home Wi-Fi back again
-	lostAPTries    int
+	// eraseDue: a deleted VPN or an old snapshot may still hold keys.
+	eraseDue    atomic.Bool
+	start       startState
+	ownWifiNext time.Time // when to look again at which Wi-Fi the lines are on
+	lostAPNext  time.Time // when to bring the home Wi-Fi back again
+	lostAPTries int
 
 	// tunnelWasUp keeps the per-member events edge-triggered; tunnelLastResolve
 	// stops a silent tunnel re-resolving its endpoint every tick.
@@ -514,12 +516,14 @@ func NewNetworkUsecase(d Deps) NetworkUsecase {
 			u.WifiWatch = system.NewWifiWatch()
 		}
 	}
+	u.eraseDue.Store(true) // the power may have gone before it was done
 	u.applier = &system.Applier{
 		Snap:   snap,
 		Repo:   d.ApplyRepo,
 		Paths:  d.Paths,
 		Reload: system.ReloadNetworkd,
 		Before: func(ctx context.Context) {
+			u.eraseDue.Store(true)
 			if err := u.StopDetect(ctx); err != nil {
 				logger.GetLogger().WithError(err).Warn("[Lines] the search didn't end cleanly before the apply")
 			}
@@ -1491,6 +1495,7 @@ func (u *networkUsecase) confirmLocked(ctx context.Context, planID uint) error {
 			u.vpnChosen(ctx)
 		}
 	}
+	u.eraseDeletedVPNs(ctx)
 	return nil
 }
 
@@ -1567,6 +1572,7 @@ func (u *networkUsecase) StartHealthLoop(ctx context.Context, interval time.Dura
 				return
 			case <-time.After(next):
 				u.watchForRollback(ctx)
+				u.eraseDeletedVPNs(ctx)
 				u.catchUp(ctx)
 				u.probeOnce(ctx)
 				u.checkVPNHealth(ctx)
