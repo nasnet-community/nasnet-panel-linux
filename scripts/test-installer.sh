@@ -1123,7 +1123,8 @@ data_fixture() {
     DB_PATH="$INSTALL_DIR/data/nasnet_panel.db"
     if [[ "$1" == postgres ]]; then DB_HOST="${TEST_POSTGRES%%:*}"; DB_PORT="${TEST_POSTGRES##*:}"; DB_USER=postgres; DB_PASSWORD=postgres; DB_NAME=postgres; fi
     printf 'DEPLOY_MODE=systemd\nDB_DRIVER=%s\nDB_PATH=%s\nROUTER_MODE=false\nJWT_SECRET_KEY=kept\nAPP_PORT=9761\n' "$1" "$DB_PATH" > "$ENV_FILE"
-    sudo() { "$@"; }; run_as_root() { :; }; remove_cli_command() { :; }; sleep() { :; }
+    # "sudo -v" only asks for the password, and CI isn't root
+    sudo() { [[ "$1" == -v ]] || "$@"; }; run_as_root() { :; }; remove_cli_command() { :; }; sleep() { :; }
     systemctl() { echo "systemctl $*" >> "$EVENT_LOG"; }
     _health_ok() { [[ "$(value)" != unusable ]]; }; curl() { return 7; }
     db_run "$PANEL_SQL INSERT INTO settings VALUES ('v', 'old');"
