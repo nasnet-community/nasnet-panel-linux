@@ -3,6 +3,7 @@ import type { Terminal, IDisposable } from "@xterm/xterm"
 import type { FitAddon } from "@xterm/addon-fit"
 import type { SearchAddon, ISearchOptions } from "@xterm/addon-search"
 import { getApiBaseUrl } from "@/lib/config"
+import { isLoadError } from "@/lib/page-load"
 import { buildTerminalWebSocketUrl, TerminalConnection, type TerminalConnectionState } from "./terminal-connection"
 import { terminalOutput, terminalTheme, type TerminalPreferences } from "./terminal-utils"
 
@@ -192,6 +193,7 @@ export function useTerminal(options: Options) {
             } catch (error) {
                 if (!cancelled) {
                     releaseRenderer()
+                    if (isLoadError(error)) return setState(() => { throw error }) // for the error boundary, which knows how to go on
                     updateState({ status: "error", message: error instanceof Error ? `Unable to load terminal: ${error.message}` : "Unable to load terminal. Try again." })
                 }
             }

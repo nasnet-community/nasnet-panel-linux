@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button"
 import { Card } from "@/components/ui/card"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
+import { ErrorBoundary } from "@/components/ui/error-boundary"
 import {
     HiOutlineSave,
     HiOutlineClipboard,
@@ -240,7 +241,7 @@ export function NodeXrayConfigEditor({ nodeId, isOnline }: NodeXrayConfigEditorP
                         <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
                     </div>
                 ) : (
-                    <Suspense fallback={<div className="h-full flex items-center justify-center text-muted-foreground">{t("configEditor.loadingEditor")}</div>}>
+                    <ErrorBoundary><Suspense fallback={<div className="h-full flex items-center justify-center text-muted-foreground">{t("configEditor.loadingEditor")}</div>}>
                         <Editor
                             height="100%"
                             defaultLanguage="json"
@@ -259,7 +260,7 @@ export function NodeXrayConfigEditor({ nodeId, isOnline }: NodeXrayConfigEditorP
                                 formatOnType: true,
                             }}
                         />
-                    </Suspense>
+                    </Suspense></ErrorBoundary>
                 )}
             </Card>
         </div>

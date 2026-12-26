@@ -1,5 +1,6 @@
 import { useEffect, useState, useCallback } from "react"
 import { useHref, useNavigate } from "react-router"
+import { useHoldReload } from "@/lib/page-load"
 
 export function useUnsavedChanges(isDirty: boolean) {
     const navigate = useNavigate()
@@ -7,6 +8,7 @@ export function useUnsavedChanges(isDirty: boolean) {
     const base = useHref("/").replace(/\/$/, "")
     const [showDialog, setShowDialog] = useState(false)
     const [pendingHref, setPendingHref] = useState<string | null>(null)
+    useHoldReload(isDirty)
 
     // Browser beforeunload handler
     useEffect(() => {

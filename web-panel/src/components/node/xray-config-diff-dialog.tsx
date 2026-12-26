@@ -8,6 +8,7 @@ import {
 } from "@/components/ui/dialog"
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert"
 import { Badge } from "@/components/ui/badge"
+import { ErrorBoundary } from "@/components/ui/error-boundary"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { Label } from "@/components/ui/label"
@@ -150,7 +151,7 @@ export function XrayConfigDiffDialog({ nodeId, open, onOpenChange }: XrayConfigD
                                 <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
                             </div>
                         ) : (
-                            <Suspense fallback={<div className="h-full flex items-center justify-center text-muted-foreground">{t("configDiff.loadingEditor")}</div>}>
+                            <ErrorBoundary><Suspense fallback={<div className="h-full flex items-center justify-center text-muted-foreground">{t("configDiff.loadingEditor")}</div>}>
                                 <DiffEditor
                                     height="100%"
                                     language="json"
@@ -170,7 +171,7 @@ export function XrayConfigDiffDialog({ nodeId, open, onOpenChange }: XrayConfigD
                                         renderWhitespace: "none",
                                     }}
                                 />
-                            </Suspense>
+                            </Suspense></ErrorBoundary>
                         )}
                     </div>
                 </div>
