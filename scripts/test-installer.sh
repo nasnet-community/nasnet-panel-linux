@@ -538,6 +538,19 @@ test_offline_update_writes_units() {
     do_update > /dev/null || return 1
     absent tool "$EVENT_LOG"
 }
+test_uninstall_keeps_the_home_names() {
+    INSTALL_DIR="$PROJECT_DIR/none"; BACKEND_UNIT_FILE="$PROJECT_DIR/none.service"
+    DNS_DIR="$PROJECT_DIR/dns"; DNS_UNIT_FILE="$PROJECT_DIR/dns.service"; DNSMASQ_CONF="$PROJECT_DIR/lan.conf"; NAMES_DIR="$PROJECT_DIR/names"
+    mkdir -p "$DNS_DIR" "$NAMES_DIR"
+    sudo() { case "$1" in cp|rm|find) "$@" ;; *) echo "$*" >> "$EVENT_LOG" ;; esac; }
+    echo 'server=127.53.0.1' > "$DNSMASQ_CONF"; echo 'server=127.53.0.1' > "$NAMES_DIR/guest.conf"; dns_without_forwarder || return 1
+    [[ ! -s "$EVENT_LOG" ]] || { fail 'dnsmasq restarted for nothing'; return 1; }
+    echo 'server=1.1.1.1@wg0' > "$DNS_DIR/direct.conf"; echo 'server=8.8.8.8@wg0' > "$NAMES_DIR/guest.direct"; touch "$DNS_UNIT_FILE"
+    _remove_systemd_install > /dev/null || return 1
+    contains 'server=1.1.1.1@wg0' "$DNSMASQ_CONF" && absent '127.53' "$DNSMASQ_CONF" && contains 'try-restart dnsmasq' "$EVENT_LOG" || return 1
+    contains 'server=8.8.8.8@wg0' "$NAMES_DIR/guest.conf" && contains 'try-restart nasnet-names@guest' "$EVENT_LOG" || return 1
+    contains 'disable --now nasnet-dns' "$EVENT_LOG" && [[ ! -e "$DNS_DIR" && ! -e "$DNS_UNIT_FILE" ]]
+}
 test_docker_unit_ignored() {
     answers; DEPLOY_MODE=docker; BACKEND_UNIT_FILE="$PROJECT_DIR/unit"
     printf '[Service]\nUser=ubuntu\n' > "$BACKEND_UNIT_FILE"
@@ -1084,6 +1097,8 @@ data_fixture() {
     DEPLOY_MODE=systemd; DB_DRIVER="$1"; SAVED_COPIES_DIR="$PROJECT_DIR/saved"; NASNET_RESTORE_TIMEOUT=1
     BACKUP_DIR="$INSTALL_DIR/data/backups"; mkdir -p "$BACKUP_DIR" "$INSTALL_DIR/data/acme" "$INSTALL_DIR/bin"
     BACKEND_UNIT_FILE="$PROJECT_DIR/nasnet-panel.service"; touch "$BACKEND_UNIT_FILE"
+    ROUTER_STATE_DIR="$PROJECT_DIR/state"; ROUTER_SYSCTL_FILE="$PROJECT_DIR/sysctl"; ROLLBACK_UNIT_DIR="$PROJECT_DIR/units"; GUARD_UNIT_FILE="$PROJECT_DIR/units/guard"
+    DNS_DIR="$PROJECT_DIR/dns"; DNS_UNIT_FILE="$PROJECT_DIR/dns.service"; DNSMASQ_CONF="$PROJECT_DIR/lan.conf"; NAMES_DIR="$PROJECT_DIR/names"
     DB_PATH="$INSTALL_DIR/data/nasnet_panel.db"
     if [[ "$1" == postgres ]]; then DB_HOST="${TEST_POSTGRES%%:*}"; DB_PORT="${TEST_POSTGRES##*:}"; DB_USER=postgres; DB_PASSWORD=postgres; DB_NAME=postgres; fi
     printf 'DEPLOY_MODE=systemd\nDB_DRIVER=%s\nDB_PATH=%s\nROUTER_MODE=false\nJWT_SECRET_KEY=kept\nAPP_PORT=9761\n' "$1" "$DB_PATH" > "$ENV_FILE"
@@ -1184,6 +1199,67 @@ test_uninstall_deletes_only_after_a_second_yes() {
     action_uninstall --yes --delete-data > /dev/null || return 1
     [[ ! -e "$SAVED_COPIES_DIR" && ! -e "$INSTALL_DIR" ]]
 }
+# A home runs on without its panel, but nothing may stay that needs it to be safe.
+router_fixture() {
+    data_fixture sqlite
+    mkdir -p "$ROUTER_STATE_DIR" "$ROLLBACK_UNIT_DIR"
+    echo 'Environment=NASNET_ROUTER_MODE=1' > "$BACKEND_UNIT_FILE"
+    printf 'net.ipv4.ip_forward = 1\nnet.ipv6.conf.eth0.disable_ipv6 = 1\n' > "$ROUTER_SYSCTL_FILE"
+    touch "$ROLLBACK_UNIT_DIR/nasnet-netrollback.timer" "$ROLLBACK_UNIT_DIR/nasnet-netrollback.service" "$GUARD_UNIT_FILE"
+    echo 'a key' > "$ROUTER_STATE_DIR/snap-7.json"; echo 'a key' > "$ROUTER_STATE_DIR/snap-8.json.tmp"; echo '{}' > "$ROUTER_STATE_DIR/ranges.json"
+    # what the panel's own undo does: the row is back and nothing waits
+    printf '#!/bin/sh\necho "$*" >> "%s"\nsqlite3 "%s" "UPDATE settings SET value = \x27undone\x27"\nrm "%s/net-pending.json"\n' \
+        "$EVENT_LOG" "$DB_PATH" "$ROUTER_STATE_DIR" > "$INSTALL_DIR/bin/nasnet-panel"
+    chmod +x "$INSTALL_DIR/bin/nasnet-panel"
+}
+test_uninstall_leaves_no_open_router() {
+    skip_data_test sqlite && return 0
+    router_fixture
+    echo '{}' > "$ROUTER_STATE_DIR/net-pending.json"
+    action_uninstall --yes > "$PROJECT_DIR/out" 2>&1 || { cat "$PROJECT_DIR/out"; return 1; }
+    contains 'net rollback' "$EVENT_LOG" || return 1
+    [[ "$(sqlite3 "$(latest_saved_copy)/database.db" "SELECT value FROM settings WHERE key = 'v'")" == undone ]] || { fail 'the copy has a change nobody kept'; return 1; }
+    contains 'net.ipv4.ip_forward = 0' "$ROUTER_SYSCTL_FILE" && contains 'disable_ipv6 = 1' "$ROUTER_SYSCTL_FILE" || return 1
+    contains 'systemctl disable --now nasnet-netrollback.timer' "$EVENT_LOG" || return 1
+    [[ -z "$(ls "$ROLLBACK_UNIT_DIR")" && "$(ls "$ROUTER_STATE_DIR")" == ranges.json ]] || { fail 'units or snapshots stayed'; return 1; }
+    contains 'until the next restart' "$PROJECT_DIR/out" || return 1
+
+    setup; router_fixture; SAVED_COPIES_DIR="$PROJECT_DIR/saved2"
+    action_uninstall --yes --delete-data > /dev/null || return 1
+    absent 'net rollback' "$EVENT_LOG" && [[ -z "$(ls "$ROUTER_STATE_DIR")" ]] || return 1
+
+    # a VPN server has none of this
+    setup; router_fixture; : > "$BACKEND_UNIT_FILE"; SAVED_COPIES_DIR="$PROJECT_DIR/saved3"
+    action_uninstall --yes > "$PROJECT_DIR/out" 2>&1 || return 1
+    contains 'net.ipv4.ip_forward = 1' "$ROUTER_SYSCTL_FILE" && absent 'next restart' "$PROJECT_DIR/out"
+}
+# The menu's "Delete Service": the same clean-up, whether the panel stays or goes.
+test_delete_service_leaves_no_open_router() {
+    skip_data_test sqlite && return 0
+    local answer unit
+    for answer in no yes; do
+        for unit in 'Environment=NASNET_ROUTER_MODE=1' 'an older unit'; do
+            rm -rf "$TEST_DIR/$case_name/install"
+            setup; router_fixture; SAVED_COPIES_DIR="$PROJECT_DIR/saved-$answer-${unit:0:2}"
+            BACKEND_UNIT_FILE="$ROLLBACK_UNIT_DIR/$BACKEND_SERVICE.service"; echo "$unit" > "$BACKEND_UNIT_FILE"
+            # The older one is known by .env alone
+            [[ "$unit" == Env* ]] || { echo ROUTER_MODE=true >> "$ENV_FILE"; ROUTER_MODE=true; }
+            # And the newer one also when .env doesn't say how it was installed
+            [[ "$unit" != Env* ]] || DEPLOY_MODE=""
+            echo '{}' > "$ROUTER_STATE_DIR/net-pending.json"
+            mkdir -p "$DNS_DIR" "$ROLLBACK_UNIT_DIR/iwd.service.d"; touch "$DNS_UNIT_FILE" "$ROLLBACK_UNIT_DIR/iwd.service.d/10-nasnet.conf"
+            detect_systemd_services() { SYSTEMD_SERVICES=("$BACKEND_SERVICE"); SYSTEMD_DEPLOY_TYPE=wizard; }
+            systemd_status_inline() { :; }; confirm_dangerous() { :; }; confirm_action() { [[ "$answer" == yes ]]; }
+            action_systemd_delete > "$PROJECT_DIR/out" 2>&1 || { cat "$PROJECT_DIR/out"; return 1; }
+            contains 'net.ipv4.ip_forward = 0' "$ROUTER_SYSCTL_FILE" || { fail "$answer, $unit: it forwards after a restart"; return 1; }
+            [[ -z "$(find "$ROLLBACK_UNIT_DIR" -name 'nasnet*' -o -name guard)" && ! -e "$DNS_UNIT_FILE" ]] || { fail "$answer: units stayed"; return 1; }
+            [[ "$(ls "$ROUTER_STATE_DIR")" == ranges.json ]] || { fail "$answer: keys stayed"; return 1; }
+            contains 'net rollback' "$EVENT_LOG" && contains 'until the next restart' "$PROJECT_DIR/out" || return 1
+            if [[ "$answer" == yes ]]; then [[ ! -e "$INSTALL_DIR" && -n "$(latest_saved_copy)" ]] || { fail 'not uninstalled'; return 1; }
+            else [[ -f "$DB_PATH" && ! -e "$SAVED_COPIES_DIR" ]] || { fail 'the data went'; return 1; }; fi
+        done
+    done
+}
 test_guarded_removals() {
     SAVED_COPIES_DIR="$PROJECT_DIR/saved"; mkdir -p "$SAVED_COPIES_DIR/20260101_000000" "$PROJECT_DIR/20260101_000000"
     local bad
@@ -1196,6 +1272,6 @@ test_guarded_removals() {
     done
     [[ ! -s "$EVENT_LOG" ]] && remove_saved_copy "$SAVED_COPIES_DIR/20260101_000000" && [[ -d "$PROJECT_DIR/20260101_000000" ]]
 }
-for case_name in router_needs_ubuntu_2404 router_needs_the_rest router_check_offers_a_vpn_server restore_sqlite restore_postgres uninstall_keeps_the_data_sqlite uninstall_keeps_the_data_postgres uninstall_deletes_only_after_a_second_yes guarded_removals first_run_default_yes router_address_detection router_defaults_and_credentials password_masking navigation_access_preserves_urls navigation_install_after_review install_flags cloud_guard install_vpn_domain install_docker_postgres saved_engine_change_blocked install_yes_skips_review navigation_text_commands navigation_access_back navigation_access_tls navigation_access_cancel navigation_saved_back navigation_menu_keys root_sudo tls_probe panel_marker readiness_failure path_validation config_roundtrip config_failure cancel_before_changes template_rejected prereq_stops_install write_stops_install start_failure deploy_failure no_access_bypass xray_dirs offline_xray pg_preserves_role existing_pg_dependency unit_runs_as_root router_unit_caps old_unit_switched_to_root root_unit_left_alone docker_unit_ignored docker_downloads_the_panel docker_sees_a_new_image docker_keeps_the_picked_version update_system_writes_units auto_update_delegates menu_reads_the_panel_check release_manifest_fields unverifiable_signature_is_said release_signature_checked cli_fetch_takes_the_release_copy file_run_copies_itself pipe_run_fetches_its_copy runs_from_a_pipe sources_without_home reset_password_takes_effect reset_password_failure_changes_nothing reset_password_before_first_start reset_password_sql_fallback_sqlite reset_password_postgres_systemd reset_password_docker security_menu_has_no_create_admin wizard_new_password_systemd_sqlite wizard_new_password_systemd_postgres wizard_new_password_docker wizard_generated_password_router wizard_password_fresh_install wizard_saved_settings_keep_panel_password wizard_password_store_retry router_unit_waits_for_no_line guard_unit missing_guard_is_stale offline_update_writes_units; do
+for case_name in router_needs_ubuntu_2404 router_needs_the_rest router_check_offers_a_vpn_server restore_sqlite restore_postgres uninstall_keeps_the_data_sqlite uninstall_keeps_the_data_postgres uninstall_deletes_only_after_a_second_yes guarded_removals first_run_default_yes router_address_detection router_defaults_and_credentials password_masking navigation_access_preserves_urls navigation_install_after_review install_flags cloud_guard install_vpn_domain install_docker_postgres saved_engine_change_blocked install_yes_skips_review navigation_text_commands navigation_access_back navigation_access_tls navigation_access_cancel navigation_saved_back navigation_menu_keys root_sudo tls_probe panel_marker readiness_failure path_validation config_roundtrip config_failure cancel_before_changes template_rejected prereq_stops_install write_stops_install start_failure deploy_failure no_access_bypass xray_dirs offline_xray pg_preserves_role existing_pg_dependency unit_runs_as_root router_unit_caps old_unit_switched_to_root root_unit_left_alone docker_unit_ignored docker_downloads_the_panel docker_sees_a_new_image docker_keeps_the_picked_version update_system_writes_units auto_update_delegates menu_reads_the_panel_check release_manifest_fields unverifiable_signature_is_said release_signature_checked cli_fetch_takes_the_release_copy file_run_copies_itself pipe_run_fetches_its_copy runs_from_a_pipe sources_without_home reset_password_takes_effect reset_password_failure_changes_nothing reset_password_before_first_start reset_password_sql_fallback_sqlite reset_password_postgres_systemd reset_password_docker security_menu_has_no_create_admin wizard_new_password_systemd_sqlite wizard_new_password_systemd_postgres wizard_new_password_docker wizard_generated_password_router wizard_password_fresh_install wizard_saved_settings_keep_panel_password wizard_password_store_retry router_unit_waits_for_no_line guard_unit missing_guard_is_stale offline_update_writes_units uninstall_leaves_no_open_router delete_service_leaves_no_open_router uninstall_keeps_the_home_names; do
     if (setup; "test_$case_name"); then echo "PASS $case_name"; else echo "FAIL $case_name" >&2; exit 1; fi
 done

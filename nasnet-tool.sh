@@ -57,6 +57,14 @@ PGSQL_INSTALL_DIR="/usr/local/nasnet-pgsql"
 PGSQL_SERVICE="nasnet-postgresql"
 # What an uninstall saves. Outside every install dir, so nothing removes it along.
 SAVED_COPIES_DIR="/var/backups/nasnet-panel"
+# The router's own notes: a change that waits to be kept, and its snapshot.
+ROUTER_STATE_DIR="/var/lib/nasnet"
+ROUTER_SYSCTL_FILE="/etc/sysctl.d/99-nasnet-router.conf"
+ROLLBACK_UNIT_DIR="/etc/systemd/system"
+DNS_DIR="/var/lib/nasnet-dns"
+DNS_UNIT_FILE="/etc/systemd/system/nasnet-dns.service"
+DNSMASQ_CONF="/etc/dnsmasq.d/nasnet-lan.conf"
+NAMES_DIR="/run/nasnet-names"
 
 # ── Standalone bootstrap ──────────────────────────────────────────────────────
 # The script runs alone — a single curl'd nasnet-tool.sh, no repo clone — for
@@ -6706,7 +6714,67 @@ _remove_docker_install() {
     fi
 }
 
+_network_change_waits() { [[ "$(_deploy_mode)" == "systemd" ]] && sudo test -e "$ROUTER_STATE_DIR/net-pending.json"; }
+
+# Nobody can keep a change once the panel is gone, and nothing would undo it. Runs
+# before the data is saved, so the copy has the network that stays.
+_undo_waiting_change() {
+    _network_change_waits || return 0
+    if (cd "$INSTALL_DIR" && ./bin/nasnet-panel net rollback) &> /dev/null; then
+        step_ok "Undid the network change nobody had kept"
+    else
+        step_warn "Couldn't undo the network change that was waiting; the network stays as it is now"
+    fi
+}
+
+# .env knows it too, for when the panel's unit is gone already.
+_runs_a_router() {
+    grep -qs 'NASNET_ROUTER_MODE=1' "$BACKEND_UNIT_FILE" \
+        || [[ "$(_deploy_mode)" == systemd && "${ROUTER_MODE:-false}" == true ]]
+}
+
+# The home goes on with the rules, tunnels and Wi-Fi it has now. After a restart
+# nobody writes those rules again, so from then on this machine forwards nothing:
+# no neighbour gets in, and no "VPN only" or guest network gets out past the VPN.
+_leave_router() {
+    _runs_a_router || return 0
+    local unit
+    [[ ! -f "$ROUTER_SYSCTL_FILE" ]] || sudo sed -i 's/^net\.ipv4\.ip_forward = 1$/net.ipv4.ip_forward = 0/' "$ROUTER_SYSCTL_FILE"
+    for unit in nasnet-netrollback.timer nasnet-netrollback.service; do
+        sudo systemctl disable --now "$unit" 2>/dev/null || true
+        sudo rm -f "$ROLLBACK_UNIT_DIR/$unit"
+    done
+    sudo systemctl disable nasnet-guard.service 2>/dev/null || true
+    sudo rm -f "$GUARD_UNIT_FILE"
+    # The snapshots have the keys of the VPNs and the passwords of the Wi-Fis
+    sudo sh -c 'rm -f "$1"/net-pending.json "$1"/snap-*.json*' _ "$ROUTER_STATE_DIR"
+    step_ok "The router's helpers are removed"
+}
+
+# The resolvers ask nasnet-dns, which leaves with the panel. Beside each config the
+# panel keeps one that does without.
+dns_without_forwarder() {
+    local live unit direct
+    for live in "$DNSMASQ_CONF" "$NAMES_DIR"/*.conf; do
+        unit="nasnet-names@$(basename "$live" .conf)" direct="${live%.conf}.direct"
+        [[ "$live" != "$DNSMASQ_CONF" ]] || { unit=dnsmasq; direct="$DNS_DIR/direct.conf"; }
+        [[ -f "$direct" && -f "$live" ]] || continue
+        { sudo cp "$direct" "$live" && sudo systemctl try-restart "$unit" 2>/dev/null; } \
+            || step_warn "The home's DNS could not be moved off nasnet-dns"
+    done
+}
+
+_leave_home_dns() {
+    [[ -f "$DNS_UNIT_FILE" || -d "$DNS_DIR" ]] || return 0
+    dns_without_forwarder
+    sudo systemctl disable --now nasnet-dns 2>/dev/null || true
+    sudo rm -f "$DNS_UNIT_FILE"
+    sudo find "$DNS_DIR" -depth -delete 2>/dev/null || true
+}
+
 _remove_systemd_install() {
+    _leave_router
+    _leave_home_dns
     if [[ -f "$BACKEND_UNIT_FILE" ]]; then
         sudo systemctl disable --now "$BACKEND_SERVICE" 2>/dev/null || true
         # The panel's list of Wi-Fi cards for iwd means nothing without the panel
@@ -6726,7 +6794,7 @@ menu_uninstall() {
 
 # uninstall [--yes] [--delete-data]
 action_uninstall() {
-    local yes=false delete=false arg mode running=false
+    local yes=false delete=false arg mode running=false router=false
     for arg in "$@"; do
         case "$arg" in
             --yes|-y) yes=true ;;
@@ -6767,10 +6835,12 @@ action_uninstall() {
     fi
 
     if [[ "$mode" == docker ]]; then _container_exists && running=true; else [[ ! -f "$BACKEND_UNIT_FILE" ]] || running=true; fi
+    [[ "$mode" == docker ]] || ! _runs_a_router || router=true
     if $running && ! spinner "Stopping the panel" _panel_service stop; then
         step_fail "Couldn't stop the panel; nothing was removed"
         return 1
     fi
+    _undo_waiting_change
     if ! $delete && ! save_copy; then
         ! $running || _panel_service start &>/dev/null || true
         step_fail "Couldn't save your data, so nothing was removed"
@@ -6789,8 +6859,10 @@ action_uninstall() {
         step_ok "Images removed"
     fi
     ! $delete || _drop_database || true
+    ! $delete || ! $router || sudo find "$ROUTER_STATE_DIR" -maxdepth 1 -type f -delete 2>/dev/null || true
 
     step_ok "The panel is uninstalled"
+    ! $router || step_warn "This router's network runs on until the next restart. After that it needs the panel again"
     if [[ -n "$SAVED_COPY" ]]; then
         step_info "Your data is in ${BOLD}${SAVED_COPY}${RESET}; only root can read it"
         step_info "The next install here offers to use it"
@@ -7146,8 +7218,20 @@ action_systemd_delete() {
         return
     fi
 
+    # The service itself says how this is installed, also without .env
+    [[ "$SYSTEMD_DEPLOY_TYPE" != "wizard" ]] || DEPLOY_MODE=systemd
+    # First of all: an uninstall takes the service along, and knows a router by it
+    if [[ "$SYSTEMD_DEPLOY_TYPE" == "wizard" ]] && [[ -d "$INSTALL_DIR" ]]; then
+        if confirm_action "Also uninstall the panel? Its data is saved to ${SAVED_COPIES_DIR} first."; then
+            action_uninstall --yes || true
+            press_any_key
+            return
+        fi
+    fi
+
+    local router=false
     for svc in "${SYSTEMD_SERVICES[@]}"; do
-        local unit_file="/etc/systemd/system/${svc}.service"
+        local unit_file="$ROLLBACK_UNIT_DIR/${svc}.service"
 
         # Stop if running
         local active_state
@@ -7156,6 +7240,15 @@ action_systemd_delete() {
             step_info "Stopping ${svc}..."
             sudo systemctl stop "$svc" || true
             step_ok "${svc} stopped"
+        fi
+
+        # While the unit still says what this machine is
+        if [[ "$svc" == "$BACKEND_SERVICE" && "$SYSTEMD_DEPLOY_TYPE" == "wizard" ]]; then
+            ! _runs_a_router || router=true
+            _undo_waiting_change
+            _leave_router
+            _leave_home_dns
+            sudo rm -f "$ROLLBACK_UNIT_DIR/iwd.service.d/10-nasnet.conf"
         fi
 
         # Disable if enabled
@@ -7188,14 +7281,9 @@ action_systemd_delete() {
         step_info "Containers are still present — use 'Docker Services > Stop' to remove them"
     fi
 
-    # Offer to clean up install directory
     if [[ "$SYSTEMD_DEPLOY_TYPE" == "wizard" ]] && [[ -d "$INSTALL_DIR" ]]; then
-        echo ""
-        if confirm_action "Also uninstall the panel? Its data is saved to ${SAVED_COPIES_DIR} first."; then
-            action_uninstall --yes
-        else
-            step_info "Keeping ${INSTALL_DIR} (you can remove it manually)"
-        fi
+        step_info "Keeping ${INSTALL_DIR}. To bring the service back:  $(tool_command) install"
+        ! $router || step_warn "This router's network runs on until the next restart. After that it needs the panel again"
     fi
     press_any_key
 }
