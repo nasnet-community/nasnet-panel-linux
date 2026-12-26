@@ -2,18 +2,12 @@ package usecase
 
 import (
 	"context"
-	"net/netip"
-	"os"
-	"path/filepath"
 	"strings"
 	"time"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/system"
 )
-
-// homeCountry is the country of the domestic ranges the panel ships.
-const homeCountry = "IR"
 
 func (u *networkUsecase) air() system.Air {
 	if u.Air != nil {
@@ -22,90 +16,18 @@ func (u *networkUsecase) air() system.Air {
 	return system.NewAir()
 }
 
-// PickCountry finds the country the radios have to follow: what they already
-// follow, then the line's address, then the clock's timezone.
-func (u *networkUsecase) PickCountry(ctx context.Context) string {
-	if code, err := u.air().Country(ctx); err == nil && !system.RegDomainIsUnset(code) {
-		return code
-	}
-	if u.hasDomesticAddress(ctx) {
-		return homeCountry
-	}
-	if code := countryFromTimezone("/"); code != "" {
-		return code
-	}
-	return homeCountry
-}
-
-// hasDomesticAddress looks at what the search for lines found and at the
-// addresses the ports hold now.
-func (u *networkUsecase) hasDomesticAddress(ctx context.Context) bool {
-	for _, a := range u.foundPublicAddrs() {
-		if u.IsDomesticAddr(ctx, a) {
-			return true
-		}
-	}
-	if u.Backend == nil {
-		return false
-	}
-	addrs, err := u.Backend.Addrs(ctx)
-	if err != nil {
-		return false
-	}
-	for _, a := range addrs {
-		p, err := netip.ParsePrefix(a.CIDR)
-		if err == nil && !p.Addr().IsPrivate() && u.IsDomesticAddr(ctx, p.Addr()) {
-			return true
-		}
-	}
-	return false
-}
-
-// countryFromTimezone reads the zone the clock is set to and looks it up in the
-// table every system ships.
-func countryFromTimezone(root string) string {
-	zone := ""
-	if dst, err := os.Readlink(filepath.Join(root, "etc/localtime")); err == nil {
-		_, zone, _ = strings.Cut(dst, "zoneinfo/")
-	}
-	if zone == "" {
-		if b, err := os.ReadFile(filepath.Join(root, "etc/timezone")); err == nil {
-			zone = strings.TrimSpace(string(b))
-		}
-	}
-	if zone == "" {
-		return ""
-	}
-	// zone.tab first: it has one country per line
-	for _, name := range []string{"zone.tab", "zone1970.tab"} {
-		b, err := os.ReadFile(filepath.Join(root, "usr/share/zoneinfo", name))
-		if err != nil {
-			continue
-		}
-		for _, line := range strings.Split(string(b), "\n") {
-			f := strings.Split(line, "\t")
-			if strings.HasPrefix(line, "#") || len(f) < 3 || strings.TrimSpace(f[2]) != zone {
-				continue
-			}
-			code, _, _ := strings.Cut(f[0], ",")
-			return code
-		}
-	}
-	return ""
-}
-
-// PickChannel listens and takes the quietest channel. A card that is already
-// an access point can't listen, so it keeps the one it has.
+// PickChannel listens and takes the quietest channel when a card's Wi-Fi is turned
+// on. One that is on already keeps its channel: a hop throws everyone off.
 func (u *networkUsecase) PickChannel(ctx context.Context, row domain.NetworkInterface, caps system.RadioCaps,
 	band system.Band, stored domain.WifiConfig) int {
 
+	keep := stored.Mode == "ap" && stored.Band == string(band) && caps.Allows(band, stored.Channel)
+	if keep && stored.Enabled {
+		return stored.Channel
+	}
 	nets, err := u.listen(ctx, row)
-	if err != nil && stored.Channel > 0 && stored.Band == string(band) {
-		for _, ch := range caps.BeaconableChannels(band) {
-			if ch.Number == stored.Channel {
-				return stored.Channel
-			}
-		}
+	if err != nil && keep {
+		return stored.Channel
 	}
 	ch, err := system.QuietChannel(caps, band, nets)
 	if err != nil {

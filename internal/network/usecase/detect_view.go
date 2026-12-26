@@ -116,7 +116,7 @@ func (u *networkUsecase) detectPorts(ctx context.Context, fresh bool) ([]detectP
 	out := make([]detectPort, 0, len(rows))
 	for _, r := range rows {
 		kind := portKind(r.Source)
-		if kind == "" || !r.Present || r.IfName == domain.ManagedBridgeName {
+		if kind == "" || !r.Present || domain.IsOwnBridge(r.IfName) {
 			continue
 		}
 		p := detectPort{row: r, kind: kind}

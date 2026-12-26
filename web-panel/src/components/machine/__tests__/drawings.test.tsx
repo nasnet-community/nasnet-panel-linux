@@ -119,7 +119,7 @@ describe("RouterDrawing", () => {
     })
 
     it("shows a phone in place of the Wi-Fi's circle", () => {
-        render(<RouterDrawing ports={ports} wifi down={[{ id: "w", port: "wifi", label: "Home", state: "idle" }]} screen={() => <PhoneScreen heading="Wi-Fi" network="Rahimi Home" />} />)
+        render(<RouterDrawing ports={ports} wifi down={[{ id: "w", port: "wifi", label: "Home", state: "idle" }]} screen={() => <PhoneScreen heading="Wi-Fi" networks={["Rahimi Home"]} />} />)
         expect(screen.getByText("Rahimi Home")).toBeInTheDocument()
     })
 })

@@ -1,11 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
-import { render, screen, waitFor, within } from "@testing-library/react"
+import { screen, waitFor, within } from "@testing-library/react"
 import i18n from "@/i18n"
-import { WifiFields } from "@/components/network/wifi-fields"
 import { ApiError } from "@/lib/api"
 import { toast } from "@/lib/toast"
-import { wifiDraft } from "@/lib/wifi"
-import type { RadioView, WifiLive, WifiNetwork } from "@/lib/types/network"
+import type { AddedWifi, RadioView, WifiLive, WifiNetwork } from "@/lib/types/network"
 import { applied, home, interfaces, lan, radio, wifiCard } from "@/test/fixtures/network"
 import { routerAdvanced, routerEasy } from "@/test/fixtures/setup"
 import { openRouterPage } from "@/test/router-page"
@@ -15,8 +13,12 @@ const config = radio().config!
 const alone = radio({ can_both_bands: false, config: { ...config, both_bands: false } })
 const unused = radio({ role: "unassigned", mode: "", config: undefined, can_both_bands: false })
 const joined: RadioView = radio({ phy: "phy1", if_name: "wlp6s0", key: "k8", interface_id: 8, role: "wan", mode: "station", can_both_bands: false, config: { ...config, id: 2, interface_id: 8, mode: "station", ssid: "Cafe", both_bands: false } })
+const NETWORKS = "GET /network/wifi-networks"
+const guests = (over: Partial<AddedWifi> = {}): AddedWifi => ({
+    id: 4, ssid: "Guests", band: "both", route: "vpn", hidden: false, guest: false, enabled: true, on_air: ["2g", "5g"], live: { state: "on", reason: "", network: "Guests" }, ...over,
+})
 const dialog = () => screen.getByRole("dialog")
-const stored = { ssid: "Rahimi Home", country_code: "DE", band: "5g", channel: 36, hidden: true, both_bands: true }
+const stored = { ssid: "Rahimi Home", band: "5g", hidden: true, both_bands: true }
 
 beforeEach(() => {
     localStorage.clear()
@@ -42,7 +44,7 @@ describe.each([["Easy", routerEasy], ["Advanced", routerAdvanced]])("the home Wi
         expect(password).toHaveAttribute("type", "text")
     })
 
-    // Easy doesn't show the channel, the country or the hidden name. They must not go back to a default.
+    // Easy doesn't show the band or the hidden name. They must not go back to a default.
     it("saves a new name and leaves everything else as it was", async () => {
         const { user, sent } = await openRouterPage("/wifi", view, { "PUT /network/wifi/ap": () => applied() })
         const name = await screen.findByLabelText("Name")
@@ -59,13 +61,13 @@ describe.each([["Easy", routerEasy], ["Advanced", routerAdvanced]])("the home Wi
 
 describe("turning it on and off", () => {
     it("says what it costs before it turns off", async () => {
-        const { user, sent } = await openRouterPage("/wifi", routerEasy, { "DELETE /network/wifi/k5": () => applied() })
+        const { user, sent } = await openRouterPage("/wifi", routerEasy, { "DELETE /network/wifi/ap": () => applied() })
         await user.click(await screen.findByRole("switch", { name: "Wi-Fi" }))
         expect(within(dialog()).getByText(/Every device on Wi-Fi loses the internet/)).toBeVisible()
-        expect(sent("DELETE /network/wifi/k5")).toHaveLength(0)
+        expect(sent("DELETE /network/wifi/ap")).toHaveLength(0)
         await user.click(within(dialog()).getByRole("button", { name: "Turn off" }))
         expect(await within(dialog()).findByText("Otherwise Wi-Fi comes back by itself.")).toBeVisible()
-        expect(sent("DELETE /network/wifi/k5")).toHaveLength(1)
+        expect(sent("DELETE /network/wifi/ap")).toHaveLength(1)
     })
 
     it("turns it back on with the settings it had", async () => {
@@ -95,18 +97,11 @@ describe("turning it on and off", () => {
         expect(sent("PUT /network/wifi/ap")[0]).toMatchObject({ ssid: "Rahimi Home", psk: "blue-kettle-42" })
     })
 
-    // Easy has no field for the country, so nothing about it may stop the button
-    it.each(["", "00", "98", "99"])("turns on while the router's country is %j", async (country_code) => {
-        const { user, sent } = await openRouterPage("/wifi", routerEasy, {
-            [RADIOS]: [radio({ config: undefined, can_both_bands: false, country_code, country_code_set: false })],
-            "PUT /network/wifi/ap": () => applied(),
-        })
-        await user.type(await screen.findByLabelText("Name"), "Rahimi Home")
-        await user.type(screen.getByLabelText("Password"), "blue-kettle-42")
-        await user.click(screen.getByRole("button", { name: "Turn on Wi-Fi" }))
-        await user.click(within(dialog()).getByRole("button", { name: "Turn on" }))
-        await within(dialog()).findByRole("timer")
-        expect(sent("PUT /network/wifi/ap")[0]).toMatchObject({ ssid: "Rahimi Home", country_code: "" })
+    it("says that the added networks go off with it", async () => {
+        const { user } = await openRouterPage("/wifi", routerEasy, { [NETWORKS]: [guests()] })
+        await screen.findByText("Guests")
+        await user.click(await screen.findByRole("switch", { name: "Wi-Fi" }))
+        expect(within(dialog()).getByText(/The added networks go off too/)).toBeVisible()
     })
 
     it("needs a password of 8 characters", async () => {
@@ -139,7 +134,7 @@ describe("what the home Wi-Fi really does", () => {
 
     it("says that the card is unplugged, and can still be turned off", async () => {
         const gone = { phy: "", supports_ap: false, supports_sta: false, bands: {}, can_both_bands: false }
-        const { user, sent } = await openRouterPage("/wifi", routerAdvanced, { ...is("failed", "unplugged", gone), "DELETE /network/wifi/k5": () => applied() })
+        const { user, sent } = await openRouterPage("/wifi", routerAdvanced, { ...is("failed", "unplugged", gone), "DELETE /network/wifi/ap": () => applied() })
         expect(await heading("Wi-Fi isn't working")).toBeVisible()
         expect(within(screen.getByRole("alert")).getByText("The Wi-Fi card wlp5s0 isn't plugged in. Plug it back in.")).toBeVisible()
         expect(screen.getByLabelText("Name")).toBeDisabled()
@@ -147,7 +142,7 @@ describe("what the home Wi-Fi really does", () => {
         await user.click(screen.getByRole("switch", { name: "Wi-Fi" }))
         await user.click(within(dialog()).getByRole("button", { name: "Turn off" }))
         await within(dialog()).findByRole("timer")
-        expect(sent("DELETE /network/wifi/k5")).toHaveLength(1)
+        expect(sent("DELETE /network/wifi/ap")).toHaveLength(1)
     })
 
     it("says that it is starting", async () => {
@@ -179,66 +174,220 @@ describe("a card that was just plugged in", () => {
     })
 })
 
-describe("one name on both bands", () => {
+describe("a name for each band", () => {
+    const split = () => screen.findByRole("switch", { name: "Split across bands" })
+    const attic = radio({ config: { ...config, ssid: "Attic", both_bands: false } })
+    const garden = radio({ phy: "phy1", if_name: "wlp6s0", key: "k8", interface_id: 8, config: { ...config, id: 2, interface_id: 8, ssid: "Garden", band: "2g", hidden: false, both_bands: false } })
+
     it("is offered only when two cards can do it", async () => {
         await openRouterPage("/wifi", routerEasy, { [RADIOS]: [alone] })
         await screen.findByLabelText("Name")
-        expect(screen.queryByRole("switch", { name: "One name for 2.4 and 5 GHz" })).not.toBeInTheDocument()
+        expect(screen.queryByRole("switch", { name: "Split across bands" })).not.toBeInTheDocument()
     })
 
-    it("is sent when somebody turns it off", async () => {
-        const { user, sent } = await openRouterPage("/wifi", routerEasy, { "PUT /network/wifi/ap": () => applied() })
-        await user.click(await screen.findByRole("switch", { name: "One name for 2.4 and 5 GHz" }))
+    it.each([["Easy", routerEasy], ["Advanced", routerAdvanced]])("makes two names of the one, in %s", async (_, view) => {
+        const { user, sent } = await openRouterPage("/wifi", view, { "PUT /network/wifi/ap": () => applied() })
+        expect(await split()).not.toBeChecked()
+        await user.click(await split())
+        expect(screen.getByLabelText("Name on 2.4 GHz")).toHaveValue("Rahimi Home-2.4G")
+        const five = screen.getByLabelText("Name on 5 GHz")
+        expect(five).toHaveValue("Rahimi Home-5G")
+        await user.clear(five)
+        await user.type(five, "Nasnet")
+        await user.click(screen.getByRole("button", { name: "Save" }))
+        expect(five).toHaveAccessibleDescription(/can't contain “Nasnet”/)
+        await user.clear(five)
+        await user.type(five, "Garden")
         await user.click(screen.getByRole("button", { name: "Save" }))
         await user.click(within(dialog()).getByRole("button", { name: "Save" }))
         await within(dialog()).findByRole("timer")
-        expect(sent("PUT /network/wifi/ap")[0]).toMatchObject({ both_bands: false, ssid: "Rahimi Home" })
+        expect(sent("PUT /network/wifi/ap")).toEqual([{ ...stored, interface_id: 5, psk: "", ssid: "Rahimi Home-2.4G", ssid_5g: "Garden" }])
+    })
+
+    it("goes back to one name", async () => {
+        const { user, sent } = await openRouterPage("/wifi", routerEasy, { [RADIOS]: [attic, garden], "PUT /network/wifi/ap": () => applied() })
+        expect(await split()).toBeChecked()
+        expect(screen.getByLabelText("Name on 2.4 GHz")).toHaveValue("Garden")
+        await user.click(await split())
+        expect(screen.getByLabelText("Name")).toHaveValue("Garden")
+        await user.click(screen.getByRole("button", { name: "Save" }))
+        await user.click(within(dialog()).getByRole("button", { name: "Save" }))
+        await within(dialog()).findByRole("timer")
+        expect(sent("PUT /network/wifi/ap")).toEqual([{ ...stored, interface_id: 5, psk: "", ssid: "Garden" }])
+    })
+
+    // The second password is somebody's request, so it is asked for only when needed
+    it("has a join code for each", async () => {
+        const { user, sent } = await openRouterPage("/wifi", routerEasy, { [RADIOS]: [attic, garden], "GET /network/wifi/k5/password": { ssid: "Attic", psk: "blue-kettle-42" }, "GET /network/wifi/k8/password": { ssid: "Garden", psk: "red-kettle-24" } })
+        expect(await screen.findByTitle("Join code for Attic")).toBeInTheDocument()
+        expect(sent("GET /network/wifi/k8/password")).toHaveLength(0)
+        await user.click(screen.getByRole("radio", { name: "2.4 GHz" }))
+        expect(await screen.findByTitle("Join code for Garden")).toBeInTheDocument()
     })
 })
 
+describe("more networks", () => {
+    const more = () => screen.findByRole("region", { name: "More networks" })
+    const add = async () => within(await more()).getByRole("button", { name: "Add a network" })
+
+    it("adds one with a made-up name and password, for the VPN only", async () => {
+        const { user, sent } = await openRouterPage("/wifi", routerAdvanced, { "POST /network/wifi-networks": () => applied() })
+        await user.click(await add())
+        const name = within(dialog()).getByLabelText<HTMLInputElement>("Name")
+        const first = name.value
+        expect(first).toMatch(/^\w+ \w+$/)
+        const password = within(dialog()).getByLabelText<HTMLInputElement>("Password")
+        expect(password).toHaveAttribute("type", "text")
+        const seen = password.value
+        await user.click(within(dialog()).getByRole("radio", { name: "VPN only" }))
+        await user.click(within(dialog()).getByRole("button", { name: "Add a network" }))
+        expect(within(dialog()).getByText(/drops off for a few seconds/)).toBeVisible()
+        await user.click(within(dialog()).getByRole("button", { name: "Add a network" }))
+        await within(dialog()).findByRole("timer")
+        expect(sent("POST /network/wifi-networks")).toEqual([{ ssid: first, psk: seen, band: "both", route: "vpn", hidden: false, guest: false, enabled: true }])
+    })
+
+    it("keeps guests apart when asked to, and says what that means", async () => {
+        const { user, sent } = await openRouterPage("/wifi", routerAdvanced, { "POST /network/wifi-networks": () => applied() })
+        await user.click(await add())
+        const guest = within(dialog()).getByRole("switch", { name: "Guest" })
+        expect(guest).not.toBeChecked()
+        expect(within(dialog()).getByText(/on the home network like all the others/)).toBeVisible()
+        await user.click(guest)
+        expect(within(dialog()).getByText(/get the internet and nothing else/)).toBeVisible()
+        await user.click(within(dialog()).getByRole("button", { name: "Add a network" }))
+        await user.click(within(dialog()).getByRole("button", { name: "Add a network" }))
+        await within(dialog()).findByRole("timer")
+        expect(sent("POST /network/wifi-networks")).toMatchObject([{ guest: true, route: "split" }])
+    })
+
+    it("shows who is for guests, and lists the switch among the changes", async () => {
+        const { user, sent } = await openRouterPage("/wifi", routerAdvanced, { [NETWORKS]: [guests({ guest: true })], "PUT /network/wifi-networks/4": () => applied() })
+        expect(await screen.findByText("VPN only, 2.4 and 5 GHz, for guests")).toBeVisible()
+        await user.click(screen.getByRole("button", { name: "Change Guests" }))
+        await user.click(within(dialog()).getByRole("switch", { name: "Guest" }))
+        await user.click(within(dialog()).getByRole("button", { name: "Save" }))
+        expect(within(dialog()).getByText("Guest")).toBeVisible()
+        await user.click(within(dialog()).getByRole("button", { name: "Save" }))
+        await within(dialog()).findByRole("timer")
+        expect(sent("PUT /network/wifi-networks/4")).toMatchObject([{ guest: false, enabled: true }])
+    })
+
+    it.each(["Nasnet guests", "Rahimi Home", "My VPN"])("refuses the name %s", async (ssid) => {
+        const { user } = await openRouterPage("/wifi", routerAdvanced)
+        await user.click(await add())
+        const name = within(dialog()).getByLabelText("Name")
+        await user.clear(name)
+        await user.type(name, ssid)
+        await user.click(within(dialog()).getByRole("button", { name: "Add a network" }))
+        expect(name).toBeInvalid()
+        await user.click(within(dialog()).getByRole("button", { name: "Suggest another" }))
+        expect(name).toBeValid()
+    })
+
+    it.each<[string, Partial<RadioView>, AddedWifi[], RegExp]>([
+        ["the card can send only one", { max_networks: 1 }, [], /can send only one name/],
+        ["the card is full", { max_networks: 2 }, [guests()], /as many networks as it can/],
+        ["the home Wi-Fi is off", { config: { ...config, enabled: false } }, [], /Turn the home Wi-Fi on/],
+    ])("says why none can be added when %s", async (_, over, added, words) => {
+        await openRouterPage("/wifi", routerAdvanced, { [RADIOS]: [radio({ can_both_bands: false, ...over })], [NETWORKS]: added })
+        expect(await within(await more()).findByText(words)).toBeVisible()
+        expect(await add()).toBeDisabled()
+        expect(await add()).toHaveAccessibleDescription(words)
+    })
+
+    it("offers a domestic network only with a domestic line, and says so", async () => {
+        const { user } = await openRouterPage("/wifi", routerAdvanced, { "GET /network/interfaces": [home, wifiCard] })
+        await user.click(await add())
+        expect(within(dialog()).queryByRole("radio", { name: "Domestic only" })).not.toBeInTheDocument()
+        expect(within(dialog()).getByText(/this router has none/)).toBeVisible()
+    })
+
+    it("switches one off, and asks before it deletes one", async () => {
+        const { user, sent } = await openRouterPage("/wifi", routerAdvanced, { [NETWORKS]: [guests()], "PUT /network/wifi-networks/4": () => applied(), "DELETE /network/wifi-networks/4": () => applied(8) })
+        await user.click(await screen.findByRole("switch", { name: "Guests" }))
+        await user.click(within(dialog()).getByRole("button", { name: "Turn off" }))
+        await within(dialog()).findByRole("timer")
+        expect(sent("PUT /network/wifi-networks/4")).toEqual([{ ssid: "Guests", psk: "", band: "both", route: "vpn", hidden: false, guest: false, enabled: false }])
+        await user.click(within(dialog()).getByRole("button", { name: "Keep it" }))
+        await waitFor(() => expect(toast.success).toHaveBeenCalledWith("Guests is off"))
+
+        await user.click(screen.getByRole("button", { name: "Change Guests" }))
+        await user.click(within(dialog()).getByRole("button", { name: "Delete" }))
+        expect(within(dialog()).getByText(/Its name and password are gone/)).toBeVisible()
+        expect(sent("DELETE /network/wifi-networks/4")).toHaveLength(0)
+        await user.click(within(dialog()).getByRole("button", { name: "Delete" }))
+        await within(dialog()).findByRole("timer")
+        expect(sent("DELETE /network/wifi-networks/4")).toHaveLength(1)
+    })
+
+    it("asks for a password only when somebody opens its code", async () => {
+        const { user, sent } = await openRouterPage("/wifi", routerAdvanced, { [NETWORKS]: [guests()], "GET /network/wifi-networks/4/password": { ssid: "Guests", psk: "for-the-guests" } })
+        await screen.findByText("VPN only, 2.4 and 5 GHz")
+        expect(sent("GET /network/wifi-networks/4/password")).toHaveLength(0)
+        await user.click(screen.getByRole("button", { name: "Join code for Guests" }))
+        expect(await screen.findByTitle("Join code for Guests")).toBeInTheDocument()
+        expect(within(dialog()).getByText("for-the-guests")).toBeVisible()
+    })
+
+    it.each<[Partial<AddedWifi>, RegExp]>([
+        [{ live: { state: "failed", reason: "no_room", network: "" }, on_air: [] }, /can't send this many networks/],
+        [{ live: { state: "failed", reason: "not_started", network: "" }, on_air: [] }, /It didn't start/],
+        [{ live: { state: "off", reason: "no_home", network: "" }, on_air: [] }, /Off until the home Wi-Fi is on/],
+        [{ on_air: [] }, /isn't working/],
+    ])("says what is wrong with one", async (over, words) => {
+        await openRouterPage("/wifi", routerAdvanced, { [NETWORKS]: [guests(over)] })
+        expect(await within(await more()).findByText(words)).toBeVisible()
+    })
+
+    it("doesn't ask to turn one off when that can't help", async () => {
+        await openRouterPage("/wifi", routerAdvanced, { [RADIOS]: [radio({ max_networks: 1 })], [NETWORKS]: [guests({ live: { state: "failed", reason: "no_room", network: "" }, on_air: [] })] })
+        expect(await within(await more()).findByText(/can send only one name, and that/)).toBeVisible()
+        expect(screen.queryByText(/Turn another one off/)).not.toBeInTheDocument()
+    })
+
+    it("stays out of Easy until there is one", async () => {
+        await openRouterPage("/wifi", routerEasy)
+        await screen.findByLabelText("Name")
+        expect(screen.queryByRole("region", { name: "More networks" })).not.toBeInTheDocument()
+    })
+})
+
+it("shows who is on Wi-Fi, on which network", async () => {
+    await openRouterPage("/wifi", routerAdvanced, { "GET /network/wifi-networks/clients": [
+        { mac: "02:00:00:00:00:07", name: "Reza's phone", ip: "10.77.0.103", network: "Guests", band: "5g", signal: 80, signal_dbm: -52, seconds: 300 },
+    ] })
+    const on = await screen.findByRole("region", { name: "On Wi-Fi now" })
+    for (const text of ["Reza's phone", "10.77.0.103", "Guests"]) expect(within(on).getAllByText(text)[0]).toBeInTheDocument()
+    expect(within(on).getByRole("img", { name: "Signal 4 of 4" })).toBeInTheDocument()
+})
+
 describe("what only Advanced has", () => {
-    it("sets the band, the channel, the country and the hidden name", async () => {
+    it("sets the band and the hidden name", async () => {
         const { user, sent } = await openRouterPage("/wifi", routerAdvanced, { [RADIOS]: [alone], "PUT /network/wifi/ap": () => applied() })
         await user.click(await screen.findByRole("radio", { name: "2.4 GHz" }))
-        await user.click(screen.getByRole("combobox", { name: "Channel" }))
-        await user.click(await screen.findByRole("option", { name: "6 (2437 MHz)" }))
         await user.click(screen.getByRole("switch", { name: "Hide the name" }))
         await user.click(screen.getByRole("button", { name: "Save" }))
         await user.click(within(dialog()).getByRole("button", { name: "Save" }))
         await within(dialog()).findByRole("timer")
-        expect(sent("PUT /network/wifi/ap")[0]).toMatchObject({ band: "2g", channel: 6, country_code: "DE", hidden: false })
+        expect(sent("PUT /network/wifi/ap")).toEqual([{ interface_id: 5, ssid: "Rahimi Home", psk: "", band: "2g", hidden: false, both_bands: false }])
     })
 
-    it("goes back to an automatic channel when the country changes", async () => {
-        const { user, sent } = await openRouterPage("/wifi", routerAdvanced, { [RADIOS]: [alone], "PUT /network/wifi/ap": () => applied() })
-        const channel = await screen.findByRole("combobox", { name: "Channel" })
-        expect(channel).toHaveTextContent("36")
-        await user.clear(screen.getByLabelText("Country"))
-        await user.type(screen.getByLabelText("Country"), "fr")
-        expect(channel).toHaveTextContent("Automatic")
-        // the list it has is the one for DE
-        expect(screen.getByText("The list comes once Wi-Fi runs with this country.")).toBeVisible()
-        await user.click(channel)
-        expect(await screen.findAllByRole("option")).toHaveLength(1)
-        await user.keyboard("{Escape}")
-        await user.click(screen.getByRole("button", { name: "Save" }))
-        await user.click(within(dialog()).getByRole("button", { name: "Save" }))
-        await within(dialog()).findByRole("timer")
-        expect(sent("PUT /network/wifi/ap")[0]).toMatchObject({ band: "5g", channel: 0, country_code: "FR" })
+    it("asks nobody for a country or a channel", async () => {
+        await openRouterPage("/wifi", routerAdvanced)
+        await screen.findByLabelText("Name")
+        for (const label of [/country/i, /channel/i]) {
+            expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
+            expect(screen.queryByText(label)).not.toBeInTheDocument()
+        }
     })
 
     it("doesn't offer 6 GHz, not even on a card that has it", async () => {
-        const six = { ...alone, bands: { ...alone.bands, "6g": [{ number: 37, freq_mhz: 6135, no_ir: false, radar: false, disabled_by_regdomain: false }] } }
+        const six = { ...alone, ap_bands: undefined, bands: { ...alone.bands, "6g": [{ number: 37, freq_mhz: 6135, no_ir: false, radar: false, disabled_by_regdomain: false }] } }
         await openRouterPage("/wifi", routerAdvanced, { [RADIOS]: [six] })
         expect(await screen.findByRole("radio", { name: "5 GHz" })).toBeVisible()
         expect(screen.getByRole("radio", { name: "2.4 GHz" })).toBeVisible()
         expect(screen.queryByRole("radio", { name: "6 GHz" })).not.toBeInTheDocument()
-    })
-
-    // Half a country typed in Advanced is still there after switching to Easy
-    it("says in Easy what is wrong with a field that isn't there", () => {
-        render(<WifiFields radio={alone} draft={{ ...wifiDraft(alone), country: "D" }} errors={{ country: "Use two letters." }} full={false} onChange={() => {}} />)
-        expect(screen.getByRole("alert")).toHaveTextContent("The country has to be two letters. Change it in Advanced.")
     })
 
     it("lists every card and what it can do", async () => {
@@ -263,7 +412,7 @@ describe("what only Advanced has", () => {
     it("isn't in Easy", async () => {
         await openRouterPage("/wifi", routerEasy)
         await screen.findByLabelText("Name")
-        for (const label of ["Country", "Hide the name", /Channel/]) expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
+        for (const label of ["Hide the name", "Band"]) expect(screen.queryByLabelText(label)).not.toBeInTheDocument()
         expect(screen.queryByRole("region", { name: "Wi-Fi cards" })).not.toBeInTheDocument()
     })
 })

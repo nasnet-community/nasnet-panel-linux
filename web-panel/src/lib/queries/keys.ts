@@ -199,6 +199,8 @@ export const queryKeys = {
     networkVPNStatus: () => [...queryKeys.network, 'vpn', 'status'] as const,
     networkNasNetVPN: () => [...queryKeys.network, 'vpn', 'nasnet'] as const,
     networkWifi: () => [...queryKeys.network, 'wifi'] as const,
+    networkWifiNetworks: () => [...queryKeys.network, 'wifi-networks'] as const,
+    networkWifiClients: () => [...queryKeys.network, 'wifi-clients'] as const,
     // Outside "network": every read is logged, so a refresh of the rest must not repeat it.
     networkWifiPassword: (key: string) => ['wifi-password', key] as const,
     networkHealth: () => [...queryKeys.network, 'health'] as const,

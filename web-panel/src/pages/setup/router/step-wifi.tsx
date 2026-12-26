@@ -6,6 +6,8 @@ import { Input } from "@/components/ui/input"
 import { Switch } from "@/components/ui/switch"
 import { useIsMobile } from "@/hooks/use-is-mobile"
 import { ErrorText, FieldWithButton, InsideButton, TextButton } from "./parts"
+import { wifiNamesOf } from "./answers"
+import { wordIn } from "./model"
 import { betterName, newName, newPassword, nameTooLong, refusedWord } from "./rules"
 import { Screen, WHY_ID } from "./shell"
 import { useWizard } from "./wizard-context"
@@ -23,21 +25,25 @@ export function StepWifi() {
     const [first] = useState(newPassword)
     const [spare] = useState(newName)
 
-    const setName = (name: string) => update((a) => ({ wifi: { ...a.wifi, ssid: name, off: false } }))
+    const setName = (name: string) => update((a) => ({ wifi: { ...a.wifi, ssid: name, ssid5g: "", off: false } }))
     // Offered, not stored, until this page is left with Next.
     const offered = !secrets.psk && !answers.wifi.known && !answers.typed.psk
     const password = offered ? first : secrets.psk
     const [touched, setTouched] = useState(false)
     const shown = offered && touched ? "" : password
 
-    const word = refusedWord(ssid, m.wifiNames)
-    const long = nameTooLong(ssid)
-    const instead = word ? good || betterName(ssid) || spare : ""
+    const names = m.wifi?.names ?? [ssid]
+    const word = wordIn(names, m.wifiNames)
+    const long = names.some(nameTooLong)
+    // a name can be fine alone and refused with the ending of a band
+    const fine = (name: string) => !!name && !wordIn(wifiNamesOf({ ...answers.wifi, ssid: name, ssid5g: "" }), m.wifiNames)
+    const instead = word ? [good, betterName(ssid)].find(fine) ?? spare : ""
     const nameError = word ? t(word.line ? "wifi.refusedLine" : "wifi.refused", { word: word.typed }) : long ? t("wifi.tooLong") : ""
     const missing = answers.typed.psk && !secrets.psk
     const passwordWrong = m.wifiProblem === "short"
 
     const problem = offered && !touched && (m.wifiProblem === "password") ? null : m.wifiProblem
+    const split = names.length > 1
     const why = problem ? t(`why.wifi.${problem}`) : undefined
 
     return (
@@ -48,7 +54,7 @@ export function StepWifi() {
             onSubmit={() => {
                 if (problem) return
                 if (offered) setSecret("psk", first)
-                setName(ssid.trim())
+                update((a) => ({ wifi: { ...a.wifi, ssid: ssid.trim(), off: false } }))
                 next()
             }}
             view={{ stage: "wifi", current: m.steps.indexOf("wifi"), refused: !!word }}
@@ -95,12 +101,16 @@ export function StepWifi() {
                 {m.card?.can_both_bands && (
                     <div className="flex items-start gap-4 border-t border-border pt-[26px] max-md:pt-5">
                         <div className="flex-1">
-                            <p id={`${id}-bands`} className="font-semibold">{t("wifi.both")}</p>
-                            <p id={`${id}-bands-text`} className="text-sm text-text-secondary">{t("wifi.bothText")}</p>
+                            <p id={`${id}-bands`} className="font-semibold">{t("wifi.split")}</p>
+                            <div id={`${id}-bands-text`} className="text-sm text-text-secondary" aria-live="polite">
+                                <Swap as="div" fit on={split}>
+                                    {split && ssid.trim() ? t("wifi.splitNames", { a: names[0], b: names[1] }) : t("wifi.splitText")}
+                                </Swap>
+                            </div>
                         </div>
                         <Switch
                             aria-labelledby={`${id}-bands`} aria-describedby={`${id}-bands-text`}
-                            checked={answers.wifi.both} onCheckedChange={(both) => update((a) => ({ wifi: { ...a.wifi, both } }))}
+                            checked={split} onCheckedChange={(on) => update((a) => ({ wifi: { ...a.wifi, both: a.wifi.both || on, split: on, ssid5g: "" } }))}
                         />
                     </div>
                 )}

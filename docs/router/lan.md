@@ -85,7 +85,7 @@ Pings, the LAN side and the management port stay open.
 
 - IPv4 only.
 - No fixed DHCP leases. Give a device an address below the handed-out range by hand instead.
-- One LAN. There is no guest network.
+- One LAN. [Added Wi-Fi networks](./wifi.md#more-networks) share it, except [guest networks](./wifi.md#guest-networks), which are kept apart.
 
 ## If something is wrong
 

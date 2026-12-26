@@ -7,6 +7,7 @@ import (
 	"os/exec"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // Applier -> privileged edge of this package
@@ -20,6 +21,9 @@ type Applier interface {
 // CmdApplier shells out to the nft binary.
 type CmdApplier struct {
 	Bin string
+	// noBridge: the bridge table is known to be gone. Not every kernel has that
+	// family, so it is only named when it's needed.
+	noBridge atomic.Bool
 }
 
 // NewCmdApplier returns an applier using bin, or "nft" from $PATH when empty.
@@ -45,12 +49,26 @@ func (a *CmdApplier) Apply(ctx context.Context, ruleset string) error {
 	if err := cmd.Run(); err != nil {
 		return fmt.Errorf("nft -f -: %w (output: %s)", err, strings.TrimSpace(out.String()))
 	}
+	if HasBridgeTable(ruleset) {
+		a.noBridge.Store(false)
+	} else {
+		a.dropBridge(ctx)
+	}
 	return nil
+}
+
+// dropBridge takes the rules at the bridges' ports away after the ones that need
+// them. An error means there was nothing to take away.
+func (a *CmdApplier) dropBridge(ctx context.Context) {
+	if !a.noBridge.Swap(true) {
+		_ = exec.CommandContext(ctx, a.Bin, "delete", "table", BridgeFamily, TableName).Run()
+	}
 }
 
 func (a *CmdApplier) Delete(ctx context.Context) error {
 	cmd := exec.CommandContext(ctx, a.Bin, a.deleteArgs()...)
 	out, err := cmd.CombinedOutput()
+	a.dropBridge(ctx)
 	if err != nil {
 		// "No such file or directory" means the table is already gone, which
 		// is the state Delete promises to reach.

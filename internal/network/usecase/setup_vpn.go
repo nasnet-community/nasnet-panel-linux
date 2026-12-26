@@ -392,6 +392,23 @@ func (d *setupDraft) otherHomeLine() bool {
 	return false
 }
 
+// setupWifiWith adds one card of the home Wi-Fi. Two cards with a name each are one
+// Wi-Fi to the wizard, split across the bands.
+func setupWifiWith(w *domain.SetupWifi, id uint, c domain.WifiConfig) *domain.SetupWifi {
+	switch {
+	case w == nil:
+		w = &domain.SetupWifi{InterfaceID: id, SSID: c.SSID, BothBands: c.BothBands}
+		if c.Band == "5g" {
+			w.SSID5G = c.SSID // only for the second card, see below
+		}
+	case w.SSID5G != "" && c.Band != "5g":
+		w.SSID, w.BothBands = c.SSID, true
+	case w.SSID5G == "" && c.Band == "5g":
+		w.SSID5G, w.BothBands = c.SSID, true
+	}
+	return w
+}
+
 // CurrentSetup is this router's setup as it is, for running it again.
 func (u *networkUsecase) CurrentSetup(ctx context.Context) (*domain.SetupRequest, error) {
 	rows, err := u.IfRepo.List(ctx)
@@ -438,7 +455,7 @@ func (u *networkUsecase) CurrentSetup(ctx context.Context) (*domain.SetupRequest
 			if !isRadio(r) {
 				out.Home.InterfaceIDs = append(out.Home.InterfaceIDs, r.ID)
 			} else if ok && c.Mode == "ap" && c.Enabled && c.FollowsID == 0 {
-				out.Wifi = &domain.SetupWifi{InterfaceID: r.ID, SSID: c.SSID, BothBands: c.BothBands, Country: c.CountryCode}
+				out.Wifi = setupWifiWith(out.Wifi, r.ID, c)
 			}
 		}
 	}

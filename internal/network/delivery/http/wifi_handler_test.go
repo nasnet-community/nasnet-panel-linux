@@ -20,7 +20,7 @@ import (
 func TestListRadios_NeverCarriesAPSK(t *testing.T) {
 	uc := &stubUsecase{radios: []usecase.RadioView{{
 		Phy: "phy0", IfName: "wlp3s0", Key: "k2", Role: "lan", Mode: "ap",
-		SupportsAP: true, CountryCode: "IR", CountryCodeSet: true,
+		SupportsAP: true,
 		Config: &domain.WifiConfig{InterfaceID: 2, Mode: "ap", SSID: "nasnet",
 			PSK: "sekritsekrit", CountryCode: "IR", Band: "2g", Enabled: true},
 	}}}
@@ -58,7 +58,7 @@ func TestListRadios_ProbeFailureIs500(t *testing.T) {
 func TestEnableAP_PassesTheFormThrough(t *testing.T) {
 	uc := &stubUsecase{}
 	body := `{"interface_id":2,"ssid":"nasnet","psk":"hunter2hunter2",
-		"country_code":"IR","band":"5g","channel":36,"hidden":true}`
+		"band":"5g","hidden":true,"both_bands":true,"ssid_5g":"nasnet-5G"}`
 	w := do(t, newRouter(t, uc, true), "PUT", "/api/v1/network/wifi/ap", body)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", w.Code, w.Body.String())
@@ -70,7 +70,7 @@ func TestEnableAP_PassesTheFormThrough(t *testing.T) {
 	if got.InterfaceID != 2 || got.SSID != "nasnet" || got.PSK != "hunter2hunter2" {
 		t.Errorf("form lost: %+v", got)
 	}
-	if got.Band != "5g" || got.Channel != 36 || !got.Hidden {
+	if got.Band != "5g" || !got.Hidden || !got.BothBands || got.SSID5G != "nasnet-5G" {
 		t.Errorf("radio settings lost: %+v", got)
 	}
 	// The apply view is what arms the countdown in the UI
@@ -104,9 +104,8 @@ func TestEnableAP_RejectionCarriesVerdicts(t *testing.T) {
 func TestEnableAP_MissingFieldsAre400(t *testing.T) {
 	uc := &stubUsecase{}
 	for _, body := range []string{
-		`{"ssid":"nasnet","country_code":"IR","band":"2g"}`,      // no interface
-		`{"interface_id":2,"country_code":"IR","band":"2g"}`,     // no ssid
-		`{"interface_id":2,"ssid":"nasnet","country_code":"IR"}`, // no band
+		`{"ssid":"nasnet","band":"2g"}`,  // no interface
+		`{"interface_id":2,"band":"2g"}`, // no ssid
 	} {
 		w := do(t, newRouter(t, uc, true), "PUT", "/api/v1/network/wifi/ap", body)
 		if w.Code != http.StatusBadRequest {
@@ -115,11 +114,11 @@ func TestEnableAP_MissingFieldsAre400(t *testing.T) {
 	}
 }
 
-// Country and channel left open mean "pick for me", and both bands need no band.
-func TestEnableAP_LeftOpenMeansPickForMe(t *testing.T) {
+// Nobody chooses a country or a channel, so a page from before the update can't either.
+func TestEnableAP_TakesNoCountryAndNoChannel(t *testing.T) {
 	uc := &stubUsecase{}
 	w := do(t, newRouter(t, uc, true), "PUT", "/api/v1/network/wifi/ap",
-		`{"interface_id":2,"ssid":"nasnet","psk":"hunter2hunter2","both_bands":true}`)
+		`{"interface_id":2,"ssid":"nasnet","psk":"hunter2hunter2","both_bands":true,"country_code":"DE","channel":52}`)
 	if w.Code != http.StatusOK {
 		t.Fatalf("status = %d: %s", w.Code, w.Body.String())
 	}
@@ -243,5 +242,55 @@ func TestWifiRoutes_404WithRouterModeOff(t *testing.T) {
 		if w := do(t, r, tc.method, tc.path, "{}"); w.Code != http.StatusNotFound {
 			t.Errorf("%s %s = %d, want 404", tc.method, tc.path, w.Code)
 		}
+	}
+}
+
+func TestWifiNetworks_AddChangeDelete(t *testing.T) {
+	uc := &stubUsecase{addedWifi: []usecase.WifiNetworkView{{WifiNetwork: domain.WifiNetwork{ID: 4, SSID: "guests", PSK: "sekritsekrit"}}}}
+	r := newRouter(t, uc, true)
+	w := do(t, r, "GET", "/api/v1/network/wifi-networks", "")
+	if w.Code != http.StatusOK || !strings.Contains(w.Body.String(), "guests") || strings.Contains(w.Body.String(), "sekrit") {
+		t.Fatalf("list: %d %s", w.Code, w.Body.String())
+	}
+	body := `{"ssid":"guests","psk":"hunter2hunter2","band":"both","route":"vpn","hidden":true,"guest":true,"enabled":true}`
+	for method, path := range map[string]string{"POST": "", "PUT": "/4"} {
+		w = do(t, r, method, "/api/v1/network/wifi-networks"+path, body)
+		got := uc.savedWifi
+		if w.Code != http.StatusOK || got == nil || got.SSID != "guests" || got.PSK != "hunter2hunter2" || got.Band != "both" ||
+			got.Route != "vpn" || !got.Hidden || !got.Guest || !got.Enabled || (got.ID == 4) != (method == "PUT") {
+			t.Errorf("%s: %d %+v", method, w.Code, got)
+		}
+	}
+	if w = do(t, r, "DELETE", "/api/v1/network/wifi-networks/4", ""); w.Code != http.StatusOK || uc.deletedWifi != 4 {
+		t.Errorf("delete: %d, %d", w.Code, uc.deletedWifi)
+	}
+	for _, c := range [][3]string{{"DELETE", "/0", ""}, {"PUT", "/x", body}, {"POST", "", `{"psk":"hunter2hunter2"}`}} {
+		if w = do(t, r, c[0], "/api/v1/network/wifi-networks"+c[1], c[2]); w.Code != http.StatusBadRequest {
+			t.Errorf("%v gave %d", c, w.Code)
+		}
+	}
+}
+
+func TestWifiNetworkPassword_IsWrittenDown(t *testing.T) {
+	uc := &stubUsecase{wifiPassword: &usecase.WifiPasswordView{SSID: "guests", PSK: "hunter2hunter2"}}
+	if w := do(t, newRouter(t, uc, true), "GET", "/api/v1/network/wifi-networks/4/password", ""); w.Code != http.StatusServiceUnavailable {
+		t.Errorf("no log, yet %d", w.Code)
+	}
+	log, r, h := &auditLog{}, gin.New(), NewHandler(uc, true)
+	h.SetAuditUC(log)
+	h.RegisterRoutes(r.Group("/api/v1"))
+	w := do(t, r, "GET", "/api/v1/network/wifi-networks/4/password", "")
+	if w.Code != http.StatusOK || w.Header().Get("Cache-Control") != "no-store" || len(log.entries) != 1 {
+		t.Fatalf("%d, %+v", w.Code, log.entries)
+	}
+	if e := log.entries[0]; e.NewValues != `{"network":4,"ssid":"guests"}` {
+		t.Errorf("entry = %s", e.NewValues)
+	}
+}
+
+func TestDisableAP_IsNotACardCalledAP(t *testing.T) {
+	uc := &stubUsecase{}
+	if w := do(t, newRouter(t, uc, true), "DELETE", "/api/v1/network/wifi/ap", ""); w.Code != http.StatusOK || uc.wifiDisabled != "all" {
+		t.Errorf("%d, turned off %q", w.Code, uc.wifiDisabled)
 	}
 }

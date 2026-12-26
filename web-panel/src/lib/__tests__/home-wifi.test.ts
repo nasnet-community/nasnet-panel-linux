@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
-import { bandsOf, homeBandsOf, homeRadio, homeState, homeTrouble, joinCode, wifiDraft, wifiErrors, wifiRequest } from "@/lib/wifi"
-import type { WifiLive } from "@/lib/types/network"
+import { bandsOf, homeBandsOf, homeRadio, homeState, homeTrouble, homeTwin, joinCode, noRoom, roomFor, wifiDraft, wifiErrors, wifiRequest } from "@/lib/wifi"
+import { joinedName, splitName } from "@/lib/wifi-names"
+import type { AddedWifi, WifiLive } from "@/lib/types/network"
 import { radio } from "@/test/fixtures/network"
 
 const config = radio().config!
@@ -11,7 +12,7 @@ describe("the form of the home Wi-Fi", () => {
     // Easy shows two of these fields. The rest must come back as they were.
     it("sends back everything that was set, with an empty password for the stored one", () => {
         expect(wifiRequest(radio(), wifiDraft(radio()))).toEqual({
-            interface_id: 5, ssid: "Rahimi Home", psk: "", country_code: "DE", band: "5g", channel: 36, hidden: true, both_bands: true,
+            interface_id: 5, ssid: "Rahimi Home", psk: "", band: "5g", hidden: true, both_bands: true,
         })
     })
 
@@ -31,31 +32,29 @@ describe("the form of the home Wi-Fi", () => {
     })
 
     it("never makes the home Wi-Fi on 6 GHz, but keeps the card's other bands", () => {
-        const six = radio({ bands: { ...radio().bands, "6g": [open(37, 6135)] } })
+        const six = radio({ ap_bands: undefined, bands: { ...radio().bands, "6g": [open(37, 6135)] } })
         expect(homeBandsOf(six)).toEqual(["2g", "5g"])
-        expect(wifiDraft({ ...six, config: { ...config, band: "6g", channel: 37 } })).toMatchObject({ band: "2g", channel: 0 })
+        expect(wifiDraft({ ...six, config: { ...config, band: "6g" } })).toMatchObject({ band: "2g" })
     })
 
-    it("starts on a band the card has and the country allows", () => {
-        expect(wifiDraft({ ...unused, bands: { "5g": [open(36, 5180)] } }).band).toBe("5g")
-        expect(wifiDraft({ ...unused, bands: { "2g": [{ ...open(6, 2437), no_ir: true }], "5g": [open(36, 5180)] } }).band).toBe("5g")
+    it("starts on a band the card can use here", () => {
+        expect(wifiDraft({ ...unused, ap_bands: ["5g"] }).band).toBe("5g")
+        expect(wifiDraft({ ...unused, ap_bands: undefined, bands: { "5g": [open(36, 5180)] } }).band).toBe("5g")
     })
 
-    // Easy shows no country, so one it can't send back would block the button for good
-    it("takes 00, 98 and 99 for no country at all", () => {
-        for (const code of ["", "00", "98", "99"]) {
-            const draft = wifiDraft({ ...unused, country_code: code, country_code_set: false })
-            expect(draft.country).toBe("")
-            expect(wifiErrors({ ...draft, ssid: "Garden", psk: "blue-kettle-42" }, false)).toEqual({})
+    it("puts the two names in their places, whichever card comes first", () => {
+        const two = radio({ config: { ...config, ssid: "Attic", band: "2g", both_bands: false } })
+        const five = radio({ key: "k8", interface_id: 8, config: { ...config, id: 2, ssid: "Garden", band: "5g", both_bands: false } })
+        for (const [main, other] of [[two, five], [five, two]]) {
+            expect(homeTwin([main, other], main)).toBe(other)
+            const draft = wifiDraft(main, other)
+            expect(draft).toMatchObject({ both: true, split: true, ssid: "Attic", ssid5g: "Garden", band: main.config!.band })
+            expect(wifiRequest(main, draft)).toMatchObject({ interface_id: main.interface_id, both_bands: true, ssid: "Attic", ssid_5g: "Garden" })
         }
-        expect(wifiDraft(radio({ config: { ...config, country_code: "98" } })).country).toBe("DE")
-        expect(wifiDraft(radio({ config: { ...config, country_code: "de" } })).country).toBe("DE")
-    })
-
-    it("drops a saved channel that isn't allowed, once the router knows", () => {
-        const closed = { "5g": [open(40, 5200), { ...open(36, 5180), radar: true }] }
-        expect(wifiDraft(radio({ bands: closed })).channel).toBe(0)
-        expect(wifiDraft(radio({ bands: closed, country_code: "00", country_code_set: false })).channel).toBe(36)
+        // One of them is out, so only the other can be changed
+        expect(wifiDraft({ ...two, can_both_bands: false }, five)).toMatchObject({ both: false, split: false, ssid: "Attic" })
+        expect(homeTwin([two, { ...five, config: { ...five.config!, enabled: false } }], two)).toBeUndefined()
+        expect(homeTwin([radio(), { ...five, config: { ...five.config!, follows_id: 5 } }], radio())).toBeUndefined()
     })
 })
 
@@ -78,8 +77,18 @@ describe("what can't be saved", () => {
         expect(wrong({ psk: "گذرواژه خانه" })).toEqual(["psk"])
     })
 
-    it("wants two letters for the country", () => {
-        expect(wrong({ country: "Germany" })).toEqual(["country"])
+    it("checks both names when each band has one", () => {
+        const two = { split: true, both: true, ssid: "Attic", ssid5g: "Garden" }
+        expect(wrong(two)).toEqual([])
+        expect(wrong({ ...two, ssid5g: "Attic" })).toEqual(["ssid5g"])
+        expect(wrong({ ...two, ssid5g: "My VPN" })).toEqual(["ssid5g"])
+        expect(wrong({ ...two, split: false, ssid5g: "" })).toEqual([])
+    })
+
+    it("refuses a name that tells what the home uses, but not the one it has", () => {
+        for (const ssid of ["Nasnet", "Nas-panel", "Starlink 2", "home vpn"]) expect(wrong({ ssid })).toEqual(["ssid"])
+        expect(wifiErrors({ ...draft, ssid: "Nasnet" }, true, ["Nasnet"])).toEqual({})
+        expect(Object.keys(wifiErrors({ ...draft, ssid: "Guests" }, true, [], ["Guests"]))).toEqual(["ssid"])
     })
 })
 
@@ -108,17 +117,18 @@ describe("how the home Wi-Fi is", () => {
 
     it("works when one of its two cards does, and says which doesn't", () => {
         const both = [main, second({})]
-        expect(homeState(both, main)).toBe("on")
-        expect(homeTrouble(both, main)).toEqual(["5 GHz isn't working. The Wi-Fi card wlp5s0 isn't plugged in. Plug it back in."])
+        expect(homeState(both)).toBe("on")
+        expect(homeTrouble(both)).toEqual(["5 GHz isn't working. The Wi-Fi card wlp5s0 isn't plugged in. Plug it back in."])
     })
 
-    it("doesn't take another Wi-Fi for it", () => {
-        expect(homeState([main, second({ ssid: "Garden", follows_id: 0 })], main)).toBe("failed")
+    it("counts a second name as the home's too, but not one that is off", () => {
+        expect(homeState([main, second({ ssid: "Garden", follows_id: 0 })])).toBe("on")
+        expect(homeState([main, second({ ssid: "Garden", follows_id: 0, enabled: false })])).toBe("failed")
     })
 
     it("doesn't call it off or broken when nobody can tell", () => {
-        expect(homeState([radio({ live: live("unknown") })], main)).toBe("unknown")
-        expect(homeTrouble([radio({ live: live("unknown") })], main)).toEqual([])
+        expect(homeState([radio({ live: live("unknown") })])).toBe("unknown")
+        expect(homeTrouble([radio({ live: live("unknown") })])).toEqual([])
     })
 })
 
@@ -127,4 +137,32 @@ describe("the code a phone reads", () => {
         expect(joinCode({ ssid: "Rahimi Home", psk: "blue-kettle-42" })).toBe("WIFI:T:WPA;S:Rahimi Home;P:blue-kettle-42;;")
         expect(joinCode({ ssid: 'a;b"c', psk: "x\\y:z,1", hidden: true })).toBe('WIFI:T:WPA;S:a\\;b\\"c;P:x\\\\y\\:z\\,1;H:true;;')
     })
+})
+
+describe("how many networks fit", () => {
+    const one = radio({ max_networks: 3, config: { ...config, band: "2g" } })
+    const other = radio({ key: "k8", max_networks: 1, config: { ...config, id: 2, follows_id: 5 } })
+    const net = (id: number, band: AddedWifi["band"], enabled = true) => ({ id, ssid: `n${id}`, band, enabled, route: "split", hidden: false, guest: false, live: { state: "on", reason: "", network: "" }, on_air: [] }) as AddedWifi
+    const left = (radios: Parameters<typeof roomFor>[0], added: AddedWifi[], except?: number) => roomFor(radios, added, except).map((r) => r.left)
+
+    it("counts each card for itself, and not what is off", () => {
+        expect(left([one, other], [])).toEqual([2, 0])
+        expect(left([one, other], [net(1, "both"), net(2, "5g"), net(3, "2g", false)])).toEqual([1, 0])
+        expect(left([one], [net(1, "2g"), net(2, "both")])).toEqual([0])
+        expect(left([one], [net(1, "2g"), net(2, "both")], 2)).toEqual([1])
+    })
+
+    it("says why there is no room", () => {
+        expect(noRoom(roomFor([one, other], []))).toBeNull()
+        expect(noRoom(roomFor([other], []))).toMatch(/can send only one name/)
+        expect(noRoom(roomFor([one], [net(1, "2g"), net(2, "both")]))).toMatch(/Turn one off to add another/)
+        expect(noRoom(roomFor([{ ...one, config: { ...one.config!, enabled: false } }], []))).toMatch(/Turn the home Wi-Fi on/)
+    })
+})
+
+it("makes two names of one, and finds the one again", () => {
+    expect(splitName(" Quiet River ")).toEqual(["Quiet River-2.4G", "Quiet River-5G"])
+    expect(joinedName("Quiet River-2.4G", "Quiet River-5G")).toBe("Quiet River")
+    expect(joinedName("Attic", "Garden")).toBeNull()
+    expect(joinedName("-2.4G", "-5G")).toBeNull()
 })

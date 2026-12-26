@@ -135,6 +135,10 @@ func (u *networkUsecase) syncDomesticNames(ctx context.Context, uplinks []Uplink
 		return err
 	}
 	cfg := LANDNSConfig(*lan, uplinks, DefaultDomesticDNS, poolForeignDNS(pool), DomesticSuffix, nftSetOK)
-	cfg.DomesticOverVPN = want
+	guest, err := u.guestNet(ctx, lan)
+	if err != nil {
+		return err
+	}
+	cfg.Guest, cfg.DomesticOverVPN = guestDHCP(guest), want
 	return u.dnsmasq.Replace(ctx, cfg)
 }

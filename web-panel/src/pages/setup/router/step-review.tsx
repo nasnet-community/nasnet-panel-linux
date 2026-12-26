@@ -150,8 +150,8 @@ export function StepReview() {
                     {!reading.wifi.known && <Fact label={t("review.wifi")}><Unread what="wifi" reading={reading.wifi} /></Fact>}
                     {m.card && (
                         <Fact label={t("review.wifi")} tag={tag("wifi")} action={change(t("review.wifi"), to("wifi"))}>
-                            {m.wifi ? <bdi>{m.wifi.ssid || t("draw.noName")}</bdi> : t("review.noWifi")}
-                            <Small>{!m.wifi ? t("review.noWifiText") : m.wifi.both ? t("review.bothBands") : t("review.oneBand")}</Small>
+                            {m.wifi ? m.wifi.ssid ? m.wifi.names.map((name) => <bdi key={name} className="block">{name}</bdi>) : t("draw.noName") : t("review.noWifi")}
+                            <Small>{!m.wifi ? t("review.noWifiText") : m.wifi.names.length > 1 ? t("review.splitBands") : m.wifi.both ? t("review.bothBands") : t("review.oneBand")}</Small>
                             {m.wifiProblem === "again" && <ErrorText className="mt-1.5 font-normal">{t("wifi.typeAgain")}</ErrorText>}
                             {at("wifi")}
                         </Fact>

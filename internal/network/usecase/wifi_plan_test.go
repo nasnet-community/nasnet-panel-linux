@@ -75,6 +75,9 @@ func TestPlanAP_PicksCountryAndChannel(t *testing.T) {
 	if got.CountryCode == "" || air.Code != got.CountryCode {
 		t.Errorf("country = %q, the cards are at %q", got.CountryCode, air.Code)
 	}
+	if got.CountryCode != system.APCountry {
+		t.Errorf("country = %q", got.CountryCode)
+	}
 	if got.Channel != 40 {
 		t.Errorf("channel = %d, want 40: the neighbour is on 36", got.Channel)
 	}
@@ -193,39 +196,71 @@ func TestPlanAP_ACountryNobodyChose(t *testing.T) {
 	}
 }
 
+// Nobody chooses a channel. One that works stays, any other is picked again.
 func TestPlanAP_ChecksTheChannel(t *testing.T) {
-	five := []system.Channel{{Number: 36, FreqMHz: 5180}, {Number: 52, FreqMHz: 5260, Radar: true},
-		{Number: 149, FreqMHz: 5745, DisabledByRegdomain: true}}
+	five := []system.Channel{{Number: 36, FreqMHz: 5180}, {Number: 40, FreqMHz: 5200}, {Number: 52, FreqMHz: 5260},
+		{Number: 100, FreqMHz: 5500}, {Number: 149, FreqMHz: 5745, DisabledByRegdomain: true}}
 	for _, c := range []struct {
-		name         string
-		had, asks    int
-		rule         string
-		wantsChannel int
+		name string
+		had  int
+		on   bool
+		want int
 	}{
-		{"one that is allowed", 0, 36, "", 36},
-		{"radar", 0, 52, "WIFI_channel", 0},
-		{"closed by the country", 0, 149, "WIFI_channel", 0},
-		{"one the card doesn't have", 0, 48, "WIFI_channel", 0},
-		{"the saved one, closed since", 149, 149, "", 36},
-		{"automatic, with a closed one saved", 149, 0, "", 36},
+		{"none yet", 0, false, 36},
+		{"the one it is on", 40, true, 40},
+		{"turned on again", 40, false, 36},
+		{"closed since", 149, true, 36},
+		{"where radars are, though this country doesn't mind", 100, true, 36},
 	} {
 		u, _, air := twoRadios(t)
 		air.caps.Caps[0].Bands[system.Band5G] = five
 		u.WifiRepo.(*memWifiRepo).rows = []domain.WifiConfig{{ID: 1, InterfaceID: 2, Mode: "ap", SSID: "home",
-			PSK: wifiPass, CountryCode: "DE", Band: "5g", Channel: c.had, Enabled: true}}
-		p := plan(t, u, domain.WifiConfig{InterfaceID: 2, SSID: "home", Band: "5g", Channel: c.asks, CountryCode: "DE"})
-		if lastRule(p) != c.rule {
-			t.Errorf("%s: %+v", c.name, p.Verdicts)
-		} else if c.rule == "" && p.Rows[0].Channel != c.wantsChannel {
-			t.Errorf("%s: channel %d, want %d", c.name, p.Rows[0].Channel, c.wantsChannel)
+			PSK: wifiPass, CountryCode: "DE", Band: "5g", Channel: c.had, Enabled: c.on}}
+		p := plan(t, u, domain.WifiConfig{InterfaceID: 2, SSID: "home", Band: "5g", Channel: 52, CountryCode: "DE"})
+		if domain.Rejected(p.Verdicts) || p.Rows[0].Channel != c.want || p.Rows[0].CountryCode != system.APCountry {
+			t.Errorf("%s: %+v", c.name, p)
 		}
+	}
+}
+
+// Split across the bands: the 5 GHz card gets its own name, whichever card was asked.
+func TestPlanAP_ANameForEachBand(t *testing.T) {
+	for _, first := range []string{"2g", "5g"} {
+		u, _, _ := twoRadios(t)
+		p := plan(t, u, domain.WifiConfig{InterfaceID: 2, SSID: "home-2.4G", SSID5G: "home-5G", PSK: wifiPass, Band: first, BothBands: true})
+		if domain.Rejected(p.Verdicts) || len(p.Rows) != 2 {
+			t.Fatalf("%s: %+v", first, p)
+		}
+		for _, r := range p.Rows {
+			if want := map[string]string{"2g": "home-2.4G", "5g": "home-5G"}[r.Band]; r.SSID != want || r.BothBands || r.FollowsID != 0 || r.PSK != wifiPass {
+				t.Errorf("%s first: %+v", first, r)
+			}
+		}
+		if err := u.saveAP(context.Background(), p); err != nil {
+			t.Fatal(err)
+		}
+		// Editing one leaves the other alone
+		p = plan(t, u, domain.WifiConfig{InterfaceID: 2, SSID: "garden"})
+		if domain.Rejected(p.Verdicts) || len(p.Rows) != 1 || p.Rows[0].SSID != "garden" || p.Rows[0].Band != first {
+			t.Errorf("%s first, one renamed: %+v", first, p.Rows)
+		}
+		// And one name again
+		p = plan(t, u, domain.WifiConfig{InterfaceID: 2, SSID: "home", BothBands: true})
+		if domain.Rejected(p.Verdicts) || len(p.Rows) != 2 || p.Rows[1].SSID != "home" || p.Rows[1].FollowsID != 2 {
+			t.Errorf("%s first, joined again: %+v", first, p.Rows)
+		}
+	}
+	u, _, _ := twoRadios(t)
+	p := plan(t, u, domain.WifiConfig{InterfaceID: 2, SSID: "home", SSID5G: "My VPN", PSK: wifiPass, BothBands: true})
+	if lastRule(p) != "WIFI_name" {
+		t.Errorf("the second name wasn't checked: %+v", p.Verdicts)
 	}
 }
 
 // The wizard asks for no band, so the card decides
 func TestPlanAP_TheBandWhenNobodyChose(t *testing.T) {
 	ap := func(band string, channel int) domain.WifiConfig {
-		return domain.WifiConfig{ID: 1, InterfaceID: 2, Mode: "ap", SSID: "home", PSK: wifiPass, CountryCode: "DE", Band: band, Channel: channel}
+		return domain.WifiConfig{ID: 1, InterfaceID: 2, Mode: "ap", SSID: "home", PSK: wifiPass, CountryCode: "DE", Band: band, Channel: channel, Enabled: true}
 	}
 	for _, c := range []struct {
 		name    string
@@ -270,7 +305,7 @@ func TestPlanAP_SaysWhenNoBandWorks(t *testing.T) {
 		t.Errorf("2.4 GHz works: %+v", p.Verdicts)
 	}
 	delete(air.caps.Caps[0].Bands, system.Band2G)
-	if p := plan(t, u, ask); lastRule(p) != "WIFI_country" {
+	if p := plan(t, u, ask); lastRule(p) != "WIFI_card" {
 		t.Errorf("nothing works: %+v", p.Verdicts)
 	}
 }
@@ -287,7 +322,7 @@ func TestRadios_CanBothBands(t *testing.T) {
 	}
 }
 
-// The same name on a second card is one home network; another name isn't.
+// The same name on a second card is one home network, so it needs the same password.
 func TestPlanAP_ASecondCardMayShareTheName(t *testing.T) {
 	u, _, _ := twoRadios(t)
 	u.WifiRepo.(*memWifiRepo).rows = []domain.WifiConfig{{ID: 1, InterfaceID: 3, Mode: "ap", SSID: "home",
@@ -298,7 +333,6 @@ func TestPlanAP_ASecondCardMayShareTheName(t *testing.T) {
 		t.Errorf("plan = %+v", p)
 	}
 	for _, cfg := range []domain.WifiConfig{
-		{InterfaceID: 2, SSID: "other", PSK: wifiPass, Band: "2g"},
 		{InterfaceID: 2, SSID: "home", PSK: "another-password", Band: "2g"},
 	} {
 		if _, err := u.planAP(context.Background(), rows[0], cfg); err == nil {
@@ -312,7 +346,7 @@ func TestPickChannel_WhenItCantListen(t *testing.T) {
 	air.ScanErr = errors.New("listen on wlp3s0: operation not supported")
 	rows, _ := u.IfRepo.List(context.Background())
 	caps := dualBand("phy0")
-	kept := domain.WifiConfig{Band: "2g", Channel: 11}
+	kept := domain.WifiConfig{Mode: "ap", Band: "2g", Channel: 11}
 	if got := u.PickChannel(context.Background(), rows[0], caps, system.Band2G, kept); got != 11 {
 		t.Errorf("a running access point moved to channel %d", got)
 	}
@@ -322,48 +356,6 @@ func TestPickChannel_WhenItCantListen(t *testing.T) {
 	k := u.Lines.(*system.FakeLineKernel)
 	if k.Raised["wlp3s0"] != 2 || k.Lowered["wlp3s0"] != 2 {
 		t.Errorf("raised %d times, lowered %d", k.Raised["wlp3s0"], k.Lowered["wlp3s0"])
-	}
-}
-
-func TestPickCountry_Order(t *testing.T) {
-	f := newDetectFixture(t)
-	ctx := context.Background()
-	f.back.AddrList = []system.Addr{{IfName: "enp2s0", CIDR: "198.51.100.7/24"}}
-	if got := f.PickCountry(ctx); got != homeCountry {
-		t.Errorf("a domestic address gave %q", got)
-	}
-	f.Air = &system.FakeAir{Code: "DE"}
-	if got := f.PickCountry(ctx); got != "DE" {
-		t.Errorf("country = %q, want the one the cards follow", got)
-	}
-}
-
-func TestCountryFromTimezone(t *testing.T) {
-	root := t.TempDir()
-	zones := filepath.Join(root, "usr/share/zoneinfo")
-	for _, d := range []string{zones, filepath.Join(root, "etc")} {
-		if err := os.MkdirAll(d, 0o755); err != nil {
-			t.Fatal(err)
-		}
-	}
-	tab := "# comment\nDE\t+5230+01322\tEurope/Berlin\tmost\nIR\t+3540+05126\tAsia/Tehran\n"
-	if err := os.WriteFile(filepath.Join(zones, "zone.tab"), []byte(tab), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if got := countryFromTimezone(root); got != "" {
-		t.Errorf("no timezone gave %q", got)
-	}
-	if err := os.WriteFile(filepath.Join(root, "etc/timezone"), []byte("Europe/Berlin\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if got := countryFromTimezone(root); got != "DE" {
-		t.Errorf("Berlin is in %q", got)
-	}
-	if err := os.Symlink("../usr/share/zoneinfo/Asia/Tehran", filepath.Join(root, "etc/localtime")); err != nil {
-		t.Fatal(err)
-	}
-	if got := countryFromTimezone(root); got != "IR" {
-		t.Errorf("Tehran is in %q", got)
 	}
 }
 

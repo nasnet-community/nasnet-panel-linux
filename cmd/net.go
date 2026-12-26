@@ -66,14 +66,15 @@ func netApplyPending() bool {
 func rollbackApplier(db *gorm.DB, backend system.Backend, paths system.Paths) *system.Applier {
 	return &system.Applier{
 		Snap: usecase.NewSnapshotter(usecase.Deps{
-			Backend:    backend,
-			Nft:        nft.NewManager(nft.NewCmdApplier("")),
-			Paths:      paths,
-			IfRepo:     repository.NewInterfaceRepository(db),
-			LANRepo:    repository.NewLANRepository(db),
-			VPNRepo:    repository.NewVPNRepository(db),
-			WifiRepo:   repository.NewWifiRepository(db),
-			NasNetRepo: repository.NewNasNetRepository(db),
+			Backend:      backend,
+			Nft:          nft.NewManager(nft.NewCmdApplier("")),
+			Paths:        paths,
+			IfRepo:       repository.NewInterfaceRepository(db),
+			LANRepo:      repository.NewLANRepository(db),
+			VPNRepo:      repository.NewVPNRepository(db),
+			WifiRepo:     repository.NewWifiRepository(db),
+			WifiNetworks: repository.NewWifiNetworkRepository(db),
+			NasNetRepo:   repository.NewNasNetRepository(db),
 		}),
 		Repo:   repository.NewApplyRepository(db),
 		Paths:  paths,

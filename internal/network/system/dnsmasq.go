@@ -19,6 +19,8 @@ type DNSMasqConfig struct {
 	RangeLow   string
 	RangeHigh  string
 	LeaseHours int
+	// Guest is the guest networks, nil without any.
+	Guest *GuestDHCP
 
 	// Domestic answers DomesticSuffix, one line per domestic uplink so each
 	// ISP's resolver is reached over its own link. Empty means no suffix server.
@@ -37,6 +39,14 @@ type DNSMasqConfig struct {
 	// DomainSets let dnsmasq write resolved addresses into an nft set, so domain
 	// rules reach LAN clients without routing them through xray
 	DomainSets []DomainSet
+}
+
+// GuestDHCP is what guests get instead of the home's addresses.
+type GuestDHCP struct {
+	BridgeName string
+	Addr       string
+	RangeLow   string
+	RangeHigh  string
 }
 
 // DomainSet maps a DNS suffix onto the nft sets dnsmasq should populate.
@@ -74,7 +84,12 @@ func RenderDNSMasq(c DNSMasqConfig) string {
 	// bind-interfaces binds only <ListenAddr>:53, leaving resolved's stub alone.
 	// DNSStubListener=no is never set: it once left the box with no resolver.
 	fmt.Fprintf(&b, "interface=%s\n", c.BridgeName)
-	b.WriteString("bind-interfaces\n")
+	if c.Guest != nil {
+		// At boot their bridge comes later, and the home can't wait for it
+		fmt.Fprintf(&b, "interface=%s\nbind-dynamic\n", c.Guest.BridgeName)
+	} else {
+		b.WriteString("bind-interfaces\n")
+	}
 	b.WriteString("except-interface=lo\n")
 	if c.ListenAddr != "" {
 		fmt.Fprintf(&b, "listen-address=%s\n", c.ListenAddr)
@@ -90,6 +105,12 @@ func RenderDNSMasq(c DNSMasqConfig) string {
 	fmt.Fprintf(&b, "dhcp-leasefile=%s\n", LeasePath)
 	if c.ListenAddr != "" {
 		fmt.Fprintf(&b, "dhcp-option=option:dns-server,%s\n", c.ListenAddr)
+	}
+	if g := c.Guest; g != nil {
+		fmt.Fprintf(&b, "dhcp-range=set:guest,%s,%s,%dh\n", g.RangeLow, g.RangeHigh, c.LeaseHours)
+		fmt.Fprintf(&b, "dhcp-option=tag:guest,option:dns-server,%s\n", g.Addr)
+		// Or a guest could take the name of a device at home
+		b.WriteString("dhcp-ignore-names=tag:guest\n")
 	}
 	// IPv4 only: IPv6 is disabled on uplinks, so there is nothing to hand out.
 	b.WriteString("dhcp-authoritative\n")

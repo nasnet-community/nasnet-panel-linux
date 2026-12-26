@@ -41,6 +41,9 @@ func NewSnapshotter(d Deps) *system.Snapshotter {
 	if d.WifiRepo != nil {
 		snap.CaptureWifi, snap.RestoreWifi = d.WifiRepo.List, d.WifiRepo.ReplaceAll
 	}
+	if d.WifiNetworks != nil {
+		snap.CaptureWifiNetworks, snap.RestoreWifiNetworks = d.WifiNetworks.List, d.WifiNetworks.ReplaceAll
+	}
 	if d.NasNetRepo != nil {
 		snap.RestoreNasNet = func(ctx context.Context, was *domain.NasNetVPN) error {
 			return restoreNasNet(ctx, d, was)

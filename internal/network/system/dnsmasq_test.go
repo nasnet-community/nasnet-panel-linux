@@ -37,6 +37,24 @@ func TestRenderDNSMasq_BindsOnlyTheLANAddress(t *testing.T) {
 	}
 }
 
+func TestRenderDNSMasq_Guests(t *testing.T) {
+	c := lanDNSConfig()
+	home := RenderDNSMasq(c)
+	c.Guest = &GuestDHCP{BridgeName: "nsguest0", Addr: "10.79.0.1", RangeLow: "10.79.0.100", RangeHigh: "10.79.0.200"}
+	got := RenderDNSMasq(c)
+	for _, want := range []string{"interface=nsguest0\nbind-dynamic\n", "dhcp-range=set:guest,10.79.0.100,10.79.0.200,12h\n",
+		"dhcp-option=tag:guest,option:dns-server,10.79.0.1\n", "dhcp-ignore-names=tag:guest\n",
+		"dhcp-range=10.77.0.100,10.77.0.200,12h\n", "dhcp-option=option:dns-server,10.77.0.1\n"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("missing %q in:\n%s", want, got)
+		}
+	}
+	// With bind-interfaces a guest bridge that isn't there yet would keep dnsmasq from starting
+	if strings.Contains(got, "bind-interfaces") || strings.Contains(home, "guest") || strings.Contains(home, "bind-dynamic") {
+		t.Errorf("home:\n%s\nwith guests:\n%s", home, got)
+	}
+}
+
 func TestRenderDNSMasq_DHCPRange(t *testing.T) {
 	got := RenderDNSMasq(lanDNSConfig())
 	for _, want := range []string{

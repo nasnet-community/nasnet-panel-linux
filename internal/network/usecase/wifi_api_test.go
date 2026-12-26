@@ -110,34 +110,20 @@ func TestEnableAP_ReturnsFormVerdicts(t *testing.T) {
 	}
 }
 
-// One hostapd config file means one AP, refused loudly where the operator is
-func TestEnableAP_RefusesASecondAP(t *testing.T) {
-	rows := []domain.NetworkInterface{apRadioRow(), {ID: 3, Key: "k3", IfName: "wlx0",
-		Source: "wifi_usb", Present: true, Role: domain.RoleLANMember, PhyName: "phy1"}}
+// Two cards get a file each, and hostapd takes no third.
+func TestPlanAP_RefusesAThirdCard(t *testing.T) {
+	rows := []domain.NetworkInterface{apRadioRow()}
+	cfgs := []domain.WifiConfig{}
+	for i := uint(3); i < 5; i++ {
+		rows = append(rows, domain.NetworkInterface{ID: i, IfName: "wlx" + string(rune('0'+i)), Source: "wifi_usb", Present: true, Role: domain.RoleLANMember})
+		cfgs = append(cfgs, domain.WifiConfig{ID: i, InterfaceID: i, Mode: "ap", SSID: "one", PSK: "hunter2hunter2", Band: "2g", Enabled: true})
+	}
 	u := wifiUsecase(t, rows)
-	repo := u.WifiRepo.(*memWifiRepo)
-	repo.rows = []domain.WifiConfig{{ID: 1, InterfaceID: 2, Mode: "ap", SSID: "one",
-		PSK: "hunter2hunter2", CountryCode: "IR", Band: "2g", Enabled: true}}
-
-	_, _, err := u.EnableAP(context.Background(), domain.WifiConfig{
-		InterfaceID: 3, SSID: "two", PSK: "hunter2hunter2", CountryCode: "IR", Band: "2g"})
-	if err == nil || !strings.Contains(err.Error(), "one access point") {
-		t.Fatalf("err = %v", err)
-	}
-}
-
-// Re-enabling the same radio is an edit, not a second AP
-func TestOtherEnabledAP_IgnoresTheSameInterface(t *testing.T) {
-	cfgs := []domain.WifiConfig{{InterfaceID: 2, Mode: "ap", Enabled: true}}
-	if _, found := otherEnabledAP(cfgs, 2); found {
-		t.Error("the row being edited counted as another AP")
-	}
-	if _, found := otherEnabledAP(cfgs, 3); !found {
-		t.Error("a different interface's AP was missed")
-	}
-	// A station row is not an AP
-	if _, found := otherEnabledAP([]domain.WifiConfig{{InterfaceID: 2, Mode: "station", Enabled: true}}, 3); found {
-		t.Error("a station row counted as an AP")
+	u.Air = &system.FakeAir{}
+	u.WifiRepo.(*memWifiRepo).rows = cfgs
+	vs, view, err := u.EnableAP(context.Background(), domain.WifiConfig{InterfaceID: 2, SSID: "two", PSK: "hunter2hunter2", Band: "2g"})
+	if err != nil || view != nil || len(vs) == 0 || vs[len(vs)-1].Rule != "WIFI_cards" {
+		t.Fatalf("%+v, %+v, %v", vs, view, err)
 	}
 }
 

@@ -146,9 +146,9 @@ func TestHomeWifi_OneOfTwoCardsWorks(t *testing.T) {
 	if name, live := u.homeWifi(context.Background()); name != "Garden" || live.State != "on" {
 		t.Errorf("%q %+v", name, live)
 	}
-	// A second Wi-Fi with another name doesn't bring this one back.
+	// A name for each band: both are the home's.
 	u.WifiRepo.(*memWifiRepo).rows[0].SSID = "Attic"
-	if name, live := u.homeWifi(context.Background()); name != "Attic" || live.State != "failed" {
+	if name, live := u.homeWifi(context.Background()); name != "Attic, Garden" || live.State != "on" {
 		t.Errorf("%q %+v", name, live)
 	}
 }

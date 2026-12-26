@@ -24,6 +24,9 @@ import {
     getRadios,
     getVPNProfiles,
     getVPNStatus,
+    getWifiClients,
+    getWifiNetworkPassword,
+    getWifiNetworks,
     getWifiPassword,
     parseVPNInput,
     planNetworkChange,
@@ -451,12 +454,43 @@ export function useRadios(enabled = true) {
     })
 }
 
-/** For the join code. Every read is written to the activity log, so it is asked for once. */
-export function useWifiPassword(key: string | undefined, enabled = true) {
+/** The networks next to the home's own. */
+export function useWifiNetworks() {
     return useQuery({
-        queryKey: queryKeys.networkWifiPassword(key ?? ""),
+        queryKey: queryKeys.networkWifiNetworks(),
         queryFn: async () => {
-            const res = await getWifiPassword(key!)
+            const res = await getWifiNetworks()
+            if (!res.success) throw new Error(res.error || "Failed to read the Wi-Fi networks")
+            return res.data!
+        },
+        staleTime: 10 * 1000,
+        refetchInterval: ({ state: { data } }) => (data?.some((n) => n.live.state === "starting") ? 5 * 1000 : 10 * 1000),
+        refetchIntervalInBackground: false,
+        retry: false,
+    })
+}
+
+export function useWifiClients() {
+    return useQuery({
+        queryKey: queryKeys.networkWifiClients(),
+        queryFn: async () => {
+            const res = await getWifiClients()
+            if (!res.success) throw new Error(res.error || "Failed to read who is on Wi-Fi")
+            return res.data!
+        },
+        refetchInterval: 5 * 1000,
+        refetchIntervalInBackground: false,
+        retry: false,
+    })
+}
+
+/** For the join code. Every read is written to the activity log, so it is asked for once.
+ *  A number is an added network, a text the key of a card. */
+export function useWifiPassword(key: string | number | undefined, enabled = true) {
+    return useQuery({
+        queryKey: queryKeys.networkWifiPassword(String(key ?? "")),
+        queryFn: async () => {
+            const res = await (typeof key === "number" ? getWifiNetworkPassword(key) : getWifiPassword(key!))
             if (!res.success) throw new Error(res.error || "Failed to read the Wi-Fi password")
             return res.data!
         },

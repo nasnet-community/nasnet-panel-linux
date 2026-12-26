@@ -17,7 +17,7 @@ configure({ asyncUtilTimeout: 4000 })
 
 export const radio: RadioView = {
     phy: "phy0", if_name: "wlp4s0", key: "52:54:00:4e:4e:05", interface_id: 5, role: "unassigned", mode: "",
-    supports_ap: true, supports_sta: true, bands: {}, country_code: "", country_code_set: false, ax_supported: true,
+    supports_ap: true, supports_sta: true, bands: {}, ax_supported: true,
     sae_supported: true, sibling_role: "", can_both_bands: true, live: { state: "off", reason: "", network: "" },
 }
 

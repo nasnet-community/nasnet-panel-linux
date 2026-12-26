@@ -201,3 +201,21 @@ func TestList_DefaultsRootsAndPermMAC(t *testing.T) {
 		t.Fatalf("List with no PermMAC: %v", err)
 	}
 }
+
+// An added Wi-Fi network has its card's permanent MAC. The card has to keep its key.
+func TestList_LeavesOutAddedWifiNetworks(t *testing.T) {
+	root := t.TempDir()
+	for i, name := range []string{"wlan0", ExtraWifiPrefix + "3-1"} {
+		p := filepath.Join(root, "class/net", name)
+		if err := os.MkdirAll(p, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(p, "ifindex"), []byte{byte('5' + i)}, 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ifs, err := List(Opts{SysRoot: root, UdevRoot: t.TempDir(), PermMAC: func(string) (string, error) { return "02:00:00:00:00:00", nil }})
+	if err != nil || len(ifs) != 1 || ifs[0].Key != "02:00:00:00:00:00" {
+		t.Fatalf("got %+v %v, want the card with its own key", ifs, err)
+	}
+}

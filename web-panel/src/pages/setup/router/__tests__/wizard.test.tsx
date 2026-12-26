@@ -295,7 +295,7 @@ describe("the home Wi-Fi", () => {
     })
 
     it("doesn't refuse the name the Wi-Fi has now", async () => {
-        const config = { id: 1, interface_id: 5, mode: "ap", ssid: "Home VPN", country_code: "", band: "2.4", channel: 0, hidden: false, enabled: true }
+        const config = { id: 1, interface_id: 5, mode: "ap", ssid: "Home VPN", band: "2g", hidden: false, enabled: true }
         const w = openWizard({
             view: routerEasy, url: "/setup?step=wifi",
             answers: {
@@ -313,6 +313,44 @@ describe("the home Wi-Fi", () => {
         await w.user.click(button("Next"))
         await page(REVIEW)
         expect(row("Wi-Fi")).toHaveTextContent("Home VPN")
+    })
+
+    it("never offers the name it just refused", async () => {
+        const config = { id: 1, interface_id: 5, mode: "ap", ssid: "Home VPN", band: "2g", hidden: false, enabled: true }
+        const w = openWizard({
+            view: routerEasy, url: "/setup?step=wifi",
+            answers: {
+                "GET /network/wifi/radios": [{ ...radio, role: "lan", mode: "ap", config }],
+                "GET /network/setup/current": { ...currentSetup, wifi: { ...currentSetup.wifi!, ssid: "Home VPN" } },
+            },
+        })
+        await page(WIFI)
+        await waitFor(() => expect(button("Next")).toBeEnabled())
+        // the name it has now is fine, the two made from it are new
+        await w.user.click(screen.getByRole("switch", { name: "Split across bands" }))
+        expect(screen.getByLabelText("Wi-Fi name")).toBeInvalid()
+        expect(screen.queryByRole("button", { name: "Use “Home VPN”" })).not.toBeInTheDocument()
+        await w.user.click(button("Use “Home”"))
+        expect(button("Next")).toBeEnabled()
+    })
+
+    it("makes a name for each band when somebody wants two", async () => {
+        const w = openWizard({ url: "/setup?step=wifi", kept: chosen() })
+        await page(WIFI)
+        const split = screen.getByRole("switch", { name: "Split across bands" })
+        expect(split).not.toBeChecked()
+        await w.user.click(split)
+        expect(split).toHaveAccessibleDescription(/Rahimi Home-2.4G.* and .*Rahimi Home-5G/)
+        const name = screen.getByLabelText("Wi-Fi name")
+        await w.user.type(name, " of the whole family")
+        expect(name).toBeInvalid()
+        await w.user.clear(name)
+        await w.user.type(name, "Attic")
+        await w.user.click(button("Next"))
+        await page(REVIEW)
+        expect(row("Wi-Fi")).toHaveTextContent("Attic-2.4G")
+        expect(row("Wi-Fi")).toHaveTextContent("Attic-5G")
+        await waitFor(() => expect((w.sent("POST /network/setup/plan").at(-1) as SetupRequest).wifi).toMatchObject({ ssid: "Attic-2.4G", ssid_5g: "Attic-5G", both_bands: true }))
     })
 
     it("offers a password, and asks for a typed one again after a reload", async () => {

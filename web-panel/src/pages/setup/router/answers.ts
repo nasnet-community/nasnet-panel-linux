@@ -1,8 +1,8 @@
 import { useCallback, useState } from "react"
 import type { WANConfig } from "@/lib/types/network"
 import type { HomeVPNWay, VPNServerRequest } from "@/lib/types/home-vpn"
-import type { SetupKind, SetupLine, SetupRequest, VPNSource } from "@/lib/types/setup"
-import { ipText, maskBits, readHome, type ByHand } from "./rules"
+import type { SetupKind, SetupLine, SetupRequest, SetupWifi, VPNSource } from "@/lib/types/setup"
+import { ipText, joinedName, maskBits, readHome, splitName, type ByHand } from "./rules"
 
 export type LineId = "domestic" | "starlink"
 
@@ -64,6 +64,22 @@ export const hasPeople = (v: VPNServerAnswer) => !!v.saved && v.person.trim() !=
 export const onWay = (v: VPNServerAnswer, way: HomeVPNWay): VPNServerAnswer =>
     v.way === way ? v : { ...v, way, host: v.saved?.way === way ? v.saved.host : "" }
 
+export interface WifiAnswer {
+    ssid: string
+    /** Two cards, one for each band. */
+    both: boolean
+    /** Each band gets a name of its own, made from `ssid`. */
+    split: boolean
+    /** The name 5 GHz has when somebody chose it by hand. */
+    ssid5g: string
+    off: boolean
+    known: boolean
+}
+
+/** The names this makes: one, or one for each band. */
+export const wifiNamesOf = (w: WifiAnswer): string[] =>
+    !w.both || !w.split ? [w.ssid.trim()] : w.ssid5g ? [w.ssid.trim(), w.ssid5g] : splitName(w.ssid)
+
 export interface Answers {
     /** The router is set up already and this changes it. */
     again: boolean
@@ -73,7 +89,7 @@ export interface Answers {
     domestic: LineAnswer
     starlink: LineAnswer
     home: { ports: number[] | null; address: string; low: string; high: string }
-    wifi: { ssid: string; both: boolean; country: string; off: boolean; known: boolean }
+    wifi: WifiAnswer
     vpn: { source: VPNSource; name: string; server: string; known: boolean }
     vpnServer: VPNServerAnswer
     /** Secrets typed so far. They don't survive a reload, and then have to be typed again. */
@@ -97,7 +113,7 @@ export const NO_ANSWERS: Answers = {
     domestic: NO_LINE,
     starlink: NO_LINE,
     home: { ports: null, address: "", low: "", high: "" },
-    wifi: { ssid: "", both: true, country: "", off: false, known: false },
+    wifi: { ssid: "", both: true, split: false, ssid5g: "", off: false, known: false },
     vpn: { source: "nasnet", name: "", server: "", known: false },
     vpnServer: {
         on: false, way: null, person: "", host: "", port: 0, site: "", vps: { address: "", sshPort: 22, user: "root", system: "", port: 0, wanted: 0, takenBy: "" }, loginId: "",
@@ -166,6 +182,14 @@ function lineOf(line: SetupLine | null, known: boolean): LineAnswer {
     }
 }
 
+function wifiNameFrom(wifi: SetupWifi | null): Pick<WifiAnswer, "ssid" | "split" | "ssid5g"> {
+    const { ssid = "", ssid_5g = "" } = wifi ?? {}
+    // the same name on both bands is one Wi-Fi, not two
+    const other = ssid_5g === ssid ? "" : ssid_5g
+    const from = other ? joinedName(ssid, other) : null
+    return { ssid: from ?? ssid, split: !!other, ssid5g: from ? "" : other }
+}
+
 function vpnServerOf(req: VPNServerRequest | null | undefined, known: boolean): VPNServerAnswer {
     const none = NO_ANSWERS.vpnServer
     if (!req?.way) return none
@@ -202,9 +226,8 @@ export function fromRequest(req: SetupRequest, known: boolean): Answers {
             high: req.home?.dhcp_high ?? "",
         },
         wifi: {
-            ssid: req.wifi?.ssid ?? "",
+            ...wifiNameFrom(req.wifi),
             both: req.wifi ? req.wifi.both_bands : true,
-            country: req.wifi?.country ?? "",
             off: !req.wifi,
             known: known && !!req.wifi,
         },

@@ -12,7 +12,7 @@ import (
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/system"
 )
 
-var homeNet = netip.MustParsePrefix("10.77.0.1/24")
+var homeNet = []netip.Prefix{netip.MustParsePrefix("10.77.0.1/24"), netip.MustParsePrefix("10.79.0.1/24")}
 
 func out(src string, port uint16, up, down uint64) system.CTFlow {
 	return system.CTFlow{Proto: "tcp", SrcIP: src, DstIP: "203.0.113.9", SrcPort: port, DstPort: 443,
@@ -37,6 +37,7 @@ func TestFlowRates(t *testing.T) {
 		out("10.77.0.104", 1001, 100, 1000),          // new
 		out("10.77.0.101", 2000, 50, 500),            // the port was used again
 		out("10.77.0.1", 3000, 7_000_000, 7_000_000), // the router itself
+		out("10.79.0.110", 1000, 20, 400),            // a guest
 		{Proto: "tcp", SrcIP: "198.51.100.7", DstIP: "192.0.2.10", SrcPort: 5555, DstPort: 8080,
 			ReplySrcIP: "10.77.0.20", OrigBytes: 300, ReplyBytes: 60_000}, // through a port forward
 	}, homeNet, 2*time.Second)
@@ -44,6 +45,7 @@ func TestFlowRates(t *testing.T) {
 		"10.77.0.104": {rx: 1_001_000 * 4, tx: 1100 * 4},
 		"10.77.0.101": {rx: 500 * 4, tx: 50 * 4},
 		"10.77.0.20":  {rx: 300 * 4, tx: 60_000 * 4},
+		"10.79.0.110": {rx: 400 * 4, tx: 20 * 4},
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Errorf("rates = %v, want %v", got, want)

@@ -136,7 +136,7 @@ export function WizardDrawing({ stage, model, answers, standing, run, celebrate,
     const cable = (label: string, detail?: string, state?: LineState): MachineLine[] =>
         first ? [{ id: "home", port: first.interface_id, label, detail, state: state ?? (first.cable ? "plain" : "idle"), icon: Laptop }] : []
     const air = (detail: string | undefined, state: LineState, icon?: typeof House): MachineLine[] =>
-        m.wifi ? [{ id: "air", port: "wifi", label: m.wifi.ssid || t("review.wifi"), detail, state, icon }] : []
+        m.wifi ? [{ id: "air", port: "wifi", label: m.wifi.ssid ? m.wifi.names.join(", ") : t("review.wifi"), detail, state, icon }] : []
 
     const atHome = ({ wifiDevices: devices, wifiIs: is }: Pick<Shown, "wifiDevices" | "wifiIs">) => [
         ...cable(t("draw.wired"), t("draw.readyOn", { ports: portWords("and") })),
@@ -227,7 +227,7 @@ export function WizardDrawing({ stage, model, answers, standing, run, celebrate,
         ...(phone && !upOnly && stage !== "wan" && stage !== "looking" ? { brief: true } : {}),
         ...(stage === "wifi"
             ? {
-                  screen: () => <PhoneScreen heading={t("review.wifi")} network={a.wifi.ssid.trim() || t("draw.noName")} hidden={refused} />,
+                  screen: () => <PhoneScreen heading={t("review.wifi")} networks={m.wifi && m.wifi.ssid ? m.wifi.names : [a.wifi.ssid.trim() || t("draw.noName")]} hidden={refused} />,
                   screenNote: refused ? t("draw.phonesDont") : t("draw.phonesSee"),
               }
             : {}),

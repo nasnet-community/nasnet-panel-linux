@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest"
 import type { WANConfig } from "@/lib/types/network"
+import type { SetupRequest } from "@/lib/types/setup"
 import { currentSetup, detectGuess, detectTwoLines, setupRequest, wifiPort } from "@/test/fixtures/setup"
 import { publicIPRequest, vpsRequest } from "@/test/fixtures/home-vpn"
 import { NO_ANSWERS, NO_SECRETS, fromRequest, readAnswers, storeAnswers, type Answers, type Secrets, type VPNServerAnswer } from "../answers"
@@ -151,6 +152,26 @@ describe("toRequest", () => {
             vpn: { source: "nasnet" },
             confirmed: false,
         })
+    })
+
+    it("keeps two names and one band as they are when the setup runs again", () => {
+        const again = (wifi: Partial<NonNullable<SetupRequest["wifi"]>>) => {
+            const a = fromRequest({ ...currentSetup, wifi: { ...currentSetup.wifi!, ...wifi } }, true)
+            return toRequest(a, NO_SECRETS, model(a), "r1").wifi
+        }
+        for (const wifi of [
+            { ssid: "Attic-2.4G", ssid_5g: "Attic-5G", both_bands: true },
+            { ssid: "Attic", ssid_5g: "Garden", both_bands: true },
+            { ssid: "Attic", both_bands: true },
+            { ssid: "Attic", both_bands: false },
+        ]) expect(again(wifi)).toEqual({ interface_id: 5, psk: "", ...wifi })
+    })
+
+    it("takes the same name on both bands for one Wi-Fi", () => {
+        const a = fromRequest({ ...currentSetup, wifi: { ...currentSetup.wifi!, ssid: "Attic", ssid_5g: "Attic", both_bands: true } }, true)
+        expect(a.wifi).toMatchObject({ ssid: "Attic", split: false, ssid5g: "" })
+        a.wifi.ssid = "Garden"
+        expect(toRequest(a, NO_SECRETS, model(a), "r1").wifi).toEqual({ interface_id: 5, psk: "", ssid: "Garden", both_bands: true })
     })
 
     it("sends the Wi-Fi a line joins, and no home Wi-Fi without a card", () => {

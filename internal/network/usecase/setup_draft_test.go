@@ -83,7 +83,6 @@ func TestPlanSetup_SaysWhatIsWrongAndWhere(t *testing.T) {
 		{"no Wi-Fi password", func(r *domain.SetupRequest) { r.Wifi.PSK = "" }, "wifi.psk", "Choose a password"},
 		{"a raw key for a password", func(r *domain.SetupRequest) { r.Wifi.PSK = strings.Repeat("ab", 32) }, "wifi.psk", "8 to 63"},
 		{"a short Wi-Fi password", func(r *domain.SetupRequest) { r.Wifi.PSK = "1234567" }, "wifi.psk", "8 to 63"},
-		{"a country that is none", func(r *domain.SetupRequest) { r.Wifi.Country = "Germany" }, "wifi.country", "country"},
 		{"home Wi-Fi on a cable port", func(r *domain.SetupRequest) { r.Home.InterfaceIDs, r.Wifi.InterfaceID = nil, b.ids["lan1"] }, "wifi.interface_id", "not a Wi-Fi card"},
 		{"one card for both", func(r *domain.SetupRequest) {
 			r.Starlink.InterfaceID, r.Starlink.Join = b.ids["wlan0"], &domain.SetupJoin{SSID: "STARLINK", PSK: starPSK}

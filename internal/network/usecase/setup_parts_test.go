@@ -180,7 +180,11 @@ func TestSetup_ACardWithOnly5GHz(t *testing.T) {
 				delete(c.Bands, system.Band2G)
 			}
 			req := b.request()
-			req.Wifi.Country = country
+			if country != "" {
+				if err := os.WriteFile(filepath.Join(b.dir, "reg"), []byte("country "+country+":\n"), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
 			b.apply(req)
 			run := b.until("the work to end", func(r *domain.SetupRun) bool { return r.Phase != domain.SetupApplying })
 			if st := stepOf(run, domain.StepWifi); run.Phase != domain.SetupWaiting || st.State != domain.StepOK {
@@ -595,6 +599,10 @@ func TestWatchForRollback_AFailureIsTriedAgainSlowly(t *testing.T) {
 func TestReconcile_AStartThatStopsEarlyStaysShut(t *testing.T) {
 	b := keptHome(t)
 	ctx := context.Background()
+	guests := visitors(domain.WifiSplit)
+	if err := b.deps.WifiNetworks.Save(ctx, &guests); err != nil {
+		t.Fatal(err)
+	}
 	seen := &bootLog{homeLink: b.home}
 	b.deps.Nft, b.deps.Agent = nft.NewManager(seen), brokenCards{}
 	b.uc = b.start()
@@ -610,6 +618,9 @@ func TestReconcile_AStartThatStopsEarlyStaysShut(t *testing.T) {
 	for _, what := range seen.did {
 		if !strings.Contains(what, "chain filter_fwd") {
 			t.Errorf("the home is open:\n%s", what)
+		}
+		if !strings.Contains(what, "chain guest_in") {
+			t.Errorf("the router is open to its guests:\n%s", what)
 		}
 	}
 }
@@ -739,9 +750,12 @@ func TestEnableAP_UndoPutsTheCountryBack(t *testing.T) {
 	if err := b.uc.ConfirmSetup(ctx, 0); err != nil {
 		t.Fatal(err)
 	}
-	was := b.country()
-	vs, view, err := b.uc.EnableAP(ctx, domain.WifiConfig{InterfaceID: b.ids["wlan0"], SSID: "Lamp post", Band: "2g", CountryCode: "DE"})
-	if err != nil || view == nil || b.country() != "country DE:" || was == "country DE:" {
+	const was = "country DE:" // from a version that still asked
+	if err := os.WriteFile(filepath.Join(b.dir, "reg"), []byte(was+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	vs, view, err := b.uc.EnableAP(ctx, domain.WifiConfig{InterfaceID: b.ids["wlan0"], SSID: "Lamp post", Band: "2g"})
+	if err != nil || view == nil || b.country() != "country "+system.APCountry+":" {
 		t.Fatalf("%+v %v, country %s, was %s", vs, err, b.country(), was)
 	}
 	if did, err := b.timer(time.Now().Add(95 * time.Second)); err != nil || !did {

@@ -174,16 +174,40 @@ func TestParseChannels(t *testing.T) {
 	}
 }
 
-func TestParseTrailingCount(t *testing.T) {
-	cases := map[string]int{
-		" * #{ AP } <= 4, total <= 4": 4,
-		" * #{ AP } <= 1,":            1,
-		"no limit here":               0,
-	}
-	for line, want := range cases {
-		if got := parseTrailingCount(line); got != want {
-			t.Errorf("parseTrailingCount(%q) = %d, want %d", line, got, want)
+// How many networks a card can send, in the ways the drivers say it.
+func TestCombinations_HowManyNetworks(t *testing.T) {
+	for name, c := range map[string]struct {
+		text string
+		want int
+	}{
+		"mt7915":              {" * #{ AP, mesh point } <= 16, #{ managed } <= 19,\n\t\t   total <= 19, #channels <= 1, STA/AP BI must match", 16},
+		"one shared group":    {" * #{ managed, AP, P2P-client, P2P-GO } <= 2,\n\t\t   total <= 2, #channels <= 1", 2},
+		"the best of several": {" * #{ managed } <= 1, #{ AP } <= 1,\n\t\t   total <= 2, #channels <= 2\n\t\t * #{ AP } <= 4,\n\t\t   total <= 4, #channels <= 1", 4},
+		"total is smaller":    {" * #{ AP } <= 8, #{ managed } <= 1,\n\t\t   total <= 3, #channels <= 1", 3},
+		"managed comes first": {" * #{ managed } <= 2048, #{ AP, mesh point } <= 8, total <= 2048, #channels <= 1", 8},
+		"only stations":       {" * #{ managed } <= 4,\n\t\t   total <= 4, #channels <= 1", 1},
+		"says nothing":        {"interface combinations are not supported", 1},
+	} {
+		out := "Wiphy phy0\n\tSupported interface modes:\n\t\t * managed\n\t\t * AP\n\tsoftware interface modes (can always be added):\n\t\t * AP/VLAN\n\tvalid interface combinations:\n\t\t" + c.text + "\n\tHT Capability overrides:\n\t\t * MCS\n"
+		if _, got := parseIftypes(out); got.maxAP != c.want {
+			t.Errorf("%s: %d, want %d", name, got.maxAP, c.want)
 		}
+	}
+	if n := (RadioCaps{SupportsAP: true, MaxAPInterfaces: 2048}).Networks(); n != maxNetworks {
+		t.Errorf("%d networks on one card", n)
+	}
+	if n := (RadioCaps{SupportsAP: true}).Networks(); n != 1 {
+		t.Errorf("a card that says nothing sends %d", n)
+	}
+}
+
+// Under a country without radar rules these channels look open.
+func TestBeaconableChannels_NeverWhereRadarsAre(t *testing.T) {
+	c := RadioCaps{SupportsAP: true, Bands: map[Band][]Channel{Band5G: {{Number: 48, FreqMHz: 5240}, {Number: 52, FreqMHz: 5260},
+		{Number: 100, FreqMHz: 5500}, {Number: 144, FreqMHz: 5720}, {Number: 149, FreqMHz: 5745}}}}
+	got := c.BeaconableChannels(Band5G)
+	if len(got) != 2 || got[0].Number != 48 || got[1].Number != 149 {
+		t.Errorf("channels = %+v", got)
 	}
 }
 

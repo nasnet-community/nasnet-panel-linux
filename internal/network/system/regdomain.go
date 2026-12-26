@@ -10,6 +10,11 @@ import (
 
 var regCodeRe = regexp.MustCompile(`^[A-Z]{2}$`)
 
+// APCountry is the one country every access point runs under. Of all countries in
+// wireless-regdb, Panama lets one send on the most channels and at the highest
+// power without a radar check, and that hasn't changed since 2019.
+const APCountry = "PA"
+
 // RegDomainIsUnset reports the useless default. "00" is the world domain: it
 // marks nearly all 5 GHz NO_IR, and an AP started under it dies with
 // "Channel N (primary) not allowed for AP mode", which reads like a driver bug.
@@ -18,6 +23,16 @@ var regCodeRe = regexp.MustCompile(`^[A-Z]{2}$`)
 func RegDomainIsUnset(code string) bool {
 	switch normalizeRegDomain(code) {
 	case "", "0", "00", "98", "99":
+		return true
+	}
+	return false
+}
+
+// RegDomainIsWorld is true before any country is set. Until then nearly all of
+// 5 GHz says "no transmitting", and that says nothing about the card.
+func RegDomainIsWorld(code string) bool {
+	switch normalizeRegDomain(code) {
+	case "", "0", "00":
 		return true
 	}
 	return false

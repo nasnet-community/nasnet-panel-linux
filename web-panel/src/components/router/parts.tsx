@@ -95,15 +95,20 @@ interface FieldProps {
     children: (control: { id: string; "aria-invalid"?: true; "aria-describedby"?: string }) => ReactNode
     hint?: ReactNode
     error?: string
+    /** A quiet action next to the label. */
+    action?: ReactNode
     className?: string
 }
 
-export function Field({ label, children, hint, error, className }: FieldProps) {
+export function Field({ label, children, hint, error, action, className }: FieldProps) {
     const id = useId()
     const says = error || hint ? `${id}-says` : undefined
     return (
         <div className={cn("min-w-0", className)}>
-            <label htmlFor={id} className="mb-1.5 block text-sm font-semibold">{label}</label>
+            <div className="mb-1.5 flex items-center justify-between gap-3">
+                <label htmlFor={id} className="text-sm font-semibold">{label}</label>
+                {action}
+            </div>
             {children({ id, "aria-invalid": error ? true : undefined, "aria-describedby": says })}
             <Swap as="div" fit on={error || (typeof hint === "string" ? hint : !!hint)}>
                 {error
