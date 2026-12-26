@@ -293,6 +293,8 @@ jobs:
   # Container images, published to Github Container Registry
   docker:
     name: Docker image
+    # a version whose release failed must not get an image either
+    needs: release
     runs-on: depot-ubuntu-24.04
     permissions:
       contents: read
