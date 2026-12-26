@@ -451,10 +451,24 @@ func (u *networkUsecase) EnableAP(ctx context.Context, cfg domain.WifiConfig) ([
 	if !system.TakeoverDone(u.Paths) {
 		plan.Ops = append(plan.Ops, system.TakeoverOps(u.Paths)...)
 	}
+	started := false
 	plan.Ops = append(plan.Ops,
 		system.Op{
 			Desc: fmt.Sprintf("enable the access point %q on %s", cfg.SSID, ap.where()),
-			Do:   func(ctx context.Context) error { return u.saveAP(ctx, ap) },
+			Do: func(ctx context.Context) error {
+				// Another change could have saved these rows since this one was asked for
+				now, err := u.WifiRepo.List(ctx)
+				if err != nil {
+					return err
+				}
+				for _, row := range now {
+					if i := slices.IndexFunc(ap.Before, func(b domain.WifiConfig) bool { return b.ID == row.ID }); i >= 0 {
+						ap.Before[i] = row
+					}
+				}
+				started = true
+				return u.saveAP(ctx, ap)
+			},
 		},
 		system.Op{
 			Desc: "render networkd units, rt_tables and the sysctl drop-in",
@@ -472,13 +486,15 @@ func (u *networkUsecase) EnableAP(ctx context.Context, cfg domain.WifiConfig) ([
 	)
 
 	rec, err := u.send(ctx, plan, !system.TakeoverDone(u.Paths))
-	if err != nil {
+	if err != nil && started {
 		// Put the rows back too, or the next reconcile resurrects the AP.
 		for i := range ap.Before {
 			if saveErr := u.WifiRepo.Save(ctx, &ap.Before[i]); saveErr != nil {
 				return verdicts, nil, fmt.Errorf("%w (and the wifi row still says enabled: %v)", err, saveErr)
 			}
 		}
+	}
+	if err != nil {
 		return verdicts, nil, err
 	}
 	return verdicts, applyViewOf(rec), nil

@@ -459,6 +459,9 @@ func (u *networkUsecase) CurrentSetup(ctx context.Context) (*domain.SetupRequest
 			}
 		}
 	}
+	if w := out.Wifi; w != nil && w.SSID5G == w.SSID {
+		w.SSID5G = "" // one name on both bands isn't a split
+	}
 	if domestic != nil {
 		out.Domestic = line(*domestic)
 	}

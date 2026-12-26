@@ -22,9 +22,9 @@ type nameView struct {
 var nameViews = []nameView{
 	{"guest", true, 0, 5401},
 	{"guest-vpn", true, netmark.GroupForeign, 5402},
-	{"guest-domestic", true, netmark.GroupDomestic, 5403},
+	{"guest-domestic", true, netmark.GroupHomeLine, 5403},
 	{"home-vpn", false, netmark.GroupForeign, 5404},
-	{"home-domestic", false, netmark.GroupDomestic, 5405},
+	{"home-domestic", false, netmark.GroupHomeLine, 5405},
 }
 
 // viewsFor picks those that have a network. Read from the same rows as the rules.
@@ -52,7 +52,7 @@ func routeGroup(route string) uint32 {
 	case domain.WifiSplit:
 		return 0
 	case domain.WifiDomestic:
-		return netmark.GroupDomestic
+		return netmark.GroupHomeLine
 	}
 	return netmark.GroupForeign // anything else stays inside the VPN
 }
@@ -77,16 +77,19 @@ func nameRules(views []nameView, lan *domain.LANConfig) []nft.NamesView {
 }
 
 // namesFrom gives each view the servers cfg asks, by the way out it is held to.
-func namesFrom(views []nameView, lan domain.LANConfig, cfg system.DNSMasqConfig, allVPN bool) []system.NamesView {
+func namesFrom(views []nameView, lan domain.LANConfig, cfg system.DNSMasqConfig) []system.NamesView {
 	var out []system.NamesView
 	for _, v := range views {
 		c := cfg
 		if v.group != 0 {
 			c.DomesticOverVPN, c.DomesticSuffix, c.DomainSets = false, "", nil
-			// Without a domestic line there is only the VPN
-			if v.group == netmark.GroupDomestic && !allVPN {
+			// Without a domestic line there is nobody to ask
+			if v.group == netmark.GroupHomeLine {
 				c.Foreign = nil
 				for _, d := range cfg.Domestic {
+					if d.Server == system.DNSDomesticListen { // that one follows the home into the VPN
+						d.Server = system.DNSHomeLineListen
+					}
 					c.Foreign = append(c.Foreign, system.ForeignServer(d))
 				}
 			}
@@ -103,6 +106,8 @@ func namesFrom(views []nameView, lan domain.LANConfig, cfg system.DNSMasqConfig,
 }
 
 func (u *networkUsecase) names() *system.Names {
+	u.dns.making.Lock()
+	defer u.dns.making.Unlock()
 	if u.dns.names == nil {
 		u.dns.names = system.NewNames(u.Paths)
 	}

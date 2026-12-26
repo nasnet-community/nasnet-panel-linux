@@ -30,6 +30,8 @@ const (
 	// clash with, and nothing outside this box can reach them.
 	DNSForeignListen  = "127.53.0.1"
 	DNSDomesticListen = "127.53.0.2"
+	// For Wi-Fi networks that may never use the VPN
+	DNSHomeLineListen = "127.53.0.3"
 )
 
 // DNSForward owns the service that asks the chosen servers.

@@ -112,6 +112,18 @@ describe("what the panel says, in Persian", () => {
             .toBe("گواهی \u2066vpn.example.com\u2069 ساخته نشد. زیادی از Let's Encrypt درخواست شده است. 3 ساعت دیگر دوباره امتحان کنید. بخشی از آن هنوز مانده است و پنل دفعه بعد که روشن شود پاکش می کند.")
     })
 
+    it("knows what the router refuses on the Wi-Fi, VPN and DNS pages", () => {
+        for (const [said, farsi] of [
+            ["this Wi-Fi network isn't there any more", "این شبکه وای فای دیگر وجود ندارد"],
+            ["the home Wi-Fi is off already", "وای فای خانه از قبل خاموش است"],
+            ["turn this VPN on first", "اول این VPN را روشن کنید"],
+            ["only 2 VPNs are on, so there is no such role", "فقط 2 VPN روشن است، پس چنین نقشی وجود ندارد"],
+            ['both Wi-Fi cards share the name "Attic", so they need the same password', "هر دو کارت وای فای نام \u2066Attic\u2069 را دارند، پس باید رمزشان هم یکی باشد"],
+            ["this router has no free network left for guests; change the addresses of the home network", "در این روتر شبکه آزادی برای مهمان ها نمانده است؛ آدرس های شبکه خانه را عوض کنید"],
+            ["the DNS forwarder didn't start; check `journalctl -u nasnet-dns.service`", "سرویس DNS روشن نشد؛ این دستور دلیلش را نشان می دهد: \u2066journalctl -u nasnet-dns.service\u2069"],
+        ]) expect(panelSays(said).replace(/[\u200e\u200f\u2067]/g, "")).toBe(farsi)
+    })
+
     it("leaves what it doesn't know as it came", () => {
         expect(panelSays("port 443 is in the way of something new")).toBe("port 443 is in the way of something new")
         expect(panelSays("")).toBe("")

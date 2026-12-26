@@ -417,3 +417,24 @@ func TestBaseRules_FallbackWalksEveryDomesticBeforeTheTerminator(t *testing.T) {
 		t.Fatal("the fallback window cannot hold the tunnel plus every domestic slot")
 	}
 }
+
+// With the home line down, or with Starlink alone, the domestic group walks into the
+// VPN. A Wi-Fi network that is held to the home lines never does.
+func TestAllRules_HomeLineOnlyHasNoWayIntoTheVPN(t *testing.T) {
+	starlink := Uplink{IfName: "star0", Slot: domain.SlotSecondary, UplinkIndex: 2, Table: 202, Setup: domain.SetupStarlinkOnly}
+	for name, uplinks := range map[string][]Uplink{"two lines": twoUplinks(), "Starlink only": {starlink}, "none": nil} {
+		end := false
+		for _, r := range AllRules(nil, uplinks, VPNRouteState{IfNames: []string{system.WGLinkName}}) {
+			if r.FwMark != netmark.GroupMark(netmark.GroupHomeLine) {
+				continue
+			}
+			if r.Table == system.WGTable || r.Table == 202 || r.FwMask != netmark.MaskGroup {
+				t.Errorf("%s: %+v", name, r)
+			}
+			end = end || r.Blackhole
+		}
+		if !end {
+			t.Errorf("%s: it falls through to the rules after", name)
+		}
+	}
+}

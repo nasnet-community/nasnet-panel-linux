@@ -72,6 +72,8 @@ func (u *networkUsecase) SetAdBlock(ctx context.Context, on bool) error {
 			}
 		}
 	}
+	u.planMu.Lock()
+	defer u.planMu.Unlock()
 	if err := u.noChangeWaiting(); err != nil {
 		return err
 	}
@@ -88,11 +90,15 @@ func (u *networkUsecase) SetAdBlock(ctx context.Context, on bool) error {
 
 // RefreshAdList fetches a new list and has dnsmasq read it.
 func (u *networkUsecase) RefreshAdList(ctx context.Context) error {
+	_, missing := os.Stat(u.dnsForward().AdListPath())
 	if err := u.fetchAdList(ctx); err != nil {
 		return err
 	}
 	if !u.dnsSettings(ctx).AdBlock || !u.dnsmasqStatus(ctx).Running {
 		return nil
+	}
+	if missing != nil { // so dnsmasq was never told of it, say after a restore
+		return u.applyHomeDNS(context.WithoutCancel(ctx))
 	}
 	return u.forgetNames(ctx)
 }

@@ -517,7 +517,7 @@ func (h *Hostapd) writeStock() error {
 		return nil
 	}
 	body := hostapdManaged + " The settings are in " + filepath.Base(h.ConfPath) + ".\n"
-	return os.WriteFile(h.stockConf(), []byte(body), 0o644)
+	return writeConf(h.stockConf(), []byte(body), 0o644)
 }
 
 func (h *Hostapd) write(confs []string) error {
@@ -525,17 +525,17 @@ func (h *Hostapd) write(confs []string) error {
 		return fmt.Errorf("hostapd conf dir: %w", err)
 	}
 	// 0600: they hold the passphrase
-	if err := os.WriteFile(h.ConfPath, []byte(confs[0]), 0o600); err != nil {
+	if err := writeConf(h.ConfPath, []byte(confs[0]), 0o600); err != nil {
 		return fmt.Errorf("write hostapd conf: %w", err)
 	}
 	if len(confs) > 1 {
-		if err := os.WriteFile(h.secondConf(), []byte(confs[1]), 0o600); err != nil {
+		if err := writeConf(h.secondConf(), []byte(confs[1]), 0o600); err != nil {
 			return fmt.Errorf("write hostapd conf: %w", err)
 		}
 	} else if err := os.Remove(h.secondConf()); err != nil && !os.IsNotExist(err) {
 		return fmt.Errorf("remove hostapd conf: %w", err)
 	}
-	if err := os.WriteFile(h.DefaultsPath, []byte(h.defaults(len(confs) > 1)), 0o644); err != nil {
+	if err := writeConf(h.DefaultsPath, []byte(h.defaults(len(confs) > 1)), 0o644); err != nil {
 		return fmt.Errorf("write %s: %w", h.DefaultsPath, err)
 	}
 	if err := h.writeStock(); err != nil {
@@ -632,7 +632,7 @@ func SyncHostapdDefaults(p Paths) {
 	}
 	_, err = os.Stat(h.secondConf())
 	if body := h.defaults(err == nil); body != string(old) {
-		_ = os.WriteFile(h.DefaultsPath, []byte(body), 0o644)
+		_ = writeConf(h.DefaultsPath, []byte(body), 0o644)
 	}
 }
 

@@ -1,6 +1,7 @@
 package usecase
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -146,6 +147,41 @@ func (p vpnPool) IfNames() []string {
 	out := make([]string, 0, len(p.Tunnels))
 	for _, t := range p.Tunnels {
 		out = append(out, t.IfName)
+	}
+	return out
+}
+
+func (p vpnPool) RouteState() VPNRouteState {
+	return VPNRouteState{IfNames: p.IfNames(), Nets: p.privateNets()}
+}
+
+// privateNets are the private addresses that lead somewhere inside a VPN. None of
+// them overlap, nft wants it so.
+func (p vpnPool) privateNets() []string {
+	var found []netip.Prefix
+	add := func(s string) {
+		n, err := netip.ParsePrefix(s)
+		if ip, ipErr := netip.ParseAddr(s); err != nil && ipErr == nil {
+			n, err = netip.PrefixFrom(ip, ip.BitLen()), nil
+		}
+		if err == nil && n.Addr().Is4() && n.Bits() >= 8 && n.Masked().Addr().IsPrivate() {
+			found = append(found, n.Masked())
+		}
+	}
+	for _, t := range p.Tunnels {
+		add(t.Config.DNS)
+		add(t.Config.Address)
+		for _, s := range t.Config.Peer.AllowedIPs {
+			add(s)
+		}
+	}
+	slices.SortFunc(found, func(a, b netip.Prefix) int { return cmp.Or(a.Bits()-b.Bits(), a.Addr().Compare(b.Addr())) })
+	var nets []netip.Prefix
+	var out []string
+	for _, n := range found {
+		if !slices.ContainsFunc(nets, n.Overlaps) {
+			nets, out = append(nets, n), append(out, n.String())
+		}
 	}
 	return out
 }
@@ -447,6 +483,10 @@ func (u *networkUsecase) DeleteVPNProfile(ctx context.Context, id uint) (*ApplyV
 		return nil, err
 	}
 	if !p.Enabled {
+		// Off, but only until an undo turns it on again
+		if err := u.noChangeWaiting(); err != nil {
+			return nil, err
+		}
 		if err := u.dropVPN(ctx, p); err != nil {
 			return nil, err
 		}

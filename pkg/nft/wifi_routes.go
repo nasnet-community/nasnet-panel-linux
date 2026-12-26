@@ -18,6 +18,9 @@ type WifiRoutes struct {
 	// VPNPorts may only use the VPN, DomesticPorts only the domestic lines.
 	VPNPorts      []string
 	DomesticPorts []string
+	// DomesticLines are all DomesticPorts may leave by. Their routing tables lead
+	// into the VPN while no home line works.
+	DomesticLines []string
 }
 
 func (w *WifiRoutes) on() bool {
@@ -56,7 +59,7 @@ func (w *WifiRoutes) renderMarks() string {
 	for _, p := range []struct {
 		names []string
 		group uint32
-	}{{w.VPNPorts, netmark.GroupForeign}, {w.DomesticPorts, netmark.GroupDomestic}} {
+	}{{w.VPNPorts, netmark.GroupForeign}, {w.DomesticPorts, netmark.GroupHomeLine}} {
 		if len(p.names) > 0 {
 			fmt.Fprintf(&b, "\t\tiifname { %s } meta mark set %s\n", quoteList(p.names), netmark.Hex(netmark.GroupMark(p.group)))
 		}
@@ -73,6 +76,30 @@ func (w *WifiRoutes) renderMangle(from string) string {
 	}
 	return fmt.Sprintf("\t\tiifname %s ct direction original meta mark and %s != 0x0 ct mark set meta mark and %s accept\n",
 		from, netmark.Hex(netmark.MaskGroup), netmark.Hex(netmark.MaskAll))
+}
+
+// renderHomeLine drops what is held to the home lines and would leave another way,
+// open connections too. The bridges are for the answers.
+func (r Ruleset) renderHomeLine() string {
+	w := r.WifiRoutes
+	if !w.on() || len(w.DomesticPorts) == 0 {
+		return ""
+	}
+	ways := []string{"lo", w.BridgeName}
+	if r.Guest.on() {
+		ways = append(ways, r.Guest.BridgeName)
+	}
+	return fmt.Sprintf("\t\tmeta mark and %s == %s oifname != { %s } drop\n", netmark.Hex(netmark.MaskGroup),
+		netmark.Hex(netmark.GroupMark(netmark.GroupHomeLine)), quoteList(append(ways, w.DomesticLines...)))
+}
+
+// renderHomeLineOut is the same for what the router sends, such as the names it asks for them.
+func (r Ruleset) renderHomeLineOut() string {
+	rule := r.renderHomeLine()
+	if rule == "" {
+		return ""
+	}
+	return "\tchain homeline_out {\n\t\ttype filter hook output priority filter; policy accept;\n" + rule + "\t}\n"
 }
 
 // NamesView is a resolver on a port of its own. The home's one tells the names of

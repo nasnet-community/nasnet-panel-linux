@@ -6,6 +6,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuLabel, DropdownMenuRadio
 import { roleName, rolesFor, turnOnVPN } from "@/components/network/vpn-changes"
 import { ChangeDialog } from "@/components/router/change-flow"
 import { Segment } from "@/components/router/parts"
+import { panelSays } from "@/lib/panel-says"
 import { useSetVPNRole } from "@/lib/queries/use-network"
 import { toast } from "@/lib/toast"
 import type { VPNProfile, VPNRole } from "@/lib/types/network"
@@ -23,7 +24,7 @@ export function RoleMenu({ vpn, on, disabled }: { vpn: VPNProfile & { role: VPNR
             onSuccess: () => toast.success(t("vpn.role.done", { name: vpn.name, role: roleName(role) }), {
                 description: other && t("vpn.role.done", { name: other.name, role: roleName(vpn.role) }),
             }),
-            onError: (error) => toast.error(t("line.failed"), { description: error.message }),
+            onError: (error) => toast.error(t("line.failed"), { description: panelSays(error.message) }),
         })
     }
     return (

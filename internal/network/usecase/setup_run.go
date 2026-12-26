@@ -979,7 +979,7 @@ func (u *networkUsecase) ConfirmSetup(ctx context.Context, planID uint) error {
 	return u.Confirm(ctx, run.PlanID)
 }
 
-const busyWait = 10 * time.Second
+var busyWait = 10 * time.Second // tests set less
 
 // whenFree tries again while a health check or the timer has the network: both
 // are done in a moment, and nobody should have to click twice for that.

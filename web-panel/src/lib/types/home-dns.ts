@@ -58,6 +58,9 @@ export interface DNSStatus {
     domestic: DNSServerState[]
     /** The one every device asks. */
     resolver_running: boolean
+    /** The ones guests and Wi-Fi networks with a type of their own ask. */
+    guest_names_down?: boolean
+    wifi_names_down?: boolean
     /** No home line works, so domestic names go through the VPN. */
     domestic_over_vpn: boolean
     at: string

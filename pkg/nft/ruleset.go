@@ -224,6 +224,7 @@ func (r Ruleset) Render() string {
 		r.renderPanelGuard(),
 		r.renderFilterInput(),
 		r.renderFilterForward(),
+		r.renderHomeLineOut(),
 		r.renderMangleOut(),
 		r.renderTargetWaits(),
 		r.renderKillSwitch(),
@@ -451,6 +452,7 @@ func (r Ruleset) renderFilterForward() string {
 	b.WriteString("\n\t\t# LAN isolation. Closes the hole where any host on the domestic\n")
 	b.WriteString("\t\t# segment can add a route and reach the LAN directly — DNAT is not\n")
 	b.WriteString("\t\t# the only way in.\n")
+	b.WriteString(r.renderHomeLine())
 	b.WriteString("\t\tct state established,related accept\n")
 	if len(f.UplinkNames) > 0 { // nft refuses an empty set
 		fmt.Fprintf(&b, "\t\tiifname %s oifname { %s } accept\n", r.homeIfs(f.BridgeName), quoteList(f.UplinkNames))
@@ -707,6 +709,10 @@ func (r Ruleset) renderManglePost() string {
 		group := netmark.Hex(netmark.MaskGroup)
 		fmt.Fprintf(&b, "\t\tmeta mark and %s == %s counter name %s\n",
 			group, netmark.Hex(netmark.GroupMark(netmark.GroupDomestic)), CounterDomestic)
+		if w := r.WifiRoutes; w != nil && len(w.DomesticPorts) > 0 {
+			fmt.Fprintf(&b, "\t\tmeta mark and %s == %s counter name %s\n",
+				group, netmark.Hex(netmark.GroupMark(netmark.GroupHomeLine)), CounterDomestic)
+		}
 		fmt.Fprintf(&b, "\t\tmeta mark and %s == %s counter name %s\n",
 			group, netmark.Hex(netmark.GroupMark(netmark.GroupForeign)), CounterForeign)
 	}
@@ -746,6 +752,9 @@ func (r Ruleset) ChainNames() []string {
 	}
 	if r.FilterForward != nil {
 		out = append(out, "filter_fwd")
+	}
+	if r.renderHomeLineOut() != "" {
+		out = append(out, "homeline_out")
 	}
 	if len(r.IngressPins) > 0 {
 		out = append(out, "mangle_out")

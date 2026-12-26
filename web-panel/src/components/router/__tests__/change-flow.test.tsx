@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest"
 import { act, fireEvent, render, screen, within } from "@testing-library/react"
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query"
+import i18n from "@/i18n"
 import { ApiError } from "@/lib/api"
 import { toast } from "@/lib/toast"
 import type { NetworkApply, NetworkState, Verdict } from "@/lib/types/network"
@@ -96,6 +97,18 @@ describe("before a change", () => {
         open({}, { armed: true })
         expect(screen.getByText("Keep or undo the last change first.")).toBeVisible()
         expect(button("Save")).toBeDisabled()
+    })
+})
+
+describe("in Persian", () => {
+    afterEach(async () => { await i18n.changeLanguage("en") })
+
+    it("says in Persian why the router refused", async () => {
+        await i18n.changeLanguage("fa")
+        first.mockRejectedValue(new ApiError("the home Wi-Fi is off already", undefined, 400))
+        open()
+        await press("Save")
+        expect(screen.getByRole("alert")).toHaveTextContent("وای فای خانه از قبل خاموش است")
     })
 })
 

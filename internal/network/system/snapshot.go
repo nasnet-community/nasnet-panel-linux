@@ -631,11 +631,7 @@ func writeDirMatching(dir string, want map[string][]byte, modes map[string]uint3
 		if old, err := os.ReadFile(path); err != nil || !bytes.Equal(old, content) {
 			changed = true
 		}
-		if err := os.WriteFile(path, content, mode); err != nil {
-			return false, err
-		}
-		// WriteFile only applies the mode when it creates the file.
-		if err := os.Chmod(path, mode); err != nil {
+		if err := writeConf(path, content, mode); err != nil {
 			return false, err
 		}
 	}

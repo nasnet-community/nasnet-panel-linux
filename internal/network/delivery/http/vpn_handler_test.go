@@ -3,6 +3,7 @@ package http
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"testing"
@@ -226,6 +227,14 @@ func TestSetVPNProfileRole_BadRangeIs400(t *testing.T) {
 		`{"priority":9,"weight":1}`)
 	if w.Code != http.StatusBadRequest {
 		t.Errorf("status = %d, want 400: %s", w.Code, w.Body.String())
+	}
+}
+
+func TestSetVPNRole_SaysOnlyTheReason(t *testing.T) {
+	uc := &stubUsecase{vpnRoleErr: fmt.Errorf("%w: turn this VPN on first", usecase.ErrValidationFailed)}
+	w := do(t, newRouter(t, uc, true), "PATCH", "/api/v1/network/vpn/profiles/5/role", `{"role":"backup1"}`)
+	if w.Code != http.StatusBadRequest || !strings.Contains(w.Body.String(), `"turn this VPN on first"`) {
+		t.Errorf("status = %d: %s", w.Code, w.Body.String())
 	}
 }
 

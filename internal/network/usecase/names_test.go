@@ -12,6 +12,8 @@ import (
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/repository"
+	"github.com/nasnet-community/nasnet-panel-linux/internal/network/system"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/netmark"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/nft"
 )
 
@@ -106,6 +108,92 @@ func TestNames_ComeAndGoWithTheUndo(t *testing.T) {
 	}
 	if now := b.views(); len(now) != 1 || now["guest-vpn"] != was["guest-vpn"] {
 		t.Errorf("after the undo: %v", b.viewNames())
+	}
+}
+
+// The forwarder's domestic side follows the home into the VPN, so a network that may
+// never use it has one of its own.
+func TestNames_DomesticOnlyWithChosenServers(t *testing.T) {
+	b := wifiHome(t, 4)
+	b.withRecords()
+	b.setDNS(DNSChange{Domestic: []string{"178.22.122.100"}})
+	b.keepWifi()
+	if len(b.forwardConf().Groups) != 1 {
+		t.Errorf("a side nobody needs: %+v", b.forwardConf().Groups)
+	}
+	if rule := b.save(visitors(domain.WifiDomestic)); rule != "" {
+		t.Fatal(rule)
+	}
+	b.keepWifi()
+	if got := servers(b.views()["guest-domestic"]); got != "server=127.53.0.3" {
+		t.Errorf("guests ask %s", got)
+	}
+	if !strings.Contains(servers(b.conf()), "/127.53.0.2") {
+		t.Errorf("the home asks %s", servers(b.conf()))
+	}
+	g := b.forwardConf().Groups
+	if len(g) != 2 || g[1].Listen != "127.53.0.3:53" || g[1].Mark != 0x30000 || g[1].Servers[0].ID != "178.22.122.100" {
+		t.Errorf("groups = %+v", g)
+	}
+	if r := b.deps.Nft.Snapshot().WifiRoutes; r == nil || !slices.Equal(r.DomesticLines, []string{"home0"}) {
+		t.Errorf("routes = %+v", r)
+	}
+	// With Starlink alone every name goes to the VPN's servers, and theirs to nobody
+	for _, n := range namesFrom([]nameView{{"guest-domestic", true, netmark.GroupHomeLine, 5403}}, testLAN(),
+		system.DNSMasqConfig{Foreign: []system.ForeignServer{{Server: "1.1.1.1", IfName: system.WGLinkName}}}) {
+		if len(n.Servers.Foreign)+len(n.Servers.Domestic) != 0 {
+			t.Errorf("asks %+v", n.Servers)
+		}
+	}
+}
+
+// A helper that doesn't start is no reason for a home without Wi-Fi and VPN.
+func TestReconcile_ABrokenResolverStopsOnlyItself(t *testing.T) {
+	for _, broken := range []string{"nasnet-names@guest.service", "nasnet-dns", "dnsmasq"} {
+		b := wifiHome(t, 4)
+		b.withRecords()
+		ctx := context.Background()
+		if rule := b.save(visitors(domain.WifiSplit)); rule != "" {
+			t.Fatal(rule)
+		}
+		b.keepWifi()
+		b.setDNS(DNSChange{Foreign: []string{"9.9.9.9"}})
+		b.keepWifi()
+
+		// After a restart nothing runs yet
+		units, _ := filepath.Glob(filepath.Join(b.dir, "units", "*"))
+		for _, u := range units {
+			os.Remove(u)
+		}
+		os.RemoveAll(b.deps.Paths.NamesDir)
+		if err := os.WriteFile(filepath.Join(b.dir, "units", broken+".broken"), nil, 0o644); err != nil {
+			t.Fatal(err)
+		}
+		b.deps.Nft = nft.NewManager(&pickyNft{})
+		b.uc = b.start()
+		b.withDNS(&asked{dead: map[string]string{}})
+		if err := b.uc.Reconcile(ctx); err == nil {
+			t.Errorf("%s: nobody hears of it", broken)
+		}
+		if on := b.running("hostapd"); on != (broken != "dnsmasq") {
+			t.Errorf("%s broken: Wi-Fi on is %v", broken, on)
+		}
+		if broken == "dnsmasq" {
+			continue
+		}
+		if !b.running("dnsmasq") {
+			t.Errorf("%s: the home has no DHCP", broken)
+		}
+		v, err := b.uc.DNSStatus(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if want := broken == "nasnet-names@guest.service"; v.GuestNamesDown != want || v.WifiNamesDown {
+			t.Errorf("%s: the page says %+v", broken, v)
+		}
+		if broken == "nasnet-dns" && (len(v.Foreign) != 1 || v.Foreign[0].Why != "stopped") {
+			t.Errorf("the page says %+v", v.Foreign)
+		}
 	}
 }
 

@@ -13,6 +13,7 @@ import { ChangeFlow, Notes } from "@/components/router/change-flow"
 import { Field, Segment } from "@/components/router/parts"
 import { SecretInput } from "@/components/router/secret-input"
 import type { Change } from "@/components/router/use-armed-change"
+import { panelSays } from "@/lib/panel-says"
 import { useGenerateVPNKeypair, useSaveVPNProfile } from "@/lib/queries/use-network"
 import { toast } from "@/lib/toast"
 import { dayAtTime } from "@/lib/when"
@@ -73,16 +74,18 @@ function Form({ profile, mode = "advanced", nasnet, onClose }: FormProps) {
             return setFailed(t("vpn.dialog.missing"))
         }
         const input: VPNProfileInput = { name: called }
+        // only what is on the screen counts, not what was typed in the other tab
+        const edited = profile && by === "text" ? profile.config : config
         if (pasted) input.raw = text.raw
-        else if (!free) input.config = config
+        else if (!free) input.config = edited
         // a new name alone stops nothing
-        if (on && (pasted || (!free && JSON.stringify(config) !== JSON.stringify(profile.config)))) return setChange(editVPN(profile, input))
+        if (on && (pasted || (!free && JSON.stringify(edited) !== JSON.stringify(profile.config)))) return setChange(editVPN(profile, input))
         try {
             await save.mutateAsync({ id: profile?.id, ...input })
             toast.success(t(profile ? "vpn.dialog.saved" : "vpn.dialog.added", { name: called }))
             onClose()
         } catch (error) {
-            setFailed(error instanceof Error ? error.message : t("line.failed"))
+            setFailed(error instanceof Error ? panelSays(error.message) : t("line.failed"))
         }
     }
 
@@ -197,7 +200,7 @@ function ByHand({ config, onChange }: { config: WireGuardConfig; onChange: (conf
             onChange({ ...config, private_key: made.private_key })
             toast.success(t("vpn.dialog.keyMade"))
         },
-        onError: (error) => toast.error(t("line.failed"), { description: error.message }),
+        onError: (error) => toast.error(t("line.failed"), { description: panelSays(error.message) }),
     })
     const plain = { dir: "ltr", autoComplete: "off", spellCheck: false, className: "h-11 font-mono text-sm" } as const
     return (

@@ -256,7 +256,7 @@ func (d *DNSMasq) Write(cfg DNSMasqConfig) error {
 	if err := os.MkdirAll(filepath.Dir(d.ConfPath), 0o755); err != nil {
 		return fmt.Errorf("dnsmasq conf dir: %w", err)
 	}
-	return os.WriteFile(d.ConfPath, []byte(RenderDNSMasq(cfg)), 0o644)
+	return writeConf(d.ConfPath, []byte(RenderDNSMasq(cfg)), 0o644)
 }
 
 // DomesticOverVPN is what the file says now. ok is false without a file.
@@ -276,7 +276,7 @@ func (d *DNSMasq) Replace(ctx context.Context, cfg DNSMasqConfig) error {
 		err = d.Restart(ctx)
 	}
 	if err != nil {
-		return errors.Join(err, os.WriteFile(d.ConfPath, old, 0o644))
+		return errors.Join(err, writeConf(d.ConfPath, old, 0o644))
 	}
 	return nil
 }

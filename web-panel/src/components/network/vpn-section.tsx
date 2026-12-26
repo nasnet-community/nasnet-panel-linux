@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react"
-import { useLocation, useSearchParams } from "react-router"
+import { useLocation, useNavigate, useSearchParams } from "react-router"
 import { useTranslation } from "react-i18next"
 import { Plus, TriangleAlert } from "lucide-react"
 import { Loaded } from "@/components/motion"
@@ -21,6 +21,7 @@ import type { Change } from "@/components/router/use-armed-change"
 import { lineNames } from "@/lib/line-names"
 import { sizeText } from "@/lib/net-format"
 import { isDomesticSlot } from "@/lib/network-labels"
+import { panelSays } from "@/lib/panel-says"
 import { useMode, useNetworkOverview } from "@/lib/queries"
 import { useDeleteVPNProfile, useNasNetVPN, useResetVPNTraffic, useVPNProfiles, useVPNStatus } from "@/lib/queries/use-network"
 import { useRouterHealth } from "@/lib/queries/use-router-health"
@@ -55,7 +56,9 @@ function Clients({ data: { state, interfaces, armed } }: { data: RouterData }) {
     const remove = useDeleteVPNProfile()
     const reset = useResetVPNTraffic()
     const confirm = useConfirm()
-    const [params, setParams] = useSearchParams()
+    const [params] = useSearchParams()
+    const { hash } = useLocation()
+    const navigate = useNavigate()
     const [open, setOpen] = useState<Open | null>(null)
     const close = () => setOpen(null)
     // ?add=vpn opens it once: a reload or a step back must not open it again
@@ -67,12 +70,11 @@ function Clients({ data: { state, interfaces, armed } }: { data: RouterData }) {
     }
     useEffect(() => {
         if (!asked) return
-        setParams((p) => {
-            const rest = new URLSearchParams(p)
-            rest.delete("add")
-            return rest
-        }, { replace: true })
-    }, [asked, setParams])
+        const rest = new URLSearchParams(params)
+        rest.delete("add")
+        // setParams would drop #vpn
+        void navigate({ search: rest.toString(), hash }, { replace: true })
+    }, [asked, params, hash, navigate])
 
     if (profiles.isLoading) return <Loaded ready={false} skeleton={<Skeleton className="h-96 w-full" />} />
     if (!profiles.data) return <Warning>{t("vpn.readError")} {profiles.error?.message}</Warning>
@@ -80,7 +82,7 @@ function Clients({ data: { state, interfaces, armed } }: { data: RouterData }) {
     const vpns = profiles.data
     const rows = vpnRows(vpns, { overview: overview.data, status: status.data, health: health.data })
     const strategy = status.data?.strategy ?? "order"
-    const failed = (error: unknown) => void toast.error(t("line.failed"), { description: error instanceof Error ? error.message : undefined })
+    const failed = (error: unknown) => void toast.error(t("line.failed"), { description: error instanceof Error ? panelSays(error.message) : undefined })
 
     const turn = (vpn: VPNProfile, on: boolean) => {
         const others = vpns.some((p) => p.enabled && p.id !== vpn.id)

@@ -36,7 +36,7 @@ A radio can send several names at once. **Add a network** on the same page (Adva
 |----------|----------------------|
 | Same as home | The lines and the VPN, like every other device at home. |
 | VPN only | Only the VPN. While the VPN is down, this network has no internet. |
-| Domestic only | Only the domestic line, never the VPN. Needs a domestic line. |
+| Domestic only | Only the domestic line, never the VPN. Needs a domestic line, and has no internet while that line is down. |
 
 Good to know:
 

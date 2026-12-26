@@ -25,14 +25,18 @@ var domesticZones = strings.Join(domain.DomesticZones, "/")
 
 // dnsKeeper is what the DNS page needs between two calls.
 type dnsKeeper struct {
-	// writing lets one change at a time touch the resolver's files.
+	// writing lets one change at a time read what is stored and write the resolver's files.
 	writing sync.Mutex
+	making  sync.Mutex // the first use of the two below
 	forward *system.DNSForward
 	names   *system.Names
 
-	seenMu sync.Mutex
-	seen   *DNSStatusView
-	seenAt time.Time
+	// looking is held while the servers are asked, seenMu never that long.
+	looking sync.Mutex
+	seenMu  sync.Mutex
+	seen    *DNSStatusView
+	seenAt  time.Time
+	changes int // what was seen before a change says nothing about it
 
 	adsMu sync.Mutex
 	ask   func(ctx context.Context, s dnsforward.Server, mark uint32, name string) dnsforward.Reply
@@ -40,6 +44,8 @@ type dnsKeeper struct {
 }
 
 func (u *networkUsecase) dnsForward() *system.DNSForward {
+	u.dns.making.Lock()
+	defer u.dns.making.Unlock()
 	if u.dns.forward == nil {
 		u.dns.forward = system.NewDNSForward(u.Paths)
 	}
@@ -68,8 +74,8 @@ type homeNames struct {
 	// Automatic: nobody chose a server.
 	Automatic bool
 
-	lan    domain.LANConfig
-	allVPN bool
+	lan   domain.LANConfig
+	views []nameView
 }
 
 // The two servers of Automatic. Both of a pair give the same answers.
@@ -128,6 +134,10 @@ func (u *networkUsecase) homeDNS(ctx context.Context, lan domain.LANConfig, upli
 	if err != nil {
 		return homeNames{}, err
 	}
+	views, err := u.viewsFor(ctx, &lan)
+	if err != nil {
+		return homeNames{}, err
+	}
 	cfg := LANDNSConfig(lan, uplinks, DefaultDomesticDNS, poolForeignDNS(pool), domesticZones, nftSetOK)
 	cfg.AskAll, cfg.Guest = true, guestDHCP(guest)
 	s := u.dnsSettings(ctx)
@@ -158,6 +168,10 @@ func (u *networkUsecase) homeDNS(ctx context.Context, lan domain.LANConfig, upli
 	if len(domestic) > 0 && len(cfg.Domestic) > 0 {
 		fwd.Groups = append(fwd.Groups, dnsforward.Group{Name: string(domain.DNSDomestic),
 			Listen: system.DNSDomesticListen + ":53", Mark: netmark.GroupMark(netmark.GroupDomestic), Probe: "ir", Servers: domestic})
+		if slices.ContainsFunc(views, func(v nameView) bool { return v.group == netmark.GroupHomeLine }) {
+			fwd.Groups = append(fwd.Groups, dnsforward.Group{Name: "home-line",
+				Listen: system.DNSHomeLineListen + ":53", Mark: netmark.GroupMark(netmark.GroupHomeLine), Probe: "ir", Servers: domestic})
+		}
 		cfg.Domestic = []system.DomesticServer{{Server: system.DNSDomesticListen}}
 	}
 
@@ -174,7 +188,7 @@ func (u *networkUsecase) homeDNS(ctx context.Context, lan domain.LANConfig, upli
 			cfg.HostsFiles = []string{u.dnsForward().AdListPath()}
 		}
 	}
-	return homeNames{Conf: cfg, Fwd: fwd, Direct: direct, lan: lan, allVPN: domesticTakesVPN(uplinks),
+	return homeNames{Conf: cfg, Fwd: fwd, Direct: direct, lan: lan, views: views,
 		Automatic: len(s.ForeignInUse())+len(s.Domestic) == 0}, nil
 }
 
@@ -232,16 +246,12 @@ func hostOf(s domain.DNSServer) string {
 }
 
 // runHomeDNS brings the forwarder and dnsmasq in line, in an order where no one
-// asks a service that isn't there: the forwarder comes first and goes last.
+// asks a service that isn't there: the forwarder comes first and goes last. The
+// caller holds dns.writing since before homeDNS, or older settings could win.
+// With a dnsHelperError the home's own dnsmasq has all it needs.
 func (u *networkUsecase) runHomeDNS(ctx context.Context, n homeNames) error {
 	cfg, fwd := n.Conf, n.Fwd
-	views, err := u.viewsFor(ctx, &n.lan)
-	if err != nil {
-		return err
-	}
 	n.Direct.DomesticOverVPN = cfg.DomesticOverVPN
-	u.dns.writing.Lock()
-	defer u.dns.writing.Unlock()
 	u.forgetDNSStatus()
 
 	var fwdErr error
@@ -262,14 +272,23 @@ func (u *networkUsecase) runHomeDNS(ctx context.Context, n homeNames) error {
 	}
 	var direct []system.NamesView
 	if len(fwd.Groups) > 0 {
-		direct = namesFrom(views, n.lan, n.Direct, n.allVPN)
+		direct = namesFrom(n.views, n.lan, n.Direct)
 	}
-	fwdErr = errors.Join(fwdErr, u.names().Apply(ctx, namesFrom(views, n.lan, cfg, n.allVPN), direct))
+	fwdErr = errors.Join(fwdErr, u.names().Apply(ctx, namesFrom(n.views, n.lan, cfg), direct))
 	if len(fwd.Groups) == 0 {
-		return errors.Join(fwdErr, u.dnsForward().Stop(ctx))
+		fwdErr = errors.Join(fwdErr, u.dnsForward().Stop(ctx))
 	}
-	return fwdErr
+	if fwdErr != nil {
+		return dnsHelperError{fwdErr}
+	}
+	return nil
 }
+
+// dnsHelperError: the forwarder or a resolver beside dnsmasq has a problem. No reason
+// for a home to go without its Wi-Fi and its VPN.
+type dnsHelperError struct{ error }
+
+func (e dnsHelperError) Unwrap() error { return e.error }
 
 // applyHomeDNS renders everything again from the database, with the network
 // itself left alone.
@@ -278,6 +297,8 @@ func (u *networkUsecase) applyHomeDNS(ctx context.Context) error {
 	if lan == nil || !lan.Enabled || u.dnsmasq == nil {
 		return nil
 	}
+	u.dns.writing.Lock()
+	defer u.dns.writing.Unlock()
 	uplinks, err := u.uplinks(ctx)
 	if err != nil {
 		return err
@@ -387,8 +408,11 @@ type DNSStatusView struct {
 	// ResolverRunning is the one every device asks.
 	ResolverRunning bool `json:"resolver_running"`
 	// DomesticOverVPN: no home line works, so domestic names go through the VPN.
-	DomesticOverVPN bool      `json:"domestic_over_vpn"`
-	At              time.Time `json:"at"`
+	DomesticOverVPN bool `json:"domestic_over_vpn"`
+	// NamesDown: guests, or an added Wi-Fi network at home, get no names at all.
+	GuestNamesDown bool      `json:"guest_names_down"`
+	WifiNamesDown  bool      `json:"wifi_names_down"`
+	At             time.Time `json:"at"`
 }
 
 // dnsStatusFor spares the servers a question for every open page.
@@ -398,14 +422,28 @@ func (u *networkUsecase) forgetDNSStatus() {
 	u.dns.seenMu.Lock()
 	defer u.dns.seenMu.Unlock()
 	u.dns.seen = nil
+	u.dns.changes++
+}
+
+func (u *networkUsecase) lastDNSStatus() (*DNSStatusView, int) {
+	u.dns.seenMu.Lock()
+	defer u.dns.seenMu.Unlock()
+	if time.Since(u.dns.seenAt) >= dnsStatusFor {
+		return nil, u.dns.changes
+	}
+	return u.dns.seen, u.dns.changes
 }
 
 func (u *networkUsecase) DNSStatus(ctx context.Context) (*DNSStatusView, error) {
-	u.dns.seenMu.Lock()
-	defer u.dns.seenMu.Unlock()
-	if u.dns.seen != nil && time.Since(u.dns.seenAt) < dnsStatusFor {
-		return u.dns.seen, nil
+	u.dns.looking.Lock()
+	defer u.dns.looking.Unlock()
+	seen, changes := u.lastDNSStatus()
+	if seen != nil {
+		return seen, nil
 	}
+	// Everybody gets this answer, so a page that closes must not cut it short
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*dnsTry)
+	defer cancel()
 	auto, ordered, err := u.autoDNS(ctx)
 	if err != nil {
 		return nil, err
@@ -414,6 +452,15 @@ func (u *networkUsecase) DNSStatus(ctx context.Context) (*DNSStatusView, error) 
 		Foreign: []DNSServerView{}, Domestic: []DNSServerView{}}
 	if u.dnsmasq != nil {
 		v.DomesticOverVPN, _ = u.dnsmasq.DomesticOverVPN()
+	}
+	views, err := u.viewsFor(ctx, u.lanConfig(ctx))
+	if err != nil {
+		return nil, err
+	}
+	for _, n := range views {
+		down := !u.names().Running(ctx, n.name)
+		v.GuestNamesDown = v.GuestNamesDown || (down && n.guest)
+		v.WifiNamesDown = v.WifiNamesDown || (down && !n.guest)
 	}
 	s, pool := u.dnsSettings(ctx), u.vpnPoolNow(ctx)
 	live, _ := dnsforward.ReadStatus(ctx, u.dnsForward().Socket)
@@ -456,7 +503,11 @@ func (u *networkUsecase) DNSStatus(ctx context.Context) (*DNSStatusView, error) 
 	wg.Go(func() { v.Foreign = fill(domain.DNSForeign, s.ForeignInUse(), "com") })
 	wg.Go(func() { v.Domestic = fill(domain.DNSDomestic, s.Domestic, "ir") })
 	wg.Wait()
-	u.dns.seen, u.dns.seenAt = v, time.Now()
+	u.dns.seenMu.Lock()
+	defer u.dns.seenMu.Unlock()
+	if u.dns.changes == changes {
+		u.dns.seen, u.dns.seenAt = v, time.Now()
+	}
 	return v, nil
 }
 
@@ -547,14 +598,28 @@ func (u *networkUsecase) SetDNSServers(ctx context.Context, req DNSChange) ([]do
 	// The browser may lose its names while they change. The work goes on.
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 75*time.Second)
 	defer cancel()
-	rec, err := u.applier.Apply(ctx, system.Plan{Ops: []system.Op{
+	var was domain.DNSSettings
+	started := false
+	rec, err := u.send(ctx, system.Plan{Ops: []system.Op{
 		{Desc: "choose the DNS servers for the home",
-			Do: func(ctx context.Context) error { return u.DNSRepo.SaveSettings(ctx, &next) }},
+			Do: func(ctx context.Context) error {
+				// The checks took their time, and only these three are asked for
+				s, err := u.DNSRepo.Settings(ctx)
+				if err != nil {
+					return err
+				}
+				was, started = *s, true
+				s.Foreign, s.Domestic, s.Family = next.Foreign, next.Domestic, next.Family
+				return u.DNSRepo.SaveSettings(ctx, s)
+			}},
 		{Desc: "ask the new DNS servers",
 			Do: func(ctx context.Context) error { return u.applyHomeDNS(ctx) }},
 	}}, false)
+	if err != nil && started {
+		err = errors.Join(err, u.DNSRepo.SaveSettings(ctx, &was))
+	}
 	if err != nil {
-		return verdicts, nil, errors.Join(err, u.DNSRepo.SaveSettings(ctx, prev))
+		return verdicts, nil, err
 	}
 	return verdicts, applyViewOf(rec), nil
 }
@@ -792,6 +857,8 @@ func (u *networkUsecase) SaveDNSRecord(ctx context.Context, rec domain.DNSRecord
 	if err := rec.Clean(); err != nil {
 		return fmt.Errorf("%w: %w", ErrValidationFailed, err)
 	}
+	u.planMu.Lock()
+	defer u.planMu.Unlock()
 	rows, err := u.DNSRepo.Records(ctx)
 	if err != nil {
 		return err
@@ -815,6 +882,8 @@ func (u *networkUsecase) DeleteDNSRecord(ctx context.Context, id uint) error {
 	if u.DNSRepo == nil {
 		return fmt.Errorf("no DNS storage configured")
 	}
+	u.planMu.Lock()
+	defer u.planMu.Unlock()
 	if err := u.noChangeWaiting(); err != nil {
 		return err
 	}

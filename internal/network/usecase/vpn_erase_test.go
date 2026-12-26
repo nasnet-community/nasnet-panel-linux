@@ -3,6 +3,7 @@ package usecase
 import (
 	"bytes"
 	"context"
+	"errors"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -10,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	homevpn "github.com/nasnet-community/nasnet-panel-linux/internal/homevpn/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/system"
 )
@@ -97,7 +99,8 @@ func TestDeleteVPNProfile_OffIsErasedAtOnce(t *testing.T) {
 	b.gone("deleted", private, preshared)
 }
 
-// Turned off, then deleted before that was kept: the undo turns it on again.
+// Turned off, but nobody has kept that yet: an undo would bring back half of a deleted
+// VPN, so deleting waits.
 func TestDeleteVPNProfile_OffWhileThatCanBeUndone(t *testing.T) {
 	for _, undo := range []bool{true, false} {
 		b, _ := homeOf(t, "A")
@@ -108,11 +111,14 @@ func TestDeleteVPNProfile_OffWhileThatCanBeUndone(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		if _, err := b.uc.DeleteVPNProfile(ctx, id); err != nil {
-			t.Fatal(err)
+		if _, err := b.uc.DeleteVPNProfile(ctx, id); !errors.Is(err, homevpn.ErrNetworkBusy) {
+			t.Fatalf("deleted while the undo can bring it back: %v", err)
 		}
 		if !undo {
 			if err := b.uc.Confirm(ctx, view.PlanID); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := b.uc.DeleteVPNProfile(ctx, id); err != nil {
 				t.Fatal(err)
 			}
 			b.gone("kept", private, preshared)

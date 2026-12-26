@@ -203,6 +203,7 @@ describe("adding an own VPN", () => {
         const { user, router } = await openRouterPage("/vpn?add=1", view, working)
         expect(await screen.findByRole("heading", { name: "Add a VPN" })).toBeVisible()
         await waitFor(() => expect(router.state.location.search).toBe(""))
+        expect(router.state.location.hash).toBe("#vpn")
         await user.click(within(dialog()).getByRole("button", { name: "Cancel" }))
         await closed()
         // and again when somebody asks again
@@ -252,6 +253,18 @@ describe("adding an own VPN", () => {
 })
 
 describe("changing an own VPN", () => {
+    it("saves only what is on the screen, not what was typed in the other tab", async () => {
+        const { user, sent } = await openRouterPage("/vpn", routerAdvanced, { ...working, [PROFILES]: [on(nasnetVPN, "primary"), frankfurt], "PUT /network/vpn/profiles/2": frankfurt })
+        await pick(user, "Frankfurt", "Edit")
+        await user.click(within(dialog()).getByRole("radio", { name: "By hand" }))
+        await user.clear(within(dialog()).getByLabelText("Server"))
+        await user.type(within(dialog()).getByLabelText("Server"), "198.51.100.99:51820")
+        await user.click(within(dialog()).getByRole("radio", { name: "Config or link" }))
+        await user.click(within(dialog()).getByRole("button", { name: "Save" }))
+        await closed()
+        expect(sent("PUT /network/vpn/profiles/2")).toEqual([expect.objectContaining({ config: frankfurt.config })])
+    })
+
     it("sends a new config of one that is on as a change to keep", async () => {
         const mine = on({ ...frankfurt, config: { ...frankfurt.config, private_key: "p", address: "10.66.0.2/32", peer: { ...frankfurt.config.peer, public_key: "abc" } } }, "backup1")
         const { user, sent } = await openRouterPage("/vpn", routerAdvanced, { ...both, [PROFILES]: [on(nasnetVPN, "primary"), mine], "PUT /network/vpn/profiles/2": () => Response.json({ success: true, data: frankfurt, apply: applied(31) }) })
@@ -388,11 +401,15 @@ describe("the pool in Advanced", () => {
     })
 
     it("changes how they share the work, and explains the way in use", async () => {
-        const { user, sent } = await openRouterPage("/vpn", routerAdvanced, { ...both, "PATCH /network/vpn/pool/strategy": null })
+        const { user, sent, calls } = await openRouterPage("/vpn", routerAdvanced, { ...both, "PATCH /network/vpn/pool/strategy": null })
         expect(within(await list()).getByText(/The first that works is used/)).toBeVisible()
+        const read = () => calls.filter((c) => c.key === PROFILES).length
+        const before = read()
         await user.click(screen.getByRole("radio", { name: "Share evenly" }))
         await waitFor(() => expect(toast.success).toHaveBeenCalledWith("The VPNs share the traffic"))
         expect(sent("PATCH /network/vpn/pool/strategy")).toEqual([{ strategy: "spread" }])
+        // the roles come with the profiles, and sharing has none
+        await waitFor(() => expect(read()).toBeGreaterThan(before))
     })
 
     it("offers no choice between VPNs when only one is on", async () => {
