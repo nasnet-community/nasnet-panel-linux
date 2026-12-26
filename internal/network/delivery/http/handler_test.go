@@ -62,6 +62,9 @@ type stubUsecase struct {
 	wifiNets      []system.WifiNetwork
 	wifiScanErr   error
 	wifiConnected [3]string
+	addedWifi     []usecase.WifiNetworkView
+	savedWifi     *domain.WifiNetwork
+	deletedWifi   uint
 	wifiPassword  *usecase.WifiPasswordView
 	wifiPassKey   string
 
@@ -569,6 +572,26 @@ func (s *stubUsecase) EnableAP(_ context.Context, cfg domain.WifiConfig) ([]doma
 	return s.wifiVerdicts, &usecase.ApplyView{PlanID: 11, ConfirmDeadlineUnix: 1_800_000_090}, nil
 }
 
+func (s *stubUsecase) ListWifiNetworks(context.Context) ([]usecase.WifiNetworkView, error) {
+	return s.addedWifi, nil
+}
+
+func (s *stubUsecase) SaveWifiNetwork(_ context.Context, n domain.WifiNetwork) ([]domain.Verdict, *usecase.ApplyView, error) {
+	s.savedWifi = &n
+	return nil, &usecase.ApplyView{}, nil
+}
+
+func (s *stubUsecase) DeleteWifiNetwork(_ context.Context, id uint) (*usecase.ApplyView, error) {
+	s.deletedWifi = id
+	return &usecase.ApplyView{}, nil
+}
+
+func (s *stubUsecase) WifiNetworkPassword(context.Context, uint) (*usecase.WifiPasswordView, error) {
+	return s.wifiPassword, nil
+}
+
+func (s *stubUsecase) WifiClients(context.Context) ([]usecase.WifiClient, error) { return nil, nil }
+
 func (s *stubUsecase) WifiPassword(_ context.Context, key string) (*usecase.WifiPasswordView, error) {
 	s.wifiPassKey = key
 	if s.wifiPassword == nil {
@@ -603,6 +626,10 @@ func (s *stubUsecase) JoinSetupWifi(_ context.Context, id uint, ssid, psk, _ str
 }
 
 func (s *stubUsecase) LeaveSetupWifi(context.Context) error { s.left++; return nil }
+
+func (s *stubUsecase) DisableHomeWifi(ctx context.Context) (*usecase.ApplyView, error) {
+	return s.DisableWifi(ctx, "all")
+}
 
 func (s *stubUsecase) DisableWifi(_ context.Context, key string) (*usecase.ApplyView, error) {
 	s.wifiDisabled = key

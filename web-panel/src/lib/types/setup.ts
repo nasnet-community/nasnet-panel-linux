@@ -117,7 +117,8 @@ export interface SetupWifi {
     /** Empty keeps the stored one when the wizard runs again. */
     psk: string
     both_bands: boolean
-    country?: string
+    /** A name of its own for 5 GHz. The other one is then only on 2.4. */
+    ssid_5g?: string
 }
 
 export type VPNSource = "nasnet" | "own"

@@ -44,8 +44,10 @@ func (iwAir) SetCountry(ctx context.Context, code string) error {
 // waitRegDomain waits until the kernel has taken the country. Asked sooner,
 // the cards still list the old channels.
 func waitRegDomain(ctx context.Context, code string) error {
-	for range 15 {
-		if got, err := ReadRegDomain(ctx); err == nil && got == normalizeRegDomain(code) {
+	for try := range 15 {
+		got, err := ReadRegDomain(ctx)
+		// A card with a country of its own gets what both allow, which has no name
+		if err == nil && (got == normalizeRegDomain(code) || (try >= 5 && (got == "98" || got == "99"))) {
 			return nil
 		}
 		select {

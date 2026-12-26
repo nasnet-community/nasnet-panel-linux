@@ -168,6 +168,10 @@ type Ruleset struct {
 	Sets []Set
 	// LANClassify marks forwarded LAN traffic by destination.
 	LANClassify *LANClassify
+	// WifiRoutes are the Wi-Fi networks that don't follow it.
+	WifiRoutes *WifiRoutes
+	// Guest shuts the guest networks in.
+	Guest *GuestNet
 	// Masquerade lists the uplink kernel names to source-NAT on egress.
 	Masquerade []string
 	// PortForwards render the nat_pre chain.
@@ -187,7 +191,7 @@ type Ruleset struct {
 // IsZero reports whether this renders an empty table
 func (r Ruleset) IsZero() bool {
 	return !r.Connmark && !r.Counters && len(r.IngressPins) == 0 && len(r.Sets) == 0 &&
-		r.LANClassify == nil && len(r.Masquerade) == 0 && len(r.PortForwards) == 0 &&
+		r.LANClassify == nil && !r.WifiRoutes.on() && !r.Guest.on() && len(r.Masquerade) == 0 && len(r.PortForwards) == 0 &&
 		r.FilterForward == nil && r.PanelGuard == nil && !r.TargetWaits && r.FilterInput == nil && r.KillSwitch == nil
 }
 
@@ -205,6 +209,7 @@ func (r Ruleset) Render() string {
 		r.renderCountersDecl(),
 		r.renderManglePre(),
 		r.renderNatPre(),
+		r.renderGuest(),
 		r.renderPanelGuard(),
 		r.renderFilterInput(),
 		r.renderFilterForward(),
@@ -227,6 +232,7 @@ func (r Ruleset) Render() string {
 	}
 
 	b.WriteString("}\n")
+	b.WriteString(r.renderBridge())
 	return b.String()
 }
 
@@ -302,7 +308,7 @@ func (r Ruleset) renderCountersDecl() string {
 
 // priority -150: after conntrack, before dstnat, so iifname is still the real one
 func (r Ruleset) renderManglePre() string {
-	if !r.connmark() && r.LANClassify == nil {
+	if !r.connmark() && r.LANClassify == nil && !r.WifiRoutes.on() {
 		return ""
 	}
 	all := netmark.Hex(netmark.MaskAll)
@@ -312,6 +318,9 @@ func (r Ruleset) renderManglePre() string {
 	b.WriteString("\tchain mangle_pre {\n")
 	b.WriteString("\t\ttype filter hook prerouting priority mangle; policy accept;\n")
 
+	if w := r.WifiRoutes; w.on() {
+		b.WriteString(w.renderMangle(r.homeIfs(w.BridgeName)))
+	}
 	for _, p := range r.IngressPins {
 		fmt.Fprintf(&b, "\t\tiifname %q ct state new ct mark set ct mark and %s or %s\n",
 			p.IfName, keep, netmark.Hex(netmark.PinMark(p.Index)))
@@ -369,26 +378,39 @@ func (r Ruleset) renderLANClassify() string {
 		if m.set == "" {
 			continue
 		}
-		fmt.Fprintf(&b, "\t\tiifname %q %s @%s meta mark set mark and %s or %s\n",
-			c.BridgeName, m.match, m.set, keep, domestic)
+		fmt.Fprintf(&b, "\t\tiifname %s %s @%s meta mark set mark and %s or %s\n",
+			r.homeIfs(c.BridgeName), m.match, m.set, keep, domestic)
 	}
 	// Foreign-by-default is the fail-safe direction: an unmatched destination
 	// must not leave via the domestic ISP.
-	fmt.Fprintf(&b, "\t\tiifname %q meta mark and %s == 0x0 meta mark set mark and %s or %s\n",
-		c.BridgeName, netmark.Hex(netmark.MaskGroup), keep, foreign)
+	fmt.Fprintf(&b, "\t\tiifname %s meta mark and %s == 0x0 meta mark set mark and %s or %s\n",
+		r.homeIfs(c.BridgeName), netmark.Hex(netmark.MaskGroup), keep, foreign)
 	return b.String()
 }
 
 // A line break in a comment would end it, and nft would refuse the whole file.
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
+func (r Ruleset) wifiDNS() string {
+	if !r.WifiRoutes.on() {
+		return ""
+	}
+	return r.WifiRoutes.renderDNS(r.homeIfs(r.WifiRoutes.BridgeName))
+}
+
 func (r Ruleset) renderNatPre() string {
-	if len(r.PortForwards) == 0 {
+	dns := r.wifiDNS()
+	if len(r.PortForwards) == 0 && dns == "" {
 		return ""
 	}
 	var b strings.Builder
 	b.WriteString("\tchain nat_pre {\n")
 	b.WriteString("\t\ttype nat hook prerouting priority dstnat; policy accept;\n")
+	b.WriteString(dns)
+	if len(r.PortForwards) == 0 {
+		b.WriteString("\t}\n")
+		return b.String()
+	}
 	b.WriteString("\n\t\t# `fib daddr type local` means \"addressed to this box\", which is\n")
 	b.WriteString("\t\t# exactly what a port forward is, and it survives a DHCP renewal.\n")
 	b.WriteString("\t\t# Paired with iifname it also refuses to fire on transit traffic.\n")
@@ -416,7 +438,7 @@ func (r Ruleset) renderFilterForward() string {
 	b.WriteString("\t\t# the only way in.\n")
 	b.WriteString("\t\tct state established,related accept\n")
 	if len(f.UplinkNames) > 0 { // nft refuses an empty set
-		fmt.Fprintf(&b, "\t\tiifname %q oifname { %s } accept\n", f.BridgeName, quoteList(f.UplinkNames))
+		fmt.Fprintf(&b, "\t\tiifname %s oifname { %s } accept\n", r.homeIfs(f.BridgeName), quoteList(f.UplinkNames))
 	}
 	b.WriteString("\t\tct status dnat accept\n")
 	b.WriteString("\t}\n")
@@ -472,8 +494,12 @@ func (r Ruleset) renderFilterInput() string {
 	b.WriteString("\tchain filter_in {\n")
 	b.WriteString("\t\ttype filter hook input priority filter; policy drop;\n")
 	b.WriteString("\n\t\tct state established,related accept\n")
-	if len(f.LocalIfNames) > 0 {
-		fmt.Fprintf(&b, "\t\tiifname { %s } accept\n", quoteList(f.LocalIfNames))
+	local := f.LocalIfNames
+	if r.Guest.on() {
+		local = append(append([]string(nil), local...), r.Guest.BridgeName) // guest_in let in what may come
+	}
+	if len(local) > 0 {
+		fmt.Fprintf(&b, "\t\tiifname { %s } accept\n", quoteList(local))
 	}
 	b.WriteString("\t\ticmp type { echo-request, destination-unreachable, time-exceeded } \\\n")
 	b.WriteString("\t\t\tlimit rate 10/second accept\n")
@@ -688,11 +714,14 @@ func (r Ruleset) renderNatPost() string {
 // ChainNames lists the chains Render will emit, for intended-vs-actual checks.
 func (r Ruleset) ChainNames() []string {
 	var out []string
-	if r.connmark() || r.LANClassify != nil {
+	if r.connmark() || r.LANClassify != nil || r.WifiRoutes.on() {
 		out = append(out, "mangle_pre")
 	}
-	if len(r.PortForwards) > 0 {
+	if len(r.PortForwards) > 0 || r.wifiDNS() != "" {
 		out = append(out, "nat_pre")
+	}
+	if r.Guest.on() {
+		out = append(out, "guest_pre", "guest_in", "guest_fwd", "guest_out")
 	}
 	if r.panelGuard() {
 		out = append(out, "panel_guard")

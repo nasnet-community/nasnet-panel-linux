@@ -59,7 +59,8 @@ export function useHomeResult({ run, model: m, answers }: Pick<AfterProps, "run"
     const devices = overview ? overview.home.wired + overview.home.wifi : null
     const cables = m.home.ports.length > 0 ? t("done.cables", { count: m.home.ports.length }) : ""
     const silentLine = !!badLine && m.lines.length > 1 && badLine.id === "starlink"
-    const homeText = m.wifi && cables ? t("done.wifiAndCables", { name: m.wifi.ssid, ports: cables }) : m.wifi?.ssid || cables
+    const airNames = m.wifi?.names.join(", ") ?? ""
+    const homeText = airNames && cables ? t("done.wifiAndCables", { name: airNames, ports: cables }) : airNames || cables
     const good = (text: ReactNode) => (short ? undefined : text)
 
     const view: Pick<Shown, "wifiDevices" | "wifiIs" | "vpnNow"> = { wifiDevices: overview?.home.wifi, wifiIs: overview?.home.wifi_live.state, vpnNow: connected && vpnNow === vpnName(answers) ? undefined : vpnNow }

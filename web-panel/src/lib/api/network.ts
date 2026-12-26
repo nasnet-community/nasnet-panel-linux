@@ -20,9 +20,10 @@ import type {
     VPNProfile,
     VPNProfileInput,
     VPNRole,
+    AddedWifi,
+    AddedWifiRequest,
     WifiAPRequest,
-    WifiBand,
-    WifiChannel,
+    WifiClient,
     WifiNetwork,
     WireGuardConfig,
     RadioView,
@@ -333,6 +334,32 @@ export async function getWifiPassword(key: string): Promise<ApiResponse<{ ssid: 
     return api.get<{ ssid: string; psk: string }>(`/api/v1/network/wifi/${encodeURIComponent(key)}/password`)
 }
 
+/** Every card that makes the home Wi-Fi, in one change. */
+export async function disableHomeWifi(): Promise<ApiResponse<NetworkApply>> {
+    return api.delete<NetworkApply>("/api/v1/network/wifi/ap")
+}
+
+export async function getWifiNetworks(): Promise<ApiResponse<AddedWifi[]>> {
+    return api.get<AddedWifi[]>("/api/v1/network/wifi-networks")
+}
+
+/** Adds one, or changes the one with this number. An empty password keeps the stored one. */
+export async function saveWifiNetwork(id: number | null, req: AddedWifiRequest & { psk: string }): Promise<ApiResponse<NetworkApply>> {
+    return id === null ? api.post<NetworkApply>("/api/v1/network/wifi-networks", req) : api.put<NetworkApply>(`/api/v1/network/wifi-networks/${id}`, req)
+}
+
+export async function deleteWifiNetwork(id: number): Promise<ApiResponse<NetworkApply>> {
+    return api.delete<NetworkApply>(`/api/v1/network/wifi-networks/${id}`)
+}
+
+export async function getWifiNetworkPassword(id: number): Promise<ApiResponse<{ ssid: string; psk: string }>> {
+    return api.get<{ ssid: string; psk: string }>(`/api/v1/network/wifi-networks/${id}/password`)
+}
+
+export async function getWifiClients(): Promise<ApiResponse<WifiClient[]>> {
+    return api.get<WifiClient[]>("/api/v1/network/wifi-networks/clients")
+}
+
 /** Read-only: iwd scans, nothing on the box changes. */
 export async function scanWifi(key: string): Promise<ApiResponse<WifiNetwork[]>> {
     return api.post<WifiNetwork[]>(`/api/v1/network/wifi/scan/${encodeURIComponent(key)}`)
@@ -360,19 +387,6 @@ export function signalBars(dbm: number): number {
     if (dbm >= -80) return 2
     if (dbm >= -90) return 1
     return 0
-}
-
-/**
- * Channels an AP may actually use. A channel we may not initiate radiation on,
- * or that needs DFS, cannot carry a beacon — and with no country code set the
- * default regulatory domain marks nearly all of 5 GHz that way. The Go side is
- * authoritative and re-checks; this only keeps the picker honest.
- */
-export function beaconableChannels(radio: RadioView, band: WifiBand): WifiChannel[] {
-    if (!radio.supports_ap || !radio.country_code_set) return []
-    return (radio.bands[band] ?? []).filter(
-        (c) => !c.no_ir && !c.radar && !c.disabled_by_regdomain,
-    )
 }
 
 /** The one-radio-one-role consequence, stated plainly. "" when nothing to explain. */

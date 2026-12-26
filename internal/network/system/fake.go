@@ -49,6 +49,16 @@ func (f *FakeBackend) LinkDel(_ context.Context, name string) error {
 	return f.Err
 }
 
+func (f *FakeBackend) BridgeUp(_ context.Context, name, cidr string) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if !slices.Contains(f.LinkNames, name) {
+		f.LinkNames = append(f.LinkNames, name)
+	}
+	f.AddrList = append(slices.DeleteFunc(f.AddrList, func(a Addr) bool { return a.IfName == name }), Addr{IfName: name, CIDR: cidr})
+	return f.Err
+}
+
 func (f *FakeBackend) Addrs(context.Context) ([]Addr, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
@@ -171,17 +181,25 @@ type FakeDeviceSource struct {
 	NeighErr  error
 	FDBErr    error
 	AgeingErr error
+	// On answers for other bridges than the home's.
+	On map[string]*FakeDeviceSource
 }
 
 func (f *FakeDeviceSource) Leases(context.Context) ([]Lease, error) {
 	return f.LeaseRows, f.LeaseErr
 }
 
-func (f *FakeDeviceSource) Neighbours(context.Context, string) ([]Neighbour, error) {
+func (f *FakeDeviceSource) Neighbours(ctx context.Context, bridge string) ([]Neighbour, error) {
+	if o := f.On[bridge]; o != nil {
+		return o.Neighbours(ctx, bridge)
+	}
 	return f.NeighRows, f.NeighErr
 }
 
-func (f *FakeDeviceSource) FDB(context.Context, string) ([]FDBEntry, error) {
+func (f *FakeDeviceSource) FDB(ctx context.Context, bridge string) ([]FDBEntry, error) {
+	if o := f.On[bridge]; o != nil {
+		return o.FDB(ctx, bridge)
+	}
 	return f.FDBRows, f.FDBErr
 }
 

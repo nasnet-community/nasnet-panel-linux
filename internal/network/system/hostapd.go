@@ -3,6 +3,7 @@ package system
 import (
 	"context"
 	"fmt"
+	"net"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -10,6 +11,8 @@ import (
 	"sort"
 	"strings"
 	"unicode"
+
+	"github.com/nasnet-community/nasnet-panel-linux/internal/agent/netif"
 )
 
 // hostapd refuses anything else at startup, so catch it here instead
@@ -29,9 +32,12 @@ type HostapdConfig struct {
 	// and no route out.
 	BridgeName string
 
-	SSID        string
-	PSK         string
+	SSID string
+	PSK  string
+	// CountryCode is APCountry. OldCountry is what an older version saved, for a
+	// card that can't send under the new one.
 	CountryCode string
+	OldCountry  string
 
 	Band    Band
 	Channel int
@@ -42,6 +48,77 @@ type HostapdConfig struct {
 	// EnableAX and EnableSAE are only set after probing the binary
 	EnableAX  bool
 	EnableSAE bool
+
+	// Extra are more networks on the same card and channel.
+	Extra []ExtraNetwork
+}
+
+// ExtraNetwork is a network next to a card's first one. hostapd makes the
+// interface and takes it away again.
+type ExtraNetwork struct {
+	IfName string
+	BSSID  string
+	SSID   string
+	PSK    string
+	Hidden bool
+	// Route is written down so a change of it counts as a change.
+	Route string
+	Guest bool
+}
+
+// ExtraPrefix starts the name of every interface hostapd makes for us. They are
+// no ports, so netif.List leaves them out.
+const ExtraPrefix = netif.ExtraWifiPrefix
+
+// ExtraIfName stays the same for as long as the network exists.
+func ExtraIfName(card, network uint) string {
+	return fmt.Sprintf("%s%d-%d", ExtraPrefix, card, network)
+}
+
+func IsExtra(ifName string) bool { return strings.HasPrefix(ifName, ExtraPrefix) }
+
+// ExtraBSSID is the address of a card's nth extra network, from 1. Empty leaves it
+// to hostapd, which wants the card's own address to end in zeros for that.
+func ExtraBSSID(caps RadioCaps, n int) string {
+	mac, err := net.ParseMAC(caps.MAC)
+	if err != nil || len(mac) != 6 || n < 1 {
+		return ""
+	}
+	mask, _ := net.ParseMAC(caps.MACMask)
+	if len(mask) != 6 {
+		mask = make(net.HardwareAddr, 6)
+	}
+	free := mask.String() == "00:00:00:00:00:00"
+	var all []string
+	if free {
+		all = slices.Clone(caps.MACs)
+	}
+	for i := 1; i <= n+len(caps.MACs); i++ {
+		m := slices.Clone(mac)
+		switch {
+		case !free && mask[0] == 0:
+			// The card only filters by its last bits
+			m[5] ^= byte(i)
+		case m[0]&2 == 0:
+			m[0] = (m[0] | 2) ^ byte(i-1)<<2
+		default:
+			m[0] ^= byte(i) << 2
+		}
+		all = append(all, m.String())
+	}
+	// A card can list its own address twice, and hostapd refuses that one.
+	used := map[string]bool{mac.String(): true}
+	for _, m := range all {
+		m = strings.ToLower(m)
+		if used[m] {
+			continue
+		}
+		used[m] = true
+		if n--; n == 0 {
+			return m
+		}
+	}
+	return ""
 }
 
 // RenderHostapd refuses every combination hostapd would reject at startup. A
@@ -53,18 +130,10 @@ func RenderHostapd(c HostapdConfig) (string, error) {
 	if c.BridgeName == "" {
 		return "", fmt.Errorf("an access point must join a LAN bridge; enable the LAN first")
 	}
-	if c.SSID == "" {
-		return "", fmt.Errorf("no SSID")
-	}
-	// A line break would start a setting of its own, like a second open network
-	if strings.ContainsFunc(c.SSID+c.CountryCode+c.PSK, unicode.IsControl) {
-		return "", fmt.Errorf("the name, password or country has a control character in it")
-	}
-	if len(c.PSK) < wpa2MinPSKLen {
-		return "", fmt.Errorf("the passphrase must be at least %d characters", wpa2MinPSKLen)
-	}
-	if len(c.PSK) > wpa2MaxPSKLen {
-		return "", fmt.Errorf("the passphrase can't be longer than %d characters", wpa2MaxPSKLen)
+	for _, n := range append([]ExtraNetwork{{SSID: c.SSID, PSK: c.PSK, Route: c.CountryCode}}, c.Extra...) {
+		if err := checkNetwork(n); err != nil {
+			return "", err
+		}
 	}
 	if RegDomainIsUnset(c.CountryCode) {
 		return "", fmt.Errorf("a country code is required: the default regulatory domain marks " +
@@ -124,9 +193,58 @@ func RenderHostapd(c HostapdConfig) (string, error) {
 	}
 	b.WriteString("\n")
 
+	writeSecurity(&b, c.PSK, c.EnableSAE)
+	for _, n := range c.Extra {
+		b.WriteString("\n")
+		if n.Route != "" {
+			fmt.Fprintf(&b, "%s%s\n", routeMark, n.Route)
+		}
+		fmt.Fprintf(&b, "bss=%s\n", n.IfName)
+		if n.BSSID != "" {
+			fmt.Fprintf(&b, "bssid=%s\n", n.BSSID)
+		}
+		if n.Guest {
+			fmt.Fprintf(&b, "bridge=%s\n", GuestBridgeName)
+			b.WriteString("ap_isolate=1\n") // the bridge never sees what stays on one card
+		} else {
+			fmt.Fprintf(&b, "bridge=%s\n", c.BridgeName)
+		}
+		b.WriteString("ctrl_interface=/var/run/hostapd\n")
+		b.WriteString("ctrl_interface_group=0\n")
+		fmt.Fprintf(&b, "ssid=%s\n", n.SSID)
+		if n.Hidden {
+			b.WriteString("ignore_broadcast_ssid=1\n")
+		}
+		b.WriteString("wmm_enabled=1\n")
+		writeSecurity(&b, n.PSK, c.EnableSAE)
+	}
+	return b.String(), nil
+}
+
+// routeMark starts a comment that says where the next network's traffic goes.
+const routeMark = "# route="
+
+func checkNetwork(n ExtraNetwork) error {
+	if n.SSID == "" {
+		return fmt.Errorf("no SSID")
+	}
+	// A line break would start a setting of its own, like a second open network
+	if strings.ContainsFunc(n.SSID+n.PSK+n.Route, unicode.IsControl) {
+		return fmt.Errorf("the name, password or country has a control character in it")
+	}
+	if len(n.PSK) < wpa2MinPSKLen {
+		return fmt.Errorf("the passphrase must be at least %d characters", wpa2MinPSKLen)
+	}
+	if len(n.PSK) > wpa2MaxPSKLen {
+		return fmt.Errorf("the passphrase can't be longer than %d characters", wpa2MaxPSKLen)
+	}
+	return nil
+}
+
+func writeSecurity(b *strings.Builder, psk string, sae bool) {
 	b.WriteString("auth_algs=1\n")
 	b.WriteString("wpa=2\n")
-	if c.EnableSAE {
+	if sae {
 		// Transition mode. ieee80211w=1 is optional MFP, which is what makes the
 		// mix legal; =2 would kick every pre-802.11w client off.
 		b.WriteString("wpa_key_mgmt=WPA-PSK SAE\n")
@@ -136,9 +254,7 @@ func RenderHostapd(c HostapdConfig) (string, error) {
 	}
 	b.WriteString("rsn_pairwise=CCMP\n")
 	// hostapd uses this for SAE too when sae_password is unset
-	fmt.Fprintf(&b, "wpa_passphrase=%s\n", c.PSK)
-
-	return b.String(), nil
+	fmt.Fprintf(b, "wpa_passphrase=%s\n", psk)
 }
 
 // hostapdBinaryHas greps for a symbol the build only carries when the matching
@@ -175,6 +291,9 @@ func (c RadioCaps) Allows(b Band, number int) bool {
 	return slices.ContainsFunc(c.BeaconableChannels(b), func(ch Channel) bool { return ch.Number == number })
 }
 
+// lowest5GHz ends the four channels that are open to indoor use nearly everywhere.
+const lowest5GHz = 48
+
 // QuietChannel is PickChannel with ears: among the channels it would take, the
 // one with the least noise from the neighbours.
 func QuietChannel(caps RadioCaps, b Band, air []AirNetwork) (int, error) {
@@ -201,6 +320,10 @@ func QuietChannel(caps RadioCaps, b Band, air []AirNetwork) (int, error) {
 	least := noise(best)
 	for _, ch := range caps.BeaconableChannels(b) {
 		if b == Band2G && ch.Number != 1 && ch.Number != 6 && ch.Number != 11 {
+			continue
+		}
+		// Not every phone looks at the upper half of 5 GHz
+		if b == Band5G && best <= lowest5GHz && ch.Number > lowest5GHz {
 			continue
 		}
 		if n := noise(ch.Number); n < least {
@@ -280,18 +403,10 @@ func (h *Hostapd) rendered(ctx context.Context, c HostapdConfig, caps RadioCaps)
 	// The regdomain moves before hostapd ever sees the channel. Guarded on iw
 	// being present so tests and dev machines render without shelling out.
 	if _, err := exec.LookPath("iw"); err == nil {
-		if err := SetRegDomain(ctx, c.CountryCode); err != nil {
-			return "", fmt.Errorf("set regulatory domain: %w", err)
-		}
-		_ = waitRegDomain(ctx, c.CountryCode)
-		// Re-probe: the channel list is what just moved
-		if p, perr := NewRadioProber(); perr == nil {
-			if fresh, ferr := p.RadioFor(ctx, caps.Phy); ferr == nil {
-				if !fresh.CanBeacon(c.Band) {
-					return "", fmt.Errorf("radio %s cannot beacon on %s under regulatory domain %s",
-						caps.Phy, c.Band, c.CountryCode)
-				}
-				caps = *fresh
+		if p, err := NewRadioProber(); err == nil {
+			var ok bool
+			if c.CountryCode, ok = h.settleCountry(ctx, c, &caps, p); !ok {
+				return "", fmt.Errorf("radio %s cannot beacon on %s", caps.Phy, c.Band)
 			}
 		}
 	}
@@ -308,6 +423,66 @@ func (h *Hostapd) rendered(ctx context.Context, c HostapdConfig, caps RadioCaps)
 	c.EnableAX = c.EnableAX && HostapdSupportsAX(ctx, h.Bin)
 	c.EnableSAE = HostapdSupportsSAE(ctx, h.Bin)
 	return RenderHostapd(c)
+}
+
+// settleCountry sets the country and looks at what the card offers then. A card
+// that keeps a country of its own takes no notice, so only its channels count.
+func (h *Hostapd) settleCountry(ctx context.Context, c HostapdConfig, caps *RadioCaps, p RadioProber) (string, bool) {
+	for _, code := range []string{c.CountryCode, c.OldCountry} {
+		if RegDomainIsUnset(code) {
+			continue
+		}
+		if SetRegDomain(ctx, code) == nil {
+			_ = waitRegDomain(ctx, code)
+		}
+		// Re-probe: the channel list is what just moved
+		fresh, err := p.RadioFor(ctx, caps.Phy)
+		if err != nil {
+			return c.CountryCode, true
+		}
+		if fresh.CanBeacon(c.Band) {
+			*caps = *fresh
+			return code, true
+		}
+	}
+	return "", false
+}
+
+// Served is a network hostapd was told to make.
+type Served struct {
+	IfName, Route string
+	Guest         bool
+}
+
+// Serves reads them from its files, so a new panel knows them too.
+func (h *Hostapd) Serves() []Served {
+	var out []Served
+	for _, path := range []string{h.ConfPath, h.secondConf()} {
+		b, _ := os.ReadFile(path)
+		route := ""
+		for line := range strings.Lines(string(b)) {
+			line = strings.TrimSpace(line)
+			if r, ok := strings.CutPrefix(line, routeMark); ok {
+				route = r
+				continue
+			}
+			name, ok := strings.CutPrefix(line, "interface=")
+			if !ok {
+				name, ok = strings.CutPrefix(line, "bss=")
+			}
+			if ok {
+				out = append(out, Served{IfName: name, Route: route})
+				route = ""
+			} else if line == "bridge="+GuestBridgeName && len(out) > 0 {
+				out[len(out)-1].Guest = true
+			}
+		}
+	}
+	return out
+}
+
+func servesRouted(p Paths) bool {
+	return p.HostapdDir != "" && slices.ContainsFunc(NewHostapd(p).Serves(), func(s Served) bool { return s.Route != "" || s.Guest })
 }
 
 // APUnit is one radio's access point.

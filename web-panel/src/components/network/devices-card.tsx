@@ -82,7 +82,7 @@ function DeviceRow({ device: d, full }: { device: LANDevice; full: boolean }) {
         from === "named" && d.hostname && d.hostname.toLowerCase() !== d.label.toLowerCase() && t("devices.callsItself", { name: d.hostname }),
         from !== "vendor" && d.vendor,
     ].filter(Boolean).join(t("lines.comma"))
-    const way = by === "wifi" ? t("devices.byWifi") : t("devices.byCable")
+    const way = d.guest ? t("devices.byGuestWifi") : by === "wifi" ? t("devices.byWifi") : t("devices.byCable")
     return (
         <li className={cn("grid min-h-[53px] grid-cols-[32px_minmax(0,1fr)_auto] items-center gap-x-4 py-2 text-sm", GRID, !d.online && "text-text-secondary")}>
             <DeviceIcon names={[d.label, d.hostname, d.vendor]} />

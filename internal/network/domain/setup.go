@@ -138,7 +138,8 @@ type SetupWifi struct {
 	SSID        string `json:"ssid"`
 	PSK         string `json:"psk"`
 	BothBands   bool   `json:"both_bands"`
-	Country     string `json:"country,omitempty"`
+	// SSID5G is the name on 5 GHz when each band has its own.
+	SSID5G string `json:"ssid_5g,omitempty"`
 }
 
 type SetupVPN struct {

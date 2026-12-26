@@ -180,7 +180,7 @@ func newSetupBox(t *testing.T) *setupBox {
 		t.Fatal(err)
 	}
 	if err := db.AutoMigrate(&domain.NetworkInterface{}, &domain.WANGroup{}, &domain.WANGroupMember{},
-		&domain.LANConfig{}, &domain.WifiConfig{}, &domain.VPNProfile{}, &domain.NasNetVPN{},
+		&domain.LANConfig{}, &domain.WifiConfig{}, &domain.WifiNetwork{}, &domain.VPNProfile{}, &domain.NasNetVPN{},
 		&domain.ApplyRecord{}, &domain.PortForward{}); err != nil {
 		t.Fatal(err)
 	}
@@ -216,7 +216,7 @@ func newSetupBox(t *testing.T) *setupBox {
 	b.deps = Deps{
 		IfRepo: repository.NewInterfaceRepository(db), GroupRepo: repository.NewGroupRepository(db),
 		ApplyRepo: repository.NewApplyRepository(db), LANRepo: repository.NewLANRepository(db),
-		WifiRepo: repository.NewWifiRepository(db), VPNRepo: repository.NewVPNRepository(db),
+		WifiRepo: repository.NewWifiRepository(db), WifiNetworks: repository.NewWifiNetworkRepository(db), VPNRepo: repository.NewVPNRepository(db),
 		NasNetRepo: repository.NewNasNetRepository(db), PFRepo: repository.NewPortForwardRepository(db),
 		NasNetDeviceID: func() (string, error) { return testDeviceID, nil }, NasNetAPI: b.api,
 		WG: b.wg, Backend: b.home, Nft: nft.NewManager(&pickyNft{}), Paths: paths, RouterMode: true,
@@ -375,7 +375,7 @@ func ownVPN(endpoint string) string {
 // timer is the rollback process: it shares nothing with the panel but the disk.
 func (b *setupBox) timer(at time.Time) (bool, error) {
 	d := Deps{Backend: b.deps.Backend, Nft: b.deps.Nft, Paths: b.deps.Paths, IfRepo: b.deps.IfRepo, LANRepo: b.deps.LANRepo,
-		VPNRepo: b.deps.VPNRepo, WifiRepo: b.deps.WifiRepo, NasNetRepo: b.deps.NasNetRepo, WG: b.deps.WG, Links: b.deps.Links}
+		VPNRepo: b.deps.VPNRepo, WifiRepo: b.deps.WifiRepo, WifiNetworks: b.deps.WifiNetworks, NasNetRepo: b.deps.NasNetRepo, WG: b.deps.WG, Links: b.deps.Links}
 	a := &system.Applier{Snap: NewSnapshotter(d), Repo: b.deps.ApplyRepo, Paths: b.deps.Paths,
 		Reload: func(context.Context) error { return nil }, Now: func() time.Time { return at }}
 	// The real one comes again in ten seconds when the panel has the network.
@@ -555,7 +555,7 @@ func TestSetup_TheTimerAlonePutsEverythingBack(t *testing.T) {
 	next.Setup, next.Starlink = domain.SetupDomesticOnly, nil
 	next.Domestic.WAN = &domain.WANConfig{Method: domain.MethodStatic, StaticAddress: "192.168.1.40/24",
 		StaticGateway: "192.168.1.1", DNSMode: "custom", DNSServers: []string{"192.168.1.1"}}
-	next.Wifi.Country = "DE"
+	next.Wifi.SSID = "Garden"
 	b.apply(next)
 	b.vpnOn(domain.NasNetProfileName)
 	if changed := look(); reflectEqual(before, changed) {

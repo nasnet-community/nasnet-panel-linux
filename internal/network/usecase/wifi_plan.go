@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
@@ -40,16 +41,22 @@ func hasBand(c system.RadioCaps, b system.Band, countrySet bool) bool {
 	return c.SupportsAP && len(c.Bands[b]) > 0
 }
 
-// bandFor is the band when nobody chose one, as in the wizard: what the card had
-// with its channel, or else 2.4 GHz, which reaches further.
-func bandFor(own system.RadioCaps, had domain.WifiConfig, countrySet bool) (string, int) {
+// cardsSettled: the cards list what they will offer once the Wi-Fi is on. Under any
+// other country the panel changes it first. A mix, 98 or 99, is as good as it gets.
+func cardsSettled(country string) bool {
+	return country == system.APCountry || (system.RegDomainIsUnset(country) && !system.RegDomainIsWorld(country))
+}
+
+// bandFor is the band when nobody chose one, as in the wizard: what the card had,
+// or else 2.4 GHz, which reaches further.
+func bandFor(own system.RadioCaps, had domain.WifiConfig, countrySet bool) string {
 	switch {
 	case had.Mode == "ap" && hasBand(own, system.Band(had.Band), countrySet):
-		return had.Band, had.Channel
+		return had.Band
 	case !hasBand(own, system.Band2G, countrySet) && hasBand(own, system.Band5G, countrySet):
-		return string(system.Band5G), 0
+		return string(system.Band5G)
 	}
-	return string(system.Band2G), 0
+	return string(system.Band2G)
 }
 
 const bothBandsNeed = "Both bands need two free Wi-Fi cards, one for 2.4 GHz and one for 5 GHz."
@@ -121,36 +128,30 @@ func (u *networkUsecase) planAP(ctx context.Context, row domain.NetworkInterface
 	}
 
 	// An empty PSK on an edit keeps the stored one; the UI never holds the secret
-	if cfg.PSK == "" {
+	newPSK := cfg.PSK != ""
+	if !newPSK {
 		cfg.PSK = stored.PSK
 	}
-	if other, found := otherEnabledAP(existing, row.ID); found && !cfg.BothBands {
-		o := byIface[other]
-		switch {
-		case o.FollowsID == row.ID: // ours; it goes off below
-		case o.SSID != cfg.SSID:
-			return p, fmt.Errorf("one access point name at a time: another Wi-Fi card already runs %q; "+
-				"use the same name or turn it off first", o.SSID)
-		case cfg.PSK == "":
-			cfg.PSK = o.PSK
-		case cfg.PSK != o.PSK:
-			return p, fmt.Errorf("both Wi-Fi cards share the name %q, so they need the same password", o.SSID)
+	if !cfg.BothBands {
+		if err := joinsOther(&cfg, row.ID, existing); err != nil {
+			return p, err
 		}
 	}
+	taken, err := u.addedNames(ctx, 0)
+	if err != nil {
+		return p, err
+	}
 	cfg.ID, cfg.InterfaceID, cfg.Mode, cfg.Enabled = stored.ID, row.ID, "ap", true
-	cfg.FollowsID = 0
-	if cfg.CountryCode == "" {
-		cfg.CountryCode = stored.CountryCode
-	}
-	if system.RegDomainIsUnset(cfg.CountryCode) {
-		cfg.CountryCode = u.PickCountry(ctx)
-	}
+	cfg.FollowsID, cfg.Channel, cfg.CountryCode = 0, 0, system.APCountry
 	pickBand := cfg.Band == ""
 	if pickBand {
 		cfg.Band = string(system.Band2G) // until the cards were asked
 	}
 
 	p.Verdicts = domain.ValidateWifiConfig(cfg, apNames(existing)...)
+	if cfg.BothBands && cfg.SSID5G != "" {
+		p.Verdicts = append(p.Verdicts, ssid5GVerdicts(cfg, apNames(existing)...)...)
+	}
 	if p.Verdicts == nil {
 		p.Verdicts = []domain.Verdict{}
 	}
@@ -160,10 +161,16 @@ func (u *networkUsecase) planAP(ctx context.Context, row domain.NetworkInterface
 	reject := func(rule, msg string) {
 		p.Verdicts = append(p.Verdicts, domain.Verdict{Rule: rule, Level: domain.LevelReject, Message: msg})
 	}
+	if slices.Contains(taken, cfg.SSID) || slices.Contains(taken, cfg.SSID5G) {
+		reject("WIFI_taken", "This router already has a Wi-Fi with this name. Choose another one.")
+		return p, nil
+	}
 
 	// The country first: it changes which channels the cards offer
 	before, _ := u.air().Country(ctx)
-	countrySet := u.air().SetCountry(ctx, cfg.CountryCode) == nil
+	_ = u.air().SetCountry(ctx, cfg.CountryCode) // the cards say below what they made of it
+	now, _ := u.air().Country(ctx)
+	countrySet := !system.RegDomainIsWorld(now)
 	defer func() {
 		if domain.Rejected(p.Verdicts) && !system.RegDomainIsUnset(before) && before != cfg.CountryCode {
 			_ = u.air().SetCountry(context.WithoutCancel(ctx), before)
@@ -188,11 +195,7 @@ func (u *networkUsecase) planAP(ctx context.Context, row domain.NetworkInterface
 	}
 	p.names = append(p.names, row.IfName)
 	if pickBand {
-		band, channel := bandFor(own, *stored, countrySet)
-		cfg.Band = band
-		if cfg.Channel == 0 {
-			cfg.Channel = channel
-		}
+		cfg.Band = bandFor(own, *stored, countrySet)
 	}
 	partner := uint(0)
 	var second *domain.WifiConfig
@@ -202,42 +205,41 @@ func (u *networkUsecase) planAP(ctx context.Context, row domain.NetworkInterface
 			reject("WIFI_bands", bothBandsNeed)
 			return p, nil
 		}
-		if cfg.Band != string(pair.Own) {
-			cfg.Band, cfg.Channel = string(pair.Own), 0
-		}
+		cfg.Band = string(pair.Own)
 		s := cfg
 		s.ID, s.InterfaceID, s.Band = byIface[pair.Row.ID].ID, pair.Row.ID, string(pair.Other)
-		s.BothBands, s.FollowsID, s.Channel = false, row.ID, 0
+		s.BothBands, s.FollowsID = false, row.ID
+		if cfg.SSID5G != "" && cfg.SSID5G != cfg.SSID {
+			// Two networks from here on, each with its own row to edit
+			cfg.BothBands, s.FollowsID = false, 0
+			if pair.Own == system.Band5G {
+				cfg.SSID = cfg.SSID5G
+			} else {
+				s.SSID = cfg.SSID5G
+			}
+			// A password it was given on its own stays, unless there is a new one
+			if o := byIface[pair.Row.ID]; !newPSK && o.Mode == "ap" && o.SSID == s.SSID && o.PSK != "" {
+				s.PSK = o.PSK
+			}
+		}
 		s.Channel = u.PickChannel(ctx, pair.Row, pair.Caps, pair.Other, byIface[pair.Row.ID])
 		second, partner = &s, pair.Row.ID
 		if pair.Row.Role == domain.RoleUnassigned || pair.Row.Role == "" {
 			p.Join = append(p.Join, pair.Row.ID)
 		}
 		p.names = append(p.names, pair.Row.IfName)
-		for _, c := range existing {
-			if c.Enabled && c.Mode == "ap" && c.SSID != cfg.SSID && c.FollowsID != row.ID &&
-				c.InterfaceID != row.ID && c.InterfaceID != partner {
-				return p, fmt.Errorf("one access point name at a time: another Wi-Fi card already runs %q; turn it off first", c.SSID)
-			}
-		}
 	} else if countrySet && own.Phy != "" && !own.CanBeacon(system.Band(cfg.Band)) {
 		if !own.CanBeacon(system.Band2G) && !own.CanBeacon(system.Band5G) {
-			reject("WIFI_country", fmt.Sprintf("%s can't make a network in this country.", row.IfName))
+			reject("WIFI_card", fmt.Sprintf("%s can't make a network.", row.IfName))
 		} else {
 			reject("WIFI_band", fmt.Sprintf("%s can't make a network on this band here; try the other one.", row.IfName))
 		}
 		return p, nil
 	}
-	if cfg.Channel != 0 && countrySet && own.Phy != "" && !own.Allows(system.Band(cfg.Band), cfg.Channel) {
-		// The one it had stays behind when the country or band changes; nobody chose it for this
-		if cfg.Channel != stored.Channel {
-			reject("WIFI_channel", fmt.Sprintf("channel %d isn't allowed here; use another one or automatic.", cfg.Channel))
-			return p, nil
-		}
-		cfg.Channel = 0
-	}
-	if cfg.Channel == 0 {
-		cfg.Channel = u.PickChannel(ctx, row, own, system.Band(cfg.Band), *stored)
+	cfg.Channel = u.PickChannel(ctx, row, own, system.Band(cfg.Band), *stored)
+	if n := othersOn(existing, row.ID, partner); n+len(p.names) > 2 {
+		reject("WIFI_cards", "This router runs its Wi-Fi on two cards at most. Turn one of them off first.")
+		return p, nil
 	}
 
 	p.Rows, p.Before = append(p.Rows, cfg), append(p.Before, *stored)
@@ -249,13 +251,52 @@ func (u *networkUsecase) planAP(ctx context.Context, row domain.NetworkInterface
 		}
 		p.Before = append(p.Before, *was)
 	}
-	// A card that carried the name before and isn't needed now goes quiet
 	for _, c := range existing {
-		if c.FollowsID == row.ID && c.InterfaceID != partner {
+		switch {
+		// A card that carried the name before and isn't needed now goes quiet
+		case c.FollowsID == row.ID && c.InterfaceID != partner:
 			p.dropFollower(c)
+		// This one has settings of its own now, so the other stands alone too
+		case stored.FollowsID != 0 && c.InterfaceID == stored.FollowsID && c.InterfaceID != partner:
+			p.Before = append(p.Before, c)
+			c.BothBands = false
+			p.Rows = append(p.Rows, c)
 		}
 	}
 	return p, nil
+}
+
+// joinsOther: two cards with one name are one network to a phone, so they need the
+// same password too.
+func joinsOther(cfg *domain.WifiConfig, own uint, existing []domain.WifiConfig) error {
+	for _, o := range existing {
+		if !o.Enabled || o.Mode != "ap" || o.InterfaceID == own || o.FollowsID == own || o.SSID != cfg.SSID {
+			continue
+		}
+		if cfg.PSK == "" {
+			cfg.PSK = o.PSK
+		} else if cfg.PSK != o.PSK {
+			return fmt.Errorf("both Wi-Fi cards share the name %q, so they need the same password", o.SSID)
+		}
+	}
+	return nil
+}
+
+// othersOn counts the cards that stay on beside these two.
+func othersOn(existing []domain.WifiConfig, own, partner uint) int {
+	n := 0
+	for _, c := range existing {
+		if c.Enabled && c.Mode == "ap" && c.InterfaceID != own && c.InterfaceID != partner && c.FollowsID != own {
+			n++
+		}
+	}
+	return n
+}
+
+// ssid5GVerdicts are what is wrong with the second name.
+func ssid5GVerdicts(cfg domain.WifiConfig, have ...string) []domain.Verdict {
+	cfg.SSID = cfg.SSID5G
+	return domain.ValidateWifiConfig(cfg, have...)
 }
 
 func (p *apPlan) dropFollower(c domain.WifiConfig) {
@@ -292,6 +333,32 @@ func (u *networkUsecase) planWifiOff(ctx context.Context, row domain.NetworkInte
 			c.Enabled = false
 			p.Rows = append(p.Rows, c)
 		}
+	}
+	return p, nil
+}
+
+// planHomeOff turns every card off that makes a Wi-Fi: with a name for each band
+// there are two that don't know of each other.
+func (u *networkUsecase) planHomeOff(ctx context.Context) (p apPlan, err error) {
+	cfgs, err := u.WifiRepo.List(ctx)
+	if err != nil {
+		return p, err
+	}
+	rows, err := u.IfRepo.List(ctx)
+	if err != nil {
+		return p, err
+	}
+	for _, c := range cfgs {
+		i := slices.IndexFunc(rows, func(r domain.NetworkInterface) bool { return r.ID == c.InterfaceID })
+		if i < 0 || !c.Enabled || c.Mode != "ap" || c.FollowsID != 0 {
+			continue
+		}
+		one, err := u.planWifiOff(ctx, rows[i], c)
+		if err != nil {
+			return p, err
+		}
+		p.names = append(p.names, one.names...)
+		p.Rows, p.Before, p.Release = append(p.Rows, one.Rows...), append(p.Before, one.Before...), append(p.Release, one.Release...)
 	}
 	return p, nil
 }

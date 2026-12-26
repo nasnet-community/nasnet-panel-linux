@@ -8,19 +8,19 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Button } from "@/components/ui/button"
 import { Switch } from "@/components/ui/switch"
 import { useWifiForm } from "@/components/network/use-wifi-form"
-import { wifiOff } from "@/components/network/wifi-changes"
+import { homeWifiOff } from "@/components/network/wifi-changes"
 import { WifiFields } from "@/components/network/wifi-fields"
 import { ChangeDialog } from "@/components/router/change-flow"
-import { TEXT_ACTION } from "@/components/router/parts"
+import { Segment, TEXT_ACTION } from "@/components/router/parts"
 import type { Change } from "@/components/router/use-armed-change"
 import { useWifiPassword } from "@/lib/queries/use-network"
-import { homeState, homeTrouble, joinCode } from "@/lib/wifi"
+import { bandLabel, homeState, homeTrouble, homeTwin, joinCode } from "@/lib/wifi"
 import type { PanelMode } from "@/lib/types/setup"
 import type { NetworkInterfaceView, RadioView } from "@/lib/types/network"
 
 interface Props {
     radio: RadioView
-    /** Every card: a second one can carry the same Wi-Fi. */
+    /** Every card: a second one can have the other band. */
     radios: RadioView[]
     interfaces: NetworkInterfaceView[]
     /** Without a home network there is nothing to join. */
@@ -35,12 +35,20 @@ export function WifiHomeCard({ radio, radios, interfaces, homeOn, devices, mode 
     const made = radio.mode === "ap" && !!radio.config?.ssid
     // on is what somebody chose, is what the router really does
     const on = made && !!radio.config?.enabled
-    const is = made ? homeState(radios, radio) : "off"
-    const trouble = made ? homeTrouble(radios, radio) : []
+    const is = made ? homeState(radios) : "off"
+    const trouble = made ? homeTrouble(radios) : []
     const gone = !radio.phy
+    const twin = homeTwin(radios, radio)
     const password = useWifiPassword(radio.key, made)
-    const code = is === "on" || is === "unknown" ? password.data : undefined
-    const form = useWifiForm(radio, interfaces)
+    // Two names are two codes, and the second password is asked for only with its code
+    const pair = twin ? [radio, twin].sort((a, b) => a.config!.band.localeCompare(b.config!.band)) : []
+    const [picked, setPicked] = useState(radio.key)
+    const shown = pair.find((r) => r.key === picked) ?? radio
+    const second = useWifiPassword(twin?.key, shown === twin)
+    const secret = shown === twin ? second : password
+    const shows = twin ? shown.live.state : is
+    const code = shows === "on" || shows === "unknown" ? secret.data : undefined
+    const form = useWifiForm(radio, { interfaces, twin })
     const [change, setChange] = useState<Change | null>(null)
 
     const save = () => {
@@ -63,7 +71,7 @@ export function WifiHomeCard({ radio, radios, interfaces, homeOn, devices, mode 
                             </p>
                         )}
                     </Swap>
-                    {made && <Switch checked={on} disabled={!homeOn && !on} aria-label={t("wifi.title")} onCheckedChange={(next) => (next ? save() : setChange(wifiOff(radio)))} />}
+                    {made && <Switch checked={on} disabled={!homeOn && !on} aria-label={t("wifi.title")} onCheckedChange={(next) => (next ? save() : setChange(homeWifiOff(form.added)))} />}
                 </div>
                 {trouble.length > 0 && (
                     <Alert variant="warning">
@@ -77,26 +85,29 @@ export function WifiHomeCard({ radio, radios, interfaces, homeOn, devices, mode 
                     {on && <p className="text-sm text-text-secondary">{t("wifi.saveHint")}</p>}
                 </div>
             </form>
-            <Swap as="div" fit on={code ? "code" : is} className="content-center border-border bg-surface-alt p-6 text-center max-lg:border-t lg:border-s">
-                {code
-                    ? (
-                        <div className="grid justify-items-center gap-4">
-                            <div className="rounded-xl border border-border bg-white p-3.5">
-                                <QRCodeSVG value={joinCode({ ...code, hidden: radio.config?.hidden })} size={208} fgColor="#0f172a" bgColor="#ffffff" title={t("wifi.codeFor", { name: code.ssid })} />
+            <div className="grid content-center justify-items-center gap-5 border-border bg-surface-alt p-6 text-center max-lg:border-t lg:border-s">
+                {twin && on && <Segment label={t("wifi.codeOf")} value={shown.key} options={pair.map((r) => ({ value: r.key, label: bandLabel(r.config!.band) }))} onChange={setPicked} />}
+                <Swap as="div" fit on={code ? code.ssid : is}>
+                    {code
+                        ? (
+                            <div className="grid justify-items-center gap-4">
+                                <div className="rounded-xl border border-border bg-white p-3.5">
+                                    <QRCodeSVG value={joinCode({ ...code, hidden: shown.config?.hidden })} size={208} fgColor="#0f172a" bgColor="#ffffff" title={t("wifi.codeFor", { name: code.ssid })} />
+                                </div>
+                                <div>
+                                    <p className="font-semibold">{t("wifi.joinName", { name: code.ssid })}</p>
+                                    <p className="text-sm text-text-secondary">{t("wifi.pointCamera")}</p>
+                                </div>
                             </div>
-                            <div>
-                                <p className="font-semibold">{t("wifi.joinName", { name: code.ssid })}</p>
-                                <p className="text-sm text-text-secondary">{t("wifi.pointCamera")}</p>
+                        )
+                        : (
+                            <div className="grid justify-items-center gap-4">
+                                <span className="grid size-14 place-items-center rounded-full bg-surface-3">{is === "off" || is === "failed" ? <WifiOff aria-hidden className="size-6" /> : <Wifi aria-hidden className="size-6" />}</span>
+                                <p className="max-w-60 text-sm text-text-secondary">{t(!on ? "wifi.codeLater" : shows === "off" || shows === "failed" || shows === "starting" ? "wifi.codeWaits" : secret.isError ? "wifi.codeFailed" : "wifi.codeSoon")}</p>
                             </div>
-                        </div>
-                    )
-                    : (
-                        <div className="grid justify-items-center gap-4">
-                            <span className="grid size-14 place-items-center rounded-full bg-surface-3">{is === "off" || is === "failed" ? <WifiOff aria-hidden className="size-6" /> : <Wifi aria-hidden className="size-6" />}</span>
-                            <p className="max-w-60 text-sm text-text-secondary">{t(!on ? "wifi.codeLater" : is === "off" || is === "failed" || is === "starting" ? "wifi.codeWaits" : password.isError ? "wifi.codeFailed" : "wifi.codeSoon")}</p>
-                        </div>
-                    )}
-            </Swap>
+                        )}
+                </Swap>
+            </div>
             <ChangeDialog change={change} onClose={() => setChange(null)} />
         </section>
     )

@@ -19,6 +19,10 @@ const (
 	KeyIfName   KeyKind = "ifname"
 )
 
+// ExtraWifiPrefix starts the names of the Wi-Fi interfaces hostapd makes for the
+// panel's added networks.
+const ExtraWifiPrefix = "nswifi"
+
 // Interface is one enumerated NIC. Addresses come later from netlink.
 type Interface struct {
 	IfName       string
@@ -82,6 +86,10 @@ func List(o Opts) ([]Interface, error) {
 
 	for _, e := range entries {
 		name := e.Name()
+		// It has its card's permanent MAC, which would take the card its key.
+		if strings.HasPrefix(name, ExtraWifiPrefix) {
+			continue
+		}
 		dir := filepath.Join(base, name)
 
 		in := Interface{

@@ -179,19 +179,6 @@ func (u *networkUsecase) lineAsker() lineAsker {
 	return liveAsker{}
 }
 
-// foundPublicAddrs is what the last look learned, for picking the country.
-func (u *networkUsecase) foundPublicAddrs() []netip.Addr {
-	u.detect.mu.Lock()
-	defer u.detect.mu.Unlock()
-	var out []netip.Addr
-	for _, c := range u.detect.checks {
-		if c.facts.Public.IsValid() {
-			out = append(out, c.facts.Public)
-		}
-	}
-	return out
-}
-
 // detectGate holds the network lock, so a look can't begin inside an apply.
 func (u *networkUsecase) detectGate(ctx context.Context) (func(), error) {
 	deadline := time.Now().Add(detectGateMax)

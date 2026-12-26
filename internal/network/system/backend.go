@@ -85,6 +85,8 @@ type Backend interface {
 	Links(ctx context.Context) ([]string, error)
 	// LinkDel removes a virtual link. Deleting an absent one is a no-op.
 	LinkDel(ctx context.Context, name string) error
+	// BridgeUp makes the bridge if it isn't there, with this address and no other.
+	BridgeUp(ctx context.Context, name, cidr string) error
 	Addrs(ctx context.Context) ([]Addr, error)
 
 	RuleList(ctx context.Context) ([]Rule, error)

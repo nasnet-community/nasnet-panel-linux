@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"fmt"
+	"net/netip"
 	"sort"
 	"time"
 
@@ -36,6 +37,8 @@ type LANDevice struct {
 	// Bits a second right now, to and from the device.
 	RxBps int64 `json:"rx_bps"`
 	TxBps int64 `json:"tx_bps"`
+	// Guest means it is on a guest network, away from the home.
+	Guest bool `json:"guest"`
 	// Online is FDB age against the bridge's own ageing time. Arrivals show up
 	// on the first frame; a departure takes until the entry ages out.
 	Online bool `json:"online"`
@@ -88,22 +91,14 @@ func (u *networkUsecase) listDevices(ctx context.Context) (*LANDeviceList, error
 	}
 	out.Enabled = true
 
-	bridge := lan.BridgeName
-	if bridge == "" {
-		bridge = system.LANBridgeName
-	}
+	nets := u.segments(ctx, lan)
 	src := u.deviceSource()
 
-	ageing, err := src.AgeingSeconds(ctx, bridge)
+	ageing, err := src.AgeingSeconds(ctx, nets[0].bridge)
 	if err != nil || ageing <= 0 {
 		ageing = system.DefaultBridgeAgeingSeconds
 	}
 	out.OfflineAfterSeconds = ageing
-
-	fdb, err := src.FDB(ctx, bridge)
-	if err != nil {
-		return nil, err
-	}
 
 	byMAC := map[string]*LANDevice{}
 	get := func(mac string) *LANDevice {
@@ -116,12 +111,29 @@ func (u *networkUsecase) listDevices(ctx context.Context) (*LANDeviceList, error
 		return d
 	}
 
-	for _, e := range fdb {
-		d := get(e.MAC)
-		age := e.Updated
-		d.LastSeenSeconds = &age
-		d.Port = e.Port
-		d.Online = age < ageing
+	for _, s := range nets {
+		fdb, err := src.FDB(ctx, s.bridge)
+		if err != nil {
+			if s.guest {
+				continue // the home's devices are still right
+			}
+			return nil, err
+		}
+		for _, e := range fdb {
+			d := get(e.MAC)
+			// One that changed networks is on both for a while, the new one is fresher
+			if d.LastSeenSeconds != nil && *d.LastSeenSeconds < e.Updated {
+				continue
+			}
+			age := e.Updated
+			d.LastSeenSeconds = &age
+			d.Port, d.Guest = e.Port, s.guest
+			d.Online = age < ageing
+		}
+	}
+	atGuests := func(ip string) bool {
+		a, err := netip.ParseAddr(ip)
+		return err == nil && len(nets) > 1 && nets[1].net.Contains(a)
 	}
 
 	// Leases name devices and carry the address the box handed out. A lease
@@ -133,6 +145,11 @@ func (u *networkUsecase) listDevices(ctx context.Context) (*LANDeviceList, error
 			if d.Hostname == "" {
 				d.Hostname = l.Hostname
 			}
+			if d.Port == "" {
+				d.Guest = atGuests(l.IP)
+			} else if d.Guest != atGuests(l.IP) {
+				continue // from the network it was on before
+			}
 			expiry := l.Expiry
 			d.LeaseExpiry = &expiry
 			d.IPs = appendIP(d.IPs, l.IP, true)
@@ -142,10 +159,14 @@ func (u *networkUsecase) listDevices(ctx context.Context) (*LANDeviceList, error
 	// Neighbours only fill in addresses, mostly for statics. They say nothing
 	// about liveness: entries go stale within a minute and are never collected
 	// at this scale.
-	if ns, err := src.Neighbours(ctx, bridge); err == nil {
-		out.NeighboursOK = true
+	for _, s := range nets {
+		ns, err := src.Neighbours(ctx, s.bridge)
+		if err != nil {
+			continue
+		}
+		out.NeighboursOK = out.NeighboursOK || !s.guest
 		for _, n := range ns {
-			if d, ok := byMAC[n.MAC]; ok {
+			if d, ok := byMAC[n.MAC]; ok && d.Guest == s.guest {
 				d.IPs = appendIP(d.IPs, n.IP, false)
 			}
 		}

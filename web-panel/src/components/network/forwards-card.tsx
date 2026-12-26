@@ -110,7 +110,7 @@ export function ForwardsCard({ interfaces, mode, home }: Props) {
                 <ForwardDialog
                     forward={open === "new" ? null : open}
                     all={list}
-                    devices={known}
+                    devices={known.filter((d) => !d.guest)}
                     lines={lines}
                     mode={mode}
                     example={home?.split("/")[0].replace(/\d+$/, "20") ?? "10.77.0.20"}

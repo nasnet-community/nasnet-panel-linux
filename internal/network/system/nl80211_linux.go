@@ -64,6 +64,12 @@ func (p *sysfsRadioProber) probeOne(ctx context.Context, phy string) (*RadioCaps
 	caps.SupportsSTA = types[nl80211IftypeStation]
 	caps.MaxAPInterfaces = combos.maxAP
 	caps.APAndSTAConcurrent = combos.apAndSTA
+	dir := filepath.Join(p.sysRoot, "class", "ieee80211", phy)
+	read := func(name string) string {
+		b, _ := os.ReadFile(filepath.Join(dir, name))
+		return strings.TrimSpace(string(b))
+	}
+	caps.MAC, caps.MACMask, caps.MACs = read("macaddress"), read("address_mask"), strings.Fields(read("addresses"))
 
 	chans := parseChannels(out)
 	if len(chans) == 0 {

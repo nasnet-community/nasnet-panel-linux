@@ -3,7 +3,7 @@ import { bandsOf } from "@/lib/wifi"
 import type { NetworkInterfaceView, RadioView } from "@/lib/types/network"
 import type { DetectPort, DetectView, SetupKind, SetupLine, SetupRequest } from "@/lib/types/setup"
 import type { HomeVPNWay, VPNServerRequest } from "@/lib/types/home-vpn"
-import { sameVPS, type Answers, type LineId, type Secrets, type VPNServerAnswer } from "./answers"
+import { sameVPS, wifiNamesOf, type Answers, type LineId, type Secrets, type VPNServerAnswer } from "./answers"
 import {
     byHandConfig, byHandProblems, goodPassword, homeProblem, leases, maskBits, nameTooLong, netOf, overlap, readHome,
     refusedWord, type ByHandField, type Net,
@@ -71,7 +71,7 @@ export interface Model {
     hasRadio: boolean
     /** A card that can join a network, for a line without a cable. */
     joinCard: (id: LineId) => RadioView | null
-    wifi: { ssid: string; both: boolean } | null
+    wifi: { ssid: string; names: string[]; both: boolean } | null
     /** The names this router makes now. */
     wifiNames: string[]
     wifiProblem: WifiProblem | null
@@ -112,11 +112,13 @@ function cardFor(radios: RadioView[], a: Answers, id: LineId, lines: LineId[]): 
     return pick(id, lines.includes(them) && a[them].via === "wifi" ? pick(them, null) : null)
 }
 
-function wifiProblemOf(a: Answers, psk: string, have: string[]): WifiProblem | null {
-    const ssid = a.wifi.ssid.trim()
-    if (!ssid) return "name"
-    if (refusedWord(ssid, have)) return "word"
-    if (nameTooLong(ssid)) return "long"
+/** The first word that gives something away, in any of the names. */
+export const wordIn = (names: string[], have: string[]) => names.map((name) => refusedWord(name, have)).find(Boolean) ?? null
+
+function wifiProblemOf(a: Answers, names: string[], psk: string, have: string[]): WifiProblem | null {
+    if (!a.wifi.ssid.trim()) return "name"
+    if (wordIn(names, have)) return "word"
+    if (names.some(nameTooLong)) return "long"
     if (psk) return goodPassword(psk) ? null : "short"
     if (a.wifi.known) return null
     return a.typed.psk ? "again" : "password"
@@ -218,6 +220,9 @@ export function buildModel(a: Answers, s: Secrets, known: Known, names: Record<L
 
     const wifiNames = radios.flatMap((r) => (r.config?.mode === "ap" && r.config.ssid ? [r.config.ssid] : []))
 
+    const both = a.wifi.both && !!card?.can_both_bands
+    const ssids = wifiNamesOf({ ...a.wifi, both })
+
     return {
         setup,
         lines,
@@ -231,9 +236,9 @@ export function buildModel(a: Answers, s: Secrets, known: Known, names: Record<L
         card,
         hasRadio: radios.some((r) => r.phy),
         joinCard: (id) => cardOf[id],
-        wifi: card && !a.wifi.off ? { ssid: a.wifi.ssid.trim(), both: a.wifi.both && !!card.can_both_bands } : null,
+        wifi: card && !a.wifi.off ? { ssid: ssids[0], names: ssids, both } : null,
         wifiNames,
-        wifiProblem: card && !a.wifi.off ? wifiProblemOf(a, s.psk, wifiNames) : null,
+        wifiProblem: card && !a.wifi.off ? wifiProblemOf(a, ssids, s.psk, wifiNames) : null,
         vpnMissing: a.vpn.source === "own" && !s.vpn && !a.vpn.known,
         vpnServer,
         steps: FORM_STEPS.filter((step) => (step !== "wifi" || card !== null) && (step !== "vpnServer" || vpnServer !== null)),
@@ -301,7 +306,7 @@ export function toRequest(a: Answers, s: Secrets, m: Model, requestId: string, c
                   ssid: m.wifi.ssid,
                   psk: s.psk,
                   both_bands: m.wifi.both,
-                  ...(a.wifi.country ? { country: a.wifi.country } : {}),
+                  ...(m.wifi.names.length > 1 ? { ssid_5g: m.wifi.names[1] } : {}),
               }
             : null,
         vpn: own ? { source: "own", text: s.vpn, name: a.vpn.name } : { source: "nasnet" },

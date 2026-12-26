@@ -10,6 +10,29 @@ import (
 // never a port, so it can never hold a role.
 const ManagedBridgeName = "lan0"
 
+// GuestBridgeName joins the guest networks. They have addresses of their own, away
+// from everything at home.
+const GuestBridgeName = "nsguest0"
+
+// IsOwnBridge says whether nasnet made this bridge.
+func IsOwnBridge(ifName string) bool {
+	return ifName == ManagedBridgeName || ifName == GuestBridgeName
+}
+
+// Tried in this order. The first is what nearly every router gets.
+var guestCIDRs = []string{"10.79.0.1/24", "172.30.79.1/24", "192.168.179.1/24", "10.179.0.1/24"}
+
+// GuestCIDR is this router's address for its guests: always the same for the same
+// home, and clear of its networks. Empty when nothing is free.
+func GuestCIDR(lan LANConfig, rows []NetworkInterface, mgmtCIDR string) string {
+	for _, c := range guestCIDRs {
+		if !overlaps(c, lan.CIDR) && !Rejected(ValidateLANConfig(LANConfig{CIDR: c}, rows, mgmtCIDR)) {
+			return c
+		}
+	}
+	return ""
+}
+
 // LANConfig is the client facing segment
 type LANConfig struct {
 	ID     uint `gorm:"primarykey" json:"id"`
@@ -44,9 +67,8 @@ type WifiConfig struct {
 	// PSK is stored as written. Treat like other secrets: never logged, never
 	// returned by a list endpoint.
 	PSK string `json:"-"`
-	// CountryCode is mandatory before hostapd starts: the default regdomain
-	// "00" marks nearly all 5 GHz NO_IR and hostapd dies with "Channel N
-	// (primary) not allowed for AP mode".
+	// CountryCode is the one the panel sets, or on a row from before that the one
+	// somebody chose. Nobody is asked for it or for the channel.
 	CountryCode string `json:"country_code"`
 	Band        string `gorm:"not null;default:'2g'" json:"band"`
 	Channel     int    `gorm:"not null;default:0" json:"channel"`
@@ -56,6 +78,8 @@ type WifiConfig struct {
 	// That radio's own row names this one in FollowsID.
 	BothBands bool `gorm:"not null;default:false" json:"both_bands"`
 	FollowsID uint `gorm:"not null;default:0" json:"follows_id"`
+	// SSID5G asks for a name of its own on 5 GHz. The second card's row keeps it.
+	SSID5G string `gorm:"-" json:"-"`
 
 	CreatedAt time.Time      `json:"created_at"`
 	UpdatedAt time.Time      `json:"updated_at"`

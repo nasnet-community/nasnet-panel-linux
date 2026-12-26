@@ -116,6 +116,10 @@ type Snapshot struct {
 	WifiCaptured bool                `json:"wifi_captured,omitempty"`
 	WifiConfigs  []domain.WifiConfig `json:"wifi_configs,omitempty"`
 	WifiPSKs     []string            `json:"wifi_psks,omitempty"`
+	// WifiNetworks are the networks next to the home's own, kept the same way.
+	WifiNetworksCaptured bool                 `json:"wifi_networks_captured,omitempty"`
+	WifiNetworks         []domain.WifiNetwork `json:"wifi_networks,omitempty"`
+	WifiNetworkPSKs      []string             `json:"wifi_network_psks,omitempty"`
 
 	Host *HostState `json:"host,omitempty"`
 
@@ -149,6 +153,9 @@ type Snapshotter struct {
 	// And the wifi rows. Both nil is fine: older snapshots have no wifi either.
 	CaptureWifi func(context.Context) ([]domain.WifiConfig, error)
 	RestoreWifi func(context.Context, []domain.WifiConfig) error
+
+	CaptureWifiNetworks func(context.Context) ([]domain.WifiNetwork, error)
+	RestoreWifiNetworks func(context.Context, []domain.WifiNetwork) error
 	// RestorePanelAccess opens or closes the panel's login, as it was before a setup.
 	RestorePanelAccess func(context.Context, bool) error
 	// What only a setup changes on the VPN side.
@@ -252,6 +259,16 @@ func (s *Snapshotter) Capture(ctx context.Context, tables []int) (*Snapshot, err
 			snap.WifiPSKs = append(snap.WifiPSKs, rows[i].PSK)
 		}
 	}
+	if s.CaptureWifiNetworks != nil {
+		rows, err := s.CaptureWifiNetworks(ctx)
+		if err != nil {
+			return nil, fmt.Errorf("capture the added wifi networks: %w", err)
+		}
+		snap.WifiNetworks, snap.WifiNetworksCaptured = rows, true
+		for i := range rows {
+			snap.WifiNetworkPSKs = append(snap.WifiNetworkPSKs, rows[i].PSK)
+		}
+	}
 	if snap.Host, err = s.captureHost(ctx); err != nil {
 		return nil, fmt.Errorf("snapshot the services: %w", err)
 	}
@@ -301,6 +318,11 @@ func LoadSnapshot(path string) (*Snapshot, error) {
 			snap.WifiConfigs[i].PSK = snap.WifiPSKs[i]
 		}
 	}
+	for i := range snap.WifiNetworks {
+		if i < len(snap.WifiNetworkPSKs) {
+			snap.WifiNetworks[i].PSK = snap.WifiNetworkPSKs[i]
+		}
+	}
 	if snap.Version != snapshotVersion {
 		return nil, fmt.Errorf("snapshot version %d, this build understands %d",
 			snap.Version, snapshotVersion)
@@ -328,6 +350,13 @@ func (s *Snapshotter) Restore(ctx context.Context, snap *Snapshot) error {
 	restoreDir(s.Paths.NetplanDir, snap.NetplanFiles, snap.NetplanModes)
 	restoreDir(s.Paths.SysctlDir, snap.SysctlFiles, snap.SysctlModes)
 	restoreDir(s.Paths.RTTablesDir, snap.RTTablesFiles, snap.RTTablesModes)
+	// A Wi-Fi network may only be on the air while the rules that keep it on its own
+	// way out are there, and those go back first. hostapd starts again at the end.
+	if snap.Host != nil && servesRouted(s.Paths) {
+		if err := s.Host.withDefaults().Systemctl(ctx, "stop", "hostapd"); err != nil {
+			errs = append(errs, fmt.Sprintf("stop the wifi: %v", err))
+		}
+	}
 	restoreDir(s.Paths.HostapdDir, snap.HostapdFiles, snap.HostapdModes)
 
 	// The takeover deleted netplan's generated units; putting the YAML back does
@@ -359,6 +388,11 @@ func (s *Snapshotter) Restore(ctx context.Context, snap *Snapshot) error {
 	if snap.WifiCaptured && s.RestoreWifi != nil {
 		if err := s.RestoreWifi(ctx, snap.WifiConfigs); err != nil {
 			errs = append(errs, fmt.Sprintf("restore the wifi rows: %v", err))
+		}
+	}
+	if snap.WifiNetworksCaptured && s.RestoreWifiNetworks != nil {
+		if err := s.RestoreWifiNetworks(ctx, snap.WifiNetworks); err != nil {
+			errs = append(errs, fmt.Sprintf("restore the added wifi networks: %v", err))
 		}
 	}
 	var iwdChanged bool
@@ -416,6 +450,11 @@ func (s *Snapshotter) Restore(ctx context.Context, snap *Snapshot) error {
 			if err := s.Nft.Teardown(ctx); err != nil {
 				errs = append(errs, fmt.Sprintf("nft teardown: %v", err))
 			}
+		}
+	}
+	if st := snap.NftState; filtered && st != nil && st.Guest != nil {
+		if err := s.Backend.BridgeUp(ctx, st.Guest.BridgeName, st.Guest.CIDR()); err != nil {
+			errs = append(errs, fmt.Sprintf("restore the guest network: %v", err))
 		}
 	}
 	if h := snap.Host; h != nil && filtered && h.Sysctls[ipForward] != "" && h.Sysctls[ipForward] != "0" {

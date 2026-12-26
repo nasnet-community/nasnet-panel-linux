@@ -41,7 +41,7 @@ export function StepApply({ run, model: m, answers, secrets, handover, lost }: A
             case "home":
                 return homePorts ? <><Mono>{m.home.address}</Mono> {t("apply.homeOn", { ports: homePorts })}</> : <Mono>{m.home.address}</Mono>
             case "wifi":
-                return <bdi>{m.wifi?.ssid}</bdi>
+                return <bdi>{m.wifi?.names.join(", ")}</bdi>
             default:
                 return t("apply.pageText")
         }

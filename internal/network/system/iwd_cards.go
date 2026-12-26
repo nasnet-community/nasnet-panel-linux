@@ -154,8 +154,9 @@ func radioLinks() map[string]string {
 	}
 	links, _ := filepath.Glob(filepath.Join(sysClass, "net", "*", "phy80211", "name"))
 	for _, l := range links {
-		if b, err := os.ReadFile(l); err == nil {
-			out[strings.TrimSpace(string(b))] = filepath.Base(filepath.Dir(filepath.Dir(l)))
+		name := filepath.Base(filepath.Dir(filepath.Dir(l)))
+		if b, err := os.ReadFile(l); err == nil && !IsExtra(name) {
+			out[strings.TrimSpace(string(b))] = name
 		}
 	}
 	return out

@@ -261,5 +261,6 @@
   "whatStart": "the start",
   "whatCall": "the call to port {{n}}",
   "whatLastCheck": "the last check",
-  "whatFirstLook": "the first look"
+  "whatFirstLook": "the first look",
+  "wifiTaken": "This router already has a Wi-Fi with this name. Choose another one."
 }

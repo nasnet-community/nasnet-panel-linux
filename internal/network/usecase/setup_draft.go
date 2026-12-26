@@ -60,6 +60,8 @@ type setupDraft struct {
 	// apPair is the second card, when the home Wi-Fi runs on both bands.
 	apPair *domain.NetworkInterface
 	wifi   []domain.WifiConfig
+	// addedWifi are the names of the networks next to the home's own
+	addedWifi []string
 	// found is what the search saw on ports that have no address of their own.
 	found map[uint]netip.Prefix
 
@@ -143,6 +145,9 @@ func (u *networkUsecase) draftSetup(ctx context.Context, req domain.SetupRequest
 	}
 	d := &setupDraft{req: req, rows: in.Rows, in: in, verdicts: []domain.Verdict{},
 		panelURLs: []string{}, used: map[uint]string{}, found: u.foundNets()}
+	if d.addedWifi, err = u.addedNames(ctx, 0); err != nil {
+		return nil, err
+	}
 	if d.wifi, err = u.WifiRepo.List(ctx); err != nil {
 		return nil, err
 	}
@@ -257,7 +262,7 @@ func (d *setupDraft) port(id uint, field, use string, role domain.InterfaceRole)
 	switch {
 	case !row.Present:
 		d.reject(ruleSetupPort, field, "%s is not in this router right now.", name)
-	case row.IfName == domain.ManagedBridgeName || !domain.SourceAllows(source, role) ||
+	case domain.IsOwnBridge(row.IfName) || !domain.SourceAllows(source, role) ||
 		(row.Ephemeral && role != domain.RoleWAN) || row.MasterID != nil && !d.known(*row.MasterID):
 		d.reject(ruleSetupPort, field, "%s can't be used for %s.", name, use)
 	case isRadio(*row) && role == domain.RoleWAN && !(d.in.IWDInstalled && d.in.RadioSupportsSTA[row.Phy()]):
@@ -665,25 +670,35 @@ func (d *setupDraft) takeWifi() {
 	if s := d.wifiOf(row.ID); s != nil {
 		cfg = *s
 		if s.Mode != "ap" {
-			cfg.CountryCode, cfg.Hidden = "", false
+			cfg.Hidden = false
 		}
 		cfg.BothBands = w.BothBands
 	}
-	// The wizard asks for neither, so the apply takes what the card can do in this country
-	cfg.Band, cfg.Channel = "", 0
+	cfg.Band = "" // the wizard doesn't ask, so the apply takes what the card can do
 	if w.PSK != "" {
 		psk = w.PSK
 	}
 	cfg.Mode, cfg.SSID, cfg.PSK, cfg.Enabled = "ap", strings.TrimSpace(w.SSID), psk, true
-	if code := strings.ToUpper(strings.TrimSpace(w.Country)); !system.RegDomainIsUnset(code) {
-		if !countryCode.MatchString(code) {
-			d.reject(ruleSetupWifi, "wifi.country", "Choose the country this router is in.")
-		}
-		cfg.CountryCode = code
+	if w.BothBands {
+		cfg.SSID5G = strings.TrimSpace(w.SSID5G)
 	}
 
 	check := cfg
-	check.CountryCode, check.Band = DomesticCountry, "2g" // both picked later
+	check.CountryCode, check.Band = system.APCountry, "2g" // the band is picked later
+	if slices.Contains(d.addedWifi, cfg.SSID) || slices.Contains(d.addedWifi, cfg.SSID5G) {
+		d.reject(ruleSetupWifi, "wifi.ssid", "This router already has a Wi-Fi with this name. Choose another one.")
+	}
+	if cfg.SSID5G != "" {
+		for _, v := range ssid5GVerdicts(check, apNames(d.wifi)...) {
+			switch v.Rule {
+			case "V38":
+				d.reject(ruleSetupWifi, "wifi.ssid", "This name is too long.")
+			case "WIFI_name":
+				v.Field = "wifi.ssid"
+				d.verdicts = append(d.verdicts, v)
+			}
+		}
+	}
 	for _, v := range domain.ValidateWifiConfig(check, apNames(d.wifi)...) {
 		switch {
 		case v.Rule == "V38" && cfg.SSID == "":
@@ -723,13 +738,12 @@ func (u *networkUsecase) takeSecondRadio(ctx context.Context, d *setupDraft) err
 			own = c
 		}
 	}
-	countrySet := !system.RegDomainIsUnset(d.in.CountryCode) &&
-		(d.ap.CountryCode == "" || d.ap.CountryCode == d.in.CountryCode)
+	countrySet := cardsSettled(d.in.CountryCode)
 	var had domain.WifiConfig
 	if s := d.wifiOf(d.apRow.ID); s != nil {
 		had = *s
 	}
-	band, _ := bandFor(own, had, countrySet) // as the apply will, or it could take another card
+	band := bandFor(own, had, countrySet) // as the apply will, or it could take another card
 	pair, ok := bandPartner(d.rowsAfter(), caps, *d.apRow, own, system.Band(band), countrySet)
 	if !ok {
 		d.reject(ruleSetupWifi, "wifi.both_bands", bothBandsNeed)

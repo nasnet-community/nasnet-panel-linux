@@ -190,10 +190,13 @@ func (s *Snapshotter) restoreHostFirst(ctx context.Context, h *HostState) (iwdCh
 func (s *Snapshotter) restoreHostLast(ctx context.Context, snap *Snapshot, iwdChanged bool) []error {
 	h, tools := snap.Host, s.Host.withDefaults()
 	var errs []error
-	if !slices.Contains(h.Links, LANBridgeName) {
-		if now, err := s.Backend.Links(ctx); err == nil && slices.Contains(now, LANBridgeName) {
-			if err := s.Backend.LinkDel(ctx, LANBridgeName); err != nil {
-				errs = append(errs, fmt.Errorf("remove %s: %w", LANBridgeName, err))
+	for _, bridge := range []string{LANBridgeName, GuestBridgeName} {
+		if slices.Contains(h.Links, bridge) {
+			continue
+		}
+		if now, err := s.Backend.Links(ctx); err == nil && slices.Contains(now, bridge) {
+			if err := s.Backend.LinkDel(ctx, bridge); err != nil {
+				errs = append(errs, fmt.Errorf("remove %s: %w", bridge, err))
 			}
 		}
 	}

@@ -72,8 +72,6 @@ export function WifiCardsCard({ radios, interfaces, main, note }: { radios: Radi
     const [open, setOpen] = useState<string | null>(null)
     const shown = radios.find((r) => r.key === open)
 
-    // the cards above say why for the home Wi-Fi and for the lines
-    const alone = (r: RadioView) => r.live.state === "failed" && r.mode === "ap" && r.config?.ssid !== main?.config?.ssid
     const does = (r: RadioView) => {
         const on = r.live.state === "on"
         if (!r.interface_id) return t("wifi.cardNew")
@@ -92,13 +90,13 @@ export function WifiCardsCard({ radios, interfaces, main, note }: { radios: Radi
                         </span>
                         <div className="min-w-0 flex-1">
                             <p className="font-medium">{does(r)}</p>
-                            {TONES[r.live.state] && <Status tone={TONES[r.live.state]!} word={t(r.mode === "station" && r.live.state === "failed" ? "wifi.notConnected" : `wifi.word.${r.live.state}`)}>{alone(r) && wifiWhy(r)}</Status>}
+                            {TONES[r.live.state] && <Status tone={TONES[r.live.state]!} word={t(r.mode === "station" && r.live.state === "failed" ? "wifi.notConnected" : `wifi.word.${r.live.state}`)} />}
                             {r.phy && <p className="text-text-secondary">
                                 {t(r.supports_ap && r.supports_sta ? "wifi.canBoth" : r.supports_ap ? "wifi.canMake" : "wifi.canJoin", { bands: bandsOf(r).map((b) => bandLabel(b)).join(t("lines.comma")) })}
-                                {r.supports_ap && <> {t(r.sae_supported ? "wifi.wpa3" : "wifi.wpa2")}</>}
+                                {r.supports_ap && <> {t(r.sae_supported ? "wifi.wpa3" : "wifi.wpa2")} {t("wifi.sends", { count: Math.max(r.max_networks ?? 1, 1) })}</>}
                             </p>}
                         </div>
-                        {r.mode === "ap" && r !== main && !r.config?.follows_id && (
+                        {r.mode === "ap" && r.phy && r !== main && !r.config?.follows_id && (
                             <TextAction aria-label={t("lines.changeName", { name: r.if_name })} onClick={() => setOpen(r.key)}>{t("lines.change")}</TextAction>
                         )}
                     </li>

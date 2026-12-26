@@ -46,6 +46,15 @@ type WifiNow struct {
 // WifiWatch answers for a page that asks every few seconds.
 type WifiWatch interface {
 	Now(ctx context.Context) WifiNow
+	// Clients are the devices on one of our networks.
+	Clients(ctx context.Context, ifName string) []WifiClient
+}
+
+// WifiClient is a device in the kernel's own words.
+type WifiClient struct {
+	MAC       string
+	SignalDBm int
+	Seconds   int
 }
 
 const (
@@ -86,6 +95,43 @@ func (w *wifiWatch) Now(ctx context.Context) WifiNow {
 	}
 	w.last, w.at = now, time.Now()
 	return now
+}
+
+func (w *wifiWatch) Clients(ctx context.Context, ifName string) []WifiClient {
+	ctx, cancel := context.WithTimeout(ctx, wifiLookTime)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "iw", "dev", ifName, "station", "dump").Output()
+	if err != nil {
+		return nil // it isn't on the air
+	}
+	return parseStationDump(string(out))
+}
+
+// parseStationDump reads `iw dev X station dump`.
+func parseStationDump(out string) []WifiClient {
+	var all []WifiClient
+	for line := range strings.Lines(out) {
+		if rest, ok := strings.CutPrefix(line, "Station "); ok {
+			mac, _, _ := strings.Cut(rest, " ")
+			all = append(all, WifiClient{MAC: strings.ToLower(mac), SignalDBm: -100})
+			continue
+		}
+		key, val, ok := strings.Cut(strings.TrimSpace(line), ":")
+		f := strings.Fields(val)
+		if !ok || len(all) == 0 || len(f) == 0 {
+			continue
+		}
+		c := &all[len(all)-1]
+		switch key {
+		case "signal":
+			if n, err := strconv.Atoi(f[0]); err == nil {
+				c.SignalDBm = n
+			}
+		case "connected time":
+			c.Seconds, _ = strconv.Atoi(f[0])
+		}
+	}
+	return all
 }
 
 func uptime() time.Duration {
@@ -193,6 +239,11 @@ func stationsOf(objects map[dbus.ObjectPath]map[string]map[string]dbus.Variant) 
 }
 
 // FakeWifiWatch is the in-memory WifiWatch for tests.
-type FakeWifiWatch struct{ Is WifiNow }
+type FakeWifiWatch struct {
+	Is WifiNow
+	On map[string][]WifiClient
+}
+
+func (f *FakeWifiWatch) Clients(_ context.Context, ifName string) []WifiClient { return f.On[ifName] }
 
 func (f *FakeWifiWatch) Now(context.Context) WifiNow { return f.Is }

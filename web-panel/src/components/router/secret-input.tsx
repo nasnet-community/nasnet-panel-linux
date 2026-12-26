@@ -5,9 +5,9 @@ import { Input } from "@/components/ui/input"
 import { cn } from "@/lib/utils"
 
 /** A password that can be looked at. */
-export function SecretInput({ className, ...props }: React.ComponentProps<typeof Input>) {
+export function SecretInput({ className, open = false, ...props }: React.ComponentProps<typeof Input> & { open?: boolean }) {
     const { t } = useTranslation("router")
-    const [seen, setSeen] = useState(false)
+    const [seen, setSeen] = useState(open)
     const Icon = seen ? EyeOff : Eye
     return (
         <div className="relative" dir="ltr">

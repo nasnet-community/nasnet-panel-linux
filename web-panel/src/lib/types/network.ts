@@ -171,6 +171,8 @@ export interface LANDevice {
     lease_expiry?: string
     /** "" while it is away. */
     by?: "cable" | "wifi" | ""
+    /** On a guest Wi-Fi, away from the home. */
+    guest?: boolean
     /** Bits per second right now. */
     rx_bps?: number
     tx_bps?: number
@@ -341,9 +343,7 @@ export interface WifiConfigView {
     interface_id: number
     mode: "ap" | "station"
     ssid: string
-    country_code: string
     band: WifiBand
-    channel: number
     hidden: boolean
     enabled: boolean
     both_bands?: boolean
@@ -354,7 +354,7 @@ export interface WifiConfigView {
 /** What a Wi-Fi card really does, next to what was saved for it. */
 export interface WifiLive {
     state: "on" | "starting" | "failed" | "off" | "unknown"
-    reason: "" | "unplugged" | "not_started" | "out_of_reach" | "refused" | "no_home"
+    reason: "" | "unplugged" | "not_started" | "out_of_reach" | "refused" | "no_home" | "no_room"
     /** The name it sends out, or the network it is on. */
     network: string
 }
@@ -370,8 +370,10 @@ export interface RadioView {
     supports_ap: boolean
     supports_sta: boolean
     bands: Partial<Record<WifiBand, WifiChannel[]>>
-    country_code: string
-    country_code_set: boolean
+    /** Bands it can make a network on. */
+    ap_bands?: WifiBand[]
+    /** How many names it can send at once. */
+    max_networks?: number
     ax_supported: boolean
     /** WPA3 transition mode, decided by the installed hostapd binary. */
     sae_supported: boolean
@@ -396,12 +398,44 @@ export interface WifiAPRequest {
     ssid: string
     /** Empty on an edit keeps the stored one. */
     psk: string
-    /** Empty, like channel 0, means the panel picks. */
-    country_code: string
     band: WifiBand
-    channel: number
     hidden: boolean
     both_bands?: boolean
+    /** A name of its own for 5 GHz. The other one is then only on 2.4. */
+    ssid_5g?: string
+}
+
+/** Where the traffic of an added network goes: like the home, only over the VPN, or only over the domestic line. */
+export type WifiRoute = "split" | "vpn" | "domestic"
+
+export interface AddedWifiRequest {
+    ssid: string
+    band: "2g" | "5g" | "both"
+    route: WifiRoute
+    hidden: boolean
+    /** Its devices get the internet and nothing at home. */
+    guest: boolean
+    enabled: boolean
+}
+
+/** A network next to the home's own, on the same cards. */
+export interface AddedWifi extends AddedWifiRequest {
+    id: number
+    live: WifiLive
+    /** The bands it is really sent on. */
+    on_air: WifiBand[]
+}
+
+export interface WifiClient {
+    mac: string
+    name: string
+    ip: string
+    network: string
+    band: WifiBand
+    /** 0 to 100. */
+    signal: number
+    signal_dbm: number
+    seconds: number
 }
 
 export interface PortMapRule {

@@ -46,6 +46,45 @@ func (b *netlinkBackend) LinkDel(_ context.Context, name string) error {
 	return nil
 }
 
+func (b *netlinkBackend) BridgeUp(_ context.Context, name, cidr string) error {
+	want, err := netlink.ParseAddr(cidr)
+	if err != nil {
+		return fmt.Errorf("address %s: %w", cidr, err)
+	}
+	link, err := netlink.LinkByName(name)
+	if missing := (netlink.LinkNotFoundError{}); errors.As(err, &missing) {
+		if err := netlink.LinkAdd(&netlink.Bridge{LinkAttrs: netlink.LinkAttrs{Name: name}}); err != nil {
+			return fmt.Errorf("add bridge %s: %w", name, err)
+		}
+		link, err = netlink.LinkByName(name)
+	}
+	if err != nil {
+		return fmt.Errorf("link %s: %w", name, err)
+	}
+	if link.Type() != "bridge" {
+		return fmt.Errorf("%s is no bridge", name)
+	}
+	have, err := netlink.AddrList(link, unix.AF_INET)
+	if err != nil {
+		return fmt.Errorf("addresses of %s: %w", name, err)
+	}
+	for i := range have {
+		if have[i].Equal(*want) {
+			continue
+		}
+		if err := netlink.AddrDel(link, &have[i]); err != nil {
+			return fmt.Errorf("take %s from %s: %w", have[i].IPNet, name, err)
+		}
+	}
+	if err := netlink.AddrReplace(link, want); err != nil {
+		return fmt.Errorf("give %s to %s: %w", cidr, name, err)
+	}
+	if err := netlink.LinkSetUp(link); err != nil {
+		return fmt.Errorf("start %s: %w", name, err)
+	}
+	return nil
+}
+
 func (b *netlinkBackend) Addrs(context.Context) ([]Addr, error) {
 	links, err := netlink.LinkList()
 	if err != nil {

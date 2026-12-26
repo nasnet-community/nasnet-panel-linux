@@ -25,24 +25,6 @@ func TestWantsLANMemberUnit_SkipsRadios(t *testing.T) {
 	}
 }
 
-func TestRadioView_CarriesTheCapabilityAndTheCountryState(t *testing.T) {
-	v := RadioView{
-		Phy: "phy0", IfName: "wlp3s0", Role: "unassigned",
-		SupportsAP: true, SupportsSTA: true,
-		CountryCode: "", CountryCodeSet: false,
-		Bands: map[system.Band][]system.Channel{
-			system.Band2G: {{Number: 6, FreqMHz: 2437}},
-			system.Band5G: {{Number: 36, FreqMHz: 5180, NoIR: true}},
-		},
-	}
-	if v.CountryCodeSet {
-		t.Error("an empty country code must not report as set")
-	}
-	if !v.SupportsAP || !v.SupportsSTA {
-		t.Error("capability lost")
-	}
-}
-
 func TestRadios_ReportsTheSiblingRole(t *testing.T) {
 	v := RadioView{Phy: "phy0", SiblingRole: "wan"}
 	if v.SiblingRole != "wan" {

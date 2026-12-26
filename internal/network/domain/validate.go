@@ -164,7 +164,7 @@ func Validate(in ValidationInput) []Verdict {
 	}
 	// V3 — and the bridge nasnet creates is not a port. Giving it a role would
 	// enslave it to itself and strip the address dnsmasq binds.
-	if target.IfName == ManagedBridgeName && in.Req.Role != RoleUnassigned {
+	if IsOwnBridge(target.IfName) && in.Req.Role != RoleUnassigned {
 		reject("V3", "%s is the bridge nasnet creates for the LAN, not a port; "+
 			"assign the port you want on the LAN instead", target.IfName)
 		return vs

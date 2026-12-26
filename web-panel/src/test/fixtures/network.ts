@@ -81,10 +81,11 @@ export const forward = (over: Partial<PortForward> = {}): PortForward => ({
 const channel = (number: number, freq_mhz: number) => ({ number, freq_mhz, no_ir: false, radar: false, disabled_by_regdomain: false })
 /** What a card does when it does what was saved for it. */
 const works = (config: RadioView["config"]): WifiLive => (config?.enabled ? { state: "on", reason: "", network: config.ssid } : { state: "off", reason: "", network: "" })
-const homeWifi: RadioView["config"] = { id: 1, interface_id: 5, mode: "ap", ssid: "Rahimi Home", country_code: "DE", band: "5g", channel: 36, hidden: true, enabled: true, both_bands: true, follows_id: 0 }
+const homeWifi: RadioView["config"] = { id: 1, interface_id: 5, mode: "ap", ssid: "Rahimi Home", band: "5g", hidden: true, enabled: true, both_bands: true, follows_id: 0 }
 export const radio = (over: Partial<RadioView> = {}): RadioView => ({
     phy: "phy0", if_name: "wlp5s0", key: "k5", interface_id: 5, role: "lan_member", mode: "ap", supports_ap: true, supports_sta: true,
-    bands: { "2g": [channel(1, 2412), channel(6, 2437)], "5g": [channel(36, 5180), channel(40, 5200)] }, country_code: "DE", country_code_set: true,
+    bands: { "2g": [channel(1, 2412), channel(6, 2437)], "5g": [channel(36, 5180), channel(40, 5200)] },
+    ap_bands: ["2g", "5g"], max_networks: 4,
     ax_supported: true, sae_supported: true, sibling_role: "", can_both_bands: true,
     config: homeWifi,
     live: works("config" in over ? over.config : homeWifi),
@@ -107,6 +108,8 @@ export const networkAnswers = {
     "GET /network/portmap/status": { enabled: false, wans: [] },
     "GET /network/wifi/radios": [radio()],
     "GET /network/wifi/k5/password": { ssid: "Rahimi Home", psk: "blue-kettle-42" },
+    "GET /network/wifi-networks": [],
+    "GET /network/wifi-networks/clients": [],
     "POST /network/plan": { ops: [], verdicts: [] },
     "POST /network/confirm": null,
     "POST /network/rollback": null,

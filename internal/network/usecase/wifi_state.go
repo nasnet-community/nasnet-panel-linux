@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
@@ -151,8 +152,8 @@ func (u *networkUsecase) addLive(ctx context.Context, views []RadioView, rows []
 	return views
 }
 
-// homeWifi is the name of the home's own Wi-Fi and how it is. Two cards can
-// carry it; one that works is enough for the home to have Wi-Fi.
+// homeWifi is the name of the home's own Wi-Fi, or its two names, and how it is.
+// Two cards can carry it; one that works is enough for the home to have Wi-Fi.
 func (u *networkUsecase) homeWifi(ctx context.Context) (string, WifiLive) {
 	best := WifiLive{State: WifiOff}
 	if u.WifiRepo == nil || u.IfRepo == nil {
@@ -160,31 +161,27 @@ func (u *networkUsecase) homeWifi(ctx context.Context) (string, WifiLive) {
 	}
 	cfgs, _ := u.WifiRepo.List(ctx)
 	rows, _ := u.IfRepo.List(ctx)
-	name := ""
+	var names []string
 	var now system.WifiNow
-	rank := []string{WifiOff, WifiFailed, WifiUnknown, WifiStarting, WifiOn}
 	for i := range cfgs {
 		c := &cfgs[i]
 		if !c.Enabled || c.Mode != "ap" {
 			continue
 		}
-		if name == "" {
-			name, now = c.SSID, u.wifiNow(ctx)
+		if len(names) == 0 {
+			now = u.wifiNow(ctx)
 		}
-		if c.SSID != name {
-			continue
+		if !slices.Contains(names, c.SSID) {
+			names = append(names, c.SSID)
 		}
 		for _, r := range rows {
 			if r.ID != c.InterfaceID {
 				continue
 			}
-			if live := u.wifiLive(ctx, r, c, now); slices.Index(rank, live.State) > slices.Index(rank, best.State) ||
-				best.Reason == "" && best.State == live.State {
-				best = live
-			}
+			best = better(best, u.wifiLive(ctx, r, c, now))
 		}
 	}
-	return name, best
+	return strings.Join(names, ", "), best
 }
 
 // makesHomeWifi: this card should be sending out the home's Wi-Fi.

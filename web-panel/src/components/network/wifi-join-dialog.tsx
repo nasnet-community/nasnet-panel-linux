@@ -5,12 +5,12 @@ import { Reveal } from "@/components/motion"
 import { Button } from "@/components/ui/button"
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog"
 import { Input } from "@/components/ui/input"
+import { SignalBars } from "@/components/network/signal-bars"
 import { joinNetwork } from "@/components/network/wifi-changes"
 import { ChangeFlow } from "@/components/router/change-flow"
 import { Field } from "@/components/router/parts"
 import { SecretInput } from "@/components/router/secret-input"
 import type { Change } from "@/components/router/use-armed-change"
-import { signalBars } from "@/lib/api/network"
 import { useScanWifi } from "@/lib/queries/use-network"
 import { toast } from "@/lib/toast"
 import { cn } from "@/lib/utils"
@@ -53,7 +53,7 @@ export function WifiJoinDialog({ radio, onClose }: { radio: RadioView; onClose: 
                                             className={cn("flex min-h-11 w-full items-center gap-3 px-3 text-start text-sm hover:bg-accent focus-visible:bg-accent focus-visible:outline-none", n.ssid === ssid && "bg-accent font-semibold")}
                                             onClick={() => { setSsid(n.ssid); setPsk("") }}
                                         >
-                                            <Bars dbm={n.signal_dbm} />
+                                            <SignalBars dbm={n.signal_dbm} />
                                             <span className="min-w-0 flex-1 truncate"><bdi>{n.ssid}</bdi></span>
                                             <span className="text-xs font-normal text-text-secondary">{n.connected ? t("wifi.joinedNow") : n.security}</span>
                                         </button>
@@ -75,15 +75,5 @@ export function WifiJoinDialog({ radio, onClose }: { radio: RadioView; onClose: 
                 )}
             </DialogContent>
         </Dialog>
-    )
-}
-
-function Bars({ dbm }: { dbm: number }) {
-    const { t } = useTranslation("router")
-    const bars = signalBars(dbm)
-    return (
-        <span role="img" aria-label={t("wifi.signal", { bars })} className="flex shrink-0 items-end gap-0.5">
-            {[1, 2, 3, 4].map((n) => <span key={n} className={cn("w-[3px] rounded-sm", n <= bars ? "bg-foreground" : "bg-border-strong")} style={{ height: n * 3 + 2 }} />)}
-        </span>
     )
 }

@@ -158,8 +158,15 @@ type NetworkUsecase interface {
 	Radios(ctx context.Context) ([]RadioView, error)
 	EnableAP(ctx context.Context, cfg domain.WifiConfig) ([]domain.Verdict, *ApplyView, error)
 	DisableWifi(ctx context.Context, key string) (*ApplyView, error)
+	DisableHomeWifi(ctx context.Context) (*ApplyView, error)
 	// WifiPassword is for the join code; the handler audits it.
 	WifiPassword(ctx context.Context, key string) (*WifiPasswordView, error)
+	// The networks next to the home's own, on the same cards.
+	ListWifiNetworks(ctx context.Context) ([]WifiNetworkView, error)
+	SaveWifiNetwork(ctx context.Context, n domain.WifiNetwork) ([]domain.Verdict, *ApplyView, error)
+	DeleteWifiNetwork(ctx context.Context, id uint) (*ApplyView, error)
+	WifiNetworkPassword(ctx context.Context, id uint) (*WifiPasswordView, error)
+	WifiClients(ctx context.Context) ([]WifiClient, error)
 	ScanWifi(ctx context.Context, key string) ([]system.WifiNetwork, error)
 	ConnectWifi(ctx context.Context, key, ssid, psk string) (*ApplyView, error)
 
@@ -237,6 +244,8 @@ type Deps struct {
 	PFRepo    repository.PortForwardRepository
 	// WifiRepo holds the per-radio AP and station intent. Nil means no wifi.
 	WifiRepo repository.WifiRepository
+	// WifiNetworks holds the networks next to the home's own. Nil means none.
+	WifiNetworks repository.WifiNetworkRepository
 	// DeviceLabels is optional: with no storage the device list still renders,
 	// it just carries no operator-assigned names.
 	DeviceLabels repository.DeviceLabelRepository
@@ -711,7 +720,9 @@ func (u *networkUsecase) reconcile(ctx context.Context) error {
 	lan := u.lanConfig(ctx)
 	if lan != nil && lan.Enabled {
 		// If this stops early, whoever writes the table next must not open the home
-		u.Nft.Seed(nft.Ruleset{FilterForward: &nft.FilterForward{BridgeName: lan.BridgeName}})
+		first := nft.Ruleset{FilterForward: &nft.FilterForward{BridgeName: lan.BridgeName}}
+		first.Guest, _ = u.guestNet(ctx, lan) // nor the router to its guests
+		u.Nft.Seed(first)
 	}
 	if links, err := u.linksNow(ctx); err == nil {
 		u.start.newLinks(links)
@@ -773,6 +784,12 @@ func (u *networkUsecase) reconcile(ctx context.Context) error {
 	if err := u.applyWifi(ctx, lan, rows); err != nil {
 		return atStep(domain.StepWifi, fmt.Errorf("apply wifi: %w", err))
 	}
+	// Only now is no guest network using its bridge any more
+	if g, err := u.guestNet(ctx, lan); err == nil && g == nil {
+		if err := u.Backend.LinkDel(ctx, domain.GuestBridgeName); err != nil {
+			lateErr = errors.Join(lateErr, err)
+		}
+	}
 	stepDone(ctx, domain.StepWifi)
 	bridge, on := "", lan != nil && lan.Enabled
 	if on {
@@ -810,6 +827,17 @@ func (u *networkUsecase) fence(ctx context.Context, lan *domain.LANConfig, uplin
 			return fmt.Errorf("list the port forwards: %w", err)
 		}
 	}
+	routes, err := u.wifiRoutes(ctx, lan, rows, uplinks)
+	if err != nil {
+		return fmt.Errorf("list the wifi networks: %w", err)
+	}
+	guest, err := u.guestNet(ctx, lan)
+	if err != nil {
+		return err
+	}
+	if err := u.quietRouted(ctx, routes, guest); err != nil {
+		return fmt.Errorf("stop the wifi: %w", err)
+	}
 	gateways, probes := secondaryGateways(uplinks, rows), u.healthConfigSnapshot().probeExemptIPsBySlot()
 	return errors.Join(setsErr, u.Nft.Batch(ctx, func(m *nft.Manager) error {
 		if err := ApplyKillSwitchState(ctx, m, uplinks, gateways, probes); err != nil {
@@ -824,7 +852,9 @@ func (u *networkUsecase) fence(ctx context.Context, lan *domain.LANConfig, uplin
 		if err := ApplyLANNftState(ctx, m, lan, exits, sets, vpn); err != nil {
 			return err
 		}
-		return m.Update(ctx, func(rs *nft.Ruleset) { rs.PanelGuard, rs.TargetWaits = guard, true })
+		return m.Update(ctx, func(rs *nft.Ruleset) {
+			rs.PanelGuard, rs.TargetWaits, rs.WifiRoutes, rs.Guest = guard, true, routes, guest
+		})
 	}))
 }
 
@@ -903,8 +933,17 @@ func (u *networkUsecase) applyLAN(ctx context.Context, lan *domain.LANConfig,
 		}
 	}
 
+	guest, err := u.guestNet(ctx, lan)
+	if err != nil {
+		return err
+	}
+	if err := u.guestBridge(ctx, guest); err != nil {
+		return err
+	}
+
 	cfg := LANDNSConfig(*lan, uplinks, DefaultDomesticDNS, poolForeignDNS(pool),
 		DomesticSuffix, nftSetOK)
+	cfg.Guest = guestDHCP(guest)
 	over, known := u.domesticNamesOverVPN()
 	if !known {
 		over, _ = u.dnsmasq.DomesticOverVPN() // a restart during an outage
@@ -971,7 +1010,7 @@ func (u *networkUsecase) refreshInterfaces(ctx context.Context) error {
 	for _, in := range found {
 		// Our own bridge is not a port. It is classified virt_bridge like any
 		// other, so it would otherwise be offered as one.
-		if !in.Assignable || in.IfName == domain.ManagedBridgeName {
+		if !in.Assignable || domain.IsOwnBridge(in.IfName) {
 			continue
 		}
 		keys = append(keys, in.Key)
@@ -1021,7 +1060,7 @@ func (u *networkUsecase) Enumerate(ctx context.Context) ([]InterfaceView, error)
 	for _, r := range rows {
 		// Rows are never deleted, so a bridge enumerated by an older build is
 		// still here. It is not a port and must not be offered as one.
-		if r.IfName == domain.ManagedBridgeName {
+		if domain.IsOwnBridge(r.IfName) {
 			continue
 		}
 		v := InterfaceView{

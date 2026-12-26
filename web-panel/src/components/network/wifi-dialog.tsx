@@ -9,10 +9,10 @@ import { ChangeFlow } from "@/components/router/change-flow"
 import type { Change } from "@/components/router/use-armed-change"
 import type { NetworkInterfaceView, RadioView } from "@/lib/types/network"
 
-/** The same settings for a second Wi-Fi card. */
+/** The second Wi-Fi card, when it has a name of its own. */
 export function WifiDialog({ radio, interfaces, onClose }: { radio: RadioView; interfaces: NetworkInterfaceView[]; onClose: () => void }) {
     const { t } = useTranslation("router")
-    const form = useWifiForm(radio, interfaces)
+    const form = useWifiForm(radio, { interfaces, alone: true })
     const [change, setChange] = useState<Change | null>(null)
     const on = radio.mode === "ap" && !!radio.config?.enabled
     return (
@@ -21,10 +21,10 @@ export function WifiDialog({ radio, interfaces, onClose }: { radio: RadioView; i
                 {change ? <ChangeFlow change={change} onBack={() => setChange(null)} onClose={onClose} /> : (
                     <form noValidate className="grid gap-5" onSubmit={(e) => { e.preventDefault(); setChange(form.change()) }}>
                         <DialogHeader className="border-0 pb-0 pe-8 text-start">
-                            <DialogTitle className="leading-6">{t("ports.changeTitle", { port: radio.if_name || radio.phy })}</DialogTitle>
+                            <DialogTitle className="leading-6">{t("ports.changeTitle", { port: radio.config?.ssid || radio.if_name })}</DialogTitle>
                             <DialogDescription className="text-text-secondary">{t("wifi.secondLead")}</DialogDescription>
                         </DialogHeader>
-                        <WifiFields radio={radio} draft={form.draft} errors={form.errors} full onChange={form.patch} />
+                        <WifiFields radio={radio} draft={form.draft} errors={form.errors} full alone onChange={form.patch} />
                         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border-subtle pt-4 [&>button]:max-md:h-11">
                             {on && <Button type="button" variant="ghost" className="-ms-3 me-auto text-destructive-text hover:text-destructive-text" onClick={() => setChange(wifiOff(radio))}>{t("lan.turnOff")}</Button>}
                             <Button type="button" variant="outline" onClick={onClose}>{t("change.cancel")}</Button>

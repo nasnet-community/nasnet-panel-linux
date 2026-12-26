@@ -28,11 +28,13 @@ type RadioView struct {
 	SupportsSTA bool `json:"supports_sta"`
 
 	Bands map[system.Band][]system.Channel `json:"bands"`
+	// APBands are the bands it can make a network on.
+	APBands []system.Band `json:"ap_bands"`
+	// MaxNetworks is how many names it can send at once.
+	MaxNetworks int `json:"max_networks"`
 
-	CountryCode    string `json:"country_code"`
-	CountryCodeSet bool   `json:"country_code_set"`
-	AXSupported    bool   `json:"ax_supported"`
-	SAESupported   bool   `json:"sae_supported"`
+	AXSupported  bool `json:"ax_supported"`
+	SAESupported bool `json:"sae_supported"`
 
 	// SiblingRole is a role held by another interface on the same radio. When
 	// set the other mode is unavailable, and the UI has to say why rather than
@@ -61,7 +63,8 @@ func (u *networkUsecase) Radios(ctx context.Context) ([]RadioView, error) {
 	if err != nil {
 		return nil, err
 	}
-	country, _ := system.ReadRegDomain(ctx)
+	country, _ := u.air().Country(ctx)
+	countrySet := cardsSettled(country)
 	ax := system.HostapdSupportsAX(ctx, "")
 	sae := system.HostapdSupportsSAE(ctx, "")
 
@@ -76,9 +79,13 @@ func (u *networkUsecase) Radios(ctx context.Context) ([]RadioView, error) {
 	for _, c := range caps {
 		v := RadioView{
 			Phy: c.Phy, SupportsAP: c.SupportsAP, SupportsSTA: c.SupportsSTA,
-			Bands: c.Bands, CountryCode: country,
-			CountryCodeSet: !system.RegDomainIsUnset(country),
-			AXSupported:    ax, SAESupported: sae,
+			Bands: c.Bands, APBands: []system.Band{}, MaxNetworks: c.Networks(),
+			AXSupported: ax, SAESupported: sae,
+		}
+		for _, b := range []system.Band{system.Band2G, system.Band5G} {
+			if hasBand(c, b, countrySet) {
+				v.APBands = append(v.APBands, b)
+			}
 		}
 		for _, r := range byPhy[c.Phy] {
 			if v.IfName == "" {
@@ -101,7 +108,7 @@ func (u *networkUsecase) Radios(ctx context.Context) ([]RadioView, error) {
 			}
 		}
 		if own, ok := radioRow(rows, c.Phy); ok {
-			_, v.CanBothBands = bandPartner(rows, caps, own, c, "", v.CountryCodeSet)
+			_, v.CanBothBands = bandPartner(rows, caps, own, c, "", countrySet)
 		}
 		out = append(out, v)
 	}
@@ -138,7 +145,7 @@ func wantsStation(in domain.NetworkInterface, cfg *domain.WifiConfig) bool {
 func hostapdConfigFor(in domain.NetworkInterface, cfg domain.WifiConfig, bridge string) system.HostapdConfig {
 	return system.HostapdConfig{
 		IfName: in.IfName, BridgeName: bridge,
-		SSID: cfg.SSID, PSK: cfg.PSK, CountryCode: cfg.CountryCode,
+		SSID: cfg.SSID, PSK: cfg.PSK, CountryCode: system.APCountry, OldCountry: cfg.CountryCode,
 		Band: system.Band(cfg.Band), Channel: cfg.Channel, Hidden: cfg.Hidden,
 		// Asked for; HostapdSupportsAX settles it against the binary
 		EnableAX: true,
@@ -158,23 +165,19 @@ func (u *networkUsecase) applyWifi(ctx context.Context, lan *domain.LANConfig,
 		return err
 	}
 
+	added, err := u.addedNetworks(ctx)
+	if err != nil {
+		return err
+	}
 	var aps []system.APUnit
-	served := map[string]bool{}
-	for _, r := range rows {
-		cfg := byIface[r.ID]
-		switch {
-		case wantsAP(r, cfg, lan):
-			// One per radio, all under one name; EnableAP refuses anything else
-			if served[r.PhyName] || len(aps) == 2 || (len(aps) > 0 && aps[0].Config.SSID != cfg.SSID) {
-				continue
-			}
-			caps, err := u.RadioProber.RadioFor(ctx, r.PhyName)
-			if err != nil {
-				return fmt.Errorf("radio %s: %w", r.PhyName, err)
-			}
-			served[r.PhyName] = true
-			aps = append(aps, system.APUnit{Config: hostapdConfigFor(r, *cfg, lan.BridgeName), Caps: *caps})
+	for _, card := range homeCards(rows, byIface, lan) {
+		caps, err := u.RadioProber.RadioFor(ctx, card.row.PhyName)
+		if err != nil {
+			return fmt.Errorf("radio %s: %w", card.row.PhyName, err)
 		}
+		conf := hostapdConfigFor(card.row, *card.cfg, lan.BridgeName)
+		conf.Extra = extraNetworks(card, added, *caps)
+		aps = append(aps, system.APUnit{Config: conf, Caps: *caps})
 	}
 
 	stations := u.stationCards(rows, byIface, 0)
@@ -414,18 +417,6 @@ func (u *networkUsecase) wifiRow(ctx context.Context,
 	return nil, fmt.Errorf("no such interface")
 }
 
-// otherEnabledAP names another radio already running an AP. The home has one
-// name, so a second radio may only join in under it.
-func otherEnabledAP(cfgs []domain.WifiConfig, exceptIface uint) (uint, bool) {
-	for i := range cfgs {
-		c := cfgs[i]
-		if c.Enabled && c.Mode == "ap" && c.InterfaceID != exceptIface {
-			return c.InterfaceID, true
-		}
-	}
-	return 0, false
-}
-
 // EnableAP saves the intent and applies. Reconcile starts hostapd; the
 // dead-man's snapshot, files and rows both, is the undo.
 func (u *networkUsecase) EnableAP(ctx context.Context, cfg domain.WifiConfig) ([]domain.Verdict, *ApplyView, error) {
@@ -480,7 +471,7 @@ func (u *networkUsecase) EnableAP(ctx context.Context, cfg domain.WifiConfig) ([
 		},
 	)
 
-	rec, err := u.applier.Apply(ctx, plan, !system.TakeoverDone(u.Paths))
+	rec, err := u.sendWifi(ctx, plan, !system.TakeoverDone(u.Paths))
 	if err != nil {
 		// Put the rows back too, or the next reconcile resurrects the AP.
 		for i := range ap.Before {
@@ -530,7 +521,29 @@ func (u *networkUsecase) DisableWifi(ctx context.Context, key string) (*ApplyVie
 			Do:   func(ctx context.Context) error { return u.Reconcile(ctx) },
 		},
 	}}
-	rec, err := u.applier.Apply(ctx, plan, false)
+	rec, err := u.sendWifi(ctx, plan, false)
+	if err != nil {
+		return nil, err
+	}
+	return applyViewOf(rec), nil
+}
+
+// DisableHomeWifi turns the home Wi-Fi off on every card, in one change.
+func (u *networkUsecase) DisableHomeWifi(ctx context.Context) (*ApplyView, error) {
+	if u.WifiRepo == nil {
+		return nil, fmt.Errorf("no wifi storage configured")
+	}
+	off, err := u.planHomeOff(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if len(off.Rows) == 0 {
+		return nil, fmt.Errorf("the home Wi-Fi is off already")
+	}
+	rec, err := u.sendWifi(ctx, system.Plan{Ops: []system.Op{
+		{Desc: fmt.Sprintf("disable wifi on %s", off.where()), Do: func(ctx context.Context) error { return u.saveAP(ctx, off) }},
+		{Desc: "stop the daemon and settle routing", Do: func(ctx context.Context) error { return u.Reconcile(ctx) }},
+	}}, false)
 	if err != nil {
 		return nil, err
 	}
@@ -622,7 +635,7 @@ func (u *networkUsecase) ConnectWifi(ctx context.Context, key, ssid, psk string)
 			Do:   func(ctx context.Context) error { return u.Reconcile(ctx) },
 		},
 	}}
-	rec, err := u.applier.Apply(ctx, plan, false)
+	rec, err := u.sendWifi(ctx, plan, false)
 	if err != nil {
 		return nil, err
 	}
@@ -640,4 +653,14 @@ func applyViewOf(rec *domain.ApplyRecord) *ApplyView {
 		view.ConfirmDeadlineUnix, view.ConfirmSecondsLeft = rec.Deadline.Unix(), int64(rec.Window/time.Second)
 	}
 	return view
+}
+
+// sendWifi waits for a health check or the timer, which both have the network
+// again and again and only for a moment.
+func (u *networkUsecase) sendWifi(ctx context.Context, plan system.Plan, takeover bool) (rec *domain.ApplyRecord, err error) {
+	err = whenFree(ctx, func() error {
+		rec, err = u.applier.Apply(ctx, plan, takeover)
+		return err
+	})
+	return rec, err
 }

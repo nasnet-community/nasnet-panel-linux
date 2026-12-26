@@ -6,12 +6,14 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { EmptyState } from "@/components/ui/empty-state"
 import { Skeleton } from "@/components/ui/skeleton"
 import { WifiCardsCard, WifiLinesCard } from "@/components/network/wifi-cards"
+import { WifiClientsCard } from "@/components/network/wifi-clients-card"
 import { WifiHomeCard } from "@/components/network/wifi-home-card"
+import { WifiNetworksCard } from "@/components/network/wifi-networks-card"
 import { Section, TEXT_ACTION } from "@/components/router/parts"
 import { RouterFrame, type RouterData } from "@/components/router/router-frame"
 import { describeRadioTradeoff } from "@/lib/api/network"
 import { useMode, useNetworkOverview } from "@/lib/queries"
-import { useLAN, useRadios } from "@/lib/queries/use-network"
+import { useLAN, useRadios, useWifiNetworks } from "@/lib/queries/use-network"
 import { homeRadio } from "@/lib/wifi"
 
 export default function WIFIPage() {
@@ -29,6 +31,7 @@ function Air({ data: { interfaces } }: { data: RouterData }) {
     const radios = useRadios()
     const lan = useLAN()
     const overview = useNetworkOverview()
+    const added = useWifiNetworks()
 
     if (radios.isLoading || lan.isLoading) return <Loaded ready={false} skeleton={<Skeleton className="h-96 w-full" />} />
     if (!radios.data) {
@@ -61,6 +64,9 @@ function Air({ data: { interfaces } }: { data: RouterData }) {
                         </p>
                     </Section>
                 )}
+            {/* Easy doesn't offer more networks, but never hides one that is there */}
+            {main && (mode === "advanced" || !!added.data?.length) && <WifiNetworksCard radios={list} interfaces={interfaces} />}
+            {main?.config?.enabled && mode === "advanced" && <WifiClientsCard />}
             {lines.length > 0 && <WifiLinesCard radios={lines} interfaces={interfaces} />}
             {mode === "advanced" && <WifiCardsCard radios={list} interfaces={interfaces} main={main} note={note} />}
         </Loaded>

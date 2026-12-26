@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"net/netip"
+	"slices"
 	"sync"
 	"time"
 
@@ -42,7 +43,7 @@ type deviceRates struct {
 
 // read returns bits a second by address, rx being what the device downloads.
 // Not ok means the kernel wouldn't say.
-func (r *deviceRates) read(ctx context.Context, src system.FlowSource, home netip.Prefix) (map[string]byteCount, bool) {
+func (r *deviceRates) read(ctx context.Context, src system.FlowSource, nets []netip.Prefix) (map[string]byteCount, bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	age := time.Since(r.at)
@@ -50,7 +51,7 @@ func (r *deviceRates) read(ctx context.Context, src system.FlowSource, home neti
 		return r.bps, true
 	}
 	if r.flows == nil || age > deviceRateStale {
-		if !r.sample(ctx, src, home) {
+		if !r.sample(ctx, src, nets) {
 			return nil, false
 		}
 		select {
@@ -59,19 +60,19 @@ func (r *deviceRates) read(ctx context.Context, src system.FlowSource, home neti
 		case <-time.After(deviceRateFirst):
 		}
 	}
-	return r.bps, r.sample(ctx, src, home)
+	return r.bps, r.sample(ctx, src, nets)
 }
 
-func (r *deviceRates) sample(ctx context.Context, src system.FlowSource, home netip.Prefix) bool {
+func (r *deviceRates) sample(ctx context.Context, src system.FlowSource, nets []netip.Prefix) bool {
 	flows, err := src.Conntrack(ctx)
 	if err != nil {
 		return false
 	}
 	now := time.Now()
-	r.bps = flowRates(r.flows, flows, home, now.Sub(r.at))
+	r.bps = flowRates(r.flows, flows, nets, now.Sub(r.at))
 	r.flows, r.at = make(map[flowKey]byteCount, len(flows)), now
 	for i := range flows {
-		if a, b := flowEnds(&flows[i], home); a != "" || b != "" {
+		if a, b := flowEnds(&flows[i], nets); a != "" || b != "" {
 			r.flows[keyOf(&flows[i])] = byteCount{int64(flows[i].OrigBytes), int64(flows[i].ReplyBytes)}
 		}
 	}
@@ -84,10 +85,10 @@ func keyOf(f *system.CTFlow) flowKey {
 
 // flowEnds names the home devices on either end: who opened it, and who answers
 // when it came in through a port forward.
-func flowEnds(f *system.CTFlow, home netip.Prefix) (opened, answers string) {
+func flowEnds(f *system.CTFlow, nets []netip.Prefix) (opened, answers string) {
 	in := func(s string) bool {
 		ip, err := netip.ParseAddr(s)
-		return err == nil && home.Contains(ip) && ip != home.Addr()
+		return err == nil && slices.ContainsFunc(nets, func(n netip.Prefix) bool { return n.Contains(ip) && ip != n.Addr() })
 	}
 	if in(f.SrcIP) {
 		opened = f.SrcIP
@@ -98,14 +99,14 @@ func flowEnds(f *system.CTFlow, home netip.Prefix) (opened, answers string) {
 	return opened, answers
 }
 
-func flowRates(before map[flowKey]byteCount, flows []system.CTFlow, home netip.Prefix, took time.Duration) map[string]byteCount {
+func flowRates(before map[flowKey]byteCount, flows []system.CTFlow, nets []netip.Prefix, took time.Duration) map[string]byteCount {
 	out := map[string]byteCount{}
 	if before == nil || took <= 0 {
 		return out
 	}
 	for i := range flows {
 		f := &flows[i]
-		opened, answers := flowEnds(f, home)
+		opened, answers := flowEnds(f, nets)
 		if opened == "" && answers == "" {
 			continue
 		}
@@ -140,18 +141,23 @@ func (u *networkUsecase) addLinks(ctx context.Context, lan *domain.LANConfig, ds
 	for i := range ds {
 		switch {
 		case ds[i].Port == "": // only a lease; it isn't here now
-		case radio[ds[i].Port]:
+		case radio[ds[i].Port], system.IsExtra(ds[i].Port):
 			ds[i].By = byWifi
 		default:
 			ds[i].By = byCable
 		}
 		online = online || ds[i].Online
 	}
-	home, err := netip.ParsePrefix(lan.CIDR)
-	if err != nil || !online {
+	var nets []netip.Prefix
+	for _, s := range u.segments(ctx, lan) {
+		if s.net.IsValid() {
+			nets = append(nets, s.net)
+		}
+	}
+	if len(nets) == 0 || !online {
 		return
 	}
-	bps, ok := u.devRates.read(ctx, u.flowSource(), home)
+	bps, ok := u.devRates.read(ctx, u.flowSource(), nets)
 	if !ok {
 		return
 	}

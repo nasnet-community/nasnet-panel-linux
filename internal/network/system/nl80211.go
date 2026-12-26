@@ -3,6 +3,8 @@ package system
 import (
 	"context"
 	"fmt"
+	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 )
@@ -47,7 +49,28 @@ type RadioCaps struct {
 	// APAndSTAConcurrent is diagnostics only. We never offer it even when a
 	// radio claims it: same-channel lock, no DFS, halved throughput.
 	APAndSTAConcurrent bool `json:"ap_and_sta_concurrent"`
+	// The card's own address, the bits it can change, and the addresses it brings
+	// along. Every further network needs one of its own.
+	MAC     string   `json:"-"`
+	MACMask string   `json:"-"`
+	MACs    []string `json:"-"`
 }
+
+// maxNetworks: every network sends its name ten times a second on the same
+// channel, so more than this only makes all of them slower.
+const maxNetworks = 8
+
+// Networks is how many names this card can send at once.
+func (c RadioCaps) Networks() int {
+	if !c.SupportsAP {
+		return 0
+	}
+	return max(1, min(c.MaxAPInterfaces, maxNetworks))
+}
+
+// radarRange: some countries don't ask for a radar check here, but the radars
+// are there all the same, and phones only listen on these channels.
+func radarRange(mhz int) bool { return mhz > 5250 && mhz < 5730 }
 
 func (c RadioCaps) BeaconableChannels(b Band) []Channel {
 	if !c.SupportsAP {
@@ -55,7 +78,7 @@ func (c RadioCaps) BeaconableChannels(b Band) []Channel {
 	}
 	var out []Channel
 	for _, ch := range c.Bands[b] {
-		if ch.Beaconable() {
+		if ch.Beaconable() && !radarRange(ch.FreqMHz) {
 			out = append(out, ch)
 		}
 	}
@@ -142,7 +165,6 @@ func parseIftypes(out string) (map[int]bool, iftypeCombos) {
 		switch {
 		case strings.HasPrefix(line, "Supported interface modes:"):
 			inModes = true
-			continue
 		case inModes && strings.HasPrefix(line, "* "):
 			switch strings.TrimPrefix(line, "* ") {
 			case "AP":
@@ -150,19 +172,15 @@ func parseIftypes(out string) (map[int]bool, iftypeCombos) {
 			case "managed":
 				types[nl80211IftypeStation] = true
 			}
-			continue
-		case inModes:
+		default:
 			inModes = false
 		}
-
-		if strings.Contains(line, "#{") && strings.Contains(line, "AP") {
-			// e.g. "#{ managed } <= 1, #{ AP, P2P-client } <= 1,"
-			if strings.Contains(line, "managed") && !strings.Contains(line, "#{ managed, AP") {
-				combos.apAndSTA = true
-			}
-			if n := parseTrailingCount(line); n > combos.maxAP {
-				combos.maxAP = n
-			}
+	}
+	for _, c := range combinations(out) {
+		ap, sta := c.of("AP"), c.of("managed")
+		combos.maxAP = max(combos.maxAP, ap)
+		if ap > 0 && sta > 0 && !c.together("AP", "managed") {
+			combos.apAndSTA = true
 		}
 	}
 	if combos.maxAP == 0 && types[nl80211IftypeAP] {
@@ -171,21 +189,74 @@ func parseIftypes(out string) (map[int]bool, iftypeCombos) {
 	return types, combos
 }
 
-// parseTrailingCount pulls the "<= N" limit out of a combination line
-func parseTrailingCount(line string) int {
-	_, rest, ok := strings.Cut(line, "<=")
-	if !ok {
-		return 0
+// combination is one "valid interface combination": groups of types with how many
+// of each group may run at once, and how many in all.
+type combination struct {
+	groups []comboGroup
+	total  int
+}
+
+type comboGroup struct {
+	types []string
+	max   int
+}
+
+func (c combination) of(kind string) int {
+	for _, g := range c.groups {
+		if slices.Contains(g.types, kind) {
+			if c.total > 0 {
+				return min(g.max, c.total)
+			}
+			return g.max
+		}
 	}
-	fields := strings.FieldsFunc(rest, func(r rune) bool { return r < '0' || r > '9' })
-	if len(fields) == 0 {
-		return 0
+	return 0
+}
+
+func (c combination) together(a, b string) bool {
+	return slices.ContainsFunc(c.groups, func(g comboGroup) bool {
+		return slices.Contains(g.types, a) && slices.Contains(g.types, b)
+	})
+}
+
+var (
+	comboGroupShape = regexp.MustCompile(`#\{([^}]*)\}\s*<=\s*(\d+)`)
+	comboTotalShape = regexp.MustCompile(`total\s*<=\s*(\d+)`)
+)
+
+// combinations reads them all. iw starts each with a star and wraps long ones, so
+// the total can be on a line of its own.
+func combinations(out string) []combination {
+	var texts []string
+	open := false
+	for _, raw := range strings.Split(out, "\n") {
+		line := strings.TrimSpace(raw)
+		switch {
+		case strings.HasPrefix(line, "* #{"), strings.HasPrefix(line, "#{") && !open:
+			texts, open = append(texts, line), true
+		case open && (strings.Contains(line, "<=") || strings.Contains(line, "#{")):
+			texts[len(texts)-1] += " " + line
+		default:
+			open = false
+		}
 	}
-	n, err := strconv.Atoi(fields[0])
-	if err != nil {
-		return 0
+	var all []combination
+	for _, text := range texts {
+		var c combination
+		for _, m := range comboGroupShape.FindAllStringSubmatch(text, -1) {
+			g := comboGroup{}
+			g.max, _ = strconv.Atoi(m[2])
+			for _, t := range strings.Split(m[1], ",") {
+				g.types = append(g.types, strings.TrimSpace(t))
+			}
+			c.groups = append(c.groups, g)
+		}
+		if m := comboTotalShape.FindStringSubmatch(text); m != nil {
+			c.total, _ = strconv.Atoi(m[1])
+		}
+		all = append(all, c)
 	}
-	return n
+	return all
 }
 
 // parseChannels keeps the three flags that decide whether an AP may transmit.

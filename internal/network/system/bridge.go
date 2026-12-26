@@ -10,6 +10,8 @@ import (
 // LANBridgeName is the one name we choose, because we create the bridge
 const LANBridgeName = domain.ManagedBridgeName
 
+const GuestBridgeName = domain.GuestBridgeName
+
 // DefaultLANCIDR avoids 192.168.1.0/24 (every ISP router) and Starlink
 const DefaultLANCIDR = "10.77.0.1/24"
 

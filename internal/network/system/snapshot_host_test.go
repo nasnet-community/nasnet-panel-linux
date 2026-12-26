@@ -2,6 +2,7 @@ package system
 
 import (
 	"context"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
@@ -181,6 +182,46 @@ func TestRestore_ForwardsOnlyBehindItsFilter(t *testing.T) {
 	}
 	if table.open || be.Sysctls["net.ipv4.ip_forward"] != "1" {
 		t.Errorf("open before the filter: %v, forwarding %s", table.open, be.Sysctls["net.ipv4.ip_forward"])
+	}
+}
+
+// Undoing the first guest Wi-Fi takes its bridge away, undoing the last one's end
+// brings it back, but never without its rules.
+func TestRestore_GuestBridge(t *testing.T) {
+	ctx := context.Background()
+	guest := &nft.GuestNet{BridgeName: GuestBridgeName, Addr: netip.MustParsePrefix("10.79.0.1/24")}
+	for _, had := range []bool{false, true} {
+		s, be, host, _ := hostSnapshotter(t)
+		host.on["hostapd"] = true
+		table := &nft.FakeApplier{}
+		s.Nft = nft.NewManager(table)
+		be.LinkNames = []string{"eth0", LANBridgeName}
+		set := func(on bool) {
+			g := guest
+			if !on {
+				g = nil
+			}
+			if err := s.Nft.Update(ctx, func(rs *nft.Ruleset) { rs.Connmark, rs.Guest = true, g }); err != nil {
+				t.Fatal(err)
+			}
+			if on {
+				_ = be.BridgeUp(ctx, g.BridgeName, g.CIDR())
+			} else {
+				_ = be.LinkDel(ctx, GuestBridgeName)
+			}
+		}
+		set(had)
+		snap, err := s.Capture(ctx, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		set(!had)
+		if err := s.Restore(ctx, snap); err != nil {
+			t.Fatal(err)
+		}
+		if slices.Contains(be.LinkNames, GuestBridgeName) != had || (s.Nft.Snapshot().Guest != nil) != had || HasAddr(be.AddrList, GuestBridgeName, "10.79.0.1/24") != had && had {
+			t.Errorf("had %v: links %v, addresses %v", had, be.LinkNames, be.AddrList)
+		}
 	}
 }
 
