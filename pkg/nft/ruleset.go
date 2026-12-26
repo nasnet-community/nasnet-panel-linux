@@ -179,6 +179,8 @@ type Ruleset struct {
 	WifiRoutes *WifiRoutes
 	// Guest shuts the guest networks in.
 	Guest *GuestNet
+	// Names are the resolvers beside the home's own.
+	Names []NamesView
 	// HomeDNS keeps the home's questions away from other servers.
 	HomeDNS *HomeDNS
 	// Masquerade lists the uplink kernel names to source-NAT on egress.
@@ -406,16 +408,9 @@ func (r Ruleset) renderLANClassify() string {
 // A line break in a comment would end it, and nft would refuse the whole file.
 func oneLine(s string) string { return strings.Join(strings.Fields(s), " ") }
 
-func (r Ruleset) wifiDNS() string {
-	if !r.WifiRoutes.on() {
-		return ""
-	}
-	return r.WifiRoutes.renderDNS(r.homeIfs(r.WifiRoutes.BridgeName))
-}
-
 func (r Ruleset) renderNatPre() string {
-	dns := r.wifiDNS()
-	if len(r.PortForwards) == 0 && r.HomeDNS == nil && dns == "" {
+	dns := r.renderNames()
+	if len(r.PortForwards) == 0 && dns == "" && r.HomeDNS == nil {
 		return ""
 	}
 	var b strings.Builder
@@ -737,7 +732,7 @@ func (r Ruleset) ChainNames() []string {
 	if r.connmark() || r.LANClassify != nil || r.WifiRoutes.on() {
 		out = append(out, "mangle_pre")
 	}
-	if len(r.PortForwards) > 0 || r.HomeDNS != nil || r.wifiDNS() != "" {
+	if len(r.PortForwards) > 0 || r.renderNames() != "" || r.HomeDNS != nil {
 		out = append(out, "nat_pre")
 	}
 	if r.Guest.on() {

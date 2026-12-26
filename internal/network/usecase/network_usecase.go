@@ -844,7 +844,7 @@ func (u *networkUsecase) fence(ctx context.Context, lan *domain.LANConfig, uplin
 			return fmt.Errorf("list the port forwards: %w", err)
 		}
 	}
-	routes, err := u.wifiRoutes(ctx, lan, rows, uplinks)
+	routes, err := u.wifiRoutes(ctx, lan, rows)
 	if err != nil {
 		return fmt.Errorf("list the wifi networks: %w", err)
 	}
@@ -854,6 +854,10 @@ func (u *networkUsecase) fence(ctx context.Context, lan *domain.LANConfig, uplin
 	}
 	if err := u.quietRouted(ctx, routes, guest); err != nil {
 		return fmt.Errorf("stop the wifi: %w", err)
+	}
+	views, err := u.viewsFor(ctx, lan)
+	if err != nil {
+		return err
 	}
 	gateways, probes := secondaryGateways(uplinks, rows), u.healthConfigSnapshot().probeExemptIPsBySlot()
 	return errors.Join(setsErr, u.Nft.Batch(ctx, func(m *nft.Manager) error {
@@ -870,7 +874,7 @@ func (u *networkUsecase) fence(ctx context.Context, lan *domain.LANConfig, uplin
 			return err
 		}
 		return m.Update(ctx, func(rs *nft.Ruleset) {
-			rs.PanelGuard, rs.TargetWaits, rs.WifiRoutes, rs.Guest = guard, true, routes, guest
+			rs.PanelGuard, rs.TargetWaits, rs.WifiRoutes, rs.Guest, rs.Names = guard, true, routes, guest, nameRules(views, lan)
 		})
 	}))
 }
@@ -918,7 +922,7 @@ func (u *networkUsecase) applyLAN(ctx context.Context, lan *domain.LANConfig,
 	uplinks []Uplink, pool vpnPool) error {
 
 	if lan == nil || !lan.Enabled {
-		return errors.Join(u.dnsmasq.Stop(ctx), u.dnsForward().Stop(ctx))
+		return errors.Join(u.names().Apply(ctx, nil, nil), u.dnsmasq.Stop(ctx), u.dnsForward().Stop(ctx))
 	}
 
 	_, nftSetOK, err := u.domesticSets(ctx)
@@ -1429,7 +1433,7 @@ func (u *networkUsecase) Apply(ctx context.Context, req domain.ChangeRequest) (*
 	}
 	takeover := !system.TakeoverDone(u.Paths)
 
-	rec, err := u.applier.Apply(ctx, plan, takeover)
+	rec, err := u.send(ctx, plan, takeover)
 	if err != nil {
 		// A failed apply restores database intent as well as files and routes.
 		if marker, readErr := system.ReadMarker(u.Paths); readErr == nil && marker == nil {
@@ -1442,6 +1446,16 @@ func (u *networkUsecase) Apply(ctx context.Context, req domain.ChangeRequest) (*
 	view := applyViewOf(rec)
 	u.emit(events.EventWANApplied, map[string]any{"plan_id": rec.ID, "ops": view.Ops})
 	return view, nil
+}
+
+// send applies a plan. It waits for a health check, the timer or the clearing up
+// after the last change: they all have the network again and again, for a moment.
+func (u *networkUsecase) send(ctx context.Context, plan system.Plan, takeover bool) (rec *domain.ApplyRecord, err error) {
+	err = whenFree(ctx, func() error {
+		rec, err = u.applier.Apply(ctx, plan, takeover)
+		return err
+	})
+	return rec, err
 }
 
 // shouldReconcileAfterRollback reports whether rec is a revert this process has

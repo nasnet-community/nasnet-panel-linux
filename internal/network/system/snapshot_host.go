@@ -21,6 +21,9 @@ type HostState struct {
 	// IWDFiles are the saved Wi-Fi networks of the station side.
 	IWDFiles map[string][]byte `json:"iwd_files,omitempty"`
 	IWDModes map[string]uint32 `json:"iwd_modes,omitempty"`
+	// Names are the configs of the resolvers beside the home's own. Nil from before them.
+	Names      map[string][]byte `json:"names"`
+	NamesModes map[string]uint32 `json:"names_modes,omitempty"`
 	// Services says which daemons ran.
 	Services  map[string]bool   `json:"services,omitempty"`
 	RegDomain string            `json:"reg_domain,omitempty"`
@@ -100,6 +103,11 @@ func (s *Snapshotter) captureHost(ctx context.Context) (*HostState, error) {
 	for name, body := range all {
 		if isIWDNetwork(name) {
 			h.IWDFiles[name], h.IWDModes[name] = body, modes[name]
+		}
+	}
+	if s.Paths.NamesDir != "" {
+		if h.Names, h.NamesModes, err = readDirFiles(s.Paths.NamesDir); err != nil {
+			return nil, err
 		}
 	}
 	for _, unit := range hostServices {
@@ -228,7 +236,7 @@ func (s *Snapshotter) restoreHostLast(ctx context.Context, snap *Snapshot, iwdCh
 		}
 		errs = append(errs, tools.Systemctl(ctx, "restart", "dnsmasq"))
 	}
-	return errs
+	return append(errs, s.restoreNames(ctx, h)...)
 }
 
 func (s *Snapshotter) waitForAddr(ctx context.Context, cidr string, limit time.Duration) {

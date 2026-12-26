@@ -50,6 +50,7 @@ Good to know:
 Turn on **Guest** for a network that visitors use. Its devices:
 
 - get an address, DNS and the internet, by the type chosen above. The kill switch holds as for any other network.
+- can't look up the names of your home's devices, the router or your [names at home](./dns.md#names-at-home). For a guest these don't exist.
 - can't reach your home's devices, wired or wireless, and your home can't reach them.
 - can't reach each other, also not across bands or two guest networks.
 - can't open the panel, SSH or anything else on the router, on any of its addresses, nor a modem or other private network in front of it.

@@ -9,6 +9,7 @@ import (
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/system"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/netmark"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/nft"
 )
 
@@ -73,7 +74,7 @@ func extraNetworks(card homeCard, nets []domain.WifiNetwork, caps system.RadioCa
 
 // wifiRoutes names the networks that don't go where the rest of the home goes.
 // Also one that may not fit on its card: too many rules do no harm.
-func (u *networkUsecase) wifiRoutes(ctx context.Context, lan *domain.LANConfig, rows []domain.NetworkInterface, uplinks []Uplink) (*nft.WifiRoutes, error) {
+func (u *networkUsecase) wifiRoutes(ctx context.Context, lan *domain.LANConfig, rows []domain.NetworkInterface) (*nft.WifiRoutes, error) {
 	nets, err := u.addedNetworks(ctx)
 	if err != nil || len(nets) == 0 || lan == nil || !lan.Enabled {
 		return nil, err
@@ -82,15 +83,9 @@ func (u *networkUsecase) wifiRoutes(ctx context.Context, lan *domain.LANConfig, 
 	if err != nil {
 		return nil, err
 	}
-	out := &nft.WifiRoutes{BridgeName: lan.BridgeName, VPNDNS: DefaultForeignDNS, DomesticDNS: DefaultDomesticDNS}
+	out := &nft.WifiRoutes{BridgeName: lan.BridgeName}
 	if out.BridgeName == "" {
 		out.BridgeName = system.LANBridgeName
-	}
-	if i := slices.IndexFunc(uplinks, func(l Uplink) bool { return l.Slot.IsDomestic() && l.DNSServer != "" }); i >= 0 {
-		out.DomesticDNS = uplinks[i].DNSServer
-	}
-	if domesticTakesVPN(uplinks) {
-		out.DomesticDNS = DefaultForeignDNS // without a domestic line there is only the VPN
 	}
 	for _, card := range homeCards(rows, byIface, lan) {
 		for _, n := range nets {
@@ -98,11 +93,10 @@ func (u *networkUsecase) wifiRoutes(ctx context.Context, lan *domain.LANConfig, 
 				continue
 			}
 			name := system.ExtraIfName(card.row.ID, n.ID)
-			switch n.Route {
-			case domain.WifiSplit:
-			case domain.WifiDomestic:
+			switch routeGroup(n.Route) {
+			case netmark.GroupDomestic:
 				out.DomesticPorts = append(out.DomesticPorts, name)
-			default: // anything else stays inside the VPN
+			case netmark.GroupForeign:
 				out.VPNPorts = append(out.VPNPorts, name)
 			}
 		}
@@ -325,7 +319,7 @@ func (u *networkUsecase) DeleteWifiNetwork(ctx context.Context, id uint) (*Apply
 func (u *networkUsecase) applyWifiNetworks(ctx context.Context, desc string, before []domain.WifiNetwork,
 	save func(context.Context) error) (*ApplyView, error) {
 
-	rec, err := u.sendWifi(ctx, system.Plan{Ops: []system.Op{
+	rec, err := u.send(ctx, system.Plan{Ops: []system.Op{
 		{Desc: desc, Do: save},
 		{Desc: "sort the traffic of the Wi-Fi networks and start them", Do: u.Reconcile},
 	}}, false)

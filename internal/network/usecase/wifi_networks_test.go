@@ -75,7 +75,7 @@ func TestWifiNetworks_AddedKeptChangedAndUndone(t *testing.T) {
 			t.Errorf("%s:\n%s", file, c)
 		}
 	}
-	if r := b.deps.Nft.Snapshot().WifiRoutes; r == nil || !slices.Equal(r.VPNPorts, []string{first, second}) || r.VPNDNS != DefaultForeignDNS {
+	if r := b.deps.Nft.Snapshot().WifiRoutes; r == nil || !slices.Equal(r.VPNPorts, []string{first, second}) {
 		t.Errorf("routes = %+v", r)
 	}
 	b.keepWifi()
@@ -225,7 +225,7 @@ func TestWifiNetworks_LiveAndClients(t *testing.T) {
 	if err != nil || len(on) != 2 || on[0].Network != "Lamp post" || on[0].Band != "5g" || on[0].Signal != 100 || on[1].Network != "Guests" || on[1].Band != "2g" {
 		t.Errorf("%+v, %v", on, err)
 	}
-	if r := b.deps.Nft.Snapshot().WifiRoutes; r == nil || len(r.VPNPorts) != 0 || len(r.DomesticPorts) != 2 || r.DomesticDNS == "" {
+	if r := b.deps.Nft.Snapshot().WifiRoutes; r == nil || len(r.VPNPorts) != 0 || len(r.DomesticPorts) != 2 {
 		t.Errorf("routes = %+v", r)
 	}
 }

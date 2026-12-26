@@ -11,8 +11,8 @@ import (
 func routed() Ruleset {
 	return Ruleset{Connmark: true, LANClassify: &LANClassify{BridgeName: "lan0", DomesticV4Set: "ir_v4"}, Sets: []Set{{Name: "ir_v4", Family: "ipv4_addr", Interval: true}},
 		IngressPins: []Pin{{IfName: "enp1s0", Index: 1}},
-		WifiRoutes: &WifiRoutes{BridgeName: "lan0", VPNPorts: []string{"nswifi2-1"}, DomesticPorts: []string{"nswifi2-3", "nswifi4-3"},
-			VPNDNS: "1.1.1.1", DomesticDNS: "217.218.127.127"}}
+		WifiRoutes:  &WifiRoutes{BridgeName: "lan0", VPNPorts: []string{"nswifi2-1"}, DomesticPorts: []string{"nswifi2-3", "nswifi4-3"}},
+		Names:       []NamesView{{BridgeName: "lan0", Port: 5401}, {BridgeName: "lan0", Group: 2, Port: 5404}, {BridgeName: "lan0", Group: 1, Port: 5405}}}
 }
 
 func TestWifiRoutes_MarkAtThePort(t *testing.T) {
@@ -22,8 +22,10 @@ func TestWifiRoutes_MarkAtThePort(t *testing.T) {
 		"type filter hook prerouting priority -300; policy accept;",
 		`iifname { "nswifi2-1" } meta mark set 0x20000`,
 		`iifname { "nswifi2-3", "nswifi4-3" } meta mark set 0x10000`,
-		`fib daddr type local iifname "lan0" ct mark and 0xff0000 == 0x20000 meta l4proto { tcp, udp } th dport 53 dnat ip to 1.1.1.1`,
-		`fib daddr type local iifname "lan0" ct mark and 0xff0000 == 0x10000 meta l4proto { tcp, udp } th dport 53 dnat ip to 217.218.127.127`,
+		// whatever server was asked, and those held to one way out before the rest
+		"0x20000 meta l4proto { tcp, udp } th dport 53 redirect to :5404\n" +
+			"\t\tiifname \"lan0\" ct mark and 0xff0000 == 0x10000 meta l4proto { tcp, udp } th dport 53 redirect to :5405\n" +
+			"\t\tiifname \"lan0\" meta l4proto { tcp, udp } th dport 53 redirect to :5401\n",
 	} {
 		if !strings.Contains(got, want) {
 			t.Errorf("missing %q in:\n%s", want, got)
@@ -41,9 +43,9 @@ func TestWifiRoutes_MarkAtThePort(t *testing.T) {
 }
 
 func TestWifiRoutes_NothingWithoutThem(t *testing.T) {
-	for _, w := range []*WifiRoutes{nil, {BridgeName: "lan0", VPNDNS: "1.1.1.1"}} {
+	for _, w := range []*WifiRoutes{nil, {BridgeName: "lan0"}} {
 		rs := routed()
-		rs.WifiRoutes = w
+		rs.WifiRoutes, rs.Names = w, nil
 		if got := rs.Render(); strings.Contains(got, "bridge") || strings.Contains(got, "ct direction") || strings.Contains(got, "nat_pre") {
 			t.Errorf("%+v rendered:\n%s", w, got)
 		}

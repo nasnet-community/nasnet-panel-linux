@@ -18,10 +18,6 @@ type WifiRoutes struct {
 	// VPNPorts may only use the VPN, DomesticPorts only the domestic lines.
 	VPNPorts      []string
 	DomesticPorts []string
-	// Our own resolver sorts by name, so it would ask for some names over the
-	// other way out. These two are asked instead.
-	VPNDNS      string
-	DomesticDNS string
 }
 
 func (w *WifiRoutes) on() bool {
@@ -79,23 +75,31 @@ func (w *WifiRoutes) renderMangle(from string) string {
 		from, netmark.Hex(netmark.MaskGroup), netmark.Hex(netmark.MaskAll))
 }
 
-// renderDNS sends name lookups the network's own way. Only renderMangle has put a
-// group on a new connection by now, so the rest of the home isn't touched.
-func (w *WifiRoutes) renderDNS(from string) string {
-	if !w.on() {
-		return ""
-	}
+// NamesView is a resolver on a port of its own. The home's one tells the names of
+// its devices, and it sorts names over both ways out.
+type NamesView struct {
+	BridgeName string
+	// Group is the way out its devices are held to. Zero takes the rest of the bridge.
+	Group uint32
+	Port  int
+}
+
+// renderNames sends every question to the resolver of the device's network, also one
+// for a server somebody typed in. With nobody on that port there is no answer at all.
+// Only renderMangle has put a group on a new connection by now.
+func (r Ruleset) renderNames() string {
 	var b strings.Builder
-	for _, d := range []struct {
-		names  []string
-		group  uint32
-		server string
-	}{{w.VPNPorts, netmark.GroupForeign, w.VPNDNS}, {w.DomesticPorts, netmark.GroupDomestic, w.DomesticDNS}} {
-		if len(d.names) == 0 || d.server == "" {
-			continue
+	for _, rest := range []bool{false, true} {
+		for _, v := range r.Names {
+			if (v.Group == 0) != rest {
+				continue
+			}
+			held := ""
+			if !rest {
+				held = fmt.Sprintf(" ct mark and %s == %s", netmark.Hex(netmark.MaskGroup), netmark.Hex(netmark.GroupMark(v.Group)))
+			}
+			fmt.Fprintf(&b, "\t\tiifname %q%s meta l4proto { tcp, udp } th dport 53 redirect to :%d\n", v.BridgeName, held, v.Port)
 		}
-		fmt.Fprintf(&b, "\t\tfib daddr type local iifname %s ct mark and %s == %s meta l4proto { tcp, udp } th dport 53 dnat ip to %s\n",
-			from, netmark.Hex(netmark.MaskGroup), netmark.Hex(netmark.GroupMark(d.group)), d.server)
 	}
 	return b.String()
 }

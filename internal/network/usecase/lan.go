@@ -308,7 +308,7 @@ func (u *networkUsecase) UpdateLAN(ctx context.Context, cfg domain.LANConfig) ([
 	)
 
 	prev := *stored
-	rec, err := u.applier.Apply(ctx, plan, !system.TakeoverDone(u.Paths))
+	rec, err := u.send(ctx, plan, !system.TakeoverDone(u.Paths))
 	if err != nil {
 		// The snapshot does not cover the database, so the row would keep claiming
 		// a LAN whose files are gone and every reconcile after it would fail.
