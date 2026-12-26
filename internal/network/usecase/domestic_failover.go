@@ -130,13 +130,9 @@ func (u *networkUsecase) syncDomesticNames(ctx context.Context, uplinks []Uplink
 	if err != nil || (want && len(pool.Tunnels) == 0) {
 		return err
 	}
-	_, nftSetOK, err := u.domesticSets(ctx)
-	if err != nil {
-		return err
-	}
 	u.dns.writing.Lock()
 	defer u.dns.writing.Unlock()
-	names, err := u.homeDNS(ctx, *lan, uplinks, pool, nftSetOK)
+	names, err := u.homeDNS(ctx, *lan, uplinks, pool)
 	if err != nil {
 		return err
 	}

@@ -103,7 +103,7 @@ func newFlowFixture(t *testing.T, o flowOpts) *networkUsecase {
 		Objects: system.NftObjects{
 			Chains: []string{"mangle_pre", "filter_in", "filter_fwd",
 				"killswitch_out", "killswitch_fwd", "mangle_post", "nat_post"},
-			Sets: []string{"ir_v4", "ir_dom_v4", nft.SetDoHBootstrap},
+			Sets: []string{"ir_v4", nft.SetDoHBootstrap},
 			Counters: map[string]system.NftCounter{
 				nft.CounterDomestic:   {Packets: 10, Bytes: 1000},
 				nft.CounterForeign:    {Packets: 20, Bytes: 2000},

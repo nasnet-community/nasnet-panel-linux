@@ -4,12 +4,14 @@ import (
 	"context"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 
 	homevpn "github.com/nasnet-community/nasnet-panel-linux/internal/homevpn/domain"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/node/domain"
-	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/nodecfg"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/geoip"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/logger"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/xray"
 )
 
@@ -44,7 +46,7 @@ func (u *nodeUsecase) homeVPNConfig(ctx context.Context, node *domain.Node) *xra
 }
 
 // domesticCIDRsFor is the router's refreshed list for its own node. A VPS gets
-// the built-in one, so a refresh here never restarts Xray there.
+// the build's own, so a refresh here never restarts Xray there.
 func (u *nodeUsecase) domesticCIDRsFor(ctx context.Context, node *domain.Node) []string {
 	if u.domesticRanges != nil && u.routerModeFor(node) {
 		if live := u.domesticRanges(ctx); len(live) > 0 {
@@ -55,7 +57,12 @@ func (u *nodeUsecase) domesticCIDRsFor(ctx context.Context, node *domain.Node) [
 			return out
 		}
 	}
-	return nodecfg.DomesticCIDRs()
+	list, err := geoip.IranAnnounced()
+	if err != nil {
+		logger.GetLogger().WithError(err).Error("No list of domestic addresses, so all of it leaves at the VPS")
+		return nil
+	}
+	return slices.Concat(list.V4, list.V6)
 }
 
 // DomesticTunnelEnds is where this router's own tunnels go over its domestic

@@ -144,20 +144,18 @@ func (u *networkUsecase) traceMark(ctx context.Context, source, ip string) (uint
 
 	classify := TraceStep{Title: "Classify", Verdict: "ok"}
 	domestic := false
-	for _, set := range []string{DomesticSetV4, DomainSetV4} {
-		in, err := u.nftReader().SetContains(ctx, set, ip)
-		if err != nil {
-			classify.Evidence = append(classify.Evidence,
-				fmt.Sprintf("could not read @%s: %v", set, err))
-			classify.Verdict = "warn"
-			continue
-		}
-		if in {
-			classify.Evidence = append(classify.Evidence, fmt.Sprintf("%s is in @%s", ip, set))
-			domestic = true
-			break
-		}
-		classify.Evidence = append(classify.Evidence, fmt.Sprintf("%s is not in @%s", ip, set))
+	if in, err := u.nftReader().SetContains(ctx, DomesticSetV4, ip); err != nil {
+		classify.Evidence = append(classify.Evidence, fmt.Sprintf("could not read @%s: %v", DomesticSetV4, err))
+		classify.Verdict = "warn"
+	} else if in {
+		classify.Evidence = append(classify.Evidence, fmt.Sprintf("%s is in @%s", ip, DomesticSetV4))
+		domestic = true
+	} else {
+		classify.Evidence = append(classify.Evidence, fmt.Sprintf("%s is not in @%s", ip, DomesticSetV4))
+	}
+	if !domestic && overHomeLine(ip, u.vpnRouteState(ctx)) {
+		classify.Evidence = append(classify.Evidence, ip+" is a private address, so it takes the domestic line")
+		domestic = true
 	}
 
 	group := netmark.GroupForeign
@@ -165,7 +163,7 @@ func (u *networkUsecase) traceMark(ctx context.Context, source, ip string) (uint
 		group = netmark.GroupDomestic
 	} else {
 		classify.Evidence = append(classify.Evidence,
-			"no set matched, so the foreign catch-all applies")
+			"nothing matched, so the foreign catch-all applies")
 	}
 	mark := netmark.GroupMark(group)
 	return mark, []TraceStep{classify, {
@@ -288,7 +286,7 @@ func (u *networkUsecase) finishTrace(ctx context.Context, v *TraceView, startNod
 
 	nodes := []string{startNode}
 	switch g := netmark.Group(mark); g {
-	case netmark.GroupDomestic:
+	case netmark.GroupDomestic, netmark.GroupHomeLine:
 		nodes = append(nodes, "mark-domestic")
 	case netmark.GroupForeign:
 		nodes = append(nodes, "mark-foreign")

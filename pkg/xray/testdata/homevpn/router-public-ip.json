@@ -129,16 +129,6 @@
         "type": "field"
       },
       {
-        "domain": [
-          "domain:ir"
-        ],
-        "inboundTag": [
-          "people"
-        ],
-        "outboundTag": "hv-domestic",
-        "type": "field"
-      },
-      {
         "inboundTag": [
           "people"
         ],

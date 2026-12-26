@@ -3,7 +3,8 @@
 package main
 
 import (
-	"bytes"
+	"cmp"
+	"encoding/binary"
 	"errors"
 	"math/rand/v2"
 	"net/netip"
@@ -170,12 +171,15 @@ func TestRenderLeavesOutPrivateRanges(t *testing.T) {
 	}
 }
 
-// The committed list has to be what the generator writes from the geoip.dat in
-// this build. Without the real file (CI stubs it) there is nothing to compare.
+// maxDrift is how much of the committed list may differ, in percent of the
+// addresses. The source changes every day and make geofiles takes the newest,
+// so the same file everywhere can't be asked for: a few hundredths a week.
+const maxDrift = 2.0
+
 func TestCommittedListIsFresh(t *testing.T) {
 	want, err := generate()
 	if errors.Is(err, geoip.ErrNoEmbeddedGeoIP) {
-		t.Skip("no real geoip.dat in this build, so the list can't be regenerated here")
+		t.Skip("no real geoip.dat in this build, so there is nothing to compare with")
 	}
 	if err != nil {
 		t.Fatal(err)
@@ -184,8 +188,62 @@ func TestCommittedListIsFresh(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !bytes.Equal(got, want) {
-		t.Fatalf("%s is out of date (%d lines on disk, %d from geoip.dat); run go generate in internal/remotenodes/nodecfg",
-			listPath, strings.Count(string(got), "\n"), strings.Count(string(want), "\n"))
+	if d := drift(t, got, want); d > maxDrift {
+		t.Fatalf("%s is out of date, %.2f%% of its addresses changed; run make geofiles and go generate in internal/remotenodes/nodecfg", listPath, d)
 	}
+}
+
+func TestDrift(t *testing.T) {
+	list := func(ss ...string) []byte { return []byte(header + strings.Join(ss, "\n") + "\n") }
+	for _, c := range []struct {
+		a, b []byte
+		want float64
+	}{
+		{list("8.8.8.0/24"), list("8.8.8.0/25", "8.8.8.128/25"), 0},
+		{list("8.8.8.0/24"), list("8.8.8.0/25"), 50},
+		{list("8.8.8.0/25"), list("8.8.8.0/24"), 100},
+		{list("8.8.8.0/24", "2a01:5ec0::/32"), list("8.8.8.0/24"), 0}, // the home has no IPv6
+	} {
+		if got := drift(t, c.a, c.b); got != c.want {
+			t.Errorf("drift(%q, %q) = %v, want %v", c.a, c.b, got, c.want)
+		}
+	}
+}
+
+// drift is how many IPv4 addresses are on one list only, in percent of a.
+func drift(t *testing.T, a, b []byte) float64 {
+	t.Helper()
+	type edge struct {
+		at   uint64
+		list int
+		step int
+	}
+	var edges []edge
+	for list, text := range [][]byte{a, b} {
+		for _, line := range strings.Split(string(text), "\n") {
+			p, err := netip.ParsePrefix(line)
+			if err != nil || !p.Addr().Is4() {
+				continue
+			}
+			first := uint64(binary.BigEndian.Uint32(p.Addr().AsSlice()))
+			edges = append(edges, edge{first, list, 1}, edge{first + 1<<(32-p.Bits()), list, -1})
+		}
+	}
+	slices.SortFunc(edges, func(x, y edge) int { return cmp.Compare(x.at, y.at) })
+	var in [2]int
+	var last, size, apart uint64
+	for _, e := range edges {
+		if in[0] > 0 {
+			size += e.at - last
+		}
+		if (in[0] > 0) != (in[1] > 0) {
+			apart += e.at - last
+		}
+		in[e.list] += e.step
+		last = e.at
+	}
+	if size == 0 {
+		t.Fatal("an empty list")
+	}
+	return 100 * float64(apart) / float64(size)
 }

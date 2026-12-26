@@ -117,9 +117,8 @@ type NetworkUsecase interface {
 	// HealthState reports the probe ladder; assembly only, never dials.
 	HealthState(ctx context.Context) (*HealthView, error)
 	SetUplinkForce(ctx context.Context, key, state string) error
-	// StartRangesRefreshLoop keeps the domestic prefix list current. Zero uses
-	// the default weekly cadence.
-	StartRangesRefreshLoop(ctx context.Context, interval time.Duration)
+	// StartRangesRefreshLoop keeps the domestic prefix list current, week by week.
+	StartRangesRefreshLoop(ctx context.Context)
 	// StartPortMapLoop keeps upstream port mappings alive. Zero uses 30s.
 	StartPortMapLoop(ctx context.Context, interval time.Duration)
 	// StopPortMap waits for the loop's shutdown release to finish.
@@ -132,6 +131,11 @@ type NetworkUsecase interface {
 	UpdatePortMapRule(ctx context.Context, r domain.PortMapRule, confirmed bool) ([]domain.Verdict, error)
 	DeletePortMapRule(ctx context.Context, id uint) error
 	RefreshDomesticRanges(ctx context.Context) error
+	// The domestic list on the page, and the addresses added to it by hand.
+	DomesticList(ctx context.Context) (*DomesticListView, error)
+	UpdateDomesticList(ctx context.Context) error
+	SaveDomesticAddr(ctx context.Context, a domain.DomesticAddr) error
+	DeleteDomesticAddr(ctx context.Context, id uint) error
 	// IsDomesticAddr reports whether addr falls in the LAN split's domestic ranges.
 	IsDomesticAddr(ctx context.Context, addr netip.Addr) bool
 	DomesticPrefixes(ctx context.Context) []netip.Prefix
@@ -257,7 +261,9 @@ type Deps struct {
 	LANRepo   repository.LANRepository
 	// DNSRepo holds the DNS page. Nil means Automatic, with no names of its own.
 	DNSRepo repository.DNSRepository
-	PFRepo  repository.PortForwardRepository
+	// DomesticRepo holds addresses added to the domestic list. Nil means none.
+	DomesticRepo repository.DomesticAddrRepository
+	PFRepo       repository.PortForwardRepository
 	// WifiRepo holds the per-radio AP and station intent. Nil means no wifi.
 	WifiRepo repository.WifiRepository
 	// WifiNetworks holds the networks next to the home's own. Nil means none.
@@ -368,10 +374,13 @@ type networkUsecase struct {
 	// portsMu lets one look at the ports write their rows at a time.
 	portsMu   sync.Mutex
 	lanSets   []nft.Set
-	nftSetOK  bool
 	setsBuilt bool
+	// listRanges is the size of the list alone, without the ones added by hand.
+	listRanges int
 	// domesticPrefixes is lanSets' geoip ranges, parsed for IsDomesticAddr.
 	domesticPrefixes []netip.Prefix
+	// domesticList is the list's download and what it said last.
+	domesticList domesticListKeeper
 
 	// lastRolledBack is the revert this process has already reacted to.
 	lastRolledBack uint
@@ -838,7 +847,7 @@ func (u *networkUsecase) fence(ctx context.Context, lan *domain.LANConfig, uplin
 		if err := u.Backend.SysctlSet(ctx, "net.ipv4.ip_forward", "0"); err != nil {
 			return fmt.Errorf("stop forwarding: %w", err)
 		}
-	} else if sets, _, setsErr = u.domesticSets(ctx); setsErr != nil {
+	} else if sets, setsErr = u.domesticSets(ctx); setsErr != nil {
 		exits, vpn = nil, VPNRouteState{} // nothing to sort by, so nothing leaves
 	}
 	var forwards []domain.PortForward
@@ -896,28 +905,33 @@ func (u *networkUsecase) lanConfig(ctx context.Context) *domain.LANConfig {
 	return cfg
 }
 
-// domesticSets compiles the geoip prefixes once and remembers whether this
-// dnsmasq build supports --nftset. Feature-detected, never version-sniffed.
-func (u *networkUsecase) domesticSets(ctx context.Context) ([]nft.Set, bool, error) {
+// domesticSets compiles the list once, with what was added by hand on top.
+func (u *networkUsecase) domesticSets(ctx context.Context) ([]nft.Set, error) {
 	u.setsMu.Lock()
 	defer u.setsMu.Unlock()
 	if u.setsBuilt {
-		return u.lanSets, u.nftSetOK, nil
+		return u.lanSets, nil
 	}
-	u.nftSetOK = system.NftSetSupported(ctx, "")
-	// A successful fetch wins over the embedded list; the embedded one is the
-	// floor that makes a censored or unreachable upstream a non-event.
+	// A successful fetch wins over the build's own list, which is the floor that
+	// makes a censored or unreachable upstream a non-event.
 	var fetched []string
 	if c, err := geoip.LoadCachedRanges(u.rangesCachePath()); err == nil && c != nil {
 		fetched = c.V4
 	}
-	sets, err := BuildDomesticSetsFrom(u.nftSetOK, fetched)
+	sets, err := BuildDomesticSets(fetched)
 	if err != nil {
-		return nil, false, err
+		return nil, err
 	}
-	u.lanSets, u.setsBuilt = sets, true
+	u.listRanges = len(sets[0].Elements)
+	own, err := u.ownDomestic(ctx)
+	if err != nil {
+		// Without them those addresses go through the VPN, which is safe
+		logger.GetLogger().WithError(err).Warn("[Router] the domestic addresses added by hand can't be read")
+	}
+	sets[0].Elements = withOwn(sets[0].Elements, own)
+	u.lanSets, u.setsBuilt = sets, err == nil // read them again next time
 	u.domesticPrefixes = parseDomesticPrefixes(sets)
-	return sets, u.nftSetOK, nil
+	return sets, nil
 }
 
 // applyLAN brings up the bridge and the dnsmasq that serves it. Its filter and NAT
@@ -927,11 +941,6 @@ func (u *networkUsecase) applyLAN(ctx context.Context, lan *domain.LANConfig,
 
 	if lan == nil || !lan.Enabled {
 		return errors.Join(u.names().Apply(ctx, nil, nil), u.dnsmasq.Stop(ctx), u.dnsForward().Stop(ctx))
-	}
-
-	_, nftSetOK, err := u.domesticSets(ctx)
-	if err != nil {
-		return err
 	}
 
 	bridge := lan.BridgeName
@@ -968,7 +977,7 @@ func (u *networkUsecase) applyLAN(ctx context.Context, lan *domain.LANConfig,
 
 	u.dns.writing.Lock()
 	defer u.dns.writing.Unlock()
-	names, err := u.homeDNS(ctx, *lan, uplinks, pool, nftSetOK)
+	names, err := u.homeDNS(ctx, *lan, uplinks, pool)
 	if err != nil {
 		return err
 	}

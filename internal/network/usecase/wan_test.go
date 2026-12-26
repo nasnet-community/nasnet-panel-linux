@@ -222,7 +222,7 @@ func TestWANTwoCustomResolversReachLANDNS(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	config := LANDNSConfig(testLAN(), ups, system.DefaultDomesticDNS, nil, DomesticSuffix, false)
+	config := LANDNSConfig(testLAN(), ups, system.DefaultDomesticDNS, nil, DomesticSuffix)
 	got := system.RenderDNSMasq(config)
 	for _, line := range []string{"server=/ir/10.2.0.53@eth0", "server=/ir/10.2.0.54@eth0", "no-resolv"} {
 		if !strings.Contains(got, line) {

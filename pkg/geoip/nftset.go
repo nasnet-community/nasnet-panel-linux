@@ -23,8 +23,7 @@ func (s *CIDRSet) Len() int { return len(s.V4) + len(s.V6) }
 // that need real ranges skip instead of failing.
 var ErrNoEmbeddedGeoIP = errors.New("no embedded geoip.dat in this build")
 
-// EmbeddedCIDRSet is the list used until an upstream refresh lands, and after
-// one fails.
+// EmbeddedCIDRSet reads one list out of the geoip.dat in this build.
 func EmbeddedCIDRSet(code string) (*CIDRSet, error) {
 	data, _, ok := geofiles.GetEmbeddedGeoFiles(geofiles.RegionIran)
 	if !ok || len(data) == 0 {

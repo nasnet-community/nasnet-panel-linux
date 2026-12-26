@@ -17,13 +17,10 @@ func lanRuleset() Ruleset {
 				Elements: []string{"2.144.0.0/13", "5.22.0.0/17"}},
 			{Name: "ir_v6", Family: "ipv6_addr", Interval: true,
 				Elements: []string{"2001:db8::/32"}},
-			// dnsmasq-populated, so plain with a timeout rather than interval.
-			{Name: "ir_dom_v4", Family: "ipv4_addr", Timeout: "24h"},
-			{Name: "ir_dom_v6", Family: "ipv6_addr", Timeout: "24h"},
 		},
 		LANClassify: &LANClassify{
 			BridgeName: "lan0", DomesticV4Set: "ir_v4", DomesticV6Set: "ir_v6",
-			DomainV4Set: "ir_dom_v4", DomainV6Set: "ir_dom_v6",
+			DishSubnet: "192.168.100.0/24",
 		},
 		Masquerade:    []string{"enp1s0", "enp2s0"},
 		FilterForward: &FilterForward{BridgeName: "lan0", UplinkNames: []string{"enp1s0", "enp2s0"}},
@@ -171,7 +168,7 @@ func TestRender_EmptySetStillDeclared(t *testing.T) {
 // Plain with a timeout: intervals cannot carry per-element timeouts.
 func TestRender_TimeoutSetIsNotAnIntervalSet(t *testing.T) {
 	got := Ruleset{Sets: []Set{
-		{Name: "ir_dom_v4", Family: "ipv4_addr", Timeout: "24h"},
+		{Name: "short_lived", Family: "ipv4_addr", Timeout: "24h"},
 	}}.Render()
 	if !strings.Contains(got, "flags timeout") || !strings.Contains(got, "timeout 24h") {
 		t.Errorf("timeout set not declared correctly:\n%s", got)
@@ -181,31 +178,22 @@ func TestRender_TimeoutSetIsNotAnIntervalSet(t *testing.T) {
 	}
 }
 
-// Matched too, or --nftset populates a set nothing reads.
-func TestRender_LANClassificationMatchesTheDomainSets(t *testing.T) {
+// A provider's own pages and some .ir sites are on private addresses. The dish
+// is private too, but behind the other line.
+func TestRender_PrivateAddressesTakeTheHomeLine(t *testing.T) {
 	got := lanRuleset().Render()
-
-	for _, want := range []string{
-		`iifname "lan0" ip daddr @ir_dom_v4 meta mark set`,
-		`iifname "lan0" ip6 daddr @ir_dom_v6 meta mark set`,
-	} {
-		if !strings.Contains(got, want) {
-			t.Errorf("missing %q in:\n%s", want, got)
-		}
+	domestic := netmark.Hex(netmark.GroupMark(netmark.GroupDomestic))
+	want := `iifname "lan0" ip daddr { 10.0.0.0/8, 172.16.0.0/12, 192.168.0.0/16 } ip daddr != 192.168.100.0/24 meta mark set mark and ` +
+		netmark.Hex(^netmark.MaskGroup) + " or " + domestic
+	at := strings.Index(got, want)
+	if at < 0 {
+		t.Fatalf("missing %q in:\n%s", want, got)
 	}
-	// Both domestic layers must precede the foreign catch-all.
-	if strings.Index(got, "@ir_dom_v4") > strings.Index(got, "== 0x0 meta mark set mark") {
-		t.Error("the foreign catch-all precedes the domain-set match")
+	if at > strings.Index(got, "== 0x0 meta mark set mark") {
+		t.Error("the foreign catch-all precedes it")
 	}
-}
-
-// A rule naming an undeclared set aborts the whole transaction.
-func TestRender_NoDomainSetsMeansNoDomainRules(t *testing.T) {
-	rs := lanRuleset()
-	rs.Sets = rs.Sets[:2]
-	rs.LANClassify.DomainV4Set, rs.LANClassify.DomainV6Set = "", ""
-	if got := rs.Render(); strings.Contains(got, "@ir_dom_v4") {
-		t.Errorf("referenced an undeclared set:\n%s", got)
+	if strings.Contains(got, "100.64.") {
+		t.Error("Starlink's own range goes over the home line")
 	}
 }
 

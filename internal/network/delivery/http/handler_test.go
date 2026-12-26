@@ -23,6 +23,10 @@ import (
 )
 
 type stubUsecase struct {
+	domesticAddrs   []domain.DomesticAddr
+	domesticListErr error
+	deletedAddr     uint
+
 	stubSetup
 	stubDNS
 
@@ -118,8 +122,7 @@ type stubUsecase struct {
 
 func (s *stubUsecase) GetLAN(context.Context) (*usecase.LANView, error) {
 	return &usecase.LANView{
-		LANConfig:     domain.LANConfig{BridgeName: "lan0", CIDR: "10.77.0.1/24"},
-		GeoIPPrefixes: 2027, DomainLayer: true,
+		LANConfig: domain.LANConfig{BridgeName: "lan0", CIDR: "10.77.0.1/24"},
 	}, nil
 }
 
@@ -341,11 +344,25 @@ func (s *stubUsecase) DeletePortForward(_ context.Context, id uint) error {
 	return nil
 }
 
-func (s *stubUsecase) OnInboundsChanged(context.Context) error               { return nil }
-func (s *stubUsecase) RefreshDomesticRanges(context.Context) error           { return nil }
-func (s *stubUsecase) IsDomesticAddr(context.Context, netip.Addr) bool       { return false }
-func (s *stubUsecase) DomesticPrefixes(context.Context) []netip.Prefix       { return nil }
-func (s *stubUsecase) StartRangesRefreshLoop(context.Context, time.Duration) {}
+func (s *stubUsecase) OnInboundsChanged(context.Context) error     { return nil }
+func (s *stubUsecase) RefreshDomesticRanges(context.Context) error { return nil }
+
+func (s *stubUsecase) DomesticList(context.Context) (*usecase.DomesticListView, error) {
+	return &usecase.DomesticListView{Own: s.domesticAddrs}, nil
+}
+func (s *stubUsecase) UpdateDomesticList(context.Context) error { return s.domesticListErr }
+func (s *stubUsecase) SaveDomesticAddr(_ context.Context, a domain.DomesticAddr) error {
+	s.domesticAddrs = append(s.domesticAddrs, a)
+	return s.domesticListErr
+}
+func (s *stubUsecase) DeleteDomesticAddr(_ context.Context, id uint) error {
+	s.deletedAddr = id
+	return s.domesticListErr
+}
+
+func (s *stubUsecase) IsDomesticAddr(context.Context, netip.Addr) bool { return false }
+func (s *stubUsecase) DomesticPrefixes(context.Context) []netip.Prefix { return nil }
+func (s *stubUsecase) StartRangesRefreshLoop(context.Context)          {}
 
 func stubVerdictErr(vs []domain.Verdict, confirmed bool) error {
 	if domain.Rejected(vs) {

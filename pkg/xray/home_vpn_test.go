@@ -194,9 +194,7 @@ func TestAMarkOnAPickedExitStays(t *testing.T) {
 func TestWherePeopleGoFromTheRouter(t *testing.T) {
 	h := onRouter()
 	h.DomesticCIDRs = []string{"217.218.127.0/24"} // the documentation ranges are on the closed list
-	c := homeRouter().WithHomeVPN(h).WithRoutingRules([]*d.RoutingRule{
-		{Enabled: true, OutboundTag: "direct", DomainRules: d.DomainMatcherSlice{{Type: "domain", Value: "ir"}}},
-	}).buildOrderedConfig()
+	c := homeRouter().WithHomeVPN(h).buildOrderedConfig()
 	for host, want := range map[string]string{
 		"192.168.1.1":        "blocked", // the modem
 		"10.20.0.8":          "blocked",
@@ -204,7 +202,7 @@ func TestWherePeopleGoFromTheRouter(t *testing.T) {
 		"127.0.0.1":          "blocked",
 		"203.0.113.57":       "blocked", // the router itself
 		"198.51.100.9":       "blocked", // on Xray's private list
-		"shop.example.ir":    TagHomeVPNDomestic,
+		"shop.example.ir":    "",        // its address decides
 		"217.218.127.127":    TagHomeVPNDomestic,
 		"8.8.8.8":            "",
 		"www.example.com":    "",
@@ -243,7 +241,7 @@ func TestWherePeopleGoFromTheVPS(t *testing.T) {
 		t.Errorf("names are looked up %v, after the tunnel's rule has matched", c.Routing["domainStrategy"])
 	}
 	for host, want := range map[string]string{
-		"shop.example.ir": TagHomeVPNDomestic,
+		"shop.example.ir": "rvs-home", // unless its address is on the list
 		"192.0.2.102":     TagHomeVPNDomestic,
 		"192.0.2.45":      "blocked",
 		"www.example.com": "rvs-home",
@@ -325,7 +323,7 @@ func TestPeoplesUDPTakesTheHop(t *testing.T) {
 		{"people", "8.8.8.8", TagHomeVPNViaHop},
 		{"people", "www.example.com", TagHomeVPNViaHop},
 		{"people", "192.0.2.102", TagHomeVPNDomestic},
-		{"people", "shop.example.ir", TagHomeVPNDomestic},
+		{"people", "shop.example.ir", TagHomeVPNViaHop},
 		{"people", "192.0.2.45", "blocked"},
 		{TagHomeVPNHop, "8.8.8.8", "rvs-home"},
 		{TagHomeVPNHop, "192.0.2.102", "rvs-home"},
@@ -660,15 +658,17 @@ func TestARoutersOwnAddressIsClosedOnEveryWayOut(t *testing.T) {
 }
 
 func TestOneUDPSessionStaysDomestic(t *testing.T) {
+	home := onRouter()
+	home.DomesticCIDRs = append(home.DomesticCIDRs, "217.218.127.0/24")
 	for name, tc := range map[string]struct {
-		b   *FullConfigBuilder
-		own string
+		b         *FullConfigBuilder
+		own, site string
 	}{
-		"router": {homeRouter().WithHomeVPN(onRouter()), "203.0.113.57"},
-		"VPS":    {vps(onVPS()), "192.0.2.45"},
+		"router": {homeRouter().WithHomeVPN(home), "203.0.113.57", "217.218.127.127"},
+		"VPS":    {vps(onVPS()), "192.0.2.45", "192.0.2.102"},
 	} {
 		c := tc.b.buildOrderedConfig()
-		tag, _ := firstPanelRoute(t, c, "people", "sara", "shop.example.ir")
+		tag, _ := firstPanelRoute(t, c, "people", "sara", tc.site)
 		rules, _ := panelOutbound(t, c, tag)["settings"].(map[string]interface{})["finalRules"].([]map[string]interface{})
 		if len(rules) != 3 || rules[0]["action"] != "block" || rules[0]["network"] != nil ||
 			rules[1]["network"] != "udp" || rules[1]["action"] != "allow" || !slices.Contains(rules[1]["ip"].([]string), "192.0.2.0/24") ||

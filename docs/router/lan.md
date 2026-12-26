@@ -37,14 +37,31 @@ Some address ranges are refused, with the range named in the error: `100.64.0.0/
 Every connection from a LAN device is sorted by where it is going:
 
 1. An address in the domestic list leaves by the domestic uplink.
-2. An address that a `.ir` name resolved to leaves by the domestic uplink too.
+2. A private address outside your own network (`10.x`, `172.16.x` to `172.31.x`, `192.168.x`) leaves by the domestic uplink too. Internet providers and some domestic sites use them. The Starlink dish at `192.168.100.1` stays on its own line, and private addresses behind a VPN, such as its DNS server, stay in that VPN.
 3. Everything else goes through the [VPN](./vpn.md).
 
 If no VPN tunnel is up, the traffic in step 3 is dropped. It never leaves through an uplink unprotected.
 
-The sorting happens in the kernel, so restarting the panel does not interrupt browsing. The address list refreshes itself weekly. Domain and geosite routing rules apply to VPN clients only, not to LAN devices.
+The sorting happens in the kernel, so restarting the panel does not interrupt browsing. Domain and geosite routing rules apply to VPN clients only, not to LAN devices.
 
-Step 2 needs a dnsmasq build with `--nftset`. The tab shows **Active** or **Unavailable** for it. Without it, step 1 still covers the traffic.
+Only the address counts, not the name. A `.ir` site that is hosted abroad, at Cloudflare for example, opens through the VPN.
+
+### Domestic addresses
+
+The box downloads the list of Iranian addresses two minutes after its first start, and a new one every 7 days at 12:00 in its own time zone. If it was off at that time, it does so after the next start. The download goes through the VPN. It asks NasNet first, and GitHub when NasNet has no good list. When both fail, the old one stays and the box tries again every hour.
+
+NasNet gets the box's NasNet ID with that request, the same one as for a [NasNet VPN](./vpn.md). A build from source has no such ID and only uses GitHub.
+
+In Advanced mode the **Domestic addresses** card has two buttons:
+
+- **Update now** downloads the list at once. The weekly time stays the same.
+- **Add** puts an address or a range of your own on it, for a domestic site that refuses the VPN. It works as soon as you save, and a new list doesn't remove it.
+
+When the weekly download keeps failing, the card says so.
+
+> ⚠️ Traffic to an address you add is not protected by the VPN. Add only what you know is domestic.
+
+An address inside your own network, a range wider than `/8`, and a range with a DNS server for foreign sites in it are refused.
 
 ### DNS
 

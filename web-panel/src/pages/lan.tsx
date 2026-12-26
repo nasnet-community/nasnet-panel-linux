@@ -7,6 +7,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ClassificationLadder } from "@/components/network/classification-ladder"
 import { DevicesCard } from "@/components/network/devices-card"
+import { DomesticListCard } from "@/components/network/domestic-list-card"
 import { ForwardsCard } from "@/components/network/forwards-card"
 import { HomeNetworkCard } from "@/components/network/home-network-card"
 import { UpstreamMappingCard } from "@/components/network/upstream-mapping-card"
@@ -41,9 +42,6 @@ function Home({ data: { state, interfaces } }: { data: RouterData }) {
     const sorting = full && (
         <Section title={t("ladder.title")} lead={t("ladder.lead")}>
             <ClassificationLadder
-                geoipPrefixes={home.geoip_prefixes}
-                domainLayer={home.domain_layer}
-                rangesFetchedAt={home.ranges_fetched_at ?? null}
                 domesticLabel={domestic}
                 foreignLabel={lineNames(state, "secondary")}
             />
@@ -63,6 +61,7 @@ function Home({ data: { state, interfaces } }: { data: RouterData }) {
                     {home.enabled && card}
                     {forwards}
                     {sorting}
+                    {full && <DomesticListCard />}
                 </div>
             </div>
         </Loaded>

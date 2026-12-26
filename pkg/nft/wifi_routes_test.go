@@ -35,7 +35,7 @@ func TestWifiRoutes_MarkAtThePort(t *testing.T) {
 	// Before conntrack's mark comes back and before the address is looked at, or an
 	// Iranian address would leave over the domestic line
 	keep := strings.Index(got, `iifname "lan0" ct direction original meta mark and 0xff0000 != 0x0 ct mark set meta mark and 0xfffffff accept`)
-	if keep < 0 || keep > strings.Index(got, "ct mark != 0x0 meta mark set") || keep > strings.Index(got, "@ir_v4") {
+	if keep < 0 || keep > strings.Index(got, "ct mark != 0x0 meta mark set") || keep > strings.Index(got, "@ir_v4") || keep > strings.Index(got, homeLineRanges) {
 		t.Errorf("the port's mark comes too late:\n%s", got)
 	}
 	if names := strings.Join(routed().ChainNames(), " "); !strings.Contains(names, "nat_pre") {

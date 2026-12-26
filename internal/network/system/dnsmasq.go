@@ -9,8 +9,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-
-	"github.com/nasnet-community/nasnet-panel-linux/pkg/nft"
 )
 
 // DNSMasqConfig is everything the LAN resolver needs. Render it and run the daemon.
@@ -37,12 +35,6 @@ type DNSMasqConfig struct {
 	// AskAll asks every server of a name's group at once, so a silent one costs
 	// nobody any time. For servers that give the same answers.
 	AskAll bool
-
-	// From NftSetSupported(), never a version check. Gates DomainSets.
-	NftSetSupported bool
-	// DomainSets let dnsmasq write resolved addresses into an nft set, so domain
-	// rules reach LAN clients without routing them through xray
-	DomainSets []DomainSet
 
 	// Records are the home's own names, already checked.
 	Records []LocalName
@@ -71,13 +63,6 @@ type GuestDHCP struct {
 	Addr       string
 	RangeLow   string
 	RangeHigh  string
-}
-
-// DomainSet maps a DNS suffix onto the nft sets dnsmasq should populate.
-type DomainSet struct {
-	Suffix string
-	V4Set  string
-	V6Set  string
 }
 
 // ForeignServer is one tunnel's resolver line.
@@ -152,7 +137,6 @@ func RenderDNSMasq(c DNSMasqConfig) string {
 	b.WriteString("\n# Split DNS. @interface binds the query to that link, so it\n")
 	b.WriteString("# hits the oif rules at pref 20/21 and leaves by that uplink.\n")
 	c.writeUpstream(&b)
-	c.writeSets(&b)
 	return b.String()
 }
 
@@ -207,37 +191,6 @@ func (c DNSMasqConfig) writeServersFor(b *strings.Builder, pattern, name string)
 	} else {
 		writeServers(b, pattern, c.Foreign)
 	}
-}
-
-// writeSets fills the sets of the split.
-func (c DNSMasqConfig) writeSets(b *strings.Builder) {
-	// An enrichment, never a replacement: the geoip sets still catch traffic to
-	// addresses dnsmasq never resolved.
-	if c.NftSetSupported && len(c.DomainSets) > 0 {
-		b.WriteString("\n# Domain-based classification. Feature-detected, never\n")
-		b.WriteString("# version-sniffed: some builds compile HAVE_NFTSET out.\n")
-		for _, ds := range c.DomainSets {
-			if ds.Suffix == "" {
-				continue
-			}
-			if ds.V4Set != "" {
-				fmt.Fprintf(b, "nftset=/%s/inet#%s#%s\n", ds.Suffix, nft.TableName, ds.V4Set)
-			}
-			if ds.V6Set != "" {
-				fmt.Fprintf(b, "nftset=/%s/6#inet#%s#%s\n", ds.Suffix, nft.TableName, ds.V6Set)
-			}
-		}
-	}
-}
-
-// NftSetSupported feature-detects --nftset. Never version-sniff: the specs said
-// Ubuntu's 2.90 had it compiled out, the actual target has it in.
-func NftSetSupported(ctx context.Context, bin string) bool {
-	if bin == "" {
-		bin = "dnsmasq"
-	}
-	return exec.CommandContext(ctx, bin, "--test",
-		"--nftset=/example.com/inet#"+nft.TableName+"#probe").Run() == nil
 }
 
 // DNSMasq owns the daemon's config file and lifecycle.

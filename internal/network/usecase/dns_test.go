@@ -236,7 +236,7 @@ func TestDNS_TheOwnersServerComesFirst(t *testing.T) {
 func TestDNS_TheVPNsOwnServerComesFirst(t *testing.T) {
 	b, _ := newDNSBox(t)
 	pool := vpnPool{Tunnels: []tunnel{{Profile: &domain.VPNProfile{ID: 1}, Config: &domain.WireGuardConfig{DNS: "10.64.0.1"}, IfName: "nasnet-wg0"}}}
-	n, err := b.uc.homeDNS(t.Context(), testLAN(), nil, pool, true)
+	n, err := b.uc.homeDNS(t.Context(), testLAN(), nil, pool)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,8 +387,8 @@ func TestDNS_ChecksEveryNewServerFirst(t *testing.T) {
 
 func TestDNS_SaysWhenAServerIsOnTheOtherSide(t *testing.T) {
 	b, _ := newDNSBox(t)
-	if _, _, err := b.uc.domesticSets(t.Context()); err != nil {
-		skipWithoutGeoIP(t, err)
+	if _, err := b.uc.domesticSets(t.Context()); err != nil {
+		setsBuilt(t, err)
 	}
 	vs, _, err := b.uc.SetDNSServers(t.Context(), DNSChange{Foreign: []string{"178.22.122.100"}, Domestic: []string{"8.8.8.8"}})
 	if !errors.Is(err, ErrConfirmRequired) || len(vs) != 2 || vs[0].Rule != "DNS_PLACE" || vs[1].Rule != "DNS_PLACE" {
@@ -423,7 +423,7 @@ func TestDNS_WithoutAVPNNobodyIsAskedForForeignNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	names, err := b.uc.homeDNS(t.Context(), testLAN(), uplinks, vpnPool{}, true)
+	names, err := b.uc.homeDNS(t.Context(), testLAN(), uplinks, vpnPool{})
 	if err != nil {
 		t.Fatal(err)
 	}

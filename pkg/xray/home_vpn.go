@@ -32,6 +32,7 @@ var (
 	homeVPNDomesticDNS = []string{"217.218.127.127", "217.218.155.155"}
 )
 
+// Asked at the domestic resolvers. It says nothing about the way a site takes.
 const homeVPNDomesticNames = "domain:ir"
 
 // An address of its own, so a firewall rule can name it without the port.
@@ -423,16 +424,15 @@ func pingHomeVPNLink(link map[string]interface{}) {
 	settings["xmux"] = xmux
 }
 
+// domesticRules goes by address, like the router does for the home: a .ir site
+// on a foreign network takes the VPN.
 func domesticRules(h *HomeVPNConfig, outboundTag string) []map[string]interface{} {
-	byName := inboundRule(h.InboundTags, outboundTag)
-	byName["domain"] = []string{homeVPNDomesticNames}
-	rules := []map[string]interface{}{byName}
-	if len(h.DomesticCIDRs) > 0 {
-		byAddr := inboundRule(h.InboundTags, outboundTag)
-		byAddr["ip"] = h.DomesticCIDRs
-		rules = append(rules, byAddr)
+	if len(h.DomesticCIDRs) == 0 {
+		return nil
 	}
-	return rules
+	rule := inboundRule(h.InboundTags, outboundTag)
+	rule["ip"] = h.DomesticCIDRs
+	return []map[string]interface{}{rule}
 }
 
 func inboundRule(inboundTags []string, outboundTag string) map[string]interface{} {

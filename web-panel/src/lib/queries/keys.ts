@@ -192,6 +192,7 @@ export const queryKeys = {
     networkState: () => [...queryKeys.network, 'state'] as const,
     networkLAN: () => [...queryKeys.network, 'lan'] as const,
     networkLANDevices: () => [...queryKeys.network, 'lan', 'devices'] as const,
+    networkDomesticList: () => [...queryKeys.network, 'domestic-list'] as const,
     networkDNS: () => [...queryKeys.network, 'dns'] as const,
     networkDNSStatus: () => [...queryKeys.network, 'dns', 'status'] as const,
     networkPortForwards: () => [...queryKeys.network, 'port-forwards'] as const,

@@ -228,6 +228,7 @@ func autoMigrate(db *gorm.DB) error {
 		&networkDomain.WifiNetwork{},
 		&networkDomain.DNSSettings{},
 		&networkDomain.DNSRecord{},
+		&networkDomain.DomesticAddr{},
 		&networkDomain.PortForward{},
 		&networkDomain.PortMapRule{},
 		&networkDomain.LANDeviceLabel{},
@@ -1359,6 +1360,7 @@ func startRouterMode(ctx context.Context, deps routerModeDeps) (networkUsecase.N
 		ApplyRepo:    applyRepo,
 		LANRepo:      networkRepo.NewLANRepository(deps.DB),
 		DNSRepo:      networkRepo.NewDNSRepository(deps.DB),
+		DomesticRepo: networkRepo.NewDomesticAddrRepository(deps.DB),
 		PFRepo:       networkRepo.NewPortForwardRepository(deps.DB),
 		WifiRepo:     networkRepo.NewWifiRepository(deps.DB),
 		WifiNetworks: networkRepo.NewWifiNetworkRepository(deps.DB),
@@ -1404,7 +1406,7 @@ func startRouterMode(ctx context.Context, deps routerModeDeps) (networkUsecase.N
 			Error("Network reconcile failed; router mode is degraded")
 	}
 	uc.StartHealthLoop(ctx, 5*time.Second)
-	uc.StartRangesRefreshLoop(ctx, 0)
+	uc.StartRangesRefreshLoop(ctx)
 	uc.StartAdListLoop(ctx)
 	uc.StartPortMapLoop(ctx, 0)
 	uc.StartNasNetLoop(ctx)
