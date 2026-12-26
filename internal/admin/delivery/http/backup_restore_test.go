@@ -179,6 +179,13 @@ func testRestore(t *testing.T, r *restoreRig) {
 		t.Fatalf("unusable data: now %q", got)
 	}
 
+	// the undo of a waiting network change would write into the restored data
+	r.svc.NetPending = func() bool { return true }
+	if code, msg := r.restoreExisting(backup); code == http.StatusOK || !strings.Contains(msg, "network change") || r.value() != "current" {
+		t.Fatalf("restored over a waiting network change: %d %q", code, msg)
+	}
+	r.svc.NetPending = nil
+
 	if code, msg := r.restoreExisting(backup); code != http.StatusOK {
 		t.Fatalf("a good backup: %d %s", code, msg)
 	}

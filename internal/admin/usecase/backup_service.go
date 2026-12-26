@@ -35,6 +35,9 @@ type BackupService struct {
 	Migrate func(*gorm.DB) error
 	// Restart ends the process for systemd or Docker to start it again.
 	Restart func()
+	// NetPending: a network change waits to be kept. Its undo writes rows into the
+	// database, so it would mix the old network into the backup's data.
+	NetPending func() bool
 }
 
 // ErrRestarting: the restore failed with the old data in place, but the panel

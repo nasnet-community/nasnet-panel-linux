@@ -218,6 +218,14 @@ install_postgresql() {
     chown postgres:postgres /var/log/nasnet-postgresql.log
 }
 
+# nasnet-dns and Xray may run what is replaced here, and a running program can't be
+# written over ("Text file busy"). So the new one goes beside it and takes its name.
+put_program() {
+    cp "$1" "$2.new" && chmod 755 "$2.new" && mv -f "$2.new" "$2" && return 0
+    rm -f "$2.new"
+    return 1
+}
+
 # ── Deploy Artifacts ─────────────────────────────────────────────────────────
 deploy_artifacts() {
     header "Deploying Artifacts to ${INSTALL_DIR}"
@@ -226,8 +234,7 @@ deploy_artifacts() {
     mkdir -p "$INSTALL_DIR"/{bin/xray,bin/agent,data/{backups,acme}}
 
     # Hub binary
-    cp "$SCRIPT_DIR/bin/nasnet-panel" "$INSTALL_DIR/bin/nasnet-panel"
-    chmod +x "$INSTALL_DIR/bin/nasnet-panel"
+    put_program "$SCRIPT_DIR/bin/nasnet-panel" "$INSTALL_DIR/bin/nasnet-panel"
     ok "nasnet-panel-linux binary"
 
     # Xray binaries — placed into versioned subdirectory so BinaryManager can find them
@@ -240,8 +247,7 @@ deploy_artifacts() {
     mkdir -p "$INSTALL_DIR/bin/xray/v${xray_version}"
     for f in "$SCRIPT_DIR"/bin/xray/xray-*; do
         local dest="$INSTALL_DIR/bin/xray/v${xray_version}/$(basename "$f")"
-        cp "$f" "$dest"
-        chmod +x "$dest"
+        put_program "$f" "$dest"
         # Generate SHA256 checksum file expected by BinaryManager
         sha256sum "$dest" | awk '{print $1}' > "${dest}.sha256"
     done
@@ -252,16 +258,14 @@ deploy_artifacts() {
     # Remote node agents (both arches) + their version
     if compgen -G "$SCRIPT_DIR/bin/agent/nasnet-agent-*" >/dev/null; then
         mkdir -p "$INSTALL_DIR/bin/agent"
-        cp "$SCRIPT_DIR"/bin/agent/nasnet-agent-* "$INSTALL_DIR/bin/agent/"
-        chmod +x "$INSTALL_DIR"/bin/agent/nasnet-agent-*
+        for f in "$SCRIPT_DIR"/bin/agent/nasnet-agent-*; do put_program "$f" "$INSTALL_DIR/bin/agent/$(basename "$f")"; done
         [[ -f "$SCRIPT_DIR/bin/agent/VERSION" ]] && cp "$SCRIPT_DIR/bin/agent/VERSION" "$INSTALL_DIR/bin/agent/VERSION"
         ok "Node agent binaries"
     fi
 
     # nasnet-tool (Go TUI binary)
     if [[ -f "$SCRIPT_DIR/bin/nasnet-tool" ]]; then
-        cp "$SCRIPT_DIR/bin/nasnet-tool" "$INSTALL_DIR/bin/nasnet-tool"
-        chmod +x "$INSTALL_DIR/bin/nasnet-tool"
+        put_program "$SCRIPT_DIR/bin/nasnet-tool" "$INSTALL_DIR/bin/nasnet-tool"
         ok "nasnet-tool binary"
     fi
 
@@ -347,7 +351,13 @@ backup_database() {
         local db_path
         db_path=$(grep '^DB_PATH=' "$INSTALL_DIR/.env" 2>/dev/null | cut -d= -f2 | tr -d '"' || echo "$INSTALL_DIR/data/nasnet_panel.db")
         if [[ -f "$db_path" ]]; then
-            cp "$db_path" "$backup_dir/pre_update_${timestamp}.db"
+            # what is still in the journal belongs to it
+            if ! cp "$db_path" "$backup_dir/pre_update_${timestamp}.db" \
+                || { [[ -s "$db_path-wal" ]] && ! cp "$db_path-wal" "$backup_dir/pre_update_${timestamp}.db-wal"; }; then
+                fail "The database couldn't be saved, so nothing was updated"
+                systemctl start "$BACKEND_SERVICE" 2>/dev/null || true
+                exit 1
+            fi
             ok "SQLite backup: pre_update_${timestamp}.db"
         else
             warn "SQLite database not found at ${db_path} — skipping backup"
@@ -389,12 +399,14 @@ do_update() {
     [[ -f "$INSTALL_DIR/.version" ]] && current_version=$(cat "$INSTALL_DIR/.version")
     info "Current: ${current_version} → New: ${BUNDLE_VERSION}"
 
-    backup_database
     backup_current
 
     # Stop services
     header "Stopping Services"
     systemctl stop "$BACKEND_SERVICE" 2>/dev/null && ok "${BACKEND_SERVICE} stopped" || true
+
+    # A copy of the database file is only whole while nobody writes
+    backup_database
 
     # Deploy new artifacts
     deploy_artifacts
@@ -467,6 +479,17 @@ do_update() {
     info "Rollback available: sudo ./install.sh --rollback"
 }
 
+# restore_dir DIR: the copy goes in whole or not at all.
+restore_dir() {
+    local new="$INSTALL_DIR/$1.new"
+    rm -rf "$new"
+    if [[ -d "$ROLLBACK_DIR/$1" ]] && cp -r "$ROLLBACK_DIR/$1" "$new"; then
+        rm -rf "${INSTALL_DIR:?}/$1" && mv "$new" "$INSTALL_DIR/$1" && return 0
+    fi
+    rm -rf "$new"
+    return 1
+}
+
 # ── Rollback Flow ────────────────────────────────────────────────────────────
 do_rollback() {
     header "Rolling Back to Previous Version"
@@ -488,21 +511,30 @@ do_rollback() {
 
     # Restore binaries
     header "Restoring Binaries"
-    [[ -f "$ROLLBACK_DIR/bin/nasnet-panel" ]] && cp "$ROLLBACK_DIR/bin/nasnet-panel" "$INSTALL_DIR/bin/nasnet-panel" && ok "nasnet-panel-linux binary"
-    rm -rf "$INSTALL_DIR/bin/xray" && cp -r "$ROLLBACK_DIR/bin/xray" "$INSTALL_DIR/bin/xray" 2>/dev/null && ok "Xray binaries" || true
+    if [[ ! -f "$ROLLBACK_DIR/bin/nasnet-panel" ]] || ! put_program "$ROLLBACK_DIR/bin/nasnet-panel" "$INSTALL_DIR/bin/nasnet-panel"; then
+        fail "The old panel couldn't be put back, so nothing was rolled back"
+        systemctl start "$PGSQL_SERVICE" 2>/dev/null || true
+        systemctl start "$BACKEND_SERVICE" 2>/dev/null || true
+        exit 1
+    fi
+    ok "nasnet-panel-linux binary"
+    local whole=true
+    if restore_dir bin/xray; then ok "Xray binaries"; else whole=false; fail "The old Xray binaries couldn't be put back; the newer ones stay"; fi
     if [[ -d "$ROLLBACK_DIR/bin/agent" ]]; then
-        rm -rf "$INSTALL_DIR/bin/agent" && cp -r "$ROLLBACK_DIR/bin/agent" "$INSTALL_DIR/bin/agent" 2>/dev/null && ok "Node agent binaries" || true
+        if restore_dir bin/agent; then ok "Node agent binaries"; else whole=false; fail "The old node agents couldn't be put back; the newer ones stay"; fi
     fi
 
     # Web panel is embedded in the Go binary — no separate restore needed
 
     # Restore PostgreSQL binaries (preserve data dir)
     if [[ -d "$ROLLBACK_DIR/pgsql/bin" ]]; then
-        cp -r "$ROLLBACK_DIR/pgsql/bin"/* "$PGSQL_INSTALL_DIR/bin/" 2>/dev/null || true
-        cp -r "$ROLLBACK_DIR/pgsql/lib"/* "$PGSQL_INSTALL_DIR/lib/" 2>/dev/null || true
-        cp -r "$ROLLBACK_DIR/pgsql/share"/* "$PGSQL_INSTALL_DIR/share/" 2>/dev/null || true
+        # --remove-destination: psql or a dump may still run one of them
+        if cp -r --remove-destination "$ROLLBACK_DIR/pgsql/bin" "$ROLLBACK_DIR/pgsql/lib" "$ROLLBACK_DIR/pgsql/share" "$PGSQL_INSTALL_DIR/"; then
+            ok "PostgreSQL binaries"
+        else
+            whole=false; fail "The old PostgreSQL binaries couldn't be put back"
+        fi
         chown -R postgres:postgres "$PGSQL_INSTALL_DIR"
-        ok "PostgreSQL binaries"
     fi
 
     # Restore version marker
@@ -511,7 +543,7 @@ do_rollback() {
     # Start services
     header "Starting Services"
     systemctl start "$PGSQL_SERVICE" 2>/dev/null || true
-    systemctl start "$BACKEND_SERVICE" 2>/dev/null && ok "${BACKEND_SERVICE} started" || fail "${BACKEND_SERVICE} start failed"
+    systemctl start "$BACKEND_SERVICE" 2>/dev/null && ok "${BACKEND_SERVICE} started" || { whole=false; fail "${BACKEND_SERVICE} start failed"; }
 
     # Health check
     local app_port="9761"
@@ -529,7 +561,15 @@ do_rollback() {
         sleep 2
         retries=$(( retries + 1 ))
     done
+    if (( retries >= 10 )); then
+        whole=false; fail "The panel doesn't answer. See: journalctl -u ${BACKEND_SERVICE} -n 30"
+    fi
 
+    if [[ $whole != true ]]; then
+        header "Rollback Not Complete"
+        fail "Version ${rollback_version} is back, but not everything worked; see above"
+        exit 1
+    fi
     header "Rollback Complete"
     info "Restored version: ${rollback_version}"
 }
