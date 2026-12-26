@@ -24,6 +24,7 @@ import (
 
 type stubUsecase struct {
 	stubSetup
+	stubDNS
 
 	nasnetView   *usecase.NasNetVPNView
 	nasnetErr    error

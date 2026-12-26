@@ -6,6 +6,7 @@ This page explains the idea and the first setup. The other pages cover one tab e
 
 - 🌐 [WAN ports and health](./wan.md)
 - 🏠 [Local network](./lan.md)
+- 🔎 [DNS](./dns.md)
 - 📶 [Wi-Fi](./wifi.md)
 - 🔒 [Starlink Masking VPN Client](./vpn.md)
 - 🔀 [Port forwards](./port-forwards.md)

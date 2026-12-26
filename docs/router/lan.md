@@ -48,10 +48,12 @@ Step 2 needs a dnsmasq build with `--nftset`. The tab shows **Active** or **Unav
 
 ### DNS
 
-Devices use the box as their resolver.
+Devices use the box as their resolver, also when they have another DNS server set.
 
-- Names ending in `.ir` are looked up through the domestic uplink, at that uplink's resolver.
+- Names ending in `.ir` or `.ایران` are looked up through the domestic uplink, at that uplink's resolver.
 - Every other name is looked up through the VPN tunnels, at the tunnel's own DNS server, or `1.1.1.1` when it has none.
+
+Other servers, names for your own devices and ad blocking are on the [DNS](./dns.md) tab.
 
 ## Connected devices
 

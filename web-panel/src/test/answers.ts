@@ -2,6 +2,7 @@ import { vi } from "vitest"
 import { ApiError } from "@/lib/api"
 import type { SetupView } from "@/lib/types/setup"
 import type { SettingsStatus } from "@/lib/api/settings"
+import { dnsAnswers } from "./fixtures/dns"
 import { homeVPNAnswers } from "./fixtures/home-vpn"
 import { setupAnswers } from "./fixtures/setup"
 
@@ -31,6 +32,7 @@ export function answerApi(view: SetupView | ApiError, answers: Record<string, An
     const table: Record<string, Answer> = {
         ...setupAnswers,
         ...homeVPNAnswers,
+        ...dnsAnswers,
         "GET /auth/me": { id: 1, username: "admin", is_admin: true },
         "GET /settings": {},
         "GET /settings/status": settingsStatus,

@@ -166,9 +166,10 @@
     "advanced": "پیشرفته",
     "words": {
       "wan": "router ports lines uplinks internet isp gateway checks upnp روتر پورت خط اینترنت",
-      "lan": "router home network devices dhcp dns روتر شبکه خانه دستگاه ها",
+      "lan": "router home network devices dhcp روتر شبکه خانه دستگاه ها",
       "wanVpn": "router wireguard nasnet pool tunnels failover primary backup vpn client روتر وی پی ان پشتیبان",
       "lanForwards": "router open port nat روتر پورت",
+      "dns": "names servers doh dot cache نام سرور تبلیغات خانواده فیلتر روتر",
       "wifi": "wi-fi wireless router ssid password وای فای روتر رمز",
       "vpnServer": "router people phone qr code public ip vps روتر افراد گوشی بیرون از خانه وی پی ان",
       "flow": "flow trace developers network جریان شبکه",

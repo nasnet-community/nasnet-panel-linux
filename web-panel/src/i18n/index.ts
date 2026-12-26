@@ -53,6 +53,8 @@ import enSays from "./locales/en/says.json"
 import faSays from "./locales/fa/says.json"
 import enHomeVpn from "./locales/en/homeVpn.json"
 import faHomeVpn from "./locales/fa/homeVpn.json"
+import enDns from "./locales/en/dns.json"
+import faDns from "./locales/fa/dns.json"
 
 export const LANGUAGE_STORAGE_KEY = "nasnet-panel.language"
 
@@ -72,8 +74,8 @@ export const LANGUAGES: LanguageInfo[] = [
 ]
 
 export const resources = {
-    en: { layout: enLayout, login: enLogin, common: enCommon, dashboard: enDashboard, users: enUsers, logs: enLogs, subscriptions: enSubscriptions, nodes: enNodes, node: enNode, router: enRouter, certificates: enCertificates, settings: enSettings, chats: enChats, customer: enCustomer, nodeNet: enNodeNet, starlink: enStarlink, cores: enCores, routing: enRouting, lib: enLib, machine: enMachine, setupServer: enSetupServer, server: enServer, setupRouter: enSetupRouter, says: enSays, homeVpn: enHomeVpn },
-    fa: { layout: faLayout, login: faLogin, common: faCommon, dashboard: faDashboard, users: faUsers, logs: faLogs, subscriptions: faSubscriptions, nodes: faNodes, node: faNode, router: faRouter, certificates: faCertificates, settings: faSettings, chats: faChats, customer: faCustomer, nodeNet: faNodeNet, starlink: faStarlink, cores: faCores, routing: faRouting, lib: faLib, machine: faMachine, setupServer: faSetupServer, server: faServer, setupRouter: faSetupRouter, says: faSays, homeVpn: faHomeVpn },
+    en: { layout: enLayout, login: enLogin, common: enCommon, dashboard: enDashboard, users: enUsers, logs: enLogs, subscriptions: enSubscriptions, nodes: enNodes, node: enNode, router: enRouter, certificates: enCertificates, settings: enSettings, chats: enChats, customer: enCustomer, nodeNet: enNodeNet, starlink: enStarlink, cores: enCores, routing: enRouting, lib: enLib, machine: enMachine, setupServer: enSetupServer, server: enServer, setupRouter: enSetupRouter, says: enSays, homeVpn: enHomeVpn, dns: enDns },
+    fa: { layout: faLayout, login: faLogin, common: faCommon, dashboard: faDashboard, users: faUsers, logs: faLogs, subscriptions: faSubscriptions, nodes: faNodes, node: faNode, router: faRouter, certificates: faCertificates, settings: faSettings, chats: faChats, customer: faCustomer, nodeNet: faNodeNet, starlink: faStarlink, cores: faCores, routing: faRouting, lib: faLib, machine: faMachine, setupServer: faSetupServer, server: faServer, setupRouter: faSetupRouter, says: faSays, homeVpn: faHomeVpn, dns: faDns },
 } as const
 
 export function getLanguageInfo(code: string | undefined): LanguageInfo {

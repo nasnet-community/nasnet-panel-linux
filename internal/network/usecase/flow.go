@@ -87,6 +87,7 @@ type flowState struct {
 	nftText     string
 	nftObj      *system.NftObjects
 	dnsUp       bool
+	dns         domain.DNSSettings
 }
 
 func (u *networkUsecase) FlowGraph(ctx context.Context) (*FlowView, error) {
@@ -161,6 +162,7 @@ func (u *networkUsecase) FlowGraph(ctx context.Context) (*FlowView, error) {
 	st.wgLinks, _ = u.wg().List(ctx)
 	// Both are subprocesses and this page polls every 3s, so probe once.
 	st.dnsUp = u.dnsmasqStatus(ctx).Running
+	st.dns = u.dnsSettings(ctx)
 
 	view := &FlowView{
 		GeneratedUnix: time.Now().Unix(),
@@ -635,22 +637,30 @@ func (u *networkUsecase) dnsNode(ctx context.Context, st flowState) FlowNode {
 	}
 	fdns := poolForeignDNS(st.pool)
 	var lines []string
-	for _, d := range st.domestics {
-		srv := d.DNSServer
-		if srv == "" {
-			srv = system.DefaultDomesticDNS
-		}
-		lines = append(lines, fmt.Sprintf("domestic: %s via %s (%s)", srv, d.IfName, DomesticSuffix))
-		if d.DNSServer2 != "" {
-			lines = append(lines, fmt.Sprintf("domestic: %s via %s (%s)", d.DNSServer2, d.IfName, DomesticSuffix))
-		}
+	// Servers of the home's own choice, in their order.
+	for _, s := range st.dns.Domestic {
+		lines = append(lines, fmt.Sprintf("domestic: %s via the domestic lines (%s)", s, DomesticSuffix))
+	}
+	domestics := st.domestics
+	if len(st.dns.Domestic) > 0 {
+		domestics = nil
+	}
+	auto, _ := domesticAuto(LANDNSConfig(domain.LANConfig{}, domestics, DefaultDomesticDNS, nil, DomesticSuffix, false))
+	for _, d := range auto {
+		lines = append(lines, fmt.Sprintf("domestic: %s via %s (%s)", d.Server, d.IfName, DomesticSuffix))
 	}
 	if len(st.domestics) == 0 {
 		lines = append(lines, fmt.Sprintf("domestic: %s via no uplink (%s)", system.DefaultDomesticDNS, DomesticSuffix))
 	}
-	if len(fdns) == 0 {
+	if chosen := st.dns.ForeignInUse(); len(chosen) > 0 && len(fdns) > 0 {
+		for _, s := range chosen {
+			lines = append(lines, fmt.Sprintf("foreign: %s via the VPN", s))
+		}
+		fdns = nil
+	} else if len(fdns) == 0 {
 		lines = append(lines, "foreign: none — no tunnel to send queries through")
 	}
+	fdns, _ = withBackup(fdns, autoForeign)
 	for _, f := range fdns {
 		lines = append(lines, fmt.Sprintf("foreign: %s via %s", f.Server, f.IfName))
 	}

@@ -106,6 +106,7 @@ func ApplyLANNftState(ctx context.Context, m *nft.Manager, lan *domain.LANConfig
 		if lan == nil || !lan.Enabled {
 			rs.Sets = nil
 			rs.LANClassify = nil
+			rs.HomeDNS = nil
 			rs.Masquerade = nil
 			rs.FilterForward = nil
 			return
@@ -123,6 +124,7 @@ func ApplyLANNftState(ctx context.Context, m *nft.Manager, lan *domain.LANConfig
 		// Reference only the sets actually declared: a rule naming a missing set
 		// aborts the whole nft transaction, taking the working rules with it.
 		rs.LANClassify = &nft.LANClassify{BridgeName: bridge}
+		rs.HomeDNS = &nft.HomeDNS{BridgeName: bridge}
 		for _, s := range sets {
 			switch s.Name {
 			case DomesticSetV4:

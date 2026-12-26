@@ -375,7 +375,7 @@ func ownVPN(endpoint string) string {
 // timer is the rollback process: it shares nothing with the panel but the disk.
 func (b *setupBox) timer(at time.Time) (bool, error) {
 	d := Deps{Backend: b.deps.Backend, Nft: b.deps.Nft, Paths: b.deps.Paths, IfRepo: b.deps.IfRepo, LANRepo: b.deps.LANRepo,
-		VPNRepo: b.deps.VPNRepo, WifiRepo: b.deps.WifiRepo, WifiNetworks: b.deps.WifiNetworks, NasNetRepo: b.deps.NasNetRepo, WG: b.deps.WG, Links: b.deps.Links}
+		VPNRepo: b.deps.VPNRepo, WifiRepo: b.deps.WifiRepo, WifiNetworks: b.deps.WifiNetworks, NasNetRepo: b.deps.NasNetRepo, DNSRepo: b.deps.DNSRepo, WG: b.deps.WG, Links: b.deps.Links}
 	a := &system.Applier{Snap: NewSnapshotter(d), Repo: b.deps.ApplyRepo, Paths: b.deps.Paths,
 		Reload: func(context.Context) error { return nil }, Now: func() time.Time { return at }}
 	// The real one comes again in ten seconds when the panel has the network.

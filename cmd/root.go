@@ -135,6 +135,7 @@ func init() {
 	rootCmd.AddCommand(serveCmd)
 	rootCmd.AddCommand(newNetCmd())
 	rootCmd.AddCommand(newUpdateCmd())
+	rootCmd.AddCommand(newDNSForwardCmd())
 }
 
 // WebFS holds the embedded SPA filesystem. Set by main before Execute().
@@ -225,6 +226,8 @@ func autoMigrate(db *gorm.DB) error {
 		&networkDomain.LANConfig{},
 		&networkDomain.WifiConfig{},
 		&networkDomain.WifiNetwork{},
+		&networkDomain.DNSSettings{},
+		&networkDomain.DNSRecord{},
 		&networkDomain.PortForward{},
 		&networkDomain.PortMapRule{},
 		&networkDomain.LANDeviceLabel{},
@@ -1355,6 +1358,7 @@ func startRouterMode(ctx context.Context, deps routerModeDeps) (networkUsecase.N
 		GroupRepo:    networkRepo.NewGroupRepository(deps.DB),
 		ApplyRepo:    applyRepo,
 		LANRepo:      networkRepo.NewLANRepository(deps.DB),
+		DNSRepo:      networkRepo.NewDNSRepository(deps.DB),
 		PFRepo:       networkRepo.NewPortForwardRepository(deps.DB),
 		WifiRepo:     networkRepo.NewWifiRepository(deps.DB),
 		WifiNetworks: networkRepo.NewWifiNetworkRepository(deps.DB),
@@ -1401,6 +1405,7 @@ func startRouterMode(ctx context.Context, deps routerModeDeps) (networkUsecase.N
 	}
 	uc.StartHealthLoop(ctx, 5*time.Second)
 	uc.StartRangesRefreshLoop(ctx, 0)
+	uc.StartAdListLoop(ctx)
 	uc.StartPortMapLoop(ctx, 0)
 	uc.StartNasNetLoop(ctx)
 	uc.StartSetupWatch(ctx)

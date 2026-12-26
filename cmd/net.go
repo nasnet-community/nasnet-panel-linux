@@ -75,6 +75,7 @@ func rollbackApplier(db *gorm.DB, backend system.Backend, paths system.Paths) *s
 			WifiRepo:     repository.NewWifiRepository(db),
 			WifiNetworks: repository.NewWifiNetworkRepository(db),
 			NasNetRepo:   repository.NewNasNetRepository(db),
+			DNSRepo:      repository.NewDNSRepository(db),
 		}),
 		Repo:   repository.NewApplyRepository(db),
 		Paths:  paths,

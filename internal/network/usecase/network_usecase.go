@@ -19,6 +19,7 @@ import (
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/repository"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/system"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/agent"
+	"github.com/nasnet-community/nasnet-panel-linux/pkg/dnsforward"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/dohboot"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/events"
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/feed"
@@ -231,6 +232,19 @@ type NetworkUsecase interface {
 	UpdatePortForward(ctx context.Context, pf domain.PortForward, confirmed bool) ([]domain.Verdict, error)
 	DeletePortForward(ctx context.Context, id uint) error
 
+	// The DNS page. Who is asked goes through the confirm, the rest applies at once.
+	DNS(ctx context.Context) (*DNSView, error)
+	DNSStatus(ctx context.Context) (*DNSStatusView, error)
+	SetDNSServers(ctx context.Context, req DNSChange) ([]domain.Verdict, *ApplyView, error)
+	TryDNSServer(ctx context.Context, group domain.DNSGroup, spec string) ([]dnsforward.Reply, error)
+	TestDNS(ctx context.Context, name string) (*DNSTestView, error)
+	ClearDNSCache(ctx context.Context) error
+	SaveDNSRecord(ctx context.Context, rec domain.DNSRecord) error
+	DeleteDNSRecord(ctx context.Context, id uint) error
+	SetAdBlock(ctx context.Context, on bool) error
+	RefreshAdList(ctx context.Context) error
+	StartAdListLoop(ctx context.Context)
+
 	// OnInboundsChanged re-derives filter_in. Called from the inbound
 	// create/update/delete paths so an accept cannot drift from its inbound.
 	OnInboundsChanged(ctx context.Context) error
@@ -241,7 +255,9 @@ type Deps struct {
 	GroupRepo repository.GroupRepository
 	ApplyRepo repository.ApplyRepository
 	LANRepo   repository.LANRepository
-	PFRepo    repository.PortForwardRepository
+	// DNSRepo holds the DNS page. Nil means Automatic, with no names of its own.
+	DNSRepo repository.DNSRepository
+	PFRepo  repository.PortForwardRepository
 	// WifiRepo holds the per-radio AP and station intent. Nil means no wifi.
 	WifiRepo repository.WifiRepository
 	// WifiNetworks holds the networks next to the home's own. Nil means none.
@@ -341,6 +357,7 @@ type networkUsecase struct {
 	applier *system.Applier
 	health  *HealthMonitor
 	dnsmasq *system.DNSMasq
+	dns     dnsKeeper
 	hostapd *system.Hostapd
 
 	// The geoip sets are thousands of prefixes; compiling them on every
@@ -901,7 +918,7 @@ func (u *networkUsecase) applyLAN(ctx context.Context, lan *domain.LANConfig,
 	uplinks []Uplink, pool vpnPool) error {
 
 	if lan == nil || !lan.Enabled {
-		return u.dnsmasq.Stop(ctx)
+		return errors.Join(u.dnsmasq.Stop(ctx), u.dnsForward().Stop(ctx))
 	}
 
 	_, nftSetOK, err := u.domesticSets(ctx)
@@ -941,18 +958,16 @@ func (u *networkUsecase) applyLAN(ctx context.Context, lan *domain.LANConfig,
 		return err
 	}
 
-	cfg := LANDNSConfig(*lan, uplinks, DefaultDomesticDNS, poolForeignDNS(pool),
-		DomesticSuffix, nftSetOK)
-	cfg.Guest = guestDHCP(guest)
+	names, err := u.homeDNS(ctx, *lan, uplinks, pool, nftSetOK)
+	if err != nil {
+		return err
+	}
 	over, known := u.domesticNamesOverVPN()
 	if !known {
 		over, _ = u.dnsmasq.DomesticOverVPN() // a restart during an outage
 	}
-	cfg.DomesticOverVPN = over && len(pool.Tunnels) > 0
-	if err := u.dnsmasq.Write(cfg); err != nil {
-		return err
-	}
-	return u.dnsmasq.Restart(ctx)
+	names.Conf.DomesticOverVPN = over && len(pool.Tunnels) > 0
+	return u.runHomeDNS(ctx, names)
 }
 
 const (

@@ -45,8 +45,8 @@ func TestGuestWifi_AddedKeptChangedAndUndone(t *testing.T) {
 		t.Fatalf("guest rules = %+v", g)
 	}
 	for _, file := range []string{"nasnet-ap.conf", "nasnet-ap-2.conf"} {
-		if home, guests, ok := strings.Cut(b.conf(file), "bss="); !ok || strings.Contains(home, domain.GuestBridgeName) || !strings.Contains(guests, "bridge="+domain.GuestBridgeName+"\nap_isolate=1\n") {
-			t.Errorf("%s:\n%s", file, b.conf(file))
+		if home, guests, ok := strings.Cut(b.wifiConf(file), "bss="); !ok || strings.Contains(home, domain.GuestBridgeName) || !strings.Contains(guests, "bridge="+domain.GuestBridgeName+"\nap_isolate=1\n") {
+			t.Errorf("%s:\n%s", file, b.wifiConf(file))
 		}
 	}
 	if d := dns(); !strings.Contains(d, "dhcp-range=set:guest,10.79.0.100,10.79.0.200,") {
@@ -60,14 +60,14 @@ func TestGuestWifi_AddedKeptChangedAndUndone(t *testing.T) {
 	if rule := b.save(home); rule != "" {
 		t.Fatal(rule)
 	}
-	if b.guestsUp() || b.deps.Nft.Snapshot().Guest != nil || dns() != before || strings.Contains(b.conf("nasnet-ap.conf"), domain.GuestBridgeName) {
+	if b.guestsUp() || b.deps.Nft.Snapshot().Guest != nil || dns() != before || strings.Contains(b.wifiConf("nasnet-ap.conf"), domain.GuestBridgeName) {
 		t.Error("something of the guests stayed")
 	}
 	if did, err := b.timer(time.Now().Add(95 * time.Second)); err != nil || !did {
 		t.Fatalf("timer: %v %v", did, err)
 	}
 	nets, _ := b.deps.WifiNetworks.List(ctx)
-	if len(nets) != 1 || !nets[0].Guest || !b.guestsUp() || !strings.Contains(b.conf("nasnet-ap.conf"), domain.GuestBridgeName) || !strings.Contains(dns(), "set:guest") {
+	if len(nets) != 1 || !nets[0].Guest || !b.guestsUp() || !strings.Contains(b.wifiConf("nasnet-ap.conf"), domain.GuestBridgeName) || !strings.Contains(dns(), "set:guest") {
 		t.Errorf("after the undo: %+v, bridge %v", nets, b.guestsUp())
 	}
 

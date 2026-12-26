@@ -40,6 +40,13 @@ type LANClassify struct {
 	DomainV6Set   string
 }
 
+// HomeDNS answers every question from the home right here, whatever server a
+// device was told to use: one in the country would get foreign names over the
+// home line, in plain text.
+type HomeDNS struct {
+	BridgeName string
+}
+
 // FilterForward is LAN isolation
 type FilterForward struct {
 	BridgeName  string
@@ -172,6 +179,8 @@ type Ruleset struct {
 	WifiRoutes *WifiRoutes
 	// Guest shuts the guest networks in.
 	Guest *GuestNet
+	// HomeDNS keeps the home's questions away from other servers.
+	HomeDNS *HomeDNS
 	// Masquerade lists the uplink kernel names to source-NAT on egress.
 	Masquerade []string
 	// PortForwards render the nat_pre chain.
@@ -191,7 +200,7 @@ type Ruleset struct {
 // IsZero reports whether this renders an empty table
 func (r Ruleset) IsZero() bool {
 	return !r.Connmark && !r.Counters && len(r.IngressPins) == 0 && len(r.Sets) == 0 &&
-		r.LANClassify == nil && !r.WifiRoutes.on() && !r.Guest.on() && len(r.Masquerade) == 0 && len(r.PortForwards) == 0 &&
+		r.LANClassify == nil && !r.WifiRoutes.on() && !r.Guest.on() && r.HomeDNS == nil && len(r.Masquerade) == 0 && len(r.PortForwards) == 0 &&
 		r.FilterForward == nil && r.PanelGuard == nil && !r.TargetWaits && r.FilterInput == nil && r.KillSwitch == nil
 }
 
@@ -385,6 +394,12 @@ func (r Ruleset) renderLANClassify() string {
 	// must not leave via the domestic ISP.
 	fmt.Fprintf(&b, "\t\tiifname %s meta mark and %s == 0x0 meta mark set mark and %s or %s\n",
 		r.homeIfs(c.BridgeName), netmark.Hex(netmark.MaskGroup), keep, foreign)
+	if r.HomeDNS != nil {
+		b.WriteString("\t\t# Encrypted DNS can't be answered here, so it goes through the VPN,\n")
+		b.WriteString("\t\t# to a domestic server too: nobody knows what is asked inside.\n")
+		fmt.Fprintf(&b, "\t\tiifname %s meta l4proto { tcp, udp } th dport 853 meta mark set mark and %s or %s\n",
+			r.homeIfs(r.HomeDNS.BridgeName), keep, foreign)
+	}
 	return b.String()
 }
 
@@ -400,13 +415,18 @@ func (r Ruleset) wifiDNS() string {
 
 func (r Ruleset) renderNatPre() string {
 	dns := r.wifiDNS()
-	if len(r.PortForwards) == 0 && dns == "" {
+	if len(r.PortForwards) == 0 && r.HomeDNS == nil && dns == "" {
 		return ""
 	}
 	var b strings.Builder
 	b.WriteString("\tchain nat_pre {\n")
 	b.WriteString("\t\ttype nat hook prerouting priority dstnat; policy accept;\n")
 	b.WriteString(dns)
+	if r.HomeDNS != nil {
+		b.WriteString("\n\t\t# A device with a DNS server of its own is answered here all the same.\n")
+		fmt.Fprintf(&b, "\t\tiifname %q fib daddr type != local meta l4proto { tcp, udp } th dport 53 redirect\n",
+			r.HomeDNS.BridgeName)
+	}
 	if len(r.PortForwards) == 0 {
 		b.WriteString("\t}\n")
 		return b.String()
@@ -717,7 +737,7 @@ func (r Ruleset) ChainNames() []string {
 	if r.connmark() || r.LANClassify != nil || r.WifiRoutes.on() {
 		out = append(out, "mangle_pre")
 	}
-	if len(r.PortForwards) > 0 || r.wifiDNS() != "" {
+	if len(r.PortForwards) > 0 || r.HomeDNS != nil || r.wifiDNS() != "" {
 		out = append(out, "nat_pre")
 	}
 	if r.Guest.on() {

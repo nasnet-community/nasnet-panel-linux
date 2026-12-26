@@ -58,6 +58,7 @@ func (h *Handler) RegisterRoutes(rg *gin.RouterGroup) {
 		n.GET("/lan/devices", h.ListDevices)
 		n.PUT("/lan/devices/:mac/label", h.SetDeviceLabel)
 
+		h.registerDNSRoutes(n)
 		h.registerDetectRoutes(n)
 
 		n.GET("/wifi/radios", h.ListRadios)

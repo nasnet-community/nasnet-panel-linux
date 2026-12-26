@@ -33,6 +33,17 @@ describe("what stays on when switching to Easy", () => {
         ])
     })
 
+    it("lists what the DNS page changed", () => {
+        const own = { foreign: ["9.9.9.9"], domestic: [], family: true, ad_block: true, records: [{ id: 1, name: "nas.home", address: "10.77.0.20", enabled: true }, { id: 2, name: "off.home", address: "10.77.0.21", enabled: false }] }
+        expect(titles({ dns: own })).toEqual([
+            ["Your own DNS servers answer", "9.9.9.9", "DNS"],
+            ["Family DNS is on", "Leaves out adult sites", "DNS"],
+            ["Ads are blocked", "For every device at home", "DNS"],
+            ["1 name of your own at home", "nas.home", "DNS"],
+        ])
+        expect(titles({ dns: { foreign: [], domestic: [], family: false, ad_block: false, records: [] } })).toEqual([])
+    })
+
     it("lists a VPN kept to a line, but no backup: Easy shows its role", () => {
         const vpns = [vpn({ id: 2, name: "Frankfurt", priority: 1, transport_uplink: "k2" }), vpn({})]
         expect(titles({ vpns })).toEqual([

@@ -33,12 +33,28 @@ type DNSMasqConfig struct {
 	// Foreign are the default resolvers: one per tunnel, each bound to its
 	// link so the query leaves by the same tunnel that answers it.
 	Foreign []ForeignServer
+	// AskAll asks every server of a name's group at once, so a silent one costs
+	// nobody any time. For servers that give the same answers.
+	AskAll bool
 
 	// From NftSetSupported(), never a version check. Gates DomainSets.
 	NftSetSupported bool
 	// DomainSets let dnsmasq write resolved addresses into an nft set, so domain
 	// rules reach LAN clients without routing them through xray
 	DomainSets []DomainSet
+
+	// Records are the home's own names, already checked.
+	Records []LocalName
+	// HostsFiles hold names to answer with nothing, the ad list.
+	HostsFiles []string
+}
+
+// LocalName is one name the home answers itself. Below takes everything under
+// the name as well.
+type LocalName struct {
+	Name    string
+	Address string
+	Below   bool
 }
 
 // GuestDHCP is what guests get instead of the home's addresses.
@@ -98,6 +114,20 @@ func RenderDNSMasq(c DNSMasqConfig) string {
 	b.WriteString("domain-needed\n")
 	b.WriteString("bogus-priv\n")
 
+	if len(c.Records) > 0 || len(c.HostsFiles) > 0 {
+		b.WriteString("\n# Names answered right here.\n")
+	}
+	for _, r := range c.Records {
+		if r.Below {
+			fmt.Fprintf(&b, "address=/%s/%s\n", r.Name, r.Address)
+		} else {
+			fmt.Fprintf(&b, "host-record=%s,%s\n", r.Name, r.Address)
+		}
+	}
+	for _, f := range c.HostsFiles {
+		fmt.Fprintf(&b, "addn-hosts=%s\n", f)
+	}
+
 	b.WriteString("\n# LAN DHCP\n")
 	fmt.Fprintf(&b, "dhcp-range=%s,%s,%dh\n", c.RangeLow, c.RangeHigh, c.LeaseHours)
 	// Pinned, not left to the compiled-in default: the device list reads this
@@ -120,6 +150,9 @@ func RenderDNSMasq(c DNSMasqConfig) string {
 	// Or dnsmasq falls back to resolv.conf and foreign names leak to the
 	// domestic resolver whenever no tunnel is up.
 	b.WriteString("no-resolv\n")
+	if c.AskAll {
+		b.WriteString("all-servers\n")
+	}
 	if c.DomesticOverVPN {
 		b.WriteString(namesOverVPN + "\n")
 	} else if c.DomesticSuffix != "" {

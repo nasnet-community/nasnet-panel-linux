@@ -35,6 +35,7 @@ Each line needs its own subnet. Two lines on overlapping subnets are refused, so
 - A **Domestic** line looks up domestic names. **Use router defaults** uses `217.218.127.127`. **Use custom servers** takes one or two of your own.
 - A **Secondary** line has no DNS setting. Foreign names are looked up inside the VPN.
 - DNS servers offered by the ISP are never used.
+- The [DNS](./dns.md) tab can choose other servers for the devices at home.
 
 ### Apply
 
