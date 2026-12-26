@@ -32,6 +32,7 @@ import { NodeLogs } from "@/components/node/node-logs"
 import { NodeAccessLogs } from "@/components/node/node-access-logs"
 import { NodeTerminal } from "@/components/node/node-terminal"
 import { CopyableText } from "@/components/ui/copyable-text"
+import { ErrorBoundary } from "@/components/ui/error-boundary"
 import { AccountDetailsSheet } from "@/components/accounts/account-details-sheet"
 import { StarlinkDashboard } from "@/components/node/starlink/starlink-dashboard"
 import { LocalNodeBadge } from "@/components/node/local-node-badge"
@@ -349,14 +350,16 @@ export default function NodeDetailPage() {
                             tabIndex={isTerminalWorkspace ? 0 : -1}
                             className="mt-0 min-h-0 h-[var(--terminal-workspace-height,calc(100dvh-15rem))] data-[state=inactive]:hidden"
                         >
-                            <NodeTerminal
-                                key={node.id}
-                                nodeId={node.id}
-                                nodeName={node.name}
-                                nodeAddress={node.ip}
-                                isOnline={node.is_online}
-                                isActive={isTerminalWorkspace}
-                            />
+                            <ErrorBoundary>
+                                <NodeTerminal
+                                    key={node.id}
+                                    nodeId={node.id}
+                                    nodeName={node.name}
+                                    nodeAddress={node.ip}
+                                    isOnline={node.is_online}
+                                    isActive={isTerminalWorkspace}
+                                />
+                            </ErrorBoundary>
                         </TabsContent>
                     )}
                 </main>

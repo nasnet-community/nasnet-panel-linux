@@ -1,7 +1,6 @@
 package http
 
 import (
-	"embed"
 	"io/fs"
 	"net/http"
 	"path/filepath"
@@ -43,7 +42,7 @@ type SPAConfig struct {
 // ServeSPA registers the embedded SPA file serving on the Gin engine.
 // Assets are served under the panel group, while the NoRoute fallback is
 // registered on the engine so it catches all unmatched paths.
-func ServeSPA(panel *gin.RouterGroup, engine *gin.Engine, webFS embed.FS, basePath string, runtimeConfig string) *SPAConfig {
+func ServeSPA(panel *gin.RouterGroup, engine *gin.Engine, webFS fs.FS, basePath string, runtimeConfig string) *SPAConfig {
 	log := logger.GetLogger()
 
 	distFS, err := fs.Sub(webFS, "web-panel/dist")
@@ -58,14 +57,19 @@ func ServeSPA(panel *gin.RouterGroup, engine *gin.Engine, webFS embed.FS, basePa
 	// serveEmbeddedFile reads the file from the embedded FS and writes it
 	// with the correct MIME type. This avoids http.FileServer which relies
 	// on the system's /etc/mime.types for Content-Type detection.
-	serveEmbeddedFile := func(c *gin.Context, filePath string) {
+	serveEmbeddedFile := func(c *gin.Context, filePath, cache string) {
 		// Clean and normalize the path
 		filePath = strings.TrimPrefix(filePath, "/")
 
 		data, err := fs.ReadFile(distFS, filePath)
 		if err != nil {
+			// A browser that keeps this answer misses the file even once it is there again.
+			c.Header("Cache-Control", "no-store")
 			c.Status(http.StatusNotFound)
 			return
+		}
+		if cache != "" {
+			c.Header("Cache-Control", cache)
 		}
 
 		ext := filepath.Ext(filePath)
@@ -78,8 +82,7 @@ func ServeSPA(panel *gin.RouterGroup, engine *gin.Engine, webFS embed.FS, basePa
 
 	// Vite-hashed assets get aggressive caching
 	panel.GET("/assets/*filepath", func(c *gin.Context) {
-		c.Header("Cache-Control", "public, max-age=31536000, immutable")
-		serveEmbeddedFile(c, c.Request.URL.Path[len(basePath):])
+		serveEmbeddedFile(c, c.Request.URL.Path[len(basePath):], "public, max-age=31536000, immutable")
 	})
 
 	// SPA fallback for client-side routing
@@ -107,13 +110,14 @@ func ServeSPA(panel *gin.RouterGroup, engine *gin.Engine, webFS embed.FS, basePa
 		}
 
 		// Paths with "." are static file requests
-		if strings.Contains(lookupPath, ".") {
-			serveEmbeddedFile(c, lookupPath)
+		if strings.Contains(lookupPath, ".") && lookupPath != "/index.html" {
+			serveEmbeddedFile(c, lookupPath, "")
 			return
 		}
 
 		c.Header("Content-Type", "text/html; charset=utf-8")
-		c.Header("Cache-Control", "no-cache")
+		// Not no-cache: going back or reopening a tab may still show that copy, with the old build's file names.
+		c.Header("Cache-Control", "no-store")
 		c.Status(http.StatusOK)
 		ServeIndexWithConfig(c.Writer, distFS, basePath, runtimeConfig)
 	})

@@ -1,7 +1,9 @@
 import React from "react"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent } from "@/components/ui/card"
+import { LoadFailed } from "@/components/ui/load-failed"
 import { errorLogger } from "@/lib/error-logger"
+import { isLoadError } from "@/lib/page-load"
 import i18n from "@/i18n"
 
 interface ErrorBoundaryProps {
@@ -35,6 +37,8 @@ export class ErrorBoundary extends React.Component<ErrorBoundaryProps, ErrorBoun
 
     render() {
         if (this.state.hasError) {
+            // "Try again" can't help there: React and Chrome both keep a failed import.
+            if (isLoadError(this.state.error)) return <LoadFailed />
             if (this.props.fallback) return this.props.fallback
 
             return (

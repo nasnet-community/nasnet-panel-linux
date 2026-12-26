@@ -37,6 +37,14 @@
     "tryAgain": "Try again",
     "retrying": "Retrying…"
   },
+  "load": {
+    "reload": "Reload",
+    "wait": { "title": "Waiting for the panel", "text": "This page opens by itself." },
+    "away": { "title": "The panel doesn't answer", "text": "Check your connection. It keeps trying." },
+    "again": { "title": "This page didn't load", "text": "Reload to try again." },
+    "unsaved": { "title": "Reload to go on", "text": "This part didn't load. Changes you haven't saved will be lost." },
+    "change": { "title": "Reload to go on", "text": "A network change still waits for your answer." }
+  },
   "pagination": {
     "pageOf": "Page {{page}} of {{total}}",
     "showingPage_one": "Showing {{count}} items · Page {{page}}",
