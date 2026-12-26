@@ -283,6 +283,12 @@
     var blocked = !!p.needsClean && (check.problems || []).length > 0;
     var cloud = !!p.needsClean && !blocked && !!check.cloud;
 
+    // On a clean machine there is nothing to choose, so the install starts right away.
+    if (check.installed.state === 'none' && !blocked && !cloud) {
+      start('install', '');
+      return;
+    }
+
     $('ready-title').textContent = blocked ? "This machine can't be a router yet" : p.title;
     setText('ready-text', p.text);
     facts($('ready-facts'), opts, check);
@@ -407,6 +413,7 @@
     }
     var began = false;
     $('btn-go').disabled = true;
+    $('btn-check').disabled = true;
     App.Steps(opts, action, backupPath, report.upload)
       .then(function (steps) {
         showRun(action, steps);
@@ -416,10 +423,11 @@
       })
       .catch(function (err) {
         if (began) showRunError(errorText(err));
-        else setText('ready-problems', errorText(err));
+        else setText($('view-form').classList.contains('hidden') ? 'ready-problems' : 'form-error', errorText(err));
       })
       .then(function () {
         $('btn-go').disabled = false;
+        $('btn-check').disabled = false;
       });
   }
 
@@ -446,6 +454,7 @@
     hide('done');
     hide('btn-back');
     show('btn-cancel');
+    hide('view-form');
     hide('view-ready');
     show('view-run');
   }
