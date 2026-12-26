@@ -57,6 +57,7 @@ func TestARoutersSiteChecksPickTheLine(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer l.Close()
+	deadHomeLine(t, nil) // it lives, but without the mark, which needs root
 	go func() {
 		for {
 			c, err := l.Accept()
