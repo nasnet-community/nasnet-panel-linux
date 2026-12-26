@@ -52,6 +52,18 @@ describe("the DNS page", () => {
         expect(screen.getByText("The VPN's own server")).toBeInTheDocument()
     })
 
+    it("says so when it can't see how DNS is doing", async () => {
+        await open({ "GET /network/dns/status": new ApiError("no answer", undefined, 500) })
+        expect(await screen.findByText(/can't see right now if DNS works/)).toBeVisible()
+        expect(screen.getByRole("region", { name: "DNS servers" })).toBeInTheDocument()
+    })
+
+    it("says which of the services beside the home's own is down", async () => {
+        await open({ "GET /network/dns/status": { ...dnsStatus(), guest_names_down: true } })
+        expect(await screen.findByText(/names for guests isn't running/)).toBeVisible()
+        expect(screen.queryByText(/names for one of the Wi-Fi networks/)).not.toBeInTheDocument()
+    })
+
     it("says that foreign names wait for the VPN", async () => {
         await open({ "GET /network/dns": dnsView({ vpn: false, auto: { foreign: [], domestic: [lineServer] } }), "GET /network/dns/status": dnsStatus({ foreign: [] }) })
         expect(await screen.findByText(/never asked over the home internet line/)).toBeInTheDocument()

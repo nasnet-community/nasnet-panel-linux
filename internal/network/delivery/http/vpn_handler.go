@@ -198,7 +198,7 @@ func (h *Handler) SetVPNProfileRole(c *gin.Context) {
 		if errors.Is(err, usecase.ErrValidationFailed) || errors.Is(err, domain.ErrProfileNotFound) {
 			code = http.StatusBadRequest
 		}
-		fail(c, code, err)
+		fail(c, code, sentence(err))
 		return
 	}
 	c.JSON(http.StatusOK, gin.H{"success": true})

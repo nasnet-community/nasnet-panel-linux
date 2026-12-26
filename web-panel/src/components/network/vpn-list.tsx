@@ -48,7 +48,7 @@ export function VpnList({ rows, nasnet, status, mode, armed, ...actions }: Props
 
     const choose = (next: PoolStrategy) => setStrategy.mutate(next, {
         onSuccess: () => toast.success(t(`vpn.strategy.${next}Done`)),
-        onError: (error) => toast.error(t("line.failed"), { description: error.message }),
+        onError: (error) => toast.error(t("line.failed"), { description: panelSays(error.message) }),
     })
 
     return (
@@ -216,7 +216,7 @@ function Line({ row: { profile: p, tunnel }, status, disabled }: { row: VpnRow; 
     if (lines.length === 0) return <p className="text-sm text-text-secondary">{t("vpn.noLineYet")}</p>
     const pick = (key: string) => set.mutate({ id: p.id, uplinkKey: key }, {
         onSuccess: () => toast.success(key ? t("vpn.pinned", { name: p.name, line: lines.find((l) => l.key === key)?.label }) : t("vpn.unpinned", { name: p.name })),
-        onError: (error) => toast.error(t("line.failed"), { description: error.message }),
+        onError: (error) => toast.error(t("line.failed"), { description: panelSays(error.message) }),
     })
     return (
         <Select dir={i18n.dir()} value={pinned || AUTO} disabled={disabled || set.isPending} onValueChange={(v) => pick(v === AUTO ? "" : v)}>

@@ -286,10 +286,7 @@ func putFileBack(path string, f *SavedFile) error {
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return err
 	}
-	if err := os.WriteFile(path, f.Body, os.FileMode(f.Mode)); err != nil {
-		return err
-	}
-	return os.Chmod(path, os.FileMode(f.Mode))
+	return writeConf(path, f.Body, os.FileMode(f.Mode))
 }
 
 var savedRegRe = regexp.MustCompile(`^([A-Z]{2}|00)$`)

@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input"
 import { ConnectionChecksDialog } from "@/components/router/connection-checks-dialog"
 import { Section, TextAction } from "@/components/router/parts"
 import { flattenSettings } from "@/lib/domain/setting"
+import { panelSays } from "@/lib/panel-says"
 import { useSaveSettings, useSettings } from "@/lib/queries/use-settings"
 import { CHECK_PRESETS, groupLossKey, readShared, sameTarget, wholeNumber } from "@/lib/router-checks"
 import { toast } from "@/lib/toast"
@@ -30,7 +31,7 @@ export function VpnChecksCard({ main }: { main?: VpnRow }) {
         if (typed.trim() === loss) return setTyped(null)
         save.mutate({ [groupLossKey(SLOT)]: typed.trim() }, {
             onSuccess: () => { setTyped(null); toast.success(t("vpn.checks.lossSaved", { pct: typed.trim() })) },
-            onError: (error) => toast.error(t("line.failed"), { description: error.message }),
+            onError: (error) => toast.error(t("line.failed"), { description: panelSays(error.message) }),
         })
     }
 

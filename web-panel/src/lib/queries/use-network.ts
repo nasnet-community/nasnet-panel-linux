@@ -382,6 +382,8 @@ export function useSetPoolStrategy() {
             return res.data
         },
         onSuccess: () => {
+            // there are roles only in an order
+            void qc.invalidateQueries({ queryKey: queryKeys.networkVPNProfiles() })
             void qc.invalidateQueries({ queryKey: queryKeys.networkVPNStatus() })
             void qc.invalidateQueries({ queryKey: queryKeys.networkHealth() })
         },

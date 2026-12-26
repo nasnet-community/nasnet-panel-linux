@@ -3,6 +3,7 @@ package usecase
 import (
 	"context"
 	"fmt"
+	"slices"
 	"sort"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/network/domain"
@@ -50,6 +51,8 @@ type Uplink struct {
 // foreign group blackholes — that's the kill switch, not a bug.
 type VPNRouteState struct {
 	IfNames []string
+	// Nets are private addresses behind a VPN, such as its own DNS server.
+	Nets []string
 }
 
 func (v VPNRouteState) Active() bool { return len(v.IfNames) > 0 }
@@ -309,7 +312,28 @@ func AllRules(groups []domain.WANGroup, uplinks []Uplink, vpn VPNRouteState) []s
 	out = append(out, PinRules(uplinks)...)
 	out = append(out, GroupRules(groups, uplinks, vpn)...)
 	out = append(out, ViaRules(uplinks, vpn)...)
+	out = append(out, HomeLineRules(uplinks)...)
 	return append(out, tail...)
+}
+
+const (
+	rulePrefHomeLineBase = 240
+	rulePrefHomeLineEnd  = 249
+)
+
+// HomeLineRules lead what is held to the home lines into the tables of the domestic
+// group. Those can point into the VPN: nft drops it there (WifiRoutes).
+func HomeLineRules(uplinks []Uplink) []system.Rule {
+	mark := netmark.GroupMark(netmark.GroupHomeLine)
+	ordered := slices.Clone(uplinks)
+	slices.SortFunc(ordered, func(a, b Uplink) int { return int(a.UplinkIndex) - int(b.UplinkIndex) })
+	var rules []system.Rule
+	for _, up := range ordered {
+		if up.Slot.IsDomestic() {
+			rules = append(rules, system.Rule{Pref: rulePrefHomeLineBase + len(rules), FwMark: mark, FwMask: netmark.MaskGroup, Table: up.Table})
+		}
+	}
+	return append(rules, system.Rule{Pref: rulePrefHomeLineEnd, FwMark: mark, FwMask: netmark.MaskGroup, Blackhole: true})
 }
 
 // Fixed table numbers, so a snapshot from one build restores under another.

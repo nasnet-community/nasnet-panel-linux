@@ -97,7 +97,7 @@ func (u *networkUsecase) FlowGraph(ctx context.Context) (*FlowView, error) {
 	}
 	lan := u.lanConfig(ctx)
 	pool := u.vpnPoolNow(ctx)
-	vpn := VPNRouteState{IfNames: pool.IfNames()}
+	vpn := pool.RouteState()
 
 	st := flowState{
 		lan: lan, pool: pool, uplinks: uplinks,

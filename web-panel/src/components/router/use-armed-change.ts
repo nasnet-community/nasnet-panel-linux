@@ -7,6 +7,7 @@ import { ApiError } from "@/lib/api"
 import {
     CONFIRM_SECONDS, askEnding, confirmWithFallback, getNetworkState, rollbackNetworkApply, secondsToConfirm, verdictsFromError,
 } from "@/lib/api/network"
+import { panelSays } from "@/lib/panel-says"
 import { queryKeys } from "@/lib/queries/keys"
 import { toast } from "@/lib/toast"
 import { generateUUID } from "@/lib/utils"
@@ -99,7 +100,7 @@ export function useArmedChange(change: Change, altOrigin: string, onKept: () => 
             await change.after?.()
         } catch (error) {
             // the change itself is kept, so the dialog must still close
-            toast.error(t("change.afterFailed"), { description: error instanceof Error ? error.message : undefined })
+            toast.error(t("change.afterFailed"), { description: error instanceof Error ? panelSays(error.message) : undefined })
         }
         refresh()
         onKept()
@@ -118,7 +119,7 @@ export function useArmedChange(change: Change, altOrigin: string, onKept: () => 
                 if (stale) return
                 const verdicts = asAsked(verdictsFromError(error))
                 setPlan({ ops: [], verdicts })
-                if (verdicts.length === 0) setMessage(error instanceof Error ? error.message : t("change.noAnswer"))
+                if (verdicts.length === 0) setMessage(error instanceof Error ? panelSays(error.message) : t("change.noAnswer"))
                 setStep("review")
             },
         )
@@ -202,13 +203,13 @@ export function useArmedChange(change: Change, altOrigin: string, onKept: () => 
                 if (i === 0 && change.older && steps !== change.older && isMissing(error)) return start(confirmed, change.older)
                 const refused = error instanceof ApiError && !!error.status && error.status >= 400 && error.status < 500
                 if (i > 0) {
-                    setMessage([change.halfway, error instanceof Error ? error.message : ""].filter(Boolean).join(" "))
+                    setMessage([change.halfway, error instanceof Error ? panelSays(error.message) : ""].filter(Boolean).join(" "))
                     setStep("failed")
                     refresh()
                 } else if (refused || !last) {
                     const verdicts = asAsked(verdictsFromError(error))
                     setPlan((p) => ({ ops: p.ops, verdicts: [...(change.notes ?? []), ...verdicts] }))
-                    if (verdicts.length === 0) setMessage(error instanceof Error ? error.message : t("change.noAnswer"))
+                    if (verdicts.length === 0) setMessage(error instanceof Error ? panelSays(error.message) : t("change.noAnswer"))
                     setStep("review")
                 } else {
                     // it may well have gone through, so wait for the router to say
@@ -249,7 +250,7 @@ export function useArmedChange(change: Change, altOrigin: string, onKept: () => 
             if (ending === "kept") {
                 toast.info(t("armed.alreadyKept"))
                 await kept()
-            } else if (alive.current) setMessage(error instanceof Error && error.message ? error.message : t("change.noAnswer"))
+            } else if (alive.current) setMessage(error instanceof Error && error.message ? panelSays(error.message) : t("change.noAnswer"))
             return false
         }
     }

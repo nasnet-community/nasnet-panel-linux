@@ -33,6 +33,9 @@ function Names({ data: { interfaces } }: { data: RouterData }) {
     return (
         <Loaded ready className="space-y-6">
             <Reveal open={!!live && !live.resolver_running}><Warning>{t("resolverDown")}</Warning></Reveal>
+            <Reveal open={status.isError}><Warning>{t("statusError")}</Warning></Reveal>
+            <Reveal open={!!live?.guest_names_down}><Warning>{t("guestNamesDown")}</Warning></Reveal>
+            <Reveal open={!!live?.wifi_names_down}><Warning>{t("wifiNamesDown")}</Warning></Reveal>
             <Reveal open={!view.vpn}><Warning>{t("vpnDown")}</Warning></Reveal>
             <Reveal open={!!live?.domestic_over_vpn}><Warning>{t("domesticOverVpn")}</Warning></Reveal>
             <DnsServersCard view={view} status={live} interfaces={interfaces} />

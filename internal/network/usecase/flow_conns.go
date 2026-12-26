@@ -66,7 +66,7 @@ func (u *networkUsecase) FlowConns(ctx context.Context) (*FlowConnsView, error) 
 			TxBytes: f.OrigBytes, RxBytes: f.ReplyBytes,
 		}
 		switch g := netmark.Group(f.Mark); g {
-		case netmark.GroupDomestic:
+		case netmark.GroupDomestic, netmark.GroupHomeLine:
 			c.Group = "domestic"
 		case netmark.GroupForeign:
 			c.Group = "foreign"

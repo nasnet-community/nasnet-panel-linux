@@ -250,7 +250,7 @@ func isDomesticTable(table int) bool {
 // nodeForRulePref pins a policy-rule finding to the node whose stage it serves.
 func nodeForRulePref(r system.Rule) string {
 	switch {
-	case r.Pref >= 110 && r.Pref <= 149:
+	case r.Pref >= 110 && r.Pref <= 149, r.Pref >= rulePrefHomeLineBase && r.Pref <= rulePrefHomeLineEnd:
 		return "mark-domestic"
 	case r.Pref >= 150 && r.Pref <= 199:
 		return "mark-foreign"

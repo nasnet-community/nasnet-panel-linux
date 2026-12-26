@@ -28,11 +28,15 @@ func (h *Handler) registerDNSRoutes(n *gin.RouterGroup) {
 	n.DELETE("/dns/records/:id", h.DeleteDNSRecord)
 }
 
-// dnsFail gives the reader the sentence without the error's own prefix.
+// sentence is what the reader needs of a refusal, without the error's own prefix.
+func sentence(err error) error {
+	return errors.New(strings.TrimPrefix(err.Error(), usecase.ErrValidationFailed.Error()+": "))
+}
+
 func dnsFail(c *gin.Context, err error) {
 	switch {
 	case errors.Is(err, usecase.ErrValidationFailed):
-		fail(c, http.StatusBadRequest, errors.New(strings.TrimPrefix(err.Error(), usecase.ErrValidationFailed.Error()+": ")))
+		fail(c, http.StatusBadRequest, sentence(err))
 	case errors.Is(err, usecase.ErrNoHomeNetwork):
 		fail(c, http.StatusBadRequest, err)
 	case errors.Is(err, homevpn.ErrNetworkBusy):

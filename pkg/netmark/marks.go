@@ -3,7 +3,7 @@
 // and nowhere else.
 //
 //	0x0000FFFF  bandwidth tier    marks of agents before shaping moved to socket priority
-//	0x00FF0000  group selector    1 = domestic, 2 = foreign, 0x10|i = foreign via uplink i
+//	0x00FF0000  group selector    1 = domestic, 2 = foreign, 3 = home line only, 0x10|i = foreign via uplink i
 //	0x0F000000  ingress pin       uplink index — NOT a group
 //	0xF0000000  reserved          the bandwidth tier, in the conntrack mark only (pkg/bandwidth)
 //
@@ -29,10 +29,13 @@ const (
 	shiftPin   = 24
 )
 
-// Group indices. Stage 1 ships exactly these two.
+// Group indices. Stage 1 shipped the first two.
 const (
 	GroupDomestic uint32 = 1
 	GroupForeign  uint32 = 2
+	// GroupHomeLine takes the domestic lines like GroupDomestic, but never the VPN
+	// that stands in for them.
+	GroupHomeLine uint32 = 3
 )
 
 // PinProbe marks the health probe's own sockets. Uplinks count up from 1.

@@ -186,6 +186,14 @@ func (n *Names) stop(ctx context.Context, name string) error {
 	return err
 }
 
+// Running says whether one of them answers. Without systemd nobody can tell.
+func (n *Names) Running(ctx context.Context, name string) bool {
+	if _, err := exec.LookPath("systemctl"); err != nil {
+		return true
+	}
+	return exec.CommandContext(ctx, "systemctl", "is-active", "--quiet", namesService(name)).Run() == nil
+}
+
 // Forget empties their memory and has them read the ad list again.
 func (n *Names) Forget(ctx context.Context) error {
 	if _, err := exec.LookPath("systemctl"); err != nil {

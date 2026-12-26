@@ -6,6 +6,7 @@ import { Reveal, Rows, Swap } from "@/components/motion"
 import { Button } from "@/components/ui/button"
 import { NasNetActions, NasNetSays } from "@/components/network/nasnet-status"
 import { namesOf } from "@/components/network/vpn-changes"
+import { panelSays } from "@/lib/panel-says"
 import { useRetryVPN } from "@/lib/queries"
 import { ltr, sizeText } from "@/lib/net-format"
 import { isBeside, isRadio, linesOf, portTitle } from "@/lib/router-ports"
@@ -48,7 +49,7 @@ export function VpnHero({ data, mode, onTurnOn }: Props) {
 
     const reconnect = () => retry.mutate(undefined, {
         onSuccess: () => toast.success(t("vpn.reconnecting")),
-        onError: (error) => toast.error(t("line.failed"), { description: error.message }),
+        onError: (error) => toast.error(t("line.failed"), { description: panelSays(error.message) }),
     })
 
     const again = <Button variant="outline" className="max-md:h-11" loading={retry.isPending} onClick={reconnect}><RefreshCw aria-hidden />{t("vpn.reconnect")}</Button>

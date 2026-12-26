@@ -288,5 +288,12 @@
   "dnsHaveName": "{{word}} is in the list already.",
   "dnsFull": "The list is full: {{n}} names.",
   "dnsAdList": "The ad list couldn't be downloaded. Check the VPN and try again.",
+  "wifiNetworkGone": "this Wi-Fi network isn't there any more",
+  "wifiOffAlready": "the home Wi-Fi is off already",
+  "vpnOnFirst": "turn this VPN on first",
+  "vpnNoSuchRole": "only {{n}} VPNs are on, so there is no such role",
+  "wifiOnePassword": "both Wi-Fi cards share the name \"{{word}}\", so they need the same password",
+  "guestNoNetwork": "this router has no free network left for guests; change the addresses of the home network",
+  "dnsForwarder": "the DNS forwarder didn't start; check `{{word}}`",
   "dnsNameGone": "This name isn't in the list any more."
 }

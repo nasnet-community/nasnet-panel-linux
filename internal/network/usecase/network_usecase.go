@@ -494,7 +494,7 @@ func (u *networkUsecase) flowSource() system.FlowSource {
 
 // vpnRouteState says what the foreign group has to leave by.
 func (u *networkUsecase) vpnRouteState(ctx context.Context) VPNRouteState {
-	return VPNRouteState{IfNames: u.vpnPoolNow(ctx).IfNames()}
+	return u.vpnPoolNow(ctx).RouteState()
 }
 
 func NewNetworkUsecase(d Deps) NetworkUsecase {
@@ -777,7 +777,7 @@ func (u *networkUsecase) reconcile(ctx context.Context) error {
 		return fmt.Errorf("list groups: %w", err)
 	}
 	pool := u.vpnPoolNow(ctx)
-	vpn := VPNRouteState{IfNames: pool.IfNames()}
+	vpn := pool.RouteState()
 	// Before anything that can fail or take its time: at boot the kernel forwards
 	// already, and the rules below give traffic without a mark a domestic line.
 	if err := u.fence(ctx, lan, uplinks, rows, vpn); err != nil {
@@ -794,7 +794,11 @@ func (u *networkUsecase) reconcile(ctx context.Context) error {
 	}
 
 	if err := u.applyLAN(ctx, lan, uplinks, pool); err != nil {
-		return atStep(domain.StepHome, err)
+		var helper dnsHelperError
+		if !errors.As(err, &helper) {
+			return atStep(domain.StepHome, err)
+		}
+		lateErr = errors.Join(lateErr, atStep(domain.StepHome, err))
 	}
 	stepDone(ctx, domain.StepHome)
 	// After the LAN: hostapd cannot enslave into a bridge that is not up yet
@@ -962,6 +966,8 @@ func (u *networkUsecase) applyLAN(ctx context.Context, lan *domain.LANConfig,
 		return err
 	}
 
+	u.dns.writing.Lock()
+	defer u.dns.writing.Unlock()
 	names, err := u.homeDNS(ctx, *lan, uplinks, pool, nftSetOK)
 	if err != nil {
 		return err

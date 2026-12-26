@@ -94,7 +94,7 @@ func (u *networkUsecase) wifiRoutes(ctx context.Context, lan *domain.LANConfig, 
 			}
 			name := system.ExtraIfName(card.row.ID, n.ID)
 			switch routeGroup(n.Route) {
-			case netmark.GroupDomestic:
+			case netmark.GroupHomeLine:
 				out.DomesticPorts = append(out.DomesticPorts, name)
 			case netmark.GroupForeign:
 				out.VPNPorts = append(out.VPNPorts, name)
@@ -103,6 +103,11 @@ func (u *networkUsecase) wifiRoutes(ctx context.Context, lan *domain.LANConfig, 
 	}
 	if len(out.VPNPorts)+len(out.DomesticPorts) == 0 {
 		return nil, nil
+	}
+	for _, r := range rows {
+		if r.Role == domain.RoleWAN && r.Slot.IsDomestic() {
+			out.DomesticLines = append(out.DomesticLines, r.IfName)
+		}
 	}
 	return out, nil
 }
@@ -231,7 +236,7 @@ func (u *networkUsecase) SaveWifiNetwork(ctx context.Context, n domain.WifiNetwo
 	if n.ID != 0 {
 		desc = fmt.Sprintf("change the Wi-Fi %q", n.SSID)
 	}
-	view, err := u.applyWifiNetworks(ctx, desc, nets, func(ctx context.Context) error { return u.WifiNetworks.Save(ctx, &n) })
+	view, err := u.applyWifiNetworks(ctx, desc, func(ctx context.Context) error { return u.WifiNetworks.Save(ctx, &n) })
 	return verdicts, view, err
 }
 
@@ -312,22 +317,31 @@ func (u *networkUsecase) DeleteWifiNetwork(ctx context.Context, id uint) (*Apply
 	if i < 0 {
 		return nil, errNoWifiNetwork
 	}
-	return u.applyWifiNetworks(ctx, fmt.Sprintf("delete the Wi-Fi %q", nets[i].SSID), nets,
+	return u.applyWifiNetworks(ctx, fmt.Sprintf("delete the Wi-Fi %q", nets[i].SSID),
 		func(ctx context.Context) error { return u.WifiNetworks.Delete(ctx, id) })
 }
 
-func (u *networkUsecase) applyWifiNetworks(ctx context.Context, desc string, before []domain.WifiNetwork,
-	save func(context.Context) error) (*ApplyView, error) {
-
+func (u *networkUsecase) applyWifiNetworks(ctx context.Context, desc string, save func(context.Context) error) (*ApplyView, error) {
+	var before []domain.WifiNetwork
+	started := false
 	rec, err := u.send(ctx, system.Plan{Ops: []system.Op{
-		{Desc: desc, Do: save},
+		{Desc: desc, Do: func(ctx context.Context) (err error) {
+			// Only now: another change could have added a row since this one was asked for
+			if before, err = u.WifiNetworks.List(ctx); err != nil {
+				return err
+			}
+			started = true
+			return save(ctx)
+		}},
 		{Desc: "sort the traffic of the Wi-Fi networks and start them", Do: u.Reconcile},
 	}}, false)
-	if err != nil {
+	if err != nil && started {
 		// Put the rows back too, or the next reconcile brings the change again
 		if saveErr := u.WifiNetworks.ReplaceAll(ctx, before); saveErr != nil {
 			return nil, fmt.Errorf("%w (and the wifi networks couldn't be put back: %v)", err, saveErr)
 		}
+	}
+	if err != nil {
 		return nil, err
 	}
 	return applyViewOf(rec), nil
