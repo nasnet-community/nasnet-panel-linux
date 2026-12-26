@@ -190,7 +190,7 @@ func tickSample(now time.Time, results []ProbeResult) HealthSample {
 	for _, r := range results {
 		if r.OK {
 			ok++
-			rtts = append(rtts, int(r.RTT.Milliseconds()))
+			rtts = append(rtts, max(1, int(r.RTT.Milliseconds()))) // 0 would read as no answer
 		}
 	}
 	s.OKRatio = float64(ok) / float64(len(results))

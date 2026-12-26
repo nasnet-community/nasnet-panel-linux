@@ -87,7 +87,7 @@ func TestSeedDefaults_InitializesPoolStrategyAndPreservesChoice(t *testing.T) {
 	if err := uc.SeedDefaults(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if got, err := uc.GetByKey(ctx, "router_vpn_pool_strategy"); err != nil || got != "spread" {
+	if got, err := uc.GetByKey(ctx, "router_vpn_pool_strategy"); err != nil || got != "order" {
 		t.Fatalf("fresh pool strategy = %q, err = %v", got, err)
 	}
 	if err := uc.UpdateMany(ctx, []*domain.Setting{{Key: "router_vpn_pool_strategy", Value: "fastest"}}); err != nil {

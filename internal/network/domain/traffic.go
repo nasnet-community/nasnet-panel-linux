@@ -35,6 +35,17 @@ type TrafficHour struct {
 
 func (TrafficHour) TableName() string { return "network_traffic_hours" }
 
+// VPNTraffic is what a VPN carried since someone last reset it. The hours stay as
+// they are: a reset is about this number only.
+type VPNTraffic struct {
+	ProfileID uint  `gorm:"primarykey;autoIncrement:false"`
+	RxBytes   int64 `gorm:"not null;default:0"`
+	TxBytes   int64 `gorm:"not null;default:0"`
+	SinceUnix int64 `gorm:"not null;default:0"`
+}
+
+func (VPNTraffic) TableName() string { return "network_vpn_traffic" }
+
 // PathSpan is one stretch in one state. ToUnix keeps moving while it is open, so
 // after a crash it already says when the panel last knew.
 type PathSpan struct {

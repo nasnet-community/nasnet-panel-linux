@@ -106,6 +106,16 @@ func (b *setupBox) keep(req domain.SetupRequest) {
 		b.t.Fatal(err)
 	}
 	b.until("the VPN is on", func(*domain.SetupRun) bool { return len(b.enabledVPNs()) == 1 })
+	// Its row is on before its rules are written, all under this lock
+	if err := whenFree(context.Background(), func() error {
+		unlock, err := system.TryNetworkLock(b.deps.Paths)
+		if err == nil {
+			unlock()
+		}
+		return err
+	}); err != nil {
+		b.t.Fatal(err)
+	}
 }
 
 // changeLAN saves the home network, once the VPN's own work leaves room for it.

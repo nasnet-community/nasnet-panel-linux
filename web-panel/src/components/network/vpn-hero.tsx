@@ -1,5 +1,4 @@
 import type { ReactNode } from "react"
-import { Link } from "react-router"
 import { useTranslation } from "react-i18next"
 import { RefreshCw } from "lucide-react"
 import { VpnRoute, type MachineLine, type MachinePort, type RouteVpn } from "@/components/machine"
@@ -7,7 +6,6 @@ import { Reveal, Rows, Swap } from "@/components/motion"
 import { Button } from "@/components/ui/button"
 import { NasNetActions, NasNetSays } from "@/components/network/nasnet-status"
 import { namesOf } from "@/components/network/vpn-changes"
-import { TEXT_ACTION } from "@/components/router/parts"
 import { useRetryVPN } from "@/lib/queries"
 import { ltr, sizeText } from "@/lib/net-format"
 import { isBeside, isRadio, linesOf, portTitle } from "@/lib/router-ports"
@@ -80,7 +78,7 @@ export function VpnHero({ data, mode, onTurnOn }: Props) {
         } else {
             title = t(main.state === "connecting" ? "vpn.connecting" : "vpn.notWorking", { name })
             lead = lines.length === 0 && status
-                ? <>{t("vpn.noLine")} <Link to="/wan" className={TEXT_ACTION}>{t("wifi.openWan")}</Link></>
+                ? t("vpn.noLine")
                 : t(linesDown ? "vpn.lineDown" : main.state === "connecting" ? "vpn.connectingLead" : "vpn.downLead")
             if (since && main.state === "down") facts.push([t("vpn.down"), t("vpn.since", { when: dayAndTime(since) })])
             if (overview?.vpn_retry) facts.push([t("vpn.nextTry"), t("vpn.at", { time: ltr(clock(overview.vpn_retry.next_try_unix * 1000)) })])
@@ -91,11 +89,11 @@ export function VpnHero({ data, mode, onTurnOn }: Props) {
     }
 
     return (
-        <section aria-labelledby="vpn-is" className="grid overflow-hidden rounded-xl border border-border bg-surface shadow-sm lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)]">
-            <div className="grid content-start gap-5 p-4 md:p-8">
+        <div className="grid grid-cols-1 border-y border-border-subtle lg:grid-cols-[minmax(0,440px)_minmax(0,1fr)]">
+            <div className="grid content-start gap-4 px-4 py-5 md:px-6">
                 <Swap as="div" fit on={title}>
-                    <h2 id="vpn-is" className="text-[26px] leading-[34px] font-semibold tracking-tight">{title}</h2>
-                    <div className="mt-1.5 text-text-secondary">{lead}</div>
+                    <h3 className="text-xl leading-7 font-semibold tracking-tight">{title}</h3>
+                    <div className="mt-1 text-text-secondary">{lead}</div>
                 </Swap>
                 <Reveal open={facts.length > 0}>
                     <Rows as="dl" on={facts.map(([label]) => label).join()} className="divide-y divide-border-subtle">
@@ -109,10 +107,10 @@ export function VpnHero({ data, mode, onTurnOn }: Props) {
                 </Reveal>
                 <Reveal open={!!action} className="flex flex-wrap gap-2">{action}</Reveal>
             </div>
-            <div className="grid min-w-0 items-center border-border bg-surface-alt px-4 py-7 max-lg:border-t lg:border-s">
+            <div className="grid min-w-0 grid-cols-1 items-center border-border-subtle bg-surface-alt px-4 py-6 max-lg:border-t lg:border-s">
                 <Way data={data} />
             </div>
-        </section>
+        </div>
     )
 }
 

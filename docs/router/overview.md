@@ -7,7 +7,7 @@ This page explains the idea and the first setup. The other pages cover one tab e
 - 🌐 [WAN ports and health](./wan.md)
 - 🏠 [Local network](./lan.md)
 - 📶 [Wi-Fi](./wifi.md)
-- 🔒 [VPN](./vpn.md)
+- 🔒 [Starlink Masking VPN Client](./vpn.md)
 - 🔀 [Port forwards](./port-forwards.md)
 
 ## The idea
@@ -49,7 +49,7 @@ With only two ports you choose: two lines and no local network, or one line and 
 2. Open **Router** → **Ports**. Give the port your ISP plugs into **Domestic 1**, your other line **Secondary 1**, and the port for your devices **LAN**.
 3. Each change shows a review first. Click **Apply**, then **Keep these settings** (see below).
 4. Open **Local network** and switch it on ([Local network](./lan.md)).
-5. Open **VPN** and add your WireGuard VPN ([VPN](./vpn.md)).
+5. On **WAN**, under **Starlink Masking VPN Client**, add your WireGuard VPN ([VPN](./vpn.md)).
 
 Until step 2 is done the page shows **Finish setup**, and the box's networking is left as it was.
 

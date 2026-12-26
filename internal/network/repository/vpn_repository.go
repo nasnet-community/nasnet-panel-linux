@@ -17,6 +17,9 @@ type VPNRepository interface {
 	// Update writes the name and the config. It never changes pool membership:
 	// that goes through the apply pipeline.
 	Update(ctx context.Context, p *domain.VPNProfile) error
+	// Rename leaves the config alone, which may be moving to another server.
+	Rename(ctx context.Context, id uint, name string) error
+	// Delete hides the profile, so an undo can bring it back.
 	Delete(ctx context.Context, id uint) error
 	// Enabled returns the pool, priority then id order.
 	Enabled(ctx context.Context) ([]domain.VPNProfile, error)
@@ -28,7 +31,8 @@ type VPNRepository interface {
 	SetOrder(ctx context.Context, ids []uint) error
 	// SetTransport pins a profile to one uplink key, or clears the pin.
 	SetTransport(ctx context.Context, id uint, uplinkKey string) error
-	// SetPool is the rollback path: the enabled set becomes exactly want.
+	// SetPool is the rollback path: the enabled set becomes exactly want, and one
+	// that was deleted since is back.
 	SetPool(ctx context.Context, want []domain.VPNProfile) error
 }
 
@@ -87,6 +91,14 @@ func (r *vpnRepository) Update(ctx context.Context, p *domain.VPNProfile) error 
 		Select("Name", "Type", "Config").Updates(p).Error
 }
 
+func (r *vpnRepository) Rename(ctx context.Context, id uint, name string) error {
+	res := r.db.WithContext(ctx).Model(&domain.VPNProfile{}).Where("id = ?", id).Update("name", name)
+	if res.Error == nil && res.RowsAffected == 0 {
+		return domain.ErrProfileNotFound
+	}
+	return res.Error
+}
+
 func (r *vpnRepository) Delete(ctx context.Context, id uint) error {
 	p, err := r.Get(ctx, id)
 	if err != nil {
@@ -118,7 +130,7 @@ func (r *vpnRepository) SetEnabled(ctx context.Context, id uint, on bool) error 
 		}
 		if !on {
 			return tx.Model(&domain.VPNProfile{}).Where("id = ?", id).
-				Updates(map[string]any{"enabled": false, "wg_slot": nil}).Error
+				Updates(map[string]any{"enabled": false, "wg_slot": nil, "has_place": p.Enabled || p.HasPlace}).Error
 		}
 		if p.Enabled {
 			return nil
@@ -193,7 +205,8 @@ func (r *vpnRepository) SetPool(ctx context.Context, want []domain.VPNProfile) e
 		}
 		for i := range want {
 			p := want[i]
-			if err := tx.Model(&domain.VPNProfile{}).Where("id = ?", p.ID).Updates(map[string]any{
+			if err := tx.Unscoped().Model(&domain.VPNProfile{}).Where("id = ?", p.ID).Updates(map[string]any{
+				"deleted_at": nil, "name": p.Name,
 				"enabled": true, "wg_slot": p.WGSlot,
 				"priority": p.Priority, "weight": p.Weight, "config": p.Config,
 			}).Error; err != nil {

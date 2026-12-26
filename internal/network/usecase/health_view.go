@@ -194,12 +194,13 @@ func (u *networkUsecase) HealthState(ctx context.Context) (*HealthView, error) {
 			v.Carrier = u.poolCarrierNow()
 		}
 		var histories [][]HealthSample
+		places := placesOf(pool)
 		for _, t := range pool.Tunnels {
 			l := ladders[t.IfName]
 			samples := window(u.ring(t.IfName).snapshot(), 180)
 			tv := TunnelHealthView{
 				ProfileID: t.Profile.ID, Name: t.Profile.Name, IfName: t.IfName,
-				Position: t.Profile.Priority,
+				Position: places[t.Profile.ID],
 				InPool:   inPool[t.IfName], Verdict: l.Verdict, Degraded: l.Degraded,
 				LossPct: lossPct(samples, 20), MedianRTTms: medianRTT(samples, 20),
 				Targets: targetViews(l.Results), History: samples,

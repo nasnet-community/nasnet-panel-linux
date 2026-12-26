@@ -73,6 +73,12 @@ type OverviewVPN struct {
 	TodayRx       int64      `json:"today_rx"`
 	TodayTx       int64      `json:"today_tx"`
 	SharePct      int        `json:"share_pct"`
+	// Role is empty while it is off, and when the VPNs share the traffic.
+	Role domain.VPNRole `json:"role"`
+	// Total counts until someone resets it, unlike the hours behind today.
+	TotalRx    int64      `json:"total_rx"`
+	TotalTx    int64      `json:"total_tx"`
+	TotalSince *time.Time `json:"total_since"`
 }
 
 type OverviewBytes struct {
@@ -257,10 +263,14 @@ func (u *networkUsecase) overviewVPNs(ctx context.Context, profiles []domain.VPN
 	}
 	sort.SliceStable(profiles, func(i, j int) bool { return profiles[i].Priority < profiles[j].Priority })
 	out := make([]OverviewVPN, 0, len(profiles))
+	roles := u.vpnRolesOf(profiles)
 	var total int64
 	for i := range profiles {
 		p := &profiles[i]
 		v := OverviewVPN{ID: p.ID, Name: p.Name, Source: sourceOf(p), State: vpnOff}
+		if p.Enabled {
+			v.Role = roles[p.ID]
+		}
 		serverIP := ""
 		if cfg, err := decodeWGConfig(p); err == nil {
 			v.Server, serverIP = cfg.Peer.Endpoint, cfg.PinnedEndpointIP
@@ -296,6 +306,9 @@ func (u *networkUsecase) overviewVPNs(ctx context.Context, profiles []domain.VPN
 		v.RxBps, v.TxBps = traffic.rates[key].rx, traffic.rates[key].tx
 		v.TodayRx, v.TodayTx = traffic.today[key].rx, traffic.today[key].tx
 		total += v.TodayRx + v.TodayTx
+		if all, ok := traffic.total[key.subject]; ok {
+			v.TotalRx, v.TotalTx, v.TotalSince = all.rx, all.tx, unixTime(all.since)
+		}
 		out = append(out, v)
 	}
 	for i := range out {

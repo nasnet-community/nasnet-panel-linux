@@ -60,7 +60,7 @@ export function RouterSettings() {
                         : vpnsOn === 1 ? t("router.vpns.one")
                         : t(`router.vpns.${vpnStatus.data?.strategy ?? "order"}`, { count: vpnsOn })}
                     detail={t("router.vpns.detail")}
-                    action={<RowButton asChild><Link to="/vpn">{t("router.vpns.open")}</Link></RowButton>}
+                    action={<RowButton asChild><Link to="/wan#vpn">{t("router.vpns.open")}</Link></RowButton>}
                 />
                 <PlainRow
                     title={t("router.forwards.title")}

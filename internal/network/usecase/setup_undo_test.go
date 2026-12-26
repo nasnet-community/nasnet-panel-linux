@@ -243,7 +243,7 @@ func (b *setupBox) ownVPN(name, endpoint string) uint {
 func (b *setupBox) chooseVPN(id uint) {
 	b.t.Helper()
 	ctx := context.Background()
-	vs, view, err := b.uc.EnableVPNProfile(ctx, id)
+	vs, view, err := b.uc.EnableVPNProfile(ctx, id, "")
 	if err != nil || view == nil {
 		b.t.Fatalf("enable: %+v %v", vs, err)
 	}
@@ -361,7 +361,7 @@ func TestSetup_AnUndoneChoiceStillWaitsForNasNet(t *testing.T) {
 	if err := b.uc.ConfirmSetup(ctx, 0); err != nil {
 		t.Fatal(err)
 	}
-	if _, view, err := b.uc.EnableVPNProfile(ctx, b.ownVPN("Mine", "own.example.net:51820")); err != nil || view == nil {
+	if _, view, err := b.uc.EnableVPNProfile(ctx, b.ownVPN("Mine", "own.example.net:51820"), ""); err != nil || view == nil {
 		t.Fatal(err)
 	}
 	if err := b.uc.Rollback(ctx); err != nil {

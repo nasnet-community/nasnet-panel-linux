@@ -198,7 +198,7 @@ func TestEnableVPNProfile_ABackupServersAddressIsTakenToo(t *testing.T) {
 	f, _ := silentFixture(t)
 	f.repo.rows = append(f.repo.rows, domain.VPNProfile{ID: 9, Name: "own", Weight: 1,
 		Config: wgConfigJSON(t, func(c *domain.WireGuardConfig) { c.Address = "10.9.2.77/32" })})
-	vs, view, err := f.uc.EnableVPNProfile(context.Background(), 9)
+	vs, view, err := f.uc.EnableVPNProfile(context.Background(), 9, "")
 	if err != nil || view != nil || !hasVerdict(vs, "V36") {
 		t.Errorf("verdicts = %+v, %v, %v, want a V36 reject", vs, view, err)
 	}

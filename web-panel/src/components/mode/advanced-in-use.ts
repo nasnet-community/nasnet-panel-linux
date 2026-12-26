@@ -14,7 +14,7 @@ export interface AdvancedState {
     strategy?: PoolStrategy
     settings: Record<string, string>
     /** Pages whose settings couldn't be read, as keys of nav. */
-    unread?: ("wan" | "vpn" | "settings")[]
+    unread?: ("wan" | "settings")[]
 }
 
 export interface InUse {
@@ -31,7 +31,6 @@ const lineName = (i: NetworkInterfaceView) => i.label || i.if_name
 export function advancedInUse({ interfaces, vpns, strategy, settings }: AdvancedState, t: TFunction<"layout">): InUse[] {
     const out: InUse[] = []
     const wan = t("nav.wan")
-    const vpn = t("nav.vpn")
 
     for (const i of interfaces.filter((x) => x.role === "wan")) {
         const line = lineName(i)
@@ -43,14 +42,9 @@ export function advancedInUse({ interfaces, vpns, strategy, settings }: Advanced
     }
 
     const on = vpns.filter((v) => v.enabled).sort((a, b) => a.priority - b.priority)
-    if (on.length > 1) {
-        if (strategy === "order") {
-            for (const v of on.slice(1)) {
-                out.push({ id: `spare-${v.id}`, title: t("mode.inUse.spare", { vpn: v.name }), detail: t("mode.inUse.spareDetail", { vpn: on[0].name }), where: vpn })
-            }
-        } else if (strategy) {
-            out.push({ id: "strategy", title: t("mode.inUse.together", { count: on.length }), detail: strategyLabel(strategy), where: vpn })
-        }
+    // Easy shows the roles too, so failover is no surprise there
+    if (on.length > 1 && strategy && strategy !== "order") {
+        out.push({ id: "strategy", title: t("mode.inUse.together", { count: on.length }), detail: strategyLabel(strategy), where: wan })
     }
     for (const v of on.filter((x) => x.transport_uplink)) {
         const via = interfaces.find((i) => i.key === v.transport_uplink)
@@ -58,7 +52,7 @@ export function advancedInUse({ interfaces, vpns, strategy, settings }: Advanced
             id: `pinned-${v.id}`,
             title: t("mode.inUse.pinned", { vpn: v.name }),
             detail: t("mode.inUse.pinnedDetail", { line: via ? lineName(via) : v.transport_uplink }),
-            where: vpn,
+            where: wan,
         })
     }
 
@@ -77,8 +71,7 @@ export async function readAdvancedState(): Promise<AdvancedState> {
     const lost = (...parts: PromiseSettledResult<unknown>[]) => parts.some((r) => r.status === "rejected")
     const unread: AdvancedState["unread"] = []
     // the checks of a line are kept with the settings
-    if (lost(interfaces, settings)) unread.push("wan")
-    if (lost(vpns, status)) unread.push("vpn")
+    if (lost(interfaces, vpns, status, settings)) unread.push("wan")
     if (lost(settings)) unread.push("settings")
     return {
         unread,

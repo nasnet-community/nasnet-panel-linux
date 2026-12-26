@@ -74,7 +74,7 @@ describe("switching mode", () => {
         const { user, sent } = await mount(routerAdvanced, { "GET /network/interfaces": new ApiError("no", undefined, 500), "GET /network/vpn/status": new ApiError("no", undefined, 500) })
         await user.click(screen.getByRole("radio", { name: "Easy" }))
         const dialog = await screen.findByRole("dialog", { name: "Some settings couldn’t be checked" })
-        expect(dialog).toHaveTextContent("Couldn’t read: WAN, VPN. What is set there stays on in Easy too.")
+        expect(dialog).toHaveTextContent("Couldn’t read: WAN. What is set there stays on in Easy too.")
         expect(sent("PUT /setup/mode")).toEqual([])
         await user.click(within(dialog).getByRole("button", { name: "Switch to Easy" }))
         await waitFor(() => expect(sent("PUT /setup/mode")).toEqual([{ mode: "easy" }]))

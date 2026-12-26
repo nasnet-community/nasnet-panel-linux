@@ -1293,7 +1293,7 @@
       "order": "{{count}} VPNs, used in order",
       "spread": "{{count}} VPNs, sharing the traffic",
       "fastest": "{{count}} VPNs, fastest first",
-      "detail": "Order, lines and checks are on the VPN tab.",
+      "detail": "Roles, lines and checks are on the WAN tab.",
       "open": "Open VPN"
     },
     "forwards": {

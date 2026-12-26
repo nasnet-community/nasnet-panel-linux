@@ -19,8 +19,9 @@ const (
 // Router-prefixed, so saving it reloads the health config.
 const PoolStrategyKey = "router_vpn_pool_strategy"
 
-// An unconfigured pool spreads: nothing the operator enabled sits idle.
-const DefaultPoolStrategy = StrategySpread
+// Homes that shared their traffic before failover was the default keep doing so,
+// see moveToVPNFailover.
+const DefaultPoolStrategy = StrategyOrder
 
 // False for anything else, including a missing setting.
 func ParsePoolStrategy(s string) (PoolStrategy, bool) {

@@ -262,7 +262,7 @@ func TestClaimNasNet_AgainUpdatesInPlace(t *testing.T) {
 	if _, err := f.uc.ClaimNasNetVPNNow(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.uc.UpdateVPNProfile(ctx, 2, CreateVPNProfileRequest{Name: "Free one"}); err != nil {
+	if _, _, _, err := f.uc.UpdateVPNProfile(ctx, 2, CreateVPNProfileRequest{Name: "Free one"}); err != nil {
 		t.Fatal(err)
 	}
 	f.uc.saveServer(ctx, 2, "vpn2.example.com:51820", "192.0.2.2")
@@ -369,7 +369,7 @@ func TestDeleteNasNetProfile_StopsTheRetries(t *testing.T) {
 	}
 	// Deleted while a refresh is waiting for its answer.
 	f.api.during = func(NasNetLine) {
-		if err := f.uc.DeleteVPNProfile(ctx, v.ID); err != nil {
+		if _, err := f.uc.DeleteVPNProfile(ctx, v.ID); err != nil {
 			t.Error(err)
 		}
 	}
@@ -580,7 +580,7 @@ func TestUpdateNasNetProfile_OnlyTheName(t *testing.T) {
 	}
 	cfg := v.Config
 	cfg.Peer.Endpoint = "192.0.2.99:51820"
-	if _, err := f.uc.UpdateVPNProfile(ctx, v.ID, CreateVPNProfileRequest{Name: "x", Config: &cfg}); !errors.Is(err, ErrValidationFailed) {
+	if _, _, _, err := f.uc.UpdateVPNProfile(ctx, v.ID, CreateVPNProfileRequest{Name: "x", Config: &cfg}); !errors.Is(err, ErrValidationFailed) {
 		t.Errorf("err = %v, want a refusal", err)
 	}
 	if got := f.config(t, v.ID).Peer.Endpoint; got != "vpn1.example.com:51820" {
@@ -615,7 +615,7 @@ func TestEnableNasNetProfile_PassesOverAServerThatDoesNotResolve(t *testing.T) {
 	}
 	// The apply itself is proved elsewhere; this fixture's rows can't render.
 	f.uc.IfRepo = &stubIfRepo{}
-	verdicts, view, err := f.uc.EnableVPNProfile(ctx, v.ID)
+	verdicts, view, err := f.uc.EnableVPNProfile(ctx, v.ID, "")
 	if err != nil || domain.Rejected(verdicts) || view == nil {
 		t.Fatalf("err=%v verdicts=%+v view=%v", err, verdicts, view)
 	}
@@ -764,7 +764,7 @@ func TestNasNet_NoKeyLeavesTheRouter(t *testing.T) {
 		repo.rows, repo.nextID = nil, 0
 		claimed, err := f.ClaimNasNetVPNNow(ctx)
 		add("claim", claimed, err)
-		renamed, err := f.UpdateVPNProfile(ctx, claimed.ID, CreateVPNProfileRequest{Name: "Free one"})
+		renamed, _, _, err := f.UpdateVPNProfile(ctx, claimed.ID, CreateVPNProfileRequest{Name: "Free one"})
 		add("rename", renamed, err)
 		repo.rows[0].Enabled, repo.rows[0].WGSlot = true, slotOf(0)
 		if err := f.applyVPNDevices(ctx); err != nil {

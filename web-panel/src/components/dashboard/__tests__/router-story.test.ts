@@ -120,8 +120,8 @@ describe("routerStory with a VPN server", () => {
 
 describe("pathWords", () => {
     it("tells the way, the state and the time of an answer", () => {
-        expect(pathWords(overviewWorking.paths[1], overviewWorking)).toEqual({ sub: "NasNet VPN over Starlink", end: "Working", more: "74 ms", tone: "good", to: "/vpn" })
-        expect(pathWords(overviewVPNDown.paths[1], overviewVPNDown)).toMatchObject({ sub: "Waiting for the NasNet VPN", end: "Blocked", tone: "bad", to: "/vpn" })
+        expect(pathWords(overviewWorking.paths[1], overviewWorking)).toEqual({ sub: "NasNet VPN over Starlink", end: "Working", more: "74 ms", tone: "good", to: "/wan#vpn" })
+        expect(pathWords(overviewVPNDown.paths[1], overviewVPNDown)).toMatchObject({ sub: "Waiting for the NasNet VPN", end: "Blocked", tone: "bad", to: "/wan#vpn" })
         expect(pathWords(overviewLineDown.paths[0], overviewLineDown)).toMatchObject({ sub: "Home fiber isn’t working", tone: "bad", to: "/wan" })
     })
 

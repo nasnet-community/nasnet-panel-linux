@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 	"net/netip"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -35,6 +36,8 @@ type VPNProfile struct {
 	Enabled  bool `gorm:"not null;default:false" json:"enabled"`
 	Priority int  `gorm:"not null;default:0" json:"priority"`
 	Weight   int  `gorm:"not null;default:1" json:"weight"`
+	// HasPlace is set when it goes off, so it gets the same place back.
+	HasPlace bool `gorm:"not null;default:false" json:"-"`
 	// WGSlot names the interface (nasnet-wg{slot}). Nil while disabled.
 	WGSlot *int `json:"wg_slot"`
 	// TransportUplink pins the tunnel to one secondary's key. Empty rides the deal.
@@ -155,6 +158,30 @@ const (
 const MaxEnabledProfiles = 8
 
 var ErrPoolFull = errors.New("all 8 tunnel slots are in use")
+
+// VPNRole is a VPN's place in the failover order.
+type VPNRole string
+
+const (
+	VPNPrimary VPNRole = "primary"
+	VPNBackup1 VPNRole = "backup1"
+	VPNBackup2 VPNRole = "backup2"
+	// VPNStandby is everyone after that. A home may have up to 8 VPNs on.
+	VPNStandby VPNRole = "standby"
+)
+
+var vpnRoles = []VPNRole{VPNPrimary, VPNBackup1, VPNBackup2, VPNStandby}
+
+// VPNRoleAt is the role of the VPN at a place, first is 0.
+func VPNRoleAt(place int) VPNRole {
+	return vpnRoles[min(max(place, 0), len(vpnRoles)-1)]
+}
+
+// Place is the first place with this role. Not ok for anything else.
+func (r VPNRole) Place() (int, bool) {
+	i := slices.Index(vpnRoles, r)
+	return i, i >= 0
+}
 
 func ValidatePoolRole(priority, weight int) error {
 	if priority < 0 || priority > 7 {

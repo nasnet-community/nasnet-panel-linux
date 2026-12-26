@@ -2,6 +2,7 @@ package http
 
 import (
 	"errors"
+	"io"
 	"net/http"
 	"strconv"
 
@@ -46,12 +47,18 @@ func (h *Handler) UpdateVPNProfile(c *gin.Context) {
 		fail(c, http.StatusBadRequest, err)
 		return
 	}
-	v, err := h.uc.UpdateVPNProfile(c.Request.Context(), uint(id), req)
-	if err != nil {
+	v, verdicts, view, err := h.uc.UpdateVPNProfile(c.Request.Context(), uint(id), req)
+	switch {
+	case errors.Is(err, domain.ErrProfileNotFound):
+		fail(c, http.StatusNotFound, err)
+	case err != nil:
 		fail(c, http.StatusBadRequest, err)
-		return
+	case domain.Rejected(verdicts):
+		respondVPNApply(c, verdicts, nil, nil)
+	default:
+		// apply is null when nothing waits to be kept: it was off, or only renamed.
+		c.JSON(http.StatusOK, gin.H{"success": true, "data": v, "apply": view, "verdicts": verdicts})
 	}
-	c.JSON(http.StatusOK, gin.H{"success": true, "data": v})
 }
 
 func (h *Handler) DeleteVPNProfile(c *gin.Context) {
@@ -60,11 +67,29 @@ func (h *Handler) DeleteVPNProfile(c *gin.Context) {
 		fail(c, http.StatusBadRequest, err)
 		return
 	}
-	err = h.uc.DeleteVPNProfile(c.Request.Context(), uint(id))
+	view, err := h.uc.DeleteVPNProfile(c.Request.Context(), uint(id))
 	switch {
 	case errors.Is(err, domain.ErrProfileActive):
-		// Deleting the row under a live tunnel leaves nothing to turn it off.
+		// Turned on while this ran.
 		fail(c, http.StatusBadRequest, err)
+	case errors.Is(err, domain.ErrProfileNotFound):
+		fail(c, http.StatusNotFound, err)
+	case err != nil:
+		fail(c, http.StatusInternalServerError, err)
+	default:
+		c.JSON(http.StatusOK, gin.H{"success": true, "data": view})
+	}
+}
+
+// ResetVPNTraffic starts one VPN's total again.
+func (h *Handler) ResetVPNTraffic(c *gin.Context) {
+	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	err = h.uc.ResetVPNTraffic(c.Request.Context(), uint(id))
+	switch {
 	case errors.Is(err, domain.ErrProfileNotFound):
 		fail(c, http.StatusNotFound, err)
 	case err != nil:
@@ -113,7 +138,15 @@ func (h *Handler) EnableVPNProfile(c *gin.Context) {
 		fail(c, http.StatusBadRequest, err)
 		return
 	}
-	verdicts, view, err := h.uc.EnableVPNProfile(c.Request.Context(), uint(id))
+	var req struct {
+		Role domain.VPNRole `json:"role"`
+	}
+	// No body means the place it had, or the last one.
+	if err := c.ShouldBindJSON(&req); err != nil && !errors.Is(err, io.EOF) {
+		fail(c, http.StatusBadRequest, err)
+		return
+	}
+	verdicts, view, err := h.uc.EnableVPNProfile(c.Request.Context(), uint(id), req.Role)
 	respondVPNApply(c, verdicts, view, err)
 }
 
@@ -138,8 +171,8 @@ func (h *Handler) DisableVPNProfile(c *gin.Context) {
 	respondVPNApply(c, verdicts, view, err)
 }
 
-// SetVPNProfileRole skips the confirm pipeline: weight and priority only
-// redistribute flows among working tunnels.
+// SetVPNProfileRole skips the confirm pipeline: a role only moves traffic among
+// tunnels that are on. Scripts may still send a priority and a weight.
 func (h *Handler) SetVPNProfileRole(c *gin.Context) {
 	id, err := strconv.ParseUint(c.Param("id"), 10, 64)
 	if err != nil {
@@ -147,14 +180,20 @@ func (h *Handler) SetVPNProfileRole(c *gin.Context) {
 		return
 	}
 	var req struct {
-		Priority int `json:"priority"`
-		Weight   int `json:"weight"`
+		Role     domain.VPNRole `json:"role"`
+		Priority int            `json:"priority"`
+		Weight   int            `json:"weight"`
 	}
 	if err := c.ShouldBindJSON(&req); err != nil {
 		fail(c, http.StatusBadRequest, err)
 		return
 	}
-	if err := h.uc.SetVPNProfileRole(c.Request.Context(), uint(id), req.Priority, req.Weight); err != nil {
+	if req.Role != "" {
+		err = h.uc.SetVPNRole(c.Request.Context(), uint(id), req.Role)
+	} else {
+		err = h.uc.SetVPNProfileRole(c.Request.Context(), uint(id), req.Priority, req.Weight)
+	}
+	if err != nil {
 		code := http.StatusInternalServerError
 		if errors.Is(err, usecase.ErrValidationFailed) || errors.Is(err, domain.ErrProfileNotFound) {
 			code = http.StatusBadRequest

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useId, useState } from "react"
+import { useCallback, useEffect, useId, useState, type ReactNode } from "react"
 import { Trans, useTranslation } from "react-i18next"
 import { Ban, Info, Loader2, TriangleAlert } from "lucide-react"
 import { Drain } from "@/components/motion"
@@ -54,10 +54,12 @@ interface FlowProps {
     /** Back to the form with everything still filled in. Left out when there is none. */
     onBack?: () => void
     onClose: () => void
+    /** What to choose before it starts. */
+    children?: ReactNode
 }
 
 /** From "is this right" to "keep it", inside a dialog. */
-export function ChangeFlow({ change, onBack, onClose }: FlowProps) {
+export function ChangeFlow({ change, onBack, onClose, children }: FlowProps) {
     const { t } = useTranslation("router")
     const id = useId()
     const { mode } = useMode()
@@ -101,6 +103,7 @@ export function ChangeFlow({ change, onBack, onClose }: FlowProps) {
 
             {asking && (
                 <div className="space-y-4">
+                    {children}
                     {flow.message && (
                         <p role="alert" className="flex gap-2.5 text-sm text-destructive-text"><Ban aria-hidden className="mt-0.5 size-4 shrink-0" /><bdi>{flow.message}</bdi></p>
                     )}
@@ -188,12 +191,12 @@ export function ChangeFlow({ change, onBack, onClose }: FlowProps) {
 }
 
 /** A change without a form in front of it, such as "Use for home". */
-export function ChangeDialog({ change, onClose }: { change: Change | null; onClose: () => void }) {
+export function ChangeDialog({ change, onClose, children }: { change: Change | null; onClose: () => void; children?: ReactNode }) {
     return (
         <Dialog open={change !== null} onOpenChange={(open) => !open && onClose()}>
             {change && (
                 <DialogContent className="max-w-[480px]">
-                    <ChangeFlow change={change} onClose={onClose} />
+                    <ChangeFlow change={change} onClose={onClose}>{children}</ChangeFlow>
                 </DialogContent>
             )}
         </Dialog>

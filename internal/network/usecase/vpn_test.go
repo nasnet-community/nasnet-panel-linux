@@ -59,6 +59,16 @@ func (f *fakeVPNRepo) Update(_ context.Context, p *domain.VPNProfile) error {
 	return errors.New("no such profile")
 }
 
+func (f *fakeVPNRepo) Rename(_ context.Context, id uint, name string) error {
+	for i := range f.rows {
+		if f.rows[i].ID == id {
+			f.rows[i].Name = name
+			return nil
+		}
+	}
+	return domain.ErrProfileNotFound
+}
+
 func (f *fakeVPNRepo) Delete(_ context.Context, id uint) error {
 	for i := range f.rows {
 		if f.rows[i].ID != id {
@@ -104,6 +114,7 @@ func (f *fakeVPNRepo) SetEnabled(_ context.Context, id uint, on bool) error {
 			continue
 		}
 		if !on {
+			f.rows[i].HasPlace = f.rows[i].HasPlace || f.rows[i].Enabled
 			f.rows[i].Enabled, f.rows[i].WGSlot = false, nil
 			return nil
 		}
@@ -255,7 +266,7 @@ func newVPNFixture(t *testing.T) *vpnFixture {
 		IfRepo:     &stubIfRepo{},
 		GroupRepo:  &stubGroupRepo{},
 		RouterMode: true,
-	}}
+	}, applier: &system.Applier{Paths: testPaths(t)}}
 	return f
 }
 
@@ -339,7 +350,7 @@ func TestEnableVPNProfile_BringsTheTunnelUpAndPinsTheEndpoint(t *testing.T) {
 	f.uc.applier = testApplier(t, f.uc.Paths)
 	f.repo.rows = []domain.VPNProfile{{ID: 1, Name: "berlin", Weight: 1, Config: wgConfigJSON(t, nil)}}
 
-	verdicts, view, err := f.uc.EnableVPNProfile(ctx, 1)
+	verdicts, view, err := f.uc.EnableVPNProfile(ctx, 1, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -388,6 +399,7 @@ func TestEnableVPNProfile_SecondMemberJoinsThePool(t *testing.T) {
 	f := newVPNFixture(t)
 	f.uc.Paths = testPaths(t)
 	f.uc.applier = testApplier(t, f.uc.Paths)
+	f.uc.healthCfg = sharing()
 	f.repo.rows = []domain.VPNProfile{
 		{ID: 1, Name: "a", Enabled: true, Weight: 3, WGSlot: slotOf(0), Config: wgConfigJSON(t, nil)},
 		{ID: 2, Name: "b", Weight: 1, Config: wgConfigJSON(t, func(c *domain.WireGuardConfig) {
@@ -396,7 +408,7 @@ func TestEnableVPNProfile_SecondMemberJoinsThePool(t *testing.T) {
 		})},
 	}
 
-	verdicts, view, err := f.uc.EnableVPNProfile(ctx, 2)
+	verdicts, view, err := f.uc.EnableVPNProfile(ctx, 2, "")
 	if err != nil || domain.Rejected(verdicts) || view == nil {
 		t.Fatalf("err=%v verdicts=%+v view=%v", err, verdicts, view)
 	}
@@ -435,7 +447,7 @@ func TestEnableVPNProfile_UnresolvableEndpointRejectsAndAppliesNothing(t *testin
 	f.doh.err = errors.New("no answer")
 	f.repo.rows = []domain.VPNProfile{{ID: 1, Name: "berlin", Weight: 1, Config: wgConfigJSON(t, nil)}}
 
-	verdicts, view, err := f.uc.EnableVPNProfile(context.Background(), 1)
+	verdicts, view, err := f.uc.EnableVPNProfile(context.Background(), 1, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -477,7 +489,7 @@ func TestEnableVPNProfile_HardRejects(t *testing.T) {
 		id   uint
 		rule string
 	}{{2, "V32"}, {3, "V36"}, {4, "V35"}} {
-		verdicts, view, err := f.uc.EnableVPNProfile(ctx, tc.id)
+		verdicts, view, err := f.uc.EnableVPNProfile(ctx, tc.id, "")
 		if err != nil {
 			t.Fatalf("id %d: %v", tc.id, err)
 		}
@@ -497,7 +509,7 @@ func TestEnableVPNProfile_NoSecondaryUplinkWarnsButApplies(t *testing.T) {
 	f.uc.applier = testApplier(t, f.uc.Paths)
 	f.repo.rows = []domain.VPNProfile{{ID: 1, Name: "berlin", Weight: 1, Config: wgConfigJSON(t, nil)}}
 
-	verdicts, view, err := f.uc.EnableVPNProfile(context.Background(), 1)
+	verdicts, view, err := f.uc.EnableVPNProfile(context.Background(), 1, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -632,24 +644,6 @@ func TestPoolNexthops_EachStrategyPicksItsCarriers(t *testing.T) {
 					tc.name, got[i].OifName, got[i].Weight)
 			}
 		}
-	}
-}
-
-func TestDeleteVPNProfile_RefusedWhileEnabled(t *testing.T) {
-	f := newVPNFixture(t)
-	f.repo.rows = []domain.VPNProfile{{ID: 1, Name: "berlin", Enabled: true, WGSlot: slotOf(0), Config: wgConfigJSON(t, nil)}}
-	if err := f.uc.DeleteVPNProfile(context.Background(), 1); !errors.Is(err, domain.ErrProfileActive) {
-		t.Errorf("err = %v, want ErrProfileActive", err)
-	}
-}
-
-func TestUpdateVPNProfile_RefusedWhileEnabled(t *testing.T) {
-	f := newVPNFixture(t)
-	f.repo.rows = []domain.VPNProfile{{ID: 1, Name: "berlin", Enabled: true, WGSlot: slotOf(0), Config: wgConfigJSON(t, nil)}}
-	_, err := f.uc.UpdateVPNProfile(context.Background(), 1,
-		CreateVPNProfileRequest{Name: "x", Config: &domain.WireGuardConfig{}})
-	if !errors.Is(err, ErrValidationFailed) {
-		t.Errorf("err = %v, want a validation failure", err)
 	}
 }
 
@@ -1070,7 +1064,7 @@ func TestEnableVPNProfile_RejectsTheSameAddressUnderADifferentMask(t *testing.T)
 			c.Address = "10.66.0.2/24"
 		})},
 	}
-	verdicts, view, err := f.uc.EnableVPNProfile(ctx, 2)
+	verdicts, view, err := f.uc.EnableVPNProfile(ctx, 2, "")
 	if err != nil {
 		t.Fatal(err)
 	}

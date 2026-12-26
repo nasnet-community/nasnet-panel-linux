@@ -178,17 +178,20 @@ type NetworkUsecase interface {
 	ListDevices(ctx context.Context) (*LANDeviceList, error)
 	SetDeviceLabel(ctx context.Context, mac, label string) error
 
-	// Only enable, use and disable ride the apply pipeline; role changes only
-	// redistribute flows, and the rest is storage.
+	// Enable, use and disable ride the apply pipeline, and so does an edit or a
+	// delete of one that is on. Role changes only redistribute flows, and the
+	// rest is storage.
 	ListVPNProfiles(ctx context.Context) ([]VPNProfileView, error)
 	CreateVPNProfile(ctx context.Context, req CreateVPNProfileRequest) (*VPNProfileView, error)
-	UpdateVPNProfile(ctx context.Context, id uint, req CreateVPNProfileRequest) (*VPNProfileView, error)
-	DeleteVPNProfile(ctx context.Context, id uint) error
+	UpdateVPNProfile(ctx context.Context, id uint, req CreateVPNProfileRequest) (*VPNProfileView, []domain.Verdict, *ApplyView, error)
+	DeleteVPNProfile(ctx context.Context, id uint) (*ApplyView, error)
+	ResetVPNTraffic(ctx context.Context, id uint) error
 	ParseVPNInput(ctx context.Context, raw string) (*domain.WireGuardConfig, []domain.Verdict, error)
 	GenerateVPNKeypair() (priv, pub string, err error)
-	EnableVPNProfile(ctx context.Context, id uint) ([]domain.Verdict, *ApplyView, error)
+	EnableVPNProfile(ctx context.Context, id uint, role domain.VPNRole) ([]domain.Verdict, *ApplyView, error)
 	UseVPNProfile(ctx context.Context, id uint) ([]domain.Verdict, *ApplyView, error)
 	DisableVPNProfile(ctx context.Context, id uint) ([]domain.Verdict, *ApplyView, error)
+	SetVPNRole(ctx context.Context, id uint, role domain.VPNRole) error
 	SetVPNProfileRole(ctx context.Context, id uint, priority, weight int) error
 	SetVPNProfileTransport(ctx context.Context, id uint, uplinkKey string) error
 	SetPoolStrategy(ctx context.Context, strategy string) error

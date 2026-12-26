@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest"
 import * as api from "@/lib/api/network"
-import { namesOf, turnOffVPN, turnOnVPN } from "@/components/network/vpn-changes"
+import { deleteVPN, editVPN, namesOf, turnOffVPN, turnOnVPN } from "@/components/network/vpn-changes"
 import type { VPNProfile } from "@/lib/types/network"
 import { applied, frankfurt, nasnetVPN } from "@/test/fixtures/network"
 
@@ -42,7 +42,7 @@ describe("turning a VPN on", () => {
         expect(change.what).toBe("Foreign sites go through it.")
     })
 
-    it.each([["spread", "takes its share"], ["order", "waits as a spare"], ["fastest", "answers fastest"]] as const)("joins the others in Advanced, and says what that means for %s", async (strategy, says) => {
+    it.each([["spread", "takes its share"], ["order", "takes over when the primary is down"], ["fastest", "answers fastest"]] as const)("joins the others in Advanced, and says what that means for %s", async (strategy, says) => {
         const change = turnOnVPN(own, { profiles: [nasnet, own], strategy, swap: false })
         expect(await asked(change.steps)).toEqual(["on 2"])
         expect(change.what).toContain(says)
@@ -93,6 +93,23 @@ describe("turning a VPN off", () => {
     it("can't bring back a NasNet VPN whose config is broken", async () => {
         const change = turnOffVPN(flip(own, true), { profiles: [{ ...flip(nasnet, false), unreadable: "the key is damaged" }, flip(own, true)], strategy: "order", swap: true })
         expect(await asked(change.steps)).toEqual(["off 2"])
+    })
+})
+
+describe("changing one that is on", () => {
+    it("waits to be kept only when the router had to change something", async () => {
+        const put = vi.spyOn(api, "updateVPNProfile").mockResolvedValueOnce({ success: true, data: own, apply: applied(5) }).mockResolvedValueOnce({ success: true, data: own, apply: null })
+        const change = editVPN(flip(own, true), { name: "Frankfurt", raw: "wireguard://x" })
+        await expect(change.steps[0](ctx)).resolves.toMatchObject({ plan_id: 5 })
+        await expect(change.steps[0](ctx)).resolves.toBeNull()
+        expect(put).toHaveBeenCalledWith(2, { name: "Frankfurt", raw: "wireguard://x" })
+        vi.restoreAllMocks()
+    })
+
+    it("says who takes over when it is deleted, or that nobody does", () => {
+        expect(deleteVPN(nasnet, { profiles: [nasnet, flip({ ...third, priority: 2 }, true), flip(own, true)], strategy: "order" }).what).toContain("go through Frankfurt then")
+        expect(deleteVPN(nasnet, { profiles: [nasnet, flip(own, true), flip(third, true)], strategy: "spread" }).what).toContain("go through Frankfurt and Oslo then")
+        expect(deleteVPN(flip(own, true), { profiles: [flip(nasnet, false), flip(own, true)], strategy: "order" }).what).toContain("blocked until you turn one on")
     })
 })
 

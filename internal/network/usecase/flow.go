@@ -376,7 +376,7 @@ func (u *networkUsecase) wgNode(st flowState) FlowNode {
 	n := FlowNode{ID: "wg", Kind: "tunnel", Label: "VPN pool"}
 	if !st.pool.Active() {
 		n.Status = "ghost"
-		n.Hint = "No enabled VPN — turn a profile on in the VPN tab."
+		n.Hint = "No enabled VPN — turn one on in the WAN tab."
 		return n
 	}
 	n.Sublabel = fmt.Sprintf("%d tunnels", len(st.pool.Tunnels))
@@ -390,7 +390,6 @@ func (u *networkUsecase) wgNode(st flowState) FlowNode {
 		lines := []string{
 			"endpoint: " + t.Config.Peer.Endpoint,
 			"address: " + t.Config.Address,
-			fmt.Sprintf("tier %d · weight %d", t.Profile.Priority, t.Profile.Weight),
 		}
 		status := st.wgStatus[t.IfName]
 		switch {

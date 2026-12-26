@@ -11,10 +11,11 @@ import (
 // TrafficRepository keeps the hours, the spans and the last counters.
 type TrafficRepository interface {
 	Counters(ctx context.Context) ([]domain.TrafficCounter, error)
+	VPNTotals(ctx context.Context) ([]domain.VPNTraffic, error)
 	OpenSpans(ctx context.Context) ([]domain.PathSpan, error)
-	// Flush adds hours to what is stored and overwrites spans and counters, all
-	// or nothing: bytes counted twice are worse than bytes counted late.
-	Flush(ctx context.Context, hours []domain.TrafficHour, spans []*domain.PathSpan, counters []domain.TrafficCounter) error
+	// Flush adds hours to what is stored and overwrites the rest, all or nothing:
+	// bytes counted twice are worse than bytes counted late.
+	Flush(ctx context.Context, hours []domain.TrafficHour, spans []*domain.PathSpan, counters []domain.TrafficCounter, totals []domain.VPNTraffic) error
 	HoursSince(ctx context.Context, since int64, kinds ...string) ([]domain.TrafficHour, error)
 	// SpansSince returns the spans that ended after since, oldest first.
 	SpansSince(ctx context.Context, since int64) ([]domain.PathSpan, error)
@@ -34,12 +35,17 @@ func (r *trafficRepository) Counters(ctx context.Context) ([]domain.TrafficCount
 	return rows, r.db.WithContext(ctx).Find(&rows).Error
 }
 
+func (r *trafficRepository) VPNTotals(ctx context.Context) ([]domain.VPNTraffic, error) {
+	var rows []domain.VPNTraffic
+	return rows, r.db.WithContext(ctx).Find(&rows).Error
+}
+
 func (r *trafficRepository) OpenSpans(ctx context.Context) ([]domain.PathSpan, error) {
 	var rows []domain.PathSpan
 	return rows, r.db.WithContext(ctx).Where("open = ?", true).Order("from_unix").Find(&rows).Error
 }
 
-func (r *trafficRepository) Flush(ctx context.Context, hours []domain.TrafficHour, spans []*domain.PathSpan, counters []domain.TrafficCounter) error {
+func (r *trafficRepository) Flush(ctx context.Context, hours []domain.TrafficHour, spans []*domain.PathSpan, counters []domain.TrafficCounter, totals []domain.VPNTraffic) error {
 	return r.db.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		if len(hours) > 0 {
 			err := tx.Clauses(clause.OnConflict{
@@ -55,6 +61,11 @@ func (r *trafficRepository) Flush(ctx context.Context, hours []domain.TrafficHou
 		}
 		for _, s := range spans {
 			if err := tx.Save(s).Error; err != nil {
+				return err
+			}
+		}
+		if len(totals) > 0 {
+			if err := tx.Clauses(clause.OnConflict{UpdateAll: true}).Create(&totals).Error; err != nil {
 				return err
 			}
 		}

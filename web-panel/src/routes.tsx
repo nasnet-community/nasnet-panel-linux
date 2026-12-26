@@ -8,7 +8,7 @@ import { DashboardLayout } from "@/components/layouts/dashboard-layout"
 import { LogsLayout } from "@/components/layouts/logs-layout"
 import { RouteErrorBoundary } from "@/components/ui/route-error-boundary"
 import { ServerRoute } from "@/components/node/server-route"
-import { RouterRedirect } from "@/components/router/router-redirect"
+import { RouterRedirect, VpnRedirect } from "@/components/router/router-redirect"
 
 const Login = lazy(() => import("@/pages/login"))
 const Dashboard = lazy(() => import("@/pages/dashboard"))
@@ -17,7 +17,6 @@ const SetupKeep = lazy(() => import("@/pages/setup/keep"))
 const WAN = lazy(() => import("@/pages/wan"))
 const LAN = lazy(() => import("@/pages/lan"))
 const WIFI = lazy(() => import("@/pages/wifi"))
-const VPN = lazy(() => import("@/pages/vpn"))
 const VPNServer = lazy(() => import("@/pages/vpn-server"))
 const RouterFlow = lazy(() => import("@/pages/router/flow"))
 const Users = lazy(() => import("@/pages/users"))
@@ -77,7 +76,7 @@ export const router = createBrowserRouter([
         { path: "/wan", element: r(<WAN />) },
         { path: "/lan", element: r(<LAN />) },
         { path: "/wifi", element: r(<WIFI />) },
-        { path: "/vpn", element: r(<VPN />) },
+        { path: "/vpn", element: <VpnRedirect /> },
         { path: "/vpn-server", element: r(<VPNServer />) },
         { path: "/router/flow", element: r(<RouterFlow />) },
         // Old addresses; bookmarks and shared trace links must keep working.

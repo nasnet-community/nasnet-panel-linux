@@ -4,10 +4,10 @@ import { activeNavHref, advancedPage, navFor, navItemWords, palettePages } from 
 const labels = (items: { label: string }[]) => items.map((i) => i.label)
 
 describe("the tabs", () => {
-    it("are five in Easy on a router, and ten in Advanced", () => {
-        expect(labels(navFor("router", "easy"))).toEqual(["Dashboard", "WAN", "LAN", "WIFI", "VPN"])
+    it("are four in Easy on a router, and nine in Advanced", () => {
+        expect(labels(navFor("router", "easy"))).toEqual(["Dashboard", "WAN", "LAN", "WIFI"])
         expect(labels(navFor("router", "advanced"))).toEqual([
-            "Dashboard", "WAN", "LAN", "WIFI", "VPN", "Subscriptions", "Nodes", "Hosts", "Certificates", "Logs",
+            "Dashboard", "WAN", "LAN", "WIFI", "Subscriptions", "Nodes", "Hosts", "Certificates", "Logs",
         ])
     })
 
@@ -16,9 +16,9 @@ describe("the tabs", () => {
         expect(labels(navFor("server", "advanced"))).toEqual(["Dashboard", "Subscriptions", "Nodes", "Hosts", "Certificates", "Logs"])
     })
 
-    it("have the VPN server behind VPN once it is set up, on a router only", () => {
-        expect(labels(navFor("router", "easy", true))).toEqual(["Dashboard", "WAN", "LAN", "WIFI", "VPN", "VPN server"])
-        expect(labels(navFor("router", "advanced", true)).slice(4, 7)).toEqual(["VPN", "VPN server", "Subscriptions"])
+    it("have the VPN server behind WIFI once it is set up, on a router only", () => {
+        expect(labels(navFor("router", "easy", true))).toEqual(["Dashboard", "WAN", "LAN", "WIFI", "VPN server"])
+        expect(labels(navFor("router", "advanced", true)).slice(3, 6)).toEqual(["WIFI", "VPN server", "Subscriptions"])
         expect(navFor("server", "easy", true)).toEqual(navFor("server", "easy"))
         expect(activeNavHref(navFor("router", "easy", true), "/vpn-server")).toBe("/vpn-server")
     })
@@ -40,7 +40,7 @@ describe("the Advanced pages", () => {
         expect(advancedPage("router", href)?.label).toBe(label)
     })
 
-    it.each(["/dashboard", "/wan", "/lan", "/wifi", "/vpn", "/vpn-server", "/users", "/users/4", "/backup", "/alerts", "/settings"])("never include %s", (href) => {
+    it.each(["/dashboard", "/wan", "/lan", "/wifi", "/vpn-server", "/users", "/users/4", "/backup", "/alerts", "/settings"])("never include %s", (href) => {
         expect(advancedPage("router", href)).toBeUndefined()
     })
 
@@ -70,6 +70,6 @@ describe("the search", () => {
 
     it("has no router pages on a VPN server", () => {
         const hrefs = palettePages("server", "advanced").map((p) => p.href)
-        for (const href of ["/wan", "/lan", "/wifi", "/vpn", "/vpn-server", "/router/flow"]) expect(hrefs).not.toContain(href)
+        for (const href of ["/wan", "/lan", "/wifi", "/vpn-server", "/router/flow"]) expect(hrefs).not.toContain(href)
     })
 })

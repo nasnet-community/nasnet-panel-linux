@@ -93,5 +93,5 @@ Pings, the LAN side and the management port stay open.
 |---------|---------|
 | "No dnsmasq service is installed…" | Install the `dnsmasq` package. `dnsmasq-base` alone is not enough. |
 | "dnsmasq is installed but not running…" | Run `journalctl -u dnsmasq` on the box. |
-| Devices get an address but foreign sites don't open | Check the **VPN** tab. With no tunnel up, foreign traffic is dropped. |
+| Devices get an address but foreign sites don't open | Check **Starlink Masking VPN Client** on the **WAN** tab. With no tunnel up, foreign traffic is dropped. |
 | "Settle the change waiting above first." | Another change is waiting for **Keep these settings** or **Revert now**. |

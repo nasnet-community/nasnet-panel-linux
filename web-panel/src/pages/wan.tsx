@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next"
 import { Info, TriangleAlert } from "lucide-react"
 import { Reveal, Rows } from "@/components/motion"
 import { Alert, AlertDescription } from "@/components/ui/alert"
+import { VpnSection } from "@/components/network/vpn-section"
 import { AddLineDialog } from "@/components/router/add-line-dialog"
 import { ChangeDialog } from "@/components/router/change-flow"
 import { orderChange, useForHome as homeChange } from "@/components/router/line-changes"
@@ -37,7 +38,8 @@ type Open =
     | { what: "line" | "details" | "port"; id: number }
     | { what: "change"; change: Change }
 
-function Lines({ data: { state, interfaces } }: { data: RouterData }) {
+function Lines({ data }: { data: RouterData }) {
+    const { state, interfaces } = data
     const { t } = useTranslation("router")
     const { mode } = useMode()
     const health = useRouterHealth()
@@ -90,6 +92,7 @@ function Lines({ data: { state, interfaces } }: { data: RouterData }) {
                 onDetails={(line) => setOpen({ what: "details", id: line.id })}
             />
             {mode === "advanced" && <OrderCard interfaces={interfaces} health={uplinks} vpnOn={tunnels.length > 0} onOrder={askOrder} />}
+            <VpnSection data={data} />
             <PortsCard
                 mode={mode}
                 interfaces={interfaces}
