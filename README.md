@@ -1,10 +1,36 @@
+<div align="center">
+
+<img src="docs/assets/readme/logo.png" alt="NasNet Panel" width="160" />
+
 # NasNet Panel
 
-**English** · [فارسی](./README.fa.md)
+**A web panel that turns a Linux machine into a router or a VPN server.**<br />
+Go API + React web panel in a single program, installed with one command on a box at home or on a VPS.
 
-NasNet Panel turns a Linux machine into a router or a VPN server, and gives you a web panel to run it.
+[![CI](https://github.com/nasnet-community/nasnet-panel-linux/actions/workflows/ci.yml/badge.svg)](https://github.com/nasnet-community/nasnet-panel-linux/actions/workflows/ci.yml)
+[![Release](https://github.com/nasnet-community/nasnet-panel-linux/actions/workflows/release.yml/badge.svg)](https://github.com/nasnet-community/nasnet-panel-linux/actions/workflows/release.yml)
+[![Latest Release](https://img.shields.io/github/v/release/nasnet-community/nasnet-panel-linux?display_name=tag&sort=semver)](https://github.com/nasnet-community/nasnet-panel-linux/releases)
+[![License: AGPL-3.0](https://img.shields.io/badge/License-AGPL--3.0-blue.svg)](LICENSE)
+[![Node](https://img.shields.io/badge/Node-24-339933?logo=node.js&logoColor=white)](https://nodejs.org/)
+[![Go](https://img.shields.io/badge/Go-1.27%2B-00ADD8?logo=go&logoColor=white)](https://go.dev/)
+[![Router: Ubuntu 24.04](https://img.shields.io/badge/Router-Ubuntu%2024.04-E95420?logo=ubuntu&logoColor=white)](docs/installation.md)
+[![VPN server: Debian or Ubuntu](https://img.shields.io/badge/VPN%20server-Debian%20%7C%20Ubuntu-A81D33?logo=debian&logoColor=white)](docs/installation.md)
+[![Architectures](https://img.shields.io/badge/arch-amd64%20%7C%20arm64-2496ED)](https://github.com/nasnet-community/nasnet-panel-linux/releases)
 
-![NasNet Panel dashboard](docs/assets/panel-dashboard.png)
+English - [فارسی](README.fa.md)
+
+[Website](https://www.joinnasnet.com) - [Features](#features) - [Screenshots](#screenshots) - [Install](#install) - [Documentation](#documentation) - [Development](#development) - [License](#license)
+
+</div>
+
+---
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/dashboard-dark.webp" />
+  <img src="docs/assets/readme/dashboard-light.webp" alt="The NasNet Panel dashboard of a router" width="100%" />
+</picture>
+
+<a id="install"></a>
 
 ## 🚀 Install
 
@@ -28,7 +54,46 @@ bash <(curl -fsSL https://raw.githubusercontent.com/nasnet-community/nasnet-pane
 
 [Getting started](docs/getting-started.md) walks through the rest, and [Installation](docs/installation.md) covers domains, Docker and offline installs.
 
+<a id="features"></a>
+
 ## ✨ What it does
+
+<a id="screenshots"></a>
+
+<table>
+<tr>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/setup-dark.webp" />
+  <img src="docs/assets/readme/setup-light.webp" alt="The first screen of the setup wizard" width="100%" />
+</picture>
+<p align="center"><b>Setup</b><br />A wizard sets up the machine, step by step.</p>
+</td>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/devices-dark.webp" />
+  <img src="docs/assets/readme/devices-light.webp" alt="The LAN page with the devices on the network" width="100%" />
+</picture>
+<p align="center"><b>Devices</b><br />Who is on your local network.</p>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/wifi-dark.webp" />
+  <img src="docs/assets/readme/wifi-light.webp" alt="The Wi-Fi page" width="100%" />
+</picture>
+<p align="center"><b>Wi-Fi</b><br />Your own Wi-Fi network, or Wi-Fi as an internet line.</p>
+</td>
+<td width="50%" valign="top">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/server-dark.webp" />
+  <img src="docs/assets/readme/server-light.webp" alt="The dashboard of a VPN server with people on it" width="100%" />
+</picture>
+<p align="center"><b>VPN server</b><br />People and their usage on a rented server.</p>
+</td>
+</tr>
+</table>
 
 ### 📡 As a router
 
@@ -61,6 +126,8 @@ Start with [inbounds](docs/vpn-server/inbounds.md) and [subscriptions](docs/vpn-
 
 > 💡 After the install, run `nasnet` on the machine for updates, backups, logs and a password reset.
 
+<a id="documentation"></a>
+
 ## 📚 Documentation
 
 - 🚀 [Getting started](docs/getting-started.md) ([فارسی](docs/getting-started.fa.md))
@@ -72,9 +139,13 @@ Start with [inbounds](docs/vpn-server/inbounds.md) and [subscriptions](docs/vpn-
 
 The full list is in [docs/](docs/README.md).
 
+<a id="development"></a>
+
 ## 🧑‍💻 Development
 
 Go, React, and a bash installer. See [Development](docs/development.md) to build and run from source, and [Architecture](docs/reference/architecture.md) for a map of the code.
+
+<a id="license"></a>
 
 ## 📄 License
 
