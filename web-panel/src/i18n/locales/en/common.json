@@ -166,9 +166,10 @@
     "advanced": "Advanced",
     "words": {
       "wan": "router ports lines uplinks internet isp gateway connection checks upnp port mapping",
-      "lan": "router home network devices dhcp dns bridge",
+      "lan": "router home network devices dhcp bridge",
       "wanVpn": "router wireguard nasnet pool tunnels failover primary backup vpn client",
       "lanForwards": "router open port nat",
+      "dns": "names servers doh dot resolver cache ad block family filter records",
       "wifi": "wi-fi wireless wlan router ssid password",
       "vpnServer": "router people phone qr code public ip vps away from home",
       "flow": "trace developers network routing",

@@ -64,17 +64,20 @@ func (h HostTools) withDefaults() HostTools {
 	return h
 }
 
-// The three daemons an apply starts, stops or gives a new config.
-var hostServices = []string{"hostapd", "iwd", "dnsmasq"}
+// The daemons an apply starts, stops or gives a new config.
+var hostServices = []string{"hostapd", "iwd", "dnsmasq", DNSForwardUnit}
 
 const lanAddrWait = 10 * time.Second
 
 func (s *Snapshotter) hostFiles() []string {
 	var out []string
-	for _, f := range []string{s.Paths.DNSMasqConf, s.Paths.HostapdDefaults, s.Paths.IWDDropIn} {
+	for _, f := range []string{s.Paths.DNSMasqConf, s.Paths.HostapdDefaults, s.Paths.IWDDropIn, s.Paths.DNSUnit} {
 		if f != "" {
 			out = append(out, f)
 		}
+	}
+	if s.Paths.DNSDir != "" {
+		out = append(out, DNSForwardConf(s.Paths.DNSDir), DNSDirectConf(s.Paths.DNSDir))
 	}
 	return out
 }
@@ -139,6 +142,11 @@ func changedSysctls(links []string) []string {
 func (s *Snapshotter) restoreHostFirst(ctx context.Context, h *HostState) (iwdChanged bool, errs []error) {
 	tools := s.Host.withDefaults()
 	limit, _ := os.ReadFile(s.Paths.IWDDropIn)
+	dnsUnit, _ := os.ReadFile(s.Paths.DNSUnit)
+	// Before its unit file goes, or systemd has nothing left to stop.
+	if ran, known := h.Services[DNSForwardUnit]; known && !ran && tools.UnitActive(ctx, DNSForwardUnit) {
+		errs = append(errs, tools.Systemctl(ctx, "stop", DNSForwardUnit))
+	}
 	for path, f := range h.Files {
 		if err := putFileBack(path, f); err != nil {
 			errs = append(errs, err)
@@ -146,6 +154,9 @@ func (s *Snapshotter) restoreHostFirst(ctx context.Context, h *HostState) (iwdCh
 	}
 	if now, _ := os.ReadFile(s.Paths.IWDDropIn); string(now) != string(limit) {
 		iwdChanged = true
+		errs = append(errs, tools.Systemctl(ctx, "daemon-reload", ""))
+	}
+	if now, _ := os.ReadFile(s.Paths.DNSUnit); string(now) != string(dnsUnit) {
 		errs = append(errs, tools.Systemctl(ctx, "daemon-reload", ""))
 	}
 	if s.Paths.IWDDir != "" {
@@ -158,7 +169,8 @@ func (s *Snapshotter) restoreHostFirst(ctx context.Context, h *HostState) (iwdCh
 		}
 	}
 	for _, unit := range hostServices {
-		if !h.Services[unit] && tools.UnitActive(ctx, unit) {
+		// A snapshot from before this service knows nothing about it.
+		if ran, known := h.Services[unit]; known && !ran && tools.UnitActive(ctx, unit) {
 			if err := tools.Systemctl(ctx, "stop", unit); err != nil {
 				errs = append(errs, err)
 			}
@@ -205,6 +217,9 @@ func (s *Snapshotter) restoreHostLast(ctx context.Context, snap *Snapshot, iwdCh
 	}
 	if h.Services["hostapd"] {
 		errs = append(errs, tools.Systemctl(ctx, "restart", "hostapd"))
+	}
+	if h.Services[DNSForwardUnit] {
+		errs = append(errs, tools.Systemctl(ctx, "restart", DNSForwardUnit))
 	}
 	if h.Services["dnsmasq"] {
 		// It can't bind an address that isn't there yet.

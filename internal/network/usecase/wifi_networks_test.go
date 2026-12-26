@@ -34,7 +34,7 @@ func wifiHome(t *testing.T, names int) *setupBox {
 	return b
 }
 
-func (b *setupBox) conf(name string) string {
+func (b *setupBox) wifiConf(name string) string {
 	body, _ := os.ReadFile(filepath.Join(b.deps.Paths.HostapdDir, name))
 	return string(body)
 }
@@ -71,7 +71,7 @@ func TestWifiNetworks_AddedKeptChangedAndUndone(t *testing.T) {
 	}
 	first, second := system.ExtraIfName(b.ids["wlan0"], 1), system.ExtraIfName(b.ids["wlan1"], 1)
 	for file, name := range map[string]string{"nasnet-ap.conf": first, "nasnet-ap-2.conf": second} {
-		if c := b.conf(file); !strings.Contains(c, "bss="+name+"\n") || !strings.Contains(c, "ssid=Guests\n") || !strings.Contains(c, "ssid=Lamp post\n") {
+		if c := b.wifiConf(file); !strings.Contains(c, "bss="+name+"\n") || !strings.Contains(c, "ssid=Guests\n") || !strings.Contains(c, "ssid=Lamp post\n") {
 			t.Errorf("%s:\n%s", file, c)
 		}
 	}
@@ -87,7 +87,7 @@ func TestWifiNetworks_AddedKeptChangedAndUndone(t *testing.T) {
 	if pw, err := b.uc.WifiNetworkPassword(ctx, 1); err != nil || pw.SSID != "Visitors" || pw.PSK != guestPSK {
 		t.Errorf("password = %+v, %v", pw, err)
 	}
-	if strings.Contains(b.conf("nasnet-ap.conf"), "bss=") || !strings.Contains(b.conf("nasnet-ap-2.conf"), "ssid=Visitors") {
+	if strings.Contains(b.wifiConf("nasnet-ap.conf"), "bss=") || !strings.Contains(b.wifiConf("nasnet-ap-2.conf"), "ssid=Visitors") {
 		t.Error("5 GHz only, but the files say otherwise")
 	}
 	if b.deps.Nft.Snapshot().WifiRoutes != nil {
@@ -100,7 +100,7 @@ func TestWifiNetworks_AddedKeptChangedAndUndone(t *testing.T) {
 	if len(nets) != 1 || nets[0].ID != 1 || nets[0].SSID != "Guests" || nets[0].PSK != guestPSK || nets[0].Route != domain.WifiVPN {
 		t.Fatalf("after the undo: %+v", nets)
 	}
-	if !strings.Contains(b.conf("nasnet-ap.conf"), "bss="+first) || !b.running("hostapd") {
+	if !strings.Contains(b.wifiConf("nasnet-ap.conf"), "bss="+first) || !b.running("hostapd") {
 		t.Error("the undo didn't bring the files back")
 	}
 
@@ -108,7 +108,7 @@ func TestWifiNetworks_AddedKeptChangedAndUndone(t *testing.T) {
 	if _, err := b.uc.DeleteWifiNetwork(ctx, 1); err != nil {
 		t.Fatal(err)
 	}
-	if nets, _ = b.deps.WifiNetworks.List(ctx); len(nets) != 0 || strings.Contains(b.conf("nasnet-ap.conf"), "bss=") {
+	if nets, _ = b.deps.WifiNetworks.List(ctx); len(nets) != 0 || strings.Contains(b.wifiConf("nasnet-ap.conf"), "bss=") {
 		t.Errorf("still there: %+v", nets)
 	}
 }
@@ -167,7 +167,7 @@ func TestWifiNetworks_ACardForOneName(t *testing.T) {
 	if err := b.uc.Reconcile(ctx); err != nil {
 		t.Fatal(err)
 	}
-	if c := b.conf("nasnet-ap.conf"); strings.Contains(c, "bss=") || !strings.Contains(c, "ssid=Lamp post") {
+	if c := b.wifiConf("nasnet-ap.conf"); strings.Contains(c, "bss=") || !strings.Contains(c, "ssid=Lamp post") {
 		t.Errorf("conf:\n%s", c)
 	}
 	views, err := b.uc.ListWifiNetworks(ctx)
@@ -250,7 +250,7 @@ func TestReconcile_AWifiFromBeforeTheUpdate(t *testing.T) {
 			t.Fatal(err)
 		}
 		for file, channel := range map[string]string{"nasnet-ap.conf": "channel=11\n", "nasnet-ap-2.conf": "channel=40\n"} {
-			if c := b.conf(file); !strings.Contains(c, channel) || !strings.Contains(c, "country_code="+system.APCountry+"\n") || !strings.Contains(c, "ssid=Lamp post\n") {
+			if c := b.wifiConf(file); !strings.Contains(c, channel) || !strings.Contains(c, "country_code="+system.APCountry+"\n") || !strings.Contains(c, "ssid=Lamp post\n") {
 				t.Errorf("%s:\n%s", file, c)
 			}
 		}
@@ -267,8 +267,8 @@ func TestCurrentSetup_ANameForEachBand(t *testing.T) {
 	req.Wifi.BothBands, req.Wifi.SSID, req.Wifi.SSID5G = true, "Lamp post-2.4G", "Lamp post-5G"
 	b.apply(req)
 	b.vpnOn(domain.NasNetProfileName)
-	if !strings.Contains(b.conf("nasnet-ap.conf"), "ssid=Lamp post-2.4G\n") || !strings.Contains(b.conf("nasnet-ap-2.conf"), "ssid=Lamp post-5G\n") {
-		t.Errorf("files:\n%s\n%s", b.conf("nasnet-ap.conf"), b.conf("nasnet-ap-2.conf"))
+	if !strings.Contains(b.wifiConf("nasnet-ap.conf"), "ssid=Lamp post-2.4G\n") || !strings.Contains(b.wifiConf("nasnet-ap-2.conf"), "ssid=Lamp post-5G\n") {
+		t.Errorf("files:\n%s\n%s", b.wifiConf("nasnet-ap.conf"), b.wifiConf("nasnet-ap-2.conf"))
 	}
 	if err := b.uc.ConfirmSetup(context.Background(), 0); err != nil {
 		t.Fatal(err)

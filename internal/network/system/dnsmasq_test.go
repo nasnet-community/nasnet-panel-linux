@@ -85,6 +85,18 @@ func TestRenderDNSMasq_SplitDNSIsPerInterface(t *testing.T) {
 	}
 }
 
+// Asked together, a silent server costs a device nothing.
+func TestRenderDNSMasq_AsksAllServersOnlyWhenTold(t *testing.T) {
+	c := lanDNSConfig()
+	if strings.Contains(RenderDNSMasq(c), "all-servers") {
+		t.Error("asks them all without being told")
+	}
+	c.AskAll = true
+	if !strings.Contains(RenderDNSMasq(c), "\nall-servers\n") {
+		t.Error("doesn't ask them all")
+	}
+}
+
 // Without no-resolv, foreign names leak to the domestic resolver.
 func TestRenderDNSMasq_NeverFallsBackToResolvConf(t *testing.T) {
 	withTunnel := RenderDNSMasq(lanDNSConfig())

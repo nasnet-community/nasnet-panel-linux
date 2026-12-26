@@ -89,7 +89,7 @@ function LineRow({ line, data, mode, onChange, onDetails }: RowProps) {
                 ? <Measured name={name} line={line} up={up} data={data} />
                 : (
                     <div className="hidden text-sm @min-[860px]:block">
-                        <p className="font-mono" dir="ltr">{line.if_name}</p>
+                        <p className="font-mono"><bdi dir="ltr">{line.if_name}</bdi></p>
                         <p className="text-text-secondary">{t("lines.port")}</p>
                     </div>
                 )}

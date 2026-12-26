@@ -16,6 +16,7 @@ const Setup = lazy(() => import("@/pages/setup"))
 const SetupKeep = lazy(() => import("@/pages/setup/keep"))
 const WAN = lazy(() => import("@/pages/wan"))
 const LAN = lazy(() => import("@/pages/lan"))
+const DNS = lazy(() => import("@/pages/dns"))
 const WIFI = lazy(() => import("@/pages/wifi"))
 const VPNServer = lazy(() => import("@/pages/vpn-server"))
 const RouterFlow = lazy(() => import("@/pages/router/flow"))
@@ -75,6 +76,7 @@ export const router = createBrowserRouter([
         { path: "/nodes/:id", element: r(<NodeDetail />) },
         { path: "/wan", element: r(<WAN />) },
         { path: "/lan", element: r(<LAN />) },
+        { path: "/dns", element: r(<DNS />) },
         { path: "/wifi", element: r(<WIFI />) },
         { path: "/vpn", element: <VpnRedirect /> },
         { path: "/vpn-server", element: r(<VPNServer />) },

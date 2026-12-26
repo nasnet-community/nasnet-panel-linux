@@ -1,0 +1,177 @@
+{
+  "readError": "The DNS settings can't be read.",
+  "noHome": "The home network is off, so no device asks this router for names. Turn it on under LAN.",
+  "resolverDown": "The service that answers names (dnsmasq) isn't running, so sites don't open at home. Restarting this router usually fixes it.",
+  "vpnDown": "The VPN is down, so names of foreign sites get no answer. They are never asked over the home internet line.",
+  "domesticOverVpn": "The home internet line is down, so names of domestic sites are asked through the VPN for now.",
+  "noAnswer": "The router doesn't answer. Try again.",
+  "failed": "That didn't work",
+  "automatic": "Automatic",
+  "comma": ", ",
+  "ms": "{{ms}} ms",
+  "add": "Add",
+  "change": "Change",
+  "cancel": "Cancel",
+  "save": "Save",
+  "turnOn": "Turn on",
+  "turnOff": "Turn off",
+  "vpnOwn": "The VPN's own server",
+  "vpnOwnHint": "Whichever server the VPN brings",
+  "kind": {
+    "plain": "Plain DNS",
+    "tls": "Encrypted (DoT)",
+    "https": "Encrypted (DoH)"
+  },
+  "kindVia": "{{kind}}, over {{via}}",
+  "group": {
+    "foreign": "Foreign sites",
+    "domestic": "Domestic sites"
+  },
+  "servers": {
+    "title": "DNS servers",
+    "lead": "They find the address of a site. The next one steps in when one is silent.",
+    "changeOf": "Change the servers for {{group}}",
+    "family": "Family DNS is on, so its servers answer. Asked through the VPN.",
+    "chosen": "Your own choice, asked in this order.",
+    "auto": {
+      "foreign": "Automatic. All are asked through the VPN, and the first answer counts.",
+      "domestic": "Automatic. All are asked over the home internet line, and the first answer counts."
+    },
+    "autoOrdered": {
+      "foreign": "Automatic. Asked through the VPN, in this order.",
+      "domestic": "Automatic. Asked over the home internet line, in this order."
+    },
+    "none": {
+      "foreign": "Nobody is asked until a VPN is on.",
+      "domestic": "Nobody is asked until a home internet line is set up."
+    }
+  },
+  "state": {
+    "inUse": "In use",
+    "ready": "Ready"
+  },
+  "why": {
+    "silent": "No answer",
+    "refused": "Refuses to answer",
+    "blocked": "No way to it",
+    "tls": "No valid certificate",
+    "name": "Address not found",
+    "broken": "Not a DNS answer",
+    "stopped": "Not running",
+    "no_name": "No such name",
+    "no_address": "No address for this name"
+  },
+  "dialog": {
+    "title": {
+      "foreign": "DNS servers for foreign sites",
+      "domestic": "DNS servers for domestic sites"
+    },
+    "lead": {
+      "foreign": "They are only ever asked through the VPN.",
+      "domestic": "They are asked over the home internet line."
+    },
+    "auto": {
+      "foreign": "Uses the server that comes with the VPN, and a second one as a backup.",
+      "domestic": "Uses the server set for each home internet line, and a second one as a backup."
+    },
+    "choose": "Choose servers",
+    "familyOn": "Family DNS is on. These servers answer once you turn it off.",
+    "order": "The first one that works is used.",
+    "check": "Check all",
+    "drop": "Take {{name}} off the list",
+    "full": "{{count}} servers are the most you can have.",
+    "known": "Known servers",
+    "pick": "Choose one to add",
+    "knownHint": {
+      "foreign": "Added the way you choose below, or plain if it can't.",
+      "domestic": "Choose one that works with your provider."
+    },
+    "how": "How to ask",
+    "kind": {
+      "https": "DoH",
+      "tls": "DoT",
+      "plain": "Plain"
+    },
+    "typed": "Another server",
+    "typedHint": {
+      "foreign": "An IP address, tls://name or https://name/path.",
+      "domestic": "An IP address, tls://name or https://name/path."
+    },
+    "typeFirst": "Enter a server first.",
+    "twice": "This server is in the list already.",
+    "addOne": "Add at least one server, or choose Automatic.",
+    "answered": "Answered in {{ms}} ms"
+  },
+  "family": {
+    "label": "Family DNS",
+    "hint": "Keeps adult sites from opening.",
+    "onTitle": "Turn on Family DNS?",
+    "offTitle": "Turn off Family DNS?",
+    "onWhat": "Family servers answer for foreign sites. Your own list is kept for later.",
+    "offWhat": "Adult sites open again for every device at home.",
+    "on": "Family DNS is on",
+    "off": "Family DNS is off"
+  },
+  "ads": {
+    "label": "Block ads",
+    "hint": "Names on a public ad list get no answer.",
+    "on": "Ads are blocked",
+    "off": "Ads are no longer blocked",
+    "wait": "Downloading the list through the VPN…",
+    "names_one": "{{n}} name, updated {{ago}}",
+    "names_other": "{{n}} names, updated {{ago}}",
+    "update": "Update now",
+    "updated": "The ad list is up to date"
+  },
+  "cache": {
+    "label": "Kept answers",
+    "hint": "Clear them when a site has moved.",
+    "go": "Clear",
+    "done": "The kept answers are cleared"
+  },
+  "extras": {
+    "title": "For the whole home"
+  },
+  "test": {
+    "title": "Test a name",
+    "lead": "Asks the way a device at home does.",
+    "name": "Name to test",
+    "go": "Test",
+    "device": "A device at home asks for {{name}} and gets",
+    "own": "This name is on your own list, so no server is asked.",
+    "blocked": "This name is on the ad list, so no server is asked.",
+    "isBlocked": "Blocked",
+    "answered": "Answered in {{ms}} ms",
+    "asked": {
+      "foreign": "Asked through the VPN",
+      "domestic": "Asked over the home internet line"
+    }
+  },
+  "records": {
+    "title": "Names at home",
+    "lead": "Open your own devices by name.",
+    "none": "None yet. Give your NAS or printer a name.",
+    "changeOf": "Change {{name}}",
+    "newTitle": "Add a name",
+    "editTitle": "Change a name",
+    "dialogLead": "It works as soon as you save.",
+    "name": "Name",
+    "nameHint": "*.nas.home covers every name under nas.home.",
+    "address": "Address",
+    "added": "{{name}} is added",
+    "saved": "{{name}} is saved",
+    "turnedOn": "{{name}} is on",
+    "turnedOff": "{{name}} is off",
+    "remove": "Remove",
+    "removeTitle": "Remove {{name}}?",
+    "removeWhat": "Devices no longer find anything under this name.",
+    "removed": "{{name}} is removed"
+  },
+  "apply": {
+    "title": "Use these DNS servers?",
+    "what": "Sites can take a few seconds to open while it changes.",
+    "back": "Otherwise the old servers come back by themselves.",
+    "go": "Save",
+    "done": "The DNS servers are saved"
+  }
+}

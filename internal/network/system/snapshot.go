@@ -40,6 +40,8 @@ type Paths struct {
 	DNSMasqConf        string
 	IWDDir             string // the station side's saved networks
 	IWDDropIn          string // which cards iwd may touch
+	DNSDir             string // the DNS page's files
+	DNSUnit            string // the forwarder's own service
 }
 
 func DefaultPaths() Paths {
@@ -58,6 +60,8 @@ func DefaultPaths() Paths {
 		DNSMasqConf:        dnsmasqConfPath,
 		IWDDir:             iwdNetworkDir,
 		IWDDropIn:          iwdDropInPath,
+		DNSDir:             dnsDir,
+		DNSUnit:            dnsUnitPath,
 	}
 }
 
@@ -121,6 +125,9 @@ type Snapshot struct {
 	WifiNetworks         []domain.WifiNetwork `json:"wifi_networks,omitempty"`
 	WifiNetworkPSKs      []string             `json:"wifi_network_psks,omitempty"`
 
+	// DNS is the DNS page's settings. Nil in an older snapshot.
+	DNS *domain.DNSSettings `json:"dns,omitempty"`
+
 	Host *HostState `json:"host,omitempty"`
 
 	// The next four are set by a setup, the one apply that changes them.
@@ -156,6 +163,9 @@ type Snapshotter struct {
 
 	CaptureWifiNetworks func(context.Context) ([]domain.WifiNetwork, error)
 	RestoreWifiNetworks func(context.Context, []domain.WifiNetwork) error
+	// The DNS page's settings, next to the files they were rendered into.
+	CaptureDNS func(context.Context) (*domain.DNSSettings, error)
+	RestoreDNS func(context.Context, *domain.DNSSettings) error
 	// RestorePanelAccess opens or closes the panel's login, as it was before a setup.
 	RestorePanelAccess func(context.Context, bool) error
 	// What only a setup changes on the VPN side.
@@ -238,6 +248,11 @@ func (s *Snapshotter) Capture(ctx context.Context, tables []int) (*Snapshot, err
 			return nil, fmt.Errorf("capture the LAN row: %w", err)
 		}
 		snap.LANConfig = cfg
+	}
+	if s.CaptureDNS != nil {
+		if snap.DNS, err = s.CaptureDNS(ctx); err != nil {
+			return nil, fmt.Errorf("capture the DNS settings: %w", err)
+		}
 	}
 	if s.CapturePool != nil {
 		rows, err := s.CapturePool(ctx)
@@ -377,6 +392,11 @@ func (s *Snapshotter) Restore(ctx context.Context, snap *Snapshot) error {
 	if snap.LANConfig != nil && s.RestoreLAN != nil {
 		if err := s.RestoreLAN(ctx, snap.LANConfig); err != nil {
 			errs = append(errs, fmt.Sprintf("restore the LAN row: %v", err))
+		}
+	}
+	if snap.DNS != nil && s.RestoreDNS != nil {
+		if err := s.RestoreDNS(ctx, snap.DNS); err != nil {
+			errs = append(errs, fmt.Sprintf("restore the DNS settings: %v", err))
 		}
 	}
 	if snap.PanelHomeOnly != nil && s.RestorePanelAccess != nil {
