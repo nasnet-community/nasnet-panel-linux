@@ -115,6 +115,10 @@ func systemctl(ctx context.Context, verb string, units ...string) error {
 	if _, err := exec.LookPath("systemctl"); err != nil {
 		return nil
 	}
+	if verb == "restart" || verb == "start" {
+		// Every change is a restart; without this systemd refuses after five in ten seconds.
+		_ = exec.CommandContext(ctx, "systemctl", append([]string{"reset-failed"}, units...)...).Run()
+	}
 	args := append([]string{verb}, units...)
 	out, err := exec.CommandContext(ctx, "systemctl", args...).CombinedOutput()
 	if err != nil {

@@ -19,7 +19,7 @@ type iwdBox struct {
 const iwdBoxSystemctl = `#!/bin/sh
 case "$1" in
   is-active) [ -f "$BOX/on" ]; exit ;;
-  show) exit ;;
+  show|reset-failed) exit ;;
 esac
 echo "$@" >> "$BOX/did"
 case "$1" in

@@ -471,7 +471,7 @@ func (u *networkUsecase) EnableAP(ctx context.Context, cfg domain.WifiConfig) ([
 		},
 	)
 
-	rec, err := u.sendWifi(ctx, plan, !system.TakeoverDone(u.Paths))
+	rec, err := u.send(ctx, plan, !system.TakeoverDone(u.Paths))
 	if err != nil {
 		// Put the rows back too, or the next reconcile resurrects the AP.
 		for i := range ap.Before {
@@ -521,7 +521,7 @@ func (u *networkUsecase) DisableWifi(ctx context.Context, key string) (*ApplyVie
 			Do:   func(ctx context.Context) error { return u.Reconcile(ctx) },
 		},
 	}}
-	rec, err := u.sendWifi(ctx, plan, false)
+	rec, err := u.send(ctx, plan, false)
 	if err != nil {
 		return nil, err
 	}
@@ -540,7 +540,7 @@ func (u *networkUsecase) DisableHomeWifi(ctx context.Context) (*ApplyView, error
 	if len(off.Rows) == 0 {
 		return nil, fmt.Errorf("the home Wi-Fi is off already")
 	}
-	rec, err := u.sendWifi(ctx, system.Plan{Ops: []system.Op{
+	rec, err := u.send(ctx, system.Plan{Ops: []system.Op{
 		{Desc: fmt.Sprintf("disable wifi on %s", off.where()), Do: func(ctx context.Context) error { return u.saveAP(ctx, off) }},
 		{Desc: "stop the daemon and settle routing", Do: func(ctx context.Context) error { return u.Reconcile(ctx) }},
 	}}, false)
@@ -635,7 +635,7 @@ func (u *networkUsecase) ConnectWifi(ctx context.Context, key, ssid, psk string)
 			Do:   func(ctx context.Context) error { return u.Reconcile(ctx) },
 		},
 	}}
-	rec, err := u.sendWifi(ctx, plan, false)
+	rec, err := u.send(ctx, plan, false)
 	if err != nil {
 		return nil, err
 	}
@@ -653,14 +653,4 @@ func applyViewOf(rec *domain.ApplyRecord) *ApplyView {
 		view.ConfirmDeadlineUnix, view.ConfirmSecondsLeft = rec.Deadline.Unix(), int64(rec.Window/time.Second)
 	}
 	return view
-}
-
-// sendWifi waits for a health check or the timer, which both have the network
-// again and again and only for a moment.
-func (u *networkUsecase) sendWifi(ctx context.Context, plan system.Plan, takeover bool) (rec *domain.ApplyRecord, err error) {
-	err = whenFree(ctx, func() error {
-		rec, err = u.applier.Apply(ctx, plan, takeover)
-		return err
-	})
-	return rec, err
 }

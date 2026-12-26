@@ -28,6 +28,7 @@ type dnsKeeper struct {
 	// writing lets one change at a time touch the resolver's files.
 	writing sync.Mutex
 	forward *system.DNSForward
+	names   *system.Names
 
 	seenMu sync.Mutex
 	seen   *DNSStatusView
@@ -66,6 +67,9 @@ type homeNames struct {
 	Direct system.DNSMasqConfig
 	// Automatic: nobody chose a server.
 	Automatic bool
+
+	lan    domain.LANConfig
+	allVPN bool
 }
 
 // The two servers of Automatic. Both of a pair give the same answers.
@@ -170,7 +174,7 @@ func (u *networkUsecase) homeDNS(ctx context.Context, lan domain.LANConfig, upli
 			cfg.HostsFiles = []string{u.dnsForward().AdListPath()}
 		}
 	}
-	return homeNames{Conf: cfg, Fwd: fwd, Direct: direct,
+	return homeNames{Conf: cfg, Fwd: fwd, Direct: direct, lan: lan, allVPN: domesticTakesVPN(uplinks),
 		Automatic: len(s.ForeignInUse())+len(s.Domestic) == 0}, nil
 }
 
@@ -231,6 +235,10 @@ func hostOf(s domain.DNSServer) string {
 // asks a service that isn't there: the forwarder comes first and goes last.
 func (u *networkUsecase) runHomeDNS(ctx context.Context, n homeNames) error {
 	cfg, fwd := n.Conf, n.Fwd
+	views, err := u.viewsFor(ctx, &n.lan)
+	if err != nil {
+		return err
+	}
 	n.Direct.DomesticOverVPN = cfg.DomesticOverVPN
 	u.dns.writing.Lock()
 	defer u.dns.writing.Unlock()
@@ -252,8 +260,13 @@ func (u *networkUsecase) runHomeDNS(ctx context.Context, n homeNames) error {
 	} else if err := errors.Join(u.dnsmasq.Write(cfg), u.dnsmasq.Restart(ctx)); err != nil {
 		return errors.Join(fwdErr, err)
 	}
+	var direct []system.NamesView
+	if len(fwd.Groups) > 0 {
+		direct = namesFrom(views, n.lan, n.Direct, n.allVPN)
+	}
+	fwdErr = errors.Join(fwdErr, u.names().Apply(ctx, namesFrom(views, n.lan, cfg, n.allVPN), direct))
 	if len(fwd.Groups) == 0 {
-		return u.dnsForward().Stop(ctx)
+		return errors.Join(fwdErr, u.dnsForward().Stop(ctx))
 	}
 	return fwdErr
 }
@@ -768,7 +781,7 @@ func (u *networkUsecase) ClearDNSCache(ctx context.Context) error {
 	if !u.dnsmasqStatus(ctx).Running {
 		return errors.New("dnsmasq isn't running, so there is nothing to clear.")
 	}
-	return u.dnsmasq.Forget(ctx)
+	return u.forgetNames(ctx)
 }
 
 // SaveDNSRecord applies at once: a name of the home's own can't cut anybody off.

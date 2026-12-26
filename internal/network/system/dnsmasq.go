@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 
 	"github.com/nasnet-community/nasnet-panel-linux/pkg/nft"
@@ -55,6 +56,13 @@ type LocalName struct {
 	Name    string
 	Address string
 	Below   bool
+}
+
+func (r LocalName) line() string {
+	if r.Below {
+		return fmt.Sprintf("address=/%s/%s\n", r.Name, r.Address)
+	}
+	return fmt.Sprintf("host-record=%s,%s\n", r.Name, r.Address)
 }
 
 // GuestDHCP is what guests get instead of the home's addresses.
@@ -118,11 +126,7 @@ func RenderDNSMasq(c DNSMasqConfig) string {
 		b.WriteString("\n# Names answered right here.\n")
 	}
 	for _, r := range c.Records {
-		if r.Below {
-			fmt.Fprintf(&b, "address=/%s/%s\n", r.Name, r.Address)
-		} else {
-			fmt.Fprintf(&b, "host-record=%s,%s\n", r.Name, r.Address)
-		}
+		b.WriteString(r.line())
 	}
 	for _, f := range c.HostsFiles {
 		fmt.Fprintf(&b, "addn-hosts=%s\n", f)
@@ -147,6 +151,13 @@ func RenderDNSMasq(c DNSMasqConfig) string {
 
 	b.WriteString("\n# Split DNS. @interface binds the query to that link, so it\n")
 	b.WriteString("# hits the oif rules at pref 20/21 and leaves by that uplink.\n")
+	c.writeUpstream(&b)
+	c.writeSets(&b)
+	return b.String()
+}
+
+// writeUpstream says who is asked.
+func (c DNSMasqConfig) writeUpstream(b *strings.Builder) {
 	// Or dnsmasq falls back to resolv.conf and foreign names leak to the
 	// domestic resolver whenever no tunnel is up.
 	b.WriteString("no-resolv\n")
@@ -156,28 +167,50 @@ func RenderDNSMasq(c DNSMasqConfig) string {
 	if c.DomesticOverVPN {
 		b.WriteString(namesOverVPN + "\n")
 	} else if c.DomesticSuffix != "" {
-		for _, d := range c.Domestic {
-			if d.Server == "" {
-				continue
-			}
-			line := fmt.Sprintf("server=/%s/%s", c.DomesticSuffix, d.Server)
-			if d.IfName != "" {
-				line += "@" + d.IfName
-			}
-			b.WriteString(line + "\n")
-		}
+		writeServers(b, c.DomesticSuffix, c.domesticServers())
 	}
-	for _, f := range c.Foreign {
-		if f.Server == "" {
+	writeServers(b, "", c.Foreign)
+}
+
+func (c DNSMasqConfig) domesticServers() []ForeignServer {
+	out := make([]ForeignServer, 0, len(c.Domestic))
+	for _, d := range c.Domestic {
+		out = append(out, ForeignServer(d))
+	}
+	return out
+}
+
+// writeServers asks these for names under suffix, or for all the rest.
+func writeServers(b *strings.Builder, suffix string, servers []ForeignServer) {
+	if suffix != "" {
+		suffix = "/" + suffix + "/"
+	}
+	for _, s := range servers {
+		if s.Server == "" {
 			continue
 		}
-		line := "server=" + f.Server
-		if f.IfName != "" {
-			line += "@" + f.IfName
+		line := "server=" + suffix + s.Server
+		if s.IfName != "" {
+			line += "@" + s.IfName
 		}
 		b.WriteString(line + "\n")
 	}
+}
 
+// writeServersFor sends pattern to the servers that name belongs to.
+func (c DNSMasqConfig) writeServersFor(b *strings.Builder, pattern, name string) {
+	domestic := !c.DomesticOverVPN && slices.ContainsFunc(strings.Split(c.DomesticSuffix, "/"), func(z string) bool {
+		return z != "" && (name == z || strings.HasSuffix(name, "."+z))
+	})
+	if domestic {
+		writeServers(b, pattern, c.domesticServers())
+	} else {
+		writeServers(b, pattern, c.Foreign)
+	}
+}
+
+// writeSets fills the sets of the split.
+func (c DNSMasqConfig) writeSets(b *strings.Builder) {
 	// An enrichment, never a replacement: the geoip sets still catch traffic to
 	// addresses dnsmasq never resolved.
 	if c.NftSetSupported && len(c.DomainSets) > 0 {
@@ -188,15 +221,13 @@ func RenderDNSMasq(c DNSMasqConfig) string {
 				continue
 			}
 			if ds.V4Set != "" {
-				fmt.Fprintf(&b, "nftset=/%s/inet#%s#%s\n", ds.Suffix, nft.TableName, ds.V4Set)
+				fmt.Fprintf(b, "nftset=/%s/inet#%s#%s\n", ds.Suffix, nft.TableName, ds.V4Set)
 			}
 			if ds.V6Set != "" {
-				fmt.Fprintf(&b, "nftset=/%s/6#inet#%s#%s\n", ds.Suffix, nft.TableName, ds.V6Set)
+				fmt.Fprintf(b, "nftset=/%s/6#inet#%s#%s\n", ds.Suffix, nft.TableName, ds.V6Set)
 			}
 		}
 	}
-
-	return b.String()
 }
 
 // NftSetSupported feature-detects --nftset. Never version-sniff: the specs said

@@ -42,6 +42,8 @@ type Paths struct {
 	IWDDropIn          string // which cards iwd may touch
 	DNSDir             string // the DNS page's files
 	DNSUnit            string // the forwarder's own service
+	NamesDir           string // the resolvers for guests and one-way Wi-Fi networks
+	NamesUnit          string
 }
 
 func DefaultPaths() Paths {
@@ -62,6 +64,8 @@ func DefaultPaths() Paths {
 		IWDDropIn:          iwdDropInPath,
 		DNSDir:             dnsDir,
 		DNSUnit:            dnsUnitPath,
+		NamesDir:           namesDir,
+		NamesUnit:          namesUnitPath,
 	}
 }
 

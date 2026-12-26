@@ -832,7 +832,7 @@ func (u *networkUsecase) runVPNPlan(ctx context.Context, plan system.Plan) (*App
 	// marker, so two plans racing leave the first one armed but unconfirmable.
 	u.planMu.Lock()
 	defer u.planMu.Unlock()
-	rec, err := u.applier.Apply(ctx, plan, !system.TakeoverDone(u.Paths))
+	rec, err := u.send(ctx, plan, !system.TakeoverDone(u.Paths))
 	if err != nil {
 		return nil, err
 	}

@@ -11,6 +11,8 @@ func withGuests() Ruleset {
 	rs := routed()
 	rs.FilterForward = &FilterForward{BridgeName: "lan0", UplinkNames: []string{"enp1s0", "nasnet-wg0"}}
 	rs.FilterInput = &FilterInput{LocalIfNames: []string{"lo", "lan0"}}
+	rs.Names = []NamesView{{BridgeName: "nsguest0", Port: 5401}, {BridgeName: "nsguest0", Group: 2, Port: 5402}}
+	rs.HomeDNS = &HomeDNS{BridgeName: "lan0"}
 	rs.Guest = &GuestNet{BridgeName: "nsguest0", Addr: netip.MustParsePrefix("10.79.0.1/24")}
 	return rs
 }
@@ -29,8 +31,8 @@ func TestGuest_GetsAddressNamesAndInternetOnly(t *testing.T) {
 	got := withGuests().Render()
 	for chain, want := range map[string][]string{
 		"guest_pre": {"hook prerouting priority raw", `iifname != "nsguest0" accept`, "ip saddr 0.0.0.0 udp sport 68 udp dport 67 accept", "ip saddr 10.79.0.0/24 accept", "drop"},
-		"guest_in":  {"hook input priority filter - 5", `iifname != "nsguest0" accept`, "udp dport 67 accept", "ip daddr 10.79.0.1 meta l4proto { tcp, udp } th dport 53 accept", "drop"},
-		"guest_fwd": {"hook forward priority filter - 5", `iifname "nsguest0" oifname { "enp1s0", "nasnet-wg0" } ct status dnat accept`,
+		"guest_in":  {"hook input priority filter - 5", `iifname != "nsguest0" accept`, "udp dport 67 accept", "meta l4proto { tcp, udp } ct status dnat ct original proto-dst 53 accept", "drop"},
+		"guest_fwd": {"hook forward priority filter - 5",
 			`iifname "nsguest0" ip daddr { 10.0.0.0/8, 100.64.0.0/10, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16 } drop`,
 			`iifname "nsguest0" oifname { "enp1s0", "nasnet-wg0" } accept`, `iifname "nsguest0" drop`,
 			`oifname "nsguest0" iifname { "enp1s0", "nasnet-wg0" } ct state established,related accept`, `oifname "nsguest0" drop`},
@@ -54,7 +56,9 @@ func TestGuest_GetsAddressNamesAndInternetOnly(t *testing.T) {
 	for _, w := range []string{
 		`iifname { "lan0", "nsguest0" } ct direction original meta mark`,
 		`iifname { "lan0", "nsguest0" } ip daddr @ir_v4`,
-		`fib daddr type local iifname { "lan0", "nsguest0" } ct mark`,
+		`iifname "nsguest0" ct mark and 0xff0000 == 0x20000 meta l4proto { tcp, udp } th dport 53 redirect to :5402`,
+		`iifname "nsguest0" meta l4proto { tcp, udp } th dport 53 redirect to :5401`,
+		`iifname { "lan0", "nsguest0" } meta l4proto { tcp, udp } th dport 853 meta mark set mark and`,
 		`iifname { "lan0", "nsguest0" } oifname { "enp1s0", "nasnet-wg0" } accept`,
 		`iifname { "lo", "lan0", "nsguest0" } accept`,
 	} {
@@ -81,7 +85,7 @@ func TestGuest_NoExitMeansNoWayOut(t *testing.T) {
 
 func TestGuest_NothingWithoutOne(t *testing.T) {
 	rs := withGuests()
-	rs.Guest = nil
+	rs.Guest, rs.Names = nil, nil
 	if got := rs.Render(); strings.Contains(got, "guest") {
 		t.Errorf("rendered:\n%s", got)
 	}

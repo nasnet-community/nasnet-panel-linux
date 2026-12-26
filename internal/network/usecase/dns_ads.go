@@ -94,7 +94,7 @@ func (u *networkUsecase) RefreshAdList(ctx context.Context) error {
 	if !u.dnsSettings(ctx).AdBlock || !u.dnsmasqStatus(ctx).Running {
 		return nil
 	}
-	return u.dnsmasq.Forget(ctx)
+	return u.forgetNames(ctx)
 }
 
 func (u *networkUsecase) fetchAdList(ctx context.Context) error {

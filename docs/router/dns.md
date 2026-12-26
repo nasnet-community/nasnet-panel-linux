@@ -52,9 +52,23 @@ Give your own devices a name, such as `nas.home` for `10.77.0.20`. `*.nas.home` 
 
 A name of a real site works too, and then opens your address instead of the site at home.
 
+On a [guest network](./wifi.md#guest-networks) none of these names exist, nor do the names of devices, nor does a lookup of an address at home. A guest gets no answer from outside either that points to a private address.
+
+## Wi-Fi networks of another type
+
+Networks you [added](./wifi.md#more-networks), guests too, get names the way they get the internet:
+
+| Internet | Names are asked |
+|----------|-----------------|
+| Same as home | Like at home: domestic sites over the home line, foreign sites through the VPN |
+| VPN only | All through the VPN, at the servers for foreign sites |
+| Domestic only | All over the home line, at the servers for domestic sites |
+
+Your servers, Family DNS and ad blocking apply to them too. Family DNS covers the servers for foreign sites, so it does nothing on a Domestic only network.
+
 ## For the whole home
 
-- **Family DNS** puts servers in front that don't answer for adult sites. Your own list is kept and comes back when you turn it off. It covers foreign sites, and devices at home only.
+- **Family DNS** puts servers in front that don't answer for adult sites. Your own list is kept and comes back when you turn it off. It covers foreign sites, for devices at home and guests.
 - **Block ads** loads a public list of ad names ([StevenBlack/hosts](https://github.com/StevenBlack/hosts), MIT licence) through the VPN, and renews it once a week. Names on it lead nowhere. If the list can't be loaded it stays off, or the last list stays in use.
 - **Kept answers** are the answers the box remembers for a while. **Clear** makes it ask again. A device can still remember an old one itself.
 
@@ -72,12 +86,15 @@ The box keeps no list of the names your devices ask. The names you test here are
 
 dnsmasq answers the devices, as before. In Automatic, dnsmasq asks the two servers directly. With servers of your own, or one that came with the VPN or was set on the WAN tab, it hands the names to `nasnet-dns.service`, a small part of the panel's own program, which adds the order, the switch to the next one, and encryption. It listens only inside the box, at `127.53.0.1` and `127.53.0.2`, and keeps running while the panel restarts.
 
+Guests, and networks that are VPN only or Domestic only, have a small dnsmasq of their own, `nasnet-names@…`, which runs only while there is such a network. If it isn't running, those devices get no names at all rather than the home's.
+
 ## If something is wrong
 
 | You see | Do this |
 |---------|---------|
-| Foreign sites don't open, the page says the VPN is down | Check the [VPN](./vpn.md) tab. |
+| Foreign sites don't open, the page says the VPN is down | Check the [VPN](./vpn.md) section on the WAN tab. |
 | "No valid certificate" | The name you typed isn't the one the server has. Check it, and check the date and time of the box. |
 | "Refuses to answer" | This server doesn't take questions from your line. Choose another. |
 | A site stays blocked after turning off **Block ads** | Wait a minute, or restart the browser. |
 | "Not running" | Run `journalctl -u nasnet-dns` on the box. |
+| Only guests get no names | Run `journalctl -u "nasnet-names@*"` on the box. |

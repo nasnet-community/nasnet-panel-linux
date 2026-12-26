@@ -42,20 +42,21 @@ func (p *pickyNft) Apply(ctx context.Context, ruleset string) error {
 
 // setupBox is a router with real storage and fake programs.
 type setupBox struct {
-	t      *testing.T
-	dir    string
-	uc     *networkUsecase
-	db     *gorm.DB
-	deps   Deps
-	be     *system.FakeBackend
-	wg     *system.FakeWGDevice
-	api    *fakeNasNetAPI
-	sta    *system.FakeStationClient
-	lines  *system.FakeLineKernel
-	home   *homeLink
-	marks  *fakeMarker
-	ids    map[string]uint
-	events events.Subscriber
+	forward *system.DNSForward
+	t       *testing.T
+	dir     string
+	uc      *networkUsecase
+	db      *gorm.DB
+	deps    Deps
+	be      *system.FakeBackend
+	wg      *system.FakeWGDevice
+	api     *fakeNasNetAPI
+	sta     *system.FakeStationClient
+	lines   *system.FakeLineKernel
+	home    *homeLink
+	marks   *fakeMarker
+	ids     map[string]uint
+	events  events.Subscriber
 }
 
 // homeLink is lan0 the way networkd moves it: the new address comes a while
@@ -210,6 +211,8 @@ func newSetupBox(t *testing.T) *setupBox {
 	paths.IWDDropIn = filepath.Join(b.dir, "iwd.service.d", "10-nasnet.conf")
 	paths.HostapdDefaults = filepath.Join(b.dir, "default", "hostapd")
 	paths.DNSMasqConf = filepath.Join(b.dir, "dnsmasq.d", "nasnet-lan.conf")
+	paths.DNSDir, paths.DNSUnit = filepath.Join(b.dir, "dns"), filepath.Join(b.dir, "system", "nasnet-dns.service")
+	paths.NamesDir, paths.NamesUnit = filepath.Join(b.dir, "names"), filepath.Join(b.dir, "run", "nasnet-names@.service")
 	b.home = &homeLink{FakeBackend: b.be, files: paths.NetworkdDir, kernel: filepath.Join(b.dir, "lan0")}
 	bus := events.NewEventBus()
 	b.events = bus.Subscribe("test")
@@ -231,6 +234,7 @@ func newSetupBox(t *testing.T) *setupBox {
 	for name := range b.ids {
 		b.lines.Lines[name] = &system.FakeLine{}
 	}
+	b.forward = b.listening()
 	b.uc = b.start()
 	return b
 }
@@ -245,6 +249,7 @@ func (b *setupBox) start() *networkUsecase {
 	u := NewNetworkUsecase(b.deps).(*networkUsecase)
 	u.dnsmasq.ConfPath, u.hostapd.DefaultsPath = b.deps.Paths.DNSMasqConf, b.deps.Paths.HostapdDefaults
 	u.reconfigureWAN = func(context.Context, string) error { return nil }
+	u.dns.forward = b.forward
 	u.setup.times = setupTimes{check: 5 * time.Millisecond, lineGrace: 150 * time.Millisecond,
 		checkFor: 5 * time.Second, vpnGrace: time.Minute, vpnRetry: 10 * time.Millisecond}
 	b.t.Cleanup(func() {
@@ -536,7 +541,7 @@ func TestSetup_TheTimerAlonePutsEverythingBack(t *testing.T) {
 		}
 		reg, _ := os.ReadFile(filepath.Join(b.dir, "reg"))
 		w.Country = string(reg)
-		for _, dir := range []string{b.deps.Paths.NetworkdDir, b.deps.Paths.HostapdDir, filepath.Dir(b.deps.Paths.DNSMasqConf), b.deps.Paths.SysctlDir} {
+		for _, dir := range []string{b.deps.Paths.NetworkdDir, b.deps.Paths.HostapdDir, filepath.Dir(b.deps.Paths.DNSMasqConf), b.deps.Paths.NamesDir, b.deps.Paths.SysctlDir} {
 			entries, _ := os.ReadDir(dir)
 			for _, e := range entries {
 				body, _ := os.ReadFile(filepath.Join(dir, e.Name()))

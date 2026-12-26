@@ -56,14 +56,13 @@ func (r Ruleset) renderGuest() string {
 	chain("guest_in", "input", "filter - 5",
 		"iifname != "+name+" accept",
 		"udp dport 67 accept",
-		"ip daddr "+g.Addr.Addr().String()+" meta l4proto { tcp, udp } th dport 53 accept",
+		"# The home's resolver is on port 53, theirs is where nat_pre sends them",
+		"meta l4proto { tcp, udp } ct status dnat ct original proto-dst 53 accept",
 		"drop")
 	var out, back []string
 	if f := r.FilterForward; f != nil && len(f.UplinkNames) > 0 {
 		exits := "{ " + quoteList(f.UplinkNames) + " }"
 		out = []string{
-			"# The resolver a network is sent to can be the modem",
-			"iifname " + name + " oifname " + exits + " ct status dnat accept",
 			"iifname " + name + " ip daddr { " + privateRanges + " } drop",
 			"iifname " + name + " oifname " + exits + " accept",
 		}

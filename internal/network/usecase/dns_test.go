@@ -65,8 +65,6 @@ func newDNSBox(t *testing.T) (*setupBox, *asked) {
 		t.Fatal(err)
 	}
 	b.deps.DNSRepo = repository.NewDNSRepository(b.db)
-	b.deps.Paths.DNSDir = filepath.Join(b.dir, "dns")
-	b.deps.Paths.DNSUnit = filepath.Join(b.dir, "system", "nasnet-dns.service")
 	a := &asked{dead: map[string]string{}}
 	b.uc = b.start()
 	b.withDNS(a)
@@ -76,6 +74,14 @@ func newDNSBox(t *testing.T) (*setupBox, *asked) {
 }
 
 func (b *setupBox) withDNS(a *asked) {
+	b.uc.dns.ask = a.ask
+	b.uc.dns.local = func(ctx context.Context, ip, name string) dnsforward.Reply {
+		return a.ask(ctx, dnsforward.Server{ID: ip, IfName: "device"}, 0, name)
+	}
+}
+
+// listening is a forwarder that is up as soon as it's started.
+func (b *setupBox) listening() *system.DNSForward {
 	b.t.Helper()
 	f := system.NewDNSForward(b.deps.Paths)
 	// A short path: macOS allows no more than 104 letters for a socket.
@@ -89,10 +95,7 @@ func (b *setupBox) withDNS(a *asked) {
 		b.t.Fatal(err)
 	}
 	b.t.Cleanup(func() { ln.Close(); os.RemoveAll(dir) })
-	b.uc.dns.forward, b.uc.dns.ask = f, a.ask
-	b.uc.dns.local = func(ctx context.Context, ip, name string) dnsforward.Reply {
-		return a.ask(ctx, dnsforward.Server{ID: ip, IfName: "device"}, 0, name)
-	}
+	return f
 }
 
 func (b *setupBox) conf() string {
@@ -233,7 +236,10 @@ func TestDNS_TheOwnersServerComesFirst(t *testing.T) {
 func TestDNS_TheVPNsOwnServerComesFirst(t *testing.T) {
 	b, _ := newDNSBox(t)
 	pool := vpnPool{Tunnels: []tunnel{{Profile: &domain.VPNProfile{ID: 1}, Config: &domain.WireGuardConfig{DNS: "10.64.0.1"}, IfName: "nasnet-wg0"}}}
-	n, _ := b.uc.homeDNS(t.Context(), testLAN(), nil, pool, true)
+	n, err := b.uc.homeDNS(t.Context(), testLAN(), nil, pool, true)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if len(n.Fwd.Groups) != 1 || n.Fwd.Groups[0].Mark != foreignMark {
 		t.Fatalf("groups = %+v", n.Fwd.Groups)
 	}
@@ -417,7 +423,10 @@ func TestDNS_WithoutAVPNNobodyIsAskedForForeignNames(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	names, _ := b.uc.homeDNS(t.Context(), testLAN(), uplinks, vpnPool{}, true)
+	names, err := b.uc.homeDNS(t.Context(), testLAN(), uplinks, vpnPool{}, true)
+	if err != nil {
+		t.Fatal(err)
+	}
 	cfg, fwd := names.Conf, names.Fwd
 	if got := servers(system.RenderDNSMasq(cfg)); got != "server=/ir/xn--mgba3a4f16a/127.53.0.2" {
 		t.Errorf("servers = %s", got)
