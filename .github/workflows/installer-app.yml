@@ -20,8 +20,10 @@ jobs:
     strategy:
       matrix:
         include:
+          # makes the app for both kinds of Mac. GitHub's Apple silicon ones are often
+          # all taken, and a job that waits 15 minutes for one is dropped
           - system: macos
-            runner: macos-latest
+            runner: macos-15-intel
           - system: windows
             runner: depot-ubuntu-24.04
           # the oldest Ubuntu with WebKitGTK 4.1: a build made on a newer one doesn't start there
