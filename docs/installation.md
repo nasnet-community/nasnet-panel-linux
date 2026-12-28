@@ -151,7 +151,7 @@ Good to know:
 - Data lives in named volumes: `postgres_data` (or `sqlite_data`), `backups_data`, `acme_data`, `xray_config`, `metrics_password` and `prometheus_data`.
 - Prometheus starts alongside, on port 9090 of the host itself (`127.0.0.1`). See [Prometheus](./operate/monitoring.md#prometheus).
 - Update with `git pull && docker compose pull && docker compose up -d`.
-- To stay on one version, set `PANEL_VERSION` in `.env`, for example `PANEL_VERSION=v1.4.0`.
+- To stay on one version, set `PANEL_VERSION` in `.env`, for example `PANEL_VERSION=v1.0.0`.
 - To build the panel yourself, add `-f docker-compose.build.yml` and `--build`. This needs a GitHub token with `read:packages` in `NODE_AUTH_TOKEN`, because the panel's design package can't be downloaded without one.
 
 ## Offline bundle

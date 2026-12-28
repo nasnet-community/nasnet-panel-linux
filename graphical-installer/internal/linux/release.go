@@ -22,8 +22,7 @@ import (
 )
 
 const (
-	appAPI     = 1 // the script commands and events this app speaks
-	minVersion = "v1.5.0"
+	appAPI = 1 // the script commands and events this app speaks
 
 	manifestSchema = 1
 	maxManifest    = 4 << 20
@@ -148,7 +147,7 @@ func (in *Installer) tool(ctx context.Context, o Options, log func(string, ...an
 func (t *tool) supported() error {
 	m := apiRe.FindSubmatch(t.script)
 	if m == nil {
-		return fmt.Errorf("this needs nasnet-panel-linux %s or newer, and this is %s", minVersion, t.version)
+		return fmt.Errorf("nasnet-panel-linux %s is too old for this installer. Use the latest release", t.version)
 	}
 	if n, _ := strconv.Atoi(string(m[1])); n > appAPI {
 		return fmt.Errorf("nasnet-panel-linux %s needs a newer installer. Download the latest one and try again", t.version)
