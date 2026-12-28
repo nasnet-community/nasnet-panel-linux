@@ -245,7 +245,7 @@ func TestLatestAgentRefusesWhatAnInstallWould(t *testing.T) {
 	f := newFixture(t)
 	h := NewHolder(f.srv.Client(), f.source())
 
-	f.publish("v1.2.9", "arm64")
+	f.publish("v0.9.0", "arm64")
 	if _, err := h.LatestAgent(bg, "arm64"); !errors.Is(err, ErrAgentTooOld) {
 		t.Errorf("an old release: %v, want ErrAgentTooOld", err)
 	}
