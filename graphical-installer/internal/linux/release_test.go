@@ -219,7 +219,7 @@ func TestLatestRelease(t *testing.T) {
 		want   string
 	}{
 		"good":          {testScript, func(*site) {}, ""},
-		"old release":   {"#!/bin/bash\n# NASNET_APP_API=1\n", func(*site) {}, "needs nasnet-panel-linux v1.5.0 or newer"},
+		"old release":   {"#!/bin/bash\n# NASNET_APP_API=1\n", func(*site) {}, "too old for this installer"},
 		"newer api":     {"NASNET_APP_API=2\n", func(*site) {}, "newer installer"},
 		"other script":  {testScript, func(s *site) { s.files["/download/v1.5.0/"+toolName] = []byte("evil") }, "checksum"},
 		"bad signature": {testScript, func(s *site) { s.files["/download/v1.5.0/release.json.sig"] = []byte("AAAA") }, "signature"},

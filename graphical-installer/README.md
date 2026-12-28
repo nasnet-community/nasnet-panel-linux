@@ -9,7 +9,7 @@ Built with [Wails v2](https://wails.io): Go, and a plain web page in `frontend/d
 The install logic stays in [`nasnet-tool.sh`](../nasnet-tool.sh). The app puts that script in a private folder under `/var/tmp` on the machine, runs it as root and shows the `@nasnet {...}` lines it prints with `--progress`. All of that is in `internal/linux`; `app.go` connects it to the page.
 
 - **Login:** a password or an OpenSSH key, as root or as a user with sudo. The machine's SSH key is remembered, and a changed key stops the login until you accept the new one.
-- **Release:** the newest one on GitHub, v1.5.0 or later. `release.json` is checked against the release key and the script against its checksum.
+- **Release:** the newest one on GitHub. `release.json` is checked against the release key and the script against its checksum.
 - **Offline bundle:** when the machine can't reach GitHub or its package mirror, this computer downloads the signed bundle and uploads it. **Advanced options** can force that, or take a bundle file you already have.
 - **Panel link:** the script only knows the machine's own addresses. The app tries the address you typed first, then the script's, and shows the first one that opens from this computer.
 - **Uninstall:** the script keeps the data on the machine, in `/var/backups/nasnet-panel`. The app can save the database and settings to this computer first. If either fails, nothing is removed.
