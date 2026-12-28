@@ -32,10 +32,10 @@ import (
 
 const (
 	// MinAgentVersion is the first release the plugin can work with, written
-	// without the v: the one that carries the gzipped agents, PushXrayBinary
-	// and the managed profile. A prerelease of it sorts below it, and is
-	// refused too.
-	MinAgentVersion = "1.3.0"
+	// without the v. Releases start again at 1.0.0, which carries the gzipped
+	// agents, PushXrayBinary and the managed profile. A prerelease of it sorts
+	// below it, and is refused too.
+	MinAgentVersion = "1.0.0"
 
 	// MaxDownload is the most one file may take in memory: an agent's .gz, the
 	// Xray zip, and the xray binary unpacked from it.
