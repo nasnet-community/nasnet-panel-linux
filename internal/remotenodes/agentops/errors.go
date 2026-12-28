@@ -246,7 +246,7 @@ func (e *NotManagedError) Error() string {
 	if e.AgentVersion != "" {
 		v = " (it reports " + e.AgentVersion + ")"
 	}
-	return "This agent isn't running the managed profile" + v + ". Agents before 1.3.0 don't have it, and a node set up by hand may run the full one. Install the agent again with this plugin."
+	return "This agent isn't running the managed profile" + v + ". Older agents don't have it, and a node set up by hand may run the full one. Install the agent again with this plugin."
 }
 func (e *NotManagedError) Is(target error) bool { return target == ErrNotManaged }
 

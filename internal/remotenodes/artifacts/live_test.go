@@ -19,10 +19,9 @@ import (
 //
 //	go test -tags=live -run Live -v ./internal/remotenodes/artifacts
 
-// Until v1.3.0 is out, the latest release is too old to use. Getting that
-// answer still means release.json was fetched and its signature checked
-// against the keys in pkg/signing, and when v1.3.0 is out this fetches the
-// agent for real.
+// When the latest release is too old to use, getting that answer still means
+// release.json was fetched and its signature checked against the keys in
+// pkg/signing. Otherwise this fetches the agent for real.
 func TestLiveLatestRelease(t *testing.T) {
 	ctx, cancel := context.WithTimeout(bg, 3*time.Minute)
 	defer cancel()

@@ -63,17 +63,17 @@ func TestFetchAgentGivesTheSignedAgent(t *testing.T) {
 }
 
 func TestOnlyReleasesFromMinAgentVersionOnAreTaken(t *testing.T) {
-	if _, err := release.Parse("v" + MinAgentVersion); err != nil || MinAgentVersion != "1.3.0" {
+	if _, err := release.Parse("v" + MinAgentVersion); err != nil || MinAgentVersion != "1.0.0" {
 		t.Fatalf("MinAgentVersion %q: %v", MinAgentVersion, err)
 	}
 	for _, c := range []struct {
 		version string
 		ok      bool
 	}{
-		{"v1.3.0", true}, {"v1.3.1", true}, {"v1.4.0", true}, {"v1.10.0", true}, {"v2.0.0", true}, {"v1.3.0-1.2", false},
-		{"v1.2.9", false}, {"v1.2.0", false}, {"v1.0.0", false}, {"v0.9.0", false},
+		{"v1.0.0", true}, {"v1.0.1", true}, {"v1.5.0", true}, {"v1.10.0", true}, {"v2.0.0", true}, {"v1.0.0-1.2", false},
+		{"v0.9.9", false}, {"v0.9.0", false},
 		// a prerelease of it sorts below it
-		{"v1.3.0-rc.1", false}, {"v1.3.0-beta", false},
+		{"v1.0.0-rc.1", false}, {"v1.0.0-beta", false},
 	} {
 		f := newFixture(t)
 		f.publish(c.version, "arm64")
@@ -108,9 +108,9 @@ func TestAReleaseWithoutGzipAgentsIsRefused(t *testing.T) {
 
 	// an old release is too old, which is the answer that tells what to do
 	f = newFixture(t)
-	f.publish("v1.2.0")
+	f.publish("v0.9.0")
 	if _, err := fetchAgent(f, "arm64"); !errors.Is(err, ErrAgentTooOld) || errors.Is(err, ErrNoGzAgents) {
-		t.Fatalf("v1.2.0 without gzipped agents: %v", err)
+		t.Fatalf("v0.9.0 without gzipped agents: %v", err)
 	}
 }
 
