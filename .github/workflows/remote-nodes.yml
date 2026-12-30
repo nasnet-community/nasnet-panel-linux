@@ -58,9 +58,11 @@ concurrency:
 env:
   IMAGE: ghcr.io/nasnet-community/remote-nodes
 
+# Bot PRs (Renovate, Dependabot) skip every job: the runners are paid.
 jobs:
   web:
     name: Web
+    if: github.event.pull_request.user.type != 'Bot'
     runs-on: depot-ubuntu-24.04
     defaults:
       run:
@@ -122,6 +124,7 @@ jobs:
 
   go:
     name: Go
+    if: github.event.pull_request.user.type != 'Bot'
     runs-on: depot-ubuntu-24.04
     steps:
       - uses: actions/checkout@v7.0.1
@@ -213,6 +216,7 @@ jobs:
 
   size:
     name: Size (${{ matrix.platform }})
+    if: github.event.pull_request.user.type != 'Bot'
     runs-on: depot-ubuntu-24.04
     strategy:
       fail-fast: false
