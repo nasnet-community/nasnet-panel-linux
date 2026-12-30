@@ -140,6 +140,45 @@ func TestOnlyTheLatestStateIsSentAfterAnOutage(t *testing.T) {
 	}
 }
 
+func TestAProblemThatEndsWhileAnotherIsSentIsNotRaised(t *testing.T) {
+	var c *Client
+	var mu sync.Mutex
+	posts := 0
+	srv := httptest.NewServer(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		mu.Lock()
+		defer mu.Unlock()
+		if r.Method == http.MethodPost {
+			posts++
+			c.Clear("a")
+			c.Clear("b")
+		}
+	}))
+	defer srv.Close()
+	c = New(srv.URL, "secret", slog.Default())
+	c.Raise(Notice{Key: "a", Severity: Warning, Code: "a"})
+	c.Raise(Notice{Key: "b", Severity: Warning, Code: "b"})
+	if err := c.flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if posts != 1 {
+		t.Fatalf("%d problems raised, want only the first", posts)
+	}
+}
+
+func TestProblemsAreSentBeforeTheOnesThatAreOver(t *testing.T) {
+	c, f := newClient(t, http.StatusOK)
+	for _, key := range []string{"a", "b", "c", "d", "e"} {
+		c.Clear(key)
+	}
+	c.Raise(crash)
+	if err := c.flush(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	if calls := f.seen(); len(calls) != 6 || calls[0].method != "POST" {
+		t.Fatalf("calls = %+v", calls)
+	}
+}
+
 func TestNewsWaitsForThePanelAndHasNoKey(t *testing.T) {
 	c, f := newClient(t, http.StatusServiceUnavailable)
 	ctx := context.Background()

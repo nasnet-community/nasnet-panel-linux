@@ -181,24 +181,36 @@ func (c *Client) failed(err error) {
 	}
 }
 
-// flush sends what the panel doesn't have yet, and stops at the first failure.
+// flush sends what the panel doesn't have yet, problems before the ones that are over, and
+// stops at the first failure.
 func (c *Client) flush(ctx context.Context) error {
 	c.mu.Lock()
-	due := map[string]problem{}
+	var raised, over []string
 	for key, p := range c.problems {
-		if !p.sent {
-			due[key] = p
+		switch {
+		case p.sent:
+		case p.notice != nil:
+			raised = append(raised, key)
+		default:
+			over = append(over, key)
 		}
 	}
 	news := slices.Clone(c.news)
 	c.mu.Unlock()
 
-	for key, p := range due {
+	for _, key := range append(raised, over...) {
+		// it may have changed while the others were sent
+		c.mu.Lock()
+		p := c.problems[key]
+		c.mu.Unlock()
+		if p.sent {
+			continue
+		}
 		if err := c.sendProblem(ctx, key, p); err != nil {
 			return err
 		}
 		c.mu.Lock()
-		// it may have changed while it was sent
+		// or while it was sent
 		if now := c.problems[key]; now == p {
 			now.sent = true
 			c.problems[key] = now

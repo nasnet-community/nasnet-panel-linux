@@ -32,6 +32,10 @@ func keyUnreachable(id uint) string { return fmt.Sprintf("node-%d-unreachable", 
 func keyTunnel(id uint) string      { return fmt.Sprintf("node-%d-tunnel-down", id) }
 func keyCrashing(id uint) string    { return fmt.Sprintf("node-%d-xray-crashing", id) }
 
+func nodeKeys(id uint) []string {
+	return []string{keyUnreachable(id), keyTunnel(id), keyCrashing(id)}
+}
+
 // verdict is what a look found of one problem. Unknown leaves the alert as it
 // is: a look that can't tell must not end one, nor start one.
 type verdict int
@@ -56,21 +60,27 @@ func (m *Manager) watchAlerts(ctx context.Context) {
 		return
 	}
 	b := &alertBook{started: m.now(), since: map[string]time.Time{}, nodes: map[uint]bool{}, crashed: map[uint]bool{}}
+	// a node may have been removed before an earlier run could end its alerts
+	for id := uint(1); id < m.cfg.Store.Read().NextNodeID; id++ {
+		b.nodes[id] = true
+	}
 	for sleep(ctx, alertsEvery) {
 		m.lookForAlerts(b)
 	}
 }
 
 // settle raises a notice once its problem has lasted for after, and clears it
-// when all is fine.
-func (m *Manager) settle(b *alertBook, v verdict, after time.Duration, n panel.Notice) {
+// when all is fine. It says whether the notice was raised. A look that can't tell
+// makes the time start over: the problem may have been gone in between.
+func (m *Manager) settle(b *alertBook, v verdict, after time.Duration, n panel.Notice) bool {
 	switch v {
 	case unknown:
-		return
+		delete(b.since, n.Key)
+		return false
 	case fine:
 		delete(b.since, n.Key)
 		m.cfg.Alerts.Clear(n.Key)
-		return
+		return false
 	}
 	now := m.now()
 	first, seen := b.since[n.Key]
@@ -78,9 +88,11 @@ func (m *Manager) settle(b *alertBook, v verdict, after time.Duration, n panel.N
 		first = now
 		b.since[n.Key] = now
 	}
-	if now.Sub(first) >= after {
-		m.cfg.Alerts.Raise(n)
+	if now.Sub(first) < after {
+		return false
 	}
+	m.cfg.Alerts.Raise(n)
+	return true
 }
 
 func (m *Manager) lookForAlerts(b *alertBook) {
@@ -90,7 +102,7 @@ func (m *Manager) lookForAlerts(b *alertBook) {
 		inUse = inUse || n.State == model.NodeRegistered
 	}
 	domestic, vpn := m.linkVerdicts(inUse)
-	m.settle(b, domestic, alertAfter, panel.Notice{Key: keyDomestic, Severity: panel.Warning, Code: "domestic-link-down"})
+	linkTold := m.settle(b, domestic, alertAfter, panel.Notice{Key: keyDomestic, Severity: panel.Warning, Code: "domestic-link-down"})
 	m.settle(b, vpn, alertAfter, panel.Notice{Key: keyVPN, Severity: panel.Warning, Code: "vpn-down"})
 
 	there := map[uint]bool{}
@@ -101,16 +113,20 @@ func (m *Manager) lookForAlerts(b *alertBook) {
 		there[n.ID], b.nodes[n.ID] = true, true
 		if m.cfg.Jobs != nil {
 			if _, busy := m.cfg.Jobs.Running(n.ID); busy {
-				continue // what an update or an install restarts is not a failure
+				// what an update or an install restarts is not a failure
+				for _, key := range nodeKeys(n.ID) {
+					delete(b.since, key)
+				}
+				continue
 			}
 		}
-		m.lookAtNode(b, n, domestic != wrong)
+		m.lookAtNode(b, n, domestic != wrong, linkTold)
 	}
 	for id := range b.nodes {
 		if there[id] {
 			continue
 		}
-		for _, key := range []string{keyUnreachable(id), keyTunnel(id), keyCrashing(id)} {
+		for _, key := range nodeKeys(id) {
 			delete(b.since, key)
 			m.cfg.Alerts.Clear(key)
 		}
@@ -143,8 +159,9 @@ func (m *Manager) linkVerdicts(inUse bool) (domestic, vpn verdict) {
 
 // lookAtNode settles a node's three alerts. The nodes are reached through the
 // Domestic link, so while that is down (linked is false) none of them is
-// blamed, and a node that is out of reach is not reported for its tunnel too.
-func (m *Manager) lookAtNode(b *alertBook, n model.Node, linked bool) {
+// blamed, and a node that is out of reach is not reported for its tunnel too. Once
+// the link's own alert is raised (linkTold), it takes the place of theirs.
+func (m *Manager) lookAtNode(b *alertBook, n model.Node, linked, linkTold bool) {
 	reach, tunnel, crash := unknown, unknown, unknown
 	m.mu.RLock()
 	l := m.nodes[n.ID]
@@ -179,10 +196,13 @@ func (m *Manager) lookAtNode(b *alertBook, n model.Node, linked bool) {
 		b.crashed[n.ID] = crash == wrong
 	}
 
+	if linkTold {
+		reach, tunnel = fine, fine
+	}
+
 	name := panel.Params{Name: n.Name}
-	m.settle(b, reach, alertAfter, panel.Notice{Key: keyUnreachable(n.ID), Severity: panel.Warning, Code: "node-unreachable", Params: name})
-	if reach == wrong {
-		delete(b.since, keyTunnel(n.ID)) // its time counts from when the node is back
+	if m.settle(b, reach, alertAfter, panel.Notice{Key: keyUnreachable(n.ID), Severity: panel.Warning, Code: "node-unreachable", Params: name}) {
+		tunnel = fine // the node's alert takes its place
 	}
 	m.settle(b, tunnel, alertAfter, panel.Notice{Key: keyTunnel(n.ID), Severity: panel.Warning, Code: "tunnel-down", Params: name})
 	m.settle(b, crash, 0, panel.Notice{Key: keyCrashing(n.ID), Severity: panel.Warning, Code: "xray-crashing", Params: name})

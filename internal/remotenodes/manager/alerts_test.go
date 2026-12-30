@@ -276,3 +276,62 @@ func TestANoticeOfANodeSaysItsCurrentName(t *testing.T) {
 		}
 	})
 }
+
+func TestABiggerProblemTakesThePlaceOfTheSmallerOnes(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := newAlertRig(t)
+		id, tag := a.startWithTunnel(t)
+		defer a.stop()
+		a.bridge.tunnel(tag, bridgespec.NodeStatus{})
+		a.advance(3 * time.Minute)
+		a.panel.want(t, "tunnel down", keyTunnel(id))
+		a.net.agent(id).setDown(true)
+		a.advance(4 * time.Minute)
+		a.panel.want(t, "node out of reach", keyUnreachable(id))
+		a.router.set(func(f *routerfacts.Facts) { f.Domestic = false })
+		a.advance(4 * time.Minute)
+		a.panel.want(t, "no domestic link", keyDomestic)
+		a.router.set(func(f *routerfacts.Facts) { f.Domestic = true })
+		a.advance(4 * time.Minute)
+		a.panel.want(t, "link back, node still out of reach", keyUnreachable(id))
+	})
+}
+
+func TestTheAlertsOfANodeRemovedBeforeAnEarlierRunEndedAreCleared(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := newAlertRig(t)
+		gone := addNode(t, a.cfg.Store)
+		removeNode(t, a.cfg.Store, gone.ID)
+		a.start()
+		defer a.stop()
+		a.advance(alertsEvery)
+		for _, key := range nodeKeys(gone.ID) {
+			if !a.panel.wasCleared(key) {
+				t.Errorf("%s was not cleared", key)
+			}
+		}
+	})
+}
+
+func TestAProblemCountsFromAfterALookThatCouldNotTell(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		a := newAlertRig(t)
+		a.start()
+		defer a.stop()
+		b := &alertBook{since: map[string]time.Time{}}
+		n := panel.Notice{Key: "x"}
+		look := func(v verdict, wait time.Duration) bool {
+			told := a.m.settle(b, v, alertAfter, n)
+			a.advance(wait)
+			return told
+		}
+		look(wrong, time.Minute)
+		look(unknown, 5*time.Minute)
+		if look(wrong, alertAfter) {
+			t.Fatal("the time before the gap was counted")
+		}
+		if !look(wrong, 0) {
+			t.Fatal("not raised after its own two minutes")
+		}
+	})
+}
