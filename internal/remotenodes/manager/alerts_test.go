@@ -4,12 +4,10 @@ package manager
 
 import (
 	"maps"
-	"strings"
 	"sync"
 	"testing"
 	"testing/synctest"
 	"time"
-	"unicode/utf8"
 
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/bridgespec"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/model"
@@ -254,7 +252,7 @@ func TestARemovedNodeTakesItsAlertsWithIt(t *testing.T) {
 		defer a.stop()
 		a.net.agent(id).setDown(true)
 		a.advance(4 * time.Minute)
-		if a.panel.open[keyUnreachable(id)].Title == "" {
+		if a.panel.open[keyUnreachable(id)].Code == "" {
 			t.Fatal("not raised")
 		}
 		removeNode(t, a.cfg.Store, id)
@@ -263,17 +261,18 @@ func TestARemovedNodeTakesItsAlertsWithIt(t *testing.T) {
 	})
 }
 
-func TestTheLongestNodeNameFitsThePanel(t *testing.T) {
+func TestANoticeOfANodeSaysItsCurrentName(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		a := newAlertRig(t)
 		id, tag := a.startWithTunnel(t)
 		defer a.stop()
-		editNode(t, a.cfg.Store, id, func(n *model.Node) { n.Name = strings.Repeat("ن", model.MaxNameRunes) })
 		a.bridge.tunnel(tag, bridgespec.NodeStatus{})
 		a.advance(3 * time.Minute)
-		n := a.panel.open[keyTunnel(id)]
-		if n.Title == "" || utf8.RuneCountInString(n.Title) > 120 || utf8.RuneCountInString(n.Message) > 1000 {
-			t.Fatalf("notice %+v", n)
+		editNode(t, a.cfg.Store, id, func(n *model.Node) { n.Name = "Berlin" })
+		a.advance(alertsEvery)
+		want := panel.Notice{Key: keyTunnel(id), Severity: panel.Warning, Code: "tunnel-down", Params: panel.Params{Name: "Berlin"}}
+		if got := a.panel.open[keyTunnel(id)]; got != want {
+			t.Fatalf("notice %+v, want %+v", got, want)
 		}
 	})
 }

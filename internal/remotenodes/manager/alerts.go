@@ -90,14 +90,8 @@ func (m *Manager) lookForAlerts(b *alertBook) {
 		inUse = inUse || n.State == model.NodeRegistered
 	}
 	domestic, vpn := m.linkVerdicts(inUse)
-	m.settle(b, domestic, alertAfter, panel.Notice{
-		Key: keyDomestic, Severity: panel.Warning, Title: "The domestic link is down",
-		Message: "The nodes can't be reached and people can't connect until the router's domestic link is back.",
-	})
-	m.settle(b, vpn, alertAfter, panel.Notice{
-		Key: keyVPN, Severity: panel.Warning, Title: "The VPN is down",
-		Message: "Traffic of the subscriptions leaves through the router's VPN, so they don't work until it is back.",
-	})
+	m.settle(b, domestic, alertAfter, panel.Notice{Key: keyDomestic, Severity: panel.Warning, Code: "domestic-link-down"})
+	m.settle(b, vpn, alertAfter, panel.Notice{Key: keyVPN, Severity: panel.Warning, Code: "vpn-down"})
 
 	there := map[uint]bool{}
 	for _, n := range st.Nodes {
@@ -185,19 +179,11 @@ func (m *Manager) lookAtNode(b *alertBook, n model.Node, linked bool) {
 		b.crashed[n.ID] = crash == wrong
 	}
 
-	m.settle(b, reach, alertAfter, panel.Notice{
-		Key: keyUnreachable(n.ID), Severity: panel.Warning, Title: n.Name + " can't be reached",
-		Message: "The node doesn't answer the router. Check that the server is running and that its address hasn't changed.",
-	})
+	name := panel.Params{Name: n.Name}
+	m.settle(b, reach, alertAfter, panel.Notice{Key: keyUnreachable(n.ID), Severity: panel.Warning, Code: "node-unreachable", Params: name})
 	if reach == wrong {
 		delete(b.since, keyTunnel(n.ID)) // its time counts from when the node is back
 	}
-	m.settle(b, tunnel, alertAfter, panel.Notice{
-		Key: keyTunnel(n.ID), Severity: panel.Warning, Title: "The tunnel to " + n.Name + " is down",
-		Message: "The node answers, but the router's tunnel to it isn't up, so its subscriptions don't work.",
-	})
-	m.settle(b, crash, 0, panel.Notice{
-		Key: keyCrashing(n.ID), Severity: panel.Warning, Title: "Xray keeps crashing on " + n.Name,
-		Message: "Xray restarted several times in the last ten minutes, which cuts people's connections. Open the plugin to look at the node.",
-	})
+	m.settle(b, tunnel, alertAfter, panel.Notice{Key: keyTunnel(n.ID), Severity: panel.Warning, Code: "tunnel-down", Params: name})
+	m.settle(b, crash, 0, panel.Notice{Key: keyCrashing(n.ID), Severity: panel.Warning, Code: "xray-crashing", Params: name})
 }

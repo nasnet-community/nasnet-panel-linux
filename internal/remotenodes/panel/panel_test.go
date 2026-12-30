@@ -54,7 +54,7 @@ func newClient(t *testing.T, status int) (*Client, *fakePanel) {
 	return New(srv.URL+"/", "secret", slog.New(slog.NewTextHandler(io.Discard, nil))), f
 }
 
-var crash = Notice{Key: "crash", Severity: Warning, Title: "It keeps crashing"}
+var crash = Notice{Key: "crash", Severity: Warning, Code: "crash"}
 
 func TestItIsOffWithoutTheAddressOrTheToken(t *testing.T) {
 	for _, tc := range [][2]string{{"", "secret"}, {"http://192.168.50.2", " "}, {"", ""}} {
@@ -143,8 +143,8 @@ func TestOnlyTheLatestStateIsSentAfterAnOutage(t *testing.T) {
 func TestNewsWaitsForThePanelAndHasNoKey(t *testing.T) {
 	c, f := newClient(t, http.StatusServiceUnavailable)
 	ctx := context.Background()
-	c.Tell(Notice{Key: "ignored", Severity: Info, Title: "first"})
-	c.Tell(Notice{Severity: Info, Title: "second"})
+	c.Tell(Notice{Key: "ignored", Severity: Info, Code: "first"})
+	c.Tell(Notice{Severity: Info, Code: "second"})
 	if c.flush(ctx) == nil {
 		t.Fatal("a panel that is down took it")
 	}
@@ -155,7 +155,7 @@ func TestNewsWaitsForThePanelAndHasNoKey(t *testing.T) {
 		}
 	}
 	calls := f.seen()
-	if len(calls) != 3 || calls[1].notice.Title != "first" || calls[1].notice.Key != "" || calls[2].notice.Title != "second" {
+	if len(calls) != 3 || calls[1].notice.Code != "first" || calls[1].notice.Key != "" || calls[2].notice.Code != "second" {
 		t.Fatalf("calls = %+v", calls)
 	}
 }

@@ -40,13 +40,18 @@ const (
 	keepNews     = 20 // news waiting for a panel that doesn't answer; the oldest go first
 )
 
-// Notice is one notification. Key names a problem, so the panel holds one per problem
-// until it is cleared; news has none.
+// Notice is one notification. Code names its text, which the panel has in every language.
+// Key names a problem, so the panel holds one per problem until it is cleared; news has none.
 type Notice struct {
 	Key      string `json:"key,omitempty"`
 	Severity string `json:"severity"`
-	Title    string `json:"title"`
-	Message  string `json:"message,omitempty"`
+	Code     string `json:"code"`
+	Params   Params `json:"params,omitzero"`
+}
+
+// Params are the values the text needs.
+type Params struct {
+	Name string `json:"name,omitempty"` // the node's
 }
 
 // problem is what the panel should hold for a key: the notice, or nil once it is over.
