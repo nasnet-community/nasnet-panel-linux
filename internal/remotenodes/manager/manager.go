@@ -84,6 +84,9 @@ type Config struct {
 	// none: a new outbound's settings are not tried before they are kept, and
 	// a test says it can't be done.
 	Prober Prober
+	// Alerts is where the owner is told of a node or a link that is down.
+	// Nil tells nobody.
+	Alerts Alerts
 
 	// Addrs are the source addresses of the three roles, as netroles.Set.Check
 	// marked them. The bridge dials from Nodes and leaves from Exit, and stays
@@ -280,6 +283,7 @@ func (m *Manager) Run(ctx context.Context) {
 	m.spawn(m.watchReleases)
 	m.spawn(m.watchCerts)
 	m.spawn(m.watchTargets)
+	m.spawn(m.watchAlerts)
 	<-run.Done()
 	// nothing may start while the rest are waited for
 	m.runMu.Lock()
