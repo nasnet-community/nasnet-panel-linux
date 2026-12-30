@@ -14,9 +14,11 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# Bot PRs (Renovate, Dependabot) skip every job: the runners are paid.
 jobs:
   installer:
     name: Installer
+    if: github.event.pull_request.user.type != 'Bot'
     runs-on: depot-ubuntu-24.04
     services: &postgres
       # the backup and restore tests drop everything in it
@@ -41,10 +43,12 @@ jobs:
 
   installer-app:
     name: Installer app
+    if: github.event.pull_request.user.type != 'Bot'
     uses: ./.github/workflows/installer-app.yml
 
   go:
     name: Go
+    if: github.event.pull_request.user.type != 'Bot'
     runs-on: depot-ubuntu-24.04
     services: *postgres
     steps:
@@ -108,6 +112,7 @@ jobs:
 
   web:
     name: Web
+    if: github.event.pull_request.user.type != 'Bot'
     runs-on: depot-ubuntu-24.04
     permissions:
       contents: read
