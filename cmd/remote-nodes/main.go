@@ -57,6 +57,7 @@ import (
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/model"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/netbind"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/netroles"
+	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/panel"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/pki"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/routerfacts"
 	"github.com/nasnet-community/nasnet-panel-linux/internal/remotenodes/store"
@@ -344,6 +345,7 @@ func run(ctx context.Context, log *slog.Logger, s settings, listening func(net.A
 	}
 	addrs := s.addrs.Check(netroles.Held(), func(msg string) { log.Warn(msg) })
 	downloads := artifacts.NewHolder(artifacts.NewClient(boundTo(addrs.Downloads)), s.release)
+	alerts := panel.FromEnv(log)
 	// the connector asks the manager for the operations, and the manager is made with the connector
 	var mgr *manager.Manager
 	mgr, err = manager.New(manager.Config{
@@ -356,6 +358,7 @@ func run(ctx context.Context, log *slog.Logger, s settings, listening func(net.A
 		// the outbounds are reached from the Foreign link, and their names looked up from it
 		OutboundResolver: addrs.Downloads.Resolver(),
 		Prober:           sup,
+		Alerts:           alerts,
 		Addrs:            addrs, DNS: s.bridgeDNS,
 		Log: log,
 	})
@@ -388,6 +391,7 @@ func run(ctx context.Context, log *slog.Logger, s settings, listening func(net.A
 		coll.Run(collCtx)
 	}()
 	go mgr.Run(context.Background())
+	go alerts.Run(ctx)
 
 	log.Info("remote-nodes listening", "version", version, "commit", commit, "addr", ln.Addr().String(), "base", s.basePath, "data", s.dataDir,
 		"bridge", s.bridgeBin, "facts", s.factsPath, "nodes_addr", addrs.Nodes.String(), "exit_addr", addrs.Exit.String(), "downloads_addr", addrs.Downloads.String())

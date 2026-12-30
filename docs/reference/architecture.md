@@ -104,4 +104,4 @@ The web panel receives live updates from the API over a server-sent event stream
 
 Each feature in `internal/` has the same layers: `delivery` (HTTP or Telegram handlers) → `usecase` (the logic) → `repository` (the database) → `domain` (the types).
 
-`cmd/remote-nodes` and `cmd/remote-nodes-bridge` are a separate plugin for MikroTik routers. They are built and released on their own and are not part of the panel.
+`cmd/remote-nodes` and `cmd/remote-nodes-bridge` are a separate plugin for MikroTik routers. They are built and released on their own and are not part of the panel. When NASNET Panel passes `NASNET_PANEL_URL` and `NASNET_PANEL_TOKEN` to the container, the plugin sends the panel a notification when the domestic link or the VPN is down, or when a node can't be reached, has no tunnel or keeps crashing. Without either variable it sends nothing.
